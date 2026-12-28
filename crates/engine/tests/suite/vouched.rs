@@ -1,46 +1,56 @@
 use std::net::TcpListener;
+use std::sync::Arc;
 
 use sift_engine::call::{Call, Wait};
-use sift_engine::model::MODEL_LOADING;
-use sift_engine::reply::{ModelStatus, Reply};
+use sift_engine::engine::Engine;
+use sift_engine::models::MODEL_LOADING;
+use sift_engine::reply::Reply;
+use sift_testkit::encoder::Fake;
+use sift_testkit::worker::Serving;
 
-use crate::meaning::{fault_of, meant, working};
-use crate::rig::{Tested, status, sync};
+use crate::meaning::meant;
+use crate::rig::{Tested, served_by, status, sync};
+
+fn far_fault(engine: &Engine) -> Result<String, Box<dyn std::error::Error>> {
+    let shown = status(engine)?.agents.pop().ok_or("the agent the settings name")?;
+    Ok(shown.fault.ok_or("a fault of that agent")?)
+}
 
 #[test]
-fn a_worker_is_called_only_where_the_certificate_named_for_it_or_this_machines_store_vouches_for_it() -> Tested {
+fn an_agent_is_called_only_where_the_certificate_named_for_it_or_this_machines_store_vouches_for_it() -> Tested {
     let kit = meant()?;
-    let (engine, served) = working(&kit)?;
-    let good = kit.rig.home.read()?.worker_certificate;
+    let served = Serving::start("tok", Fake::new("m"))?;
+    served_by(&kit.rig, &served)?;
+    let engine = Arc::new(kit.rig.engine()?);
+    let good = kit.rig.home.read()?.agent_certificate;
     let gone = kit.rig.dir.path().join("gone.pem");
-    let absent = format!("the certificate named for the model worker {}: ", served.address);
+    let absent = format!("the certificate named for the agent {}: ", served.address);
     let unvouched =
         "the certificate it shows is not vouched for by a trusted one (UnknownIssuer): name the certificate";
     for (certificate, why) in [(None, unvouched), (Some(gone), absent.as_str())] {
-        kit.rig.configure(|config| config.worker_certificate = certificate)?;
-        let fault = fault_of(&engine)?;
-        assert!(fault.starts_with("meaning: the model did not start: ") && fault.contains(why), "{fault}");
+        kit.rig.configure(|config| config.agent_certificate = certificate)?;
+        let fault = far_fault(&engine)?;
+        assert!(fault.contains(why), "{fault}");
     }
-    assert_eq!(served.asked(), Vec::<u64>::new());
-    kit.rig.configure(|config| config.worker_certificate = good)?;
+    assert_eq!(served.asked(), Vec::new());
+    kit.rig.configure(|config| config.agent_certificate = good)?;
     let synced = sync(&engine, &[], Wait::Meaning)?;
     assert_eq!(synced.first().map(|one| (one.fault.clone(), one.encoded)), Some((None, 3)));
     Ok(())
 }
 
 #[test]
-fn a_worker_that_nobody_started_yet_is_told_as_one_that_does_not_answer() -> Tested {
+fn an_agent_that_nobody_started_yet_is_told_as_one_that_could_not_be_reached() -> Tested {
     let kit = meant()?;
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = listener.local_addr()?.to_string();
     drop(listener);
     kit.rig.serve(&format!("tok@{address}"))?;
     let engine = kit.rig.engine()?;
-    let Reply::Loaded(models) = engine.call(&Call::Load(MODEL_LOADING))? else { return Err("a load".into()) };
-    let ModelStatus::Unanswered(why) = &models.model else { return Err(format!("{models:?}").into()) };
-    let told = format!("the model did not start: the model worker {address} could not be reached: ");
+    let Reply::Loaded(_) = engine.call(&Call::Load(MODEL_LOADING))? else { return Err("a load".into()) };
+    let why = far_fault(&engine)?;
+    assert_eq!(status(&engine)?.agents.pop().map(|shown| shown.refused), Some(false));
+    let told = format!("the agent {address} that runs the models could not be reached: ");
     assert!(why.starts_with(&told), "{why}");
-    assert!(why.ends_with("; sift tries again in 30 s, or at once with `sift sync`"), "{why}");
-    assert_eq!(status(&engine)?.model, models.model);
     Ok(())
 }

@@ -58,31 +58,25 @@ fn a_scan_in_which_the_model_found_only_a_picture_is_read_and_gives_no_passage()
 }
 
 #[test]
-fn a_long_reading_pauses_after_its_turn_so_that_what_was_read_so_far_is_found() -> Tested {
+fn a_long_reading_pauses_after_its_turn_and_keeps_what_was_read_so_far() -> Tested {
     let scans = Scans::new()?;
     scans.collection("scans", &["a.bmp", "b.bmp", "c.bmp"])?;
-    for (file, word) in [("a.bmp", "amber"), ("b.bmp", "basalt"), ("c.bmp", "cedar")] {
+    scans.lot("a.bmp", PageLot::Read(whole("amber")))?;
+    for (file, word) in [("b.bmp", "basalt"), ("c.bmp", "cedar")] {
         scans.lot(file, PageLot::Held(whole(word)))?;
     }
     scans.reader()?;
     let engine = scans.engine()?;
     only(&engine, "scans", Wait::Meaning)?;
-    let let_go = |count: usize| {
-        let asked = scans.fake.asked(count).pop().unwrap_or_default();
-        scans.fake.let_go(asked.trim_end_matches(" page 1"), 1);
-    };
-    let_go(1);
-    assert_eq!(scans.fake.asked(2).len(), 2);
-    scans.rig.clock.advance(A_TURN);
-    until(|| detail(&engine, "scans").is_ok_and(|seen| seen.pages.read == 1));
-    let_go(2);
     assert_eq!(scans.fake.asked(3).len(), 3);
-    let words: Vec<&str> = ["amber", "basalt", "cedar"]
-        .into_iter()
-        .filter(|word| found(&engine, word).is_ok_and(|found| !found.is_empty()))
-        .collect();
-    assert_eq!((words.len(), detail(&engine, "scans")?.pages.waiting.pages), (2, 1));
-    let_go(3);
+    until(|| {
+        scans.rig.clock.advance(A_TURN);
+        detail(&engine, "scans").is_ok_and(|seen| seen.pages.read == 1)
+    });
+    assert_eq!(detail(&engine, "scans")?.pages.waiting.pages, 2);
+    for (file, word) in [("b.bmp", "basalt"), ("c.bmp", "cedar")] {
+        scans.lot(file, PageLot::Read(whole(word)))?;
+    }
     until(|| ["amber", "basalt", "cedar"].iter().all(|word| found(&engine, word).is_ok_and(|found| found.len() == 1)));
     waits(&engine, "scans", |pages| *pages == DONE);
     Ok(())

@@ -3,6 +3,7 @@ use serde_json::json;
 use sift_core::secret::same;
 
 pub(crate) const MARK_PATH: &str = "/v1/mark";
+pub(crate) const PULSE_PATH: &str = "/v1/pulse";
 
 #[derive(Deserialize, Serialize)]
 struct MarkBody<'a> {

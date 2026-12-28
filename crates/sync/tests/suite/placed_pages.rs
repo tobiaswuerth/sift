@@ -18,11 +18,11 @@ use sift_testkit::drawer::DrawLot;
 use sift_testkit::encoder::Fake;
 use sift_testkit::kit::encoded_sync;
 use sift_testkit::pages::{PageRows, page_read, put_pages};
-use sift_testkit::reader::{PageLot, whole};
+use sift_testkit::reader::{PageLot, page_name, whole};
 
 use crate::nested::{Tested, inner, outer};
 use crate::paged::{assert_pages_add_up, packed, row, scan};
-use crate::reading_rig::{ReadingRig, reading_rig};
+use crate::reading_rig::{ReadingRig, Titling, reading_rig};
 
 const NONE: PageSum = PageSum { documents: 0, pages: 0 };
 const ROOM: usize = 1 << 14;
@@ -75,7 +75,8 @@ pub(crate) fn lay_parts(rig: &ReadingRig, path: &str, texts: Vec<(PageView, Vec<
 fn what_was_read_of_a_scan_is_found_at_its_page_with_the_mark_after_the_next_sync() -> Tested {
     let rig = reading_rig(4)?;
     rig.scanned("a.aa", 7)?;
-    rig.lot("a.aa", 7, PageLot::Read(whole("# Tides\n\nthe estuary at dusk")))?;
+    let tides = Titling { label: "doc_title", title: "Tides", body: "the estuary at dusk" };
+    rig.line.headed(&page_name("a.aa", 7), &tides);
     rig.kit.sync()?;
     rig.read()?;
     assert_eq!((rig.kit.found("estuary")?, read_in(&rig)), (Vec::new(), PageSum { documents: 1, pages: 7 }));
@@ -205,8 +206,10 @@ fn a_passage_that_did_not_change_is_not_encoded_again() -> Tested {
     ]);
     nest(&rig.converter, "a.aa", vec![Readout { body: blocks, ..scan(outer(""), 3, &[1, 2]) }]);
     rig.kit.tree.put("a.aa", "the bytes of the file");
-    rig.lot("a.aa", 1, PageLot::Read(whole("# Tides\n\nthe estuary at dusk")))?;
-    rig.lot("a.aa", 2, PageLot::Read(whole("# Winds\n\nthe harbor at dawn")))?;
+    let tides = Titling { label: "doc_title", title: "Tides", body: "the estuary at dusk" };
+    rig.line.headed(&page_name("a.aa", 1), &tides);
+    let winds = Titling { label: "doc_title", title: "Winds", body: "the harbor at dawn" };
+    rig.line.headed(&page_name("a.aa", 2), &winds);
     let fake = Arc::new(Fake::new("placed"));
     let encoder: Arc<dyn Encoder> = Arc::<Fake>::clone(&fake);
     encoded_sync(&rig.kit, &encoder, EVERY)?;

@@ -4,7 +4,7 @@ use std::fs;
 use serde_json::{Value, json};
 use sift_cli::arguments::{Hardware, SetupArguments};
 use sift_engine::changes::change;
-use sift_engine::config::{Config, ModelChoice, Origin, Remote, Secret, WorkerAt};
+use sift_engine::config::{AgentNamed, Config, ModelChoice, Origin, Remote, Secret};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_model::formula::Purpose;
@@ -16,14 +16,14 @@ use crate::rig::{Tested, at, text};
 use crate::scene::{Scene, at_step, checking, defaults, kept, last, on, published, states};
 use crate::wheels::{gpu, libraries_alone, served};
 
-const WORKER: &str = "tok@models.example.org:7000";
+const AGENT: &str = "tok@models.example.org:7000";
 
 #[test]
 fn an_agent_is_refused_until_it_says_what_runs_the_models_and_nothing_is_changed() -> Tested {
     let scene = Scene { gpu: Ok(gpu(24, "sm89")), ..Scene::begin()? };
     let refused = scene.run(&SetupArguments::default(), None);
     let said = "nobody is here to ask, and nothing was changed: say what runs the models with --device gpu, \
-                --device cpu or --worker TOKEN@HOST:PORT, or take what fits this machine with --defaults";
+                --device cpu or --agent TOKEN@HOST:PORT, or take what fits this machine with --defaults";
     assert_eq!((refused.ready, refused.told), (Err(Fault::Refused(said.to_owned())), String::new()));
     assert_eq!((scene.counter.dials.get(), scene.counter.home.folder.try_exists()?), (0, false));
     let seen = scene.run(&on(Hardware::Gpu), None);
@@ -131,10 +131,10 @@ fn a_model_folder_that_the_settings_name_is_kept_and_so_is_a_model_that_was_forg
 }
 
 #[test]
-fn a_model_on_a_worker_keeps_that_worker() -> Tested {
+fn a_model_on_an_agent_keeps_that_agent() -> Tested {
     let scene = Scene::begin()?;
     scene.run(&defaults(), None);
-    let set = Config { worker: Some(WorkerAt::parse(WORKER)?), ..scene.whole() };
+    let set = Config { agent: Some(AgentNamed::parse(AGENT)?), ..scene.whole() };
     scene.counter.home.write(&set)?;
     assert_eq!((scene.run(&defaults(), None).ready, scene.counter.home.read()?), (Ok(true), set));
     Ok(())
@@ -156,11 +156,11 @@ fn a_model_that_was_turned_off_while_setup_ran_stays_off() -> Tested {
 }
 
 #[test]
-fn a_worker_written_by_hand_is_kept_when_the_package_it_runs_is_set() -> Tested {
+fn an_agent_written_by_hand_is_kept_when_the_package_it_runs_is_set() -> Tested {
     let scene = Scene::begin()?;
-    let written = Config { worker: Some(WorkerAt::parse(WORKER)?), ..kept() };
+    let written = Config { agent: Some(AgentNamed::parse(AGENT)?), ..kept() };
     scene.counter.home.write(&written)?;
-    let wanted = Config { worker: written.worker, ..scene.whole() };
+    let wanted = Config { agent: written.agent, ..scene.whole() };
     assert_eq!((scene.run(&defaults(), None).ready, scene.counter.home.read()?), (Ok(true), wanted));
     Ok(())
 }

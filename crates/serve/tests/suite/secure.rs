@@ -9,7 +9,7 @@ use sift_core::num::far as index;
 use sift_engine::access::Rights;
 use sift_engine::call::Call;
 use sift_engine::config::{Remote, Secret};
-use sift_engine::far::Far;
+use sift_engine::far::{CallWait, Far};
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
 use sift_serve::far::HttpFar;
@@ -96,7 +96,7 @@ fn named(reply: Result<Reply, Fault>) -> Result<Vec<String>, Fault> {
 impl Secured {
     pub(crate) fn called(&self, certificate: Option<&Path>) -> Result<Vec<String>, Fault> {
         let far = HttpFar::new(&self.hosted.rig.home);
-        named(far.call(&door(&self.listen, certificate), &Call::Collections, PATIENCE))
+        named(far.call(&door(&self.listen, certificate), &Call::Collections, CallWait::Within(PATIENCE)))
     }
 
     fn ungreeted(&self, cause: &str) -> Fault {
@@ -177,9 +177,9 @@ fn a_caller_that_expects_tls_from_a_plain_door_is_told_that_it_speaks_none() -> 
     let listen = hosted.network()?;
     let trusted = laid(&hosted.rig, "far.pem", &papers(1, HOST).certificate)?;
     let far = HttpFar::new(&hosted.rig.home);
-    let refused = far.call(&door(&listen, Some(&trusted)), &Call::Collections, PATIENCE);
+    let refused = far.call(&door(&listen, Some(&trusted)), &Call::Collections, CallWait::Within(PATIENCE));
     let cause = "it does not speak TLS: its operator gives a sift door a certificate and a key with `sift door`, and \
-                 starts a model worker of this version with `--certificate` and `--key`";
+                 an agent with `sift agent --listen`, `--certificate` and `--key`";
     assert_eq!(refused, Err(Fault::Unreachable(format!("{listen} was not greeted over TLS: {cause}"))));
     Ok(())
 }
@@ -203,7 +203,11 @@ fn a_far_door_that_closes_during_the_greeting_is_told_as_closed_not_as_plain() -
             stream.shutdown(std::net::Shutdown::Both).unwrap_or_default();
         }
     })?;
-    let refused = HttpFar::new(&rig.home).call(&door(&closing.address, Some(&trusted)), &Call::Collections, PATIENCE);
+    let refused = HttpFar::new(&rig.home).call(
+        &door(&closing.address, Some(&trusted)),
+        &Call::Collections,
+        CallWait::Within(PATIENCE),
+    );
     let cause = "it closed the connection during the TLS greeting: try again";
     assert_eq!(refused, Err(Fault::Unreachable(format!("{} was not greeted over TLS: {cause}", closing.address))));
     Ok(())
@@ -238,7 +242,11 @@ fn a_far_door_without_tls_1_3_is_told_as_out_of_date() -> Tested {
             (&stream).write_all(&NO_NEWER_VERSION).unwrap_or_default();
         }
     })?;
-    let refused = HttpFar::new(&rig.home).call(&door(&outdated.address, Some(&trusted)), &Call::Collections, PATIENCE);
+    let refused = HttpFar::new(&rig.home).call(
+        &door(&outdated.address, Some(&trusted)),
+        &Call::Collections,
+        CallWait::Within(PATIENCE),
+    );
     let cause = "it has no TLS 1.3: its operator brings it up to date";
     let said = format!("{} was not greeted over TLS: {cause}", outdated.address);
     assert_eq!(refused, Err(Fault::Unreachable(said)));
@@ -254,7 +262,11 @@ fn a_far_door_that_breaks_the_greeting_off_another_way_is_told_with_what_it_said
             (&stream).write_all(&HANDSHAKE_FAILURE).unwrap_or_default();
         }
     })?;
-    let refused = HttpFar::new(&rig.home).call(&door(&breaking.address, Some(&trusted)), &Call::Collections, PATIENCE);
+    let refused = HttpFar::new(&rig.home).call(
+        &door(&breaking.address, Some(&trusted)),
+        &Call::Collections,
+        CallWait::Within(PATIENCE),
+    );
     let cause = "the TLS greeting failed: received fatal alert: HandshakeFailure";
     assert_eq!(refused, Err(Fault::Unreachable(format!("{} was not greeted over TLS: {cause}", breaking.address))));
     Ok(())
@@ -286,7 +298,7 @@ fn a_far_door_that_never_answers_the_greeting_ends_the_call_at_its_deadline() ->
         (&stream).read_to_end(&mut unread).unwrap_or_default();
     })?;
     let far = HttpFar::reaching(&rig.home, IpAddr::is_loopback, BRIEF);
-    let refused = far.call(&door(&silent.address, Some(&trusted)), &Call::Collections, BRIEF * 60);
+    let refused = far.call(&door(&silent.address, Some(&trusted)), &Call::Collections, CallWait::Within(BRIEF * 60));
     let said = format!("{} did not finish the TLS greeting within 1 s: try again", silent.address);
     assert_eq!(refused, Err(Fault::Unreachable(said)));
     Ok(())
@@ -298,7 +310,7 @@ fn a_door_on_another_machine_without_a_named_certificate_is_checked_against_this
     let far = HttpFar::reaching(&door.hosted.rig.home, |_peer| false, PATIENCE);
     let refused = door.ungreeted(&format!("{UNVOUCHED} (UnknownIssuer): {NAME_IT}"));
     for _again in 0..2 {
-        let called = named(far.call(&self::door(&door.listen, None), &Call::Collections, PATIENCE));
+        let called = named(far.call(&self::door(&door.listen, None), &Call::Collections, CallWait::Within(PATIENCE)));
         assert_eq!(called, Err(refused.clone()));
     }
     Ok(())
@@ -315,7 +327,8 @@ fn a_named_certificate_that_is_missing_or_holds_none_is_refused_before_any_call(
         "{role}: {} holds no certificate in PEM: give the certificate that vouches for the other side's",
         empty.display()
     );
-    let called = |file: &Path| far.call(&door("127.0.0.1:1", Some(file)), &Call::Collections, PATIENCE);
+    let called =
+        |file: &Path| far.call(&door("127.0.0.1:1", Some(file)), &Call::Collections, CallWait::Within(PATIENCE));
     assert_eq!(called(&absent), Err(Fault::Refused(missing)));
     assert_eq!(called(&empty), Err(Fault::Refused(hollow)));
     Ok(())

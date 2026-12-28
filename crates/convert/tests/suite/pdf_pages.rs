@@ -1,7 +1,7 @@
 use sift_core::fields::FieldValue;
 use sift_core::place::Place;
 use sift_core::text::Kind;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::readout::{Body, Readout};
 
 use crate::office::{Tested, joined};

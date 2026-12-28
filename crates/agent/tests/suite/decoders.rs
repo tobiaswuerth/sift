@@ -1,0 +1,121 @@
+use sift_agent::known::WorkerKey;
+use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder};
+
+use crate::rig::{
+    CARD, Lane, Rig, answer, answered, call, called, card_and_processor, crops, facts_told, joined_with, load_order,
+    loaded, order, package, rows, start, tariff, tell, worker,
+};
+
+fn reader() -> WorkerKey {
+    worker(ModelKind::Reading, CARD)
+}
+
+fn reading_in() -> Rig {
+    let reading = package(1, ModelKind::Reading);
+    let mut rig = joined_with(card_and_processor(), tariff());
+    rig.uses(1, 7, &reading);
+    rig.sought(1, &[7]);
+    assert_eq!(rig.news(reader(), loaded(1, &reading)), [facts_told(1, 7, &reading, 8)]);
+    rig
+}
+
+fn turn() -> sift_agent::machine::AgentEffect {
+    order(reader(), WorkerOrder::Turn { model: 1 })
+}
+
+const fn turned_with_more() -> WorkerNews {
+    WorkerNews::Turned { model: 1, micros: 100, waits: true }
+}
+
+const fn turned_out() -> WorkerNews {
+    WorkerNews::Turned { model: 1, micros: 100, waits: false }
+}
+
+#[test]
+fn a_decoders_crops_are_passed_into_its_pool_up_to_twice_its_seats() {
+    let mut rig = reading_in();
+    for id in 0..8 {
+        assert_eq!(
+            rig.ask(1, call(100 + id, 7, Lane::Bulk, crops())),
+            [called(reader(), 1 + id, 1, Lane::Bulk, crops())]
+        );
+    }
+    assert_eq!(rig.ask(1, call(108, 7, Lane::Bulk, crops())), []);
+    assert_eq!(rig.news(reader(), answer(1)), [answered(1, 100), called(reader(), 9, 1, Lane::Bulk, crops())]);
+}
+
+#[test]
+fn a_decoder_that_waits_is_given_one_turn_and_the_next_only_when_it_has_turned() {
+    let mut rig = reading_in();
+    rig.ask(1, call(100, 7, Lane::Bulk, crops()));
+    assert_eq!(rig.news(reader(), WorkerNews::Waits { model: 1 }), [turn()]);
+    assert_eq!(rig.news(reader(), WorkerNews::Waits { model: 1 }), []);
+    assert_eq!(rig.news(reader(), turned_with_more()), [turn()]);
+    assert_eq!(rig.news(reader(), turned_out()), []);
+    assert_eq!(rig.news(reader(), answer(1)), [answered(1, 100)]);
+}
+
+#[test]
+fn a_refused_crop_is_told_and_frees_its_place_in_the_pool() {
+    let mut rig = reading_in();
+    for id in 0..9 {
+        rig.ask(1, call(100 + id, 7, Lane::Bulk, crops()));
+    }
+    let refused = WorkerNews::Refused { call: 1, reason: "the crop is too large".to_owned() };
+    let told = tell(1, sift_proto::agent::AgentTold::Refused { call: 100, reason: "the crop is too large".to_owned() });
+    assert_eq!(rig.news(reader(), refused), [told, called(reader(), 9, 1, Lane::Bulk, crops())]);
+}
+
+#[test]
+fn a_search_waits_behind_one_turn_and_no_more() {
+    let text = package(2, ModelKind::Embedding);
+    let searching = worker(ModelKind::Embedding, CARD);
+    let mut rig = reading_in();
+    rig.uses(1, 8, &text);
+    rig.sought(1, &[8]);
+    rig.news(searching, loaded(2, &text));
+    rig.ask(1, call(100, 7, Lane::Bulk, crops()));
+    rig.news(reader(), WorkerNews::Waits { model: 1 });
+    assert_eq!(rig.ask(1, call(200, 8, Lane::Search, rows())), []);
+    assert_eq!(rig.news(reader(), turned_with_more()), [called(searching, 2, 2, Lane::Search, rows())]);
+    assert_eq!(rig.news(searching, answer(2)), [answered(1, 200), turn()]);
+}
+
+#[test]
+fn a_crop_marked_as_a_search_is_work_like_any_other_and_holds_no_call_back() {
+    let text = package(2, ModelKind::Embedding);
+    let embedder = worker(ModelKind::Embedding, CARD);
+    let mut rig = reading_in();
+    rig.uses(1, 8, &text);
+    rig.sought(1, &[8]);
+    rig.news(embedder, loaded(2, &text));
+    for id in 0..8 {
+        let passed = called(reader(), 1 + id, 1, Lane::Bulk, crops());
+        assert_eq!(rig.ask(1, call(100 + id, 7, Lane::Search, crops())), [passed]);
+    }
+    assert_eq!(rig.ask(1, call(108, 7, Lane::Search, crops())), []);
+    assert_eq!(rig.ask(1, call(200, 8, Lane::Bulk, rows())), [called(embedder, 9, 2, Lane::Bulk, rows())]);
+}
+
+#[test]
+fn a_describing_model_takes_turns_as_a_reading_model_does() {
+    let describing = package(1, ModelKind::Describing);
+    let at = worker(ModelKind::Describing, CARD);
+    let mut rig = joined_with(card_and_processor(), tariff());
+    rig.uses(1, 7, &describing);
+    assert_eq!(rig.sought(1, &[7]), [start(at), load_order(at, 1, &describing)]);
+    rig.news(at, loaded(1, &describing));
+    rig.ask(1, call(100, 7, Lane::Bulk, crops()));
+    assert_eq!(rig.news(at, WorkerNews::Waits { model: 1 }), [order(at, WorkerOrder::Turn { model: 1 })]);
+}
+
+#[test]
+fn a_decoder_with_a_crop_in_its_pool_is_not_unloaded_as_a_model_nothing_waits_for() {
+    let mut rig = reading_in();
+    assert_eq!(rig.ask(1, call(100, 7, Lane::Bulk, crops())), [called(reader(), 1, 1, Lane::Bulk, crops())]);
+    rig.pass(std::time::Duration::from_mins(6));
+    rig.ask(1, sift_proto::asks::EngineAsk::Works { busy: false });
+    let effects = rig.tick();
+    let unload = order(reader(), WorkerOrder::Unload { model: 1 });
+    assert!(!effects.contains(&unload), "{effects:?}");
+}

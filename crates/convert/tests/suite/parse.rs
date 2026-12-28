@@ -6,8 +6,8 @@ use sift_core::fields::FieldValue;
 use sift_core::page::PageView;
 use sift_core::text::Kind;
 use sift_proto::block::{MOST_BLOCK_BYTES, Piece};
+use sift_proto::converting::{Message, Sent, Ticket};
 use sift_proto::inside::{InnerPlace, ReadTerms};
-use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::page::PagesWanted;
 use sift_proto::readout::{Body, MOST_READ_FIELDS, Readout};
 use sift_proto::stream::{receive, send};
@@ -119,7 +119,7 @@ fn another_message_is_refused_and_bye_ends_the_answers_before_what_follows() -> 
     let mut to = Vec::new();
     serve(&mut from, &mut to)?;
     assert_eq!(to.len(), 0);
-    let mut second_from = Cursor::new(told(&Message::Hello { version: 1, token: "x".to_owned(), allowance: None })?);
+    let mut second_from = Cursor::new(told(&Message::Readouts { id: 1, readouts: Vec::new() })?);
     let mut second_to = Vec::new();
     serve(&mut second_from, &mut second_to)?;
     let mut answers = Cursor::new(second_to);
@@ -309,20 +309,13 @@ fn a_reader_that_breaks_on_a_file_refuses_that_file_and_serves_the_next() -> Tes
         told_back.push(match message {
             Message::Refused { id, reason } => (id, reason),
             Message::Readouts { id, readouts } => (id, format!("{} read", readouts.len())),
-            Message::Hello { .. }
-            | Message::Ready(_)
-            | Message::Failed { .. }
-            | Message::Encode { .. }
-            | Message::Vectors { .. }
-            | Message::Rank { .. }
+            Message::Failed { .. }
             | Message::Reading { .. }
             | Message::Part { .. }
-            | Message::Scores { .. }
             | Message::Convert { .. }
             | Message::Draw { .. }
             | Message::Drawn { .. }
             | Message::Undrawn { .. }
-            | Message::Page(_)
             | Message::Bye => (0, "another message".to_owned()),
         });
     }
@@ -350,7 +343,7 @@ fn a_reader_that_breaks_on_a_page_ends_that_call_and_serves_the_next() -> Tested
     serve_by(&mut Cursor::new(wire), &mut to, &mut Brittle::default())?;
     let mut answers = Cursor::new(to);
     let mut told_back = Vec::new();
-    while let Some(message) = receive(&mut answers)? {
+    while let Some(message) = receive::<Message>(&mut answers)? {
         told_back.push(message);
     }
     let undrawn = |id, number, reason: &str| Message::Undrawn { id, number, part: 0, reason: reason.to_owned() };

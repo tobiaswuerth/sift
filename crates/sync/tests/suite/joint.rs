@@ -122,15 +122,19 @@ struct Unnamed {
     inner: Arc<Fake>,
 }
 
-impl sift_encode::Running for Unnamed {
-    fn model(&self) -> &sift_proto::message::Model {
-        self.inner.model()
+impl sift_encode::ModelSeam for Unnamed {
+    fn told(&self) -> sift_encode::ModelTold {
+        self.inner.told()
+    }
+
+    fn standing(&self) -> sift_encode::ModelStanding {
+        self.inner.standing()
     }
 }
 
 impl Encoder for Unnamed {
-    fn tokens(&self, text: &str, query: bool) -> Result<Vec<u32>, sift_encode::WorkerFault> {
-        self.inner.tokens(text, query)
+    fn tokens(&self, text: &str, role: sift_encode::TextRole) -> Result<Vec<u32>, sift_encode::WorkerFault> {
+        self.inner.tokens(text, role)
     }
 
     fn submit(

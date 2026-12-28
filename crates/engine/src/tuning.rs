@@ -3,7 +3,6 @@ use std::time::Duration;
 
 use sift_convert::{CONVERT_DEADLINE, MEMORY_CAP};
 
-pub const MODEL_IDLE: Duration = Duration::from_mins(5);
 pub const ENGINE_IDLE: Duration = Duration::from_mins(5);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -69,7 +68,6 @@ impl LeftOut {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tuning {
-    pub model_idle: Duration,
     pub engine_idle: Duration,
     pub file_patience: Duration,
     pub convert_memory: u64,
@@ -79,7 +77,6 @@ pub struct Tuning {
 impl Default for Tuning {
     fn default() -> Self {
         Self {
-            model_idle: MODEL_IDLE,
             engine_idle: ENGINE_IDLE,
             file_patience: CONVERT_DEADLINE,
             convert_memory: MEMORY_CAP,

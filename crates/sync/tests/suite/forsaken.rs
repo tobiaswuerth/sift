@@ -15,6 +15,7 @@ use sift_testkit::kit::Kit;
 use sift_testkit::meaning::encode;
 use sift_testkit::tree::Tree;
 
+use crate::holding::roomed;
 use crate::numberless::{blank_rows, named, put_void};
 use crate::support::{put, rows, vectors};
 use crate::withheld::{Amid, Lending, amid, leaked, lent_to, synced, unnamed};
@@ -22,6 +23,7 @@ use crate::withheld::{Amid, Lending, amid, leaked, lent_to, synced, unnamed};
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const EVERY: Duration = Duration::from_millis(1);
+const TWO_AT_ONCE: usize = 2;
 
 fn put_long(kit: &Kit) {
     kit.tree.put("long.txt", &format!("{}void", "ferry cargo amber cedar granite\n".repeat(200)));
@@ -75,7 +77,7 @@ fn a_passage_left_out_is_still_named_when_a_file_lost_after_it_starts_the_sync_a
     kit.tree.put("long.txt", &format!("void{}", "\n\nferry cargo amber cedar granite".repeat(2_000)));
     let manner = Manner { pausing_bulk_at: Some(5), numberless: Some("void".to_owned()), ..Manner::default() };
     let fake = Arc::new(Fake::with("m", Manner { most_rows: Some(4), ..manner }));
-    let encoder: Arc<dyn Encoder> = Arc::<Fake>::clone(&fake);
+    let encoder = roomed(&fake, TWO_AT_ONCE);
     let reached = || {
         let files = unnamed(&kit).len();
         if files == 1 {

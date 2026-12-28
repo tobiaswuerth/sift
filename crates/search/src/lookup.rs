@@ -1,19 +1,19 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use sift_core::filter::{Filter, filter};
 use sift_core::num::{far, wide};
 use sift_core::query::{Query, parsed};
-use sift_core::time::{Deadline, Moment};
+use sift_core::time::Moment;
 use sift_index::collection::retried;
 use sift_index::words::Surveyed;
 use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 
 use crate::absent::{Prepared, fitted, prepared, unquoted};
-use crate::answer::{Answer, Hit, LATE, Learned, Missing, Refusal, Request, STEPS, Scope, Timed, check};
-use crate::asked::{Asked, AskedWithin, halfway};
+use crate::answer::{Answer, Hit, Learned, Missing, Refusal, Request, STEPS, Scope, Timed, check};
+use crate::asked::{Asked, AskedWithin};
 use crate::assemble::{Assembling, filled};
 use crate::fuse::{Leg, MEANING, WORDS, fused};
 use crate::gather::{ByWords, Candidate, GATHER, Gathered, gathered};
@@ -21,7 +21,7 @@ use crate::known::Known;
 use crate::lack::Blamed;
 use crate::meaning::meant;
 use crate::rank::ranked;
-use crate::spans::{Spanned, Turned, interleaved, spans};
+use crate::spans::{Turned, interleaved, spans};
 
 #[derive(Clone)]
 struct Attempt {
@@ -67,44 +67,25 @@ struct SearchCall<'a> {
     pool: &'a Pool,
     scopes: &'a [Scope],
     request: &'a Request,
-    deadline: Deadline,
     learned: &'a Learned,
     alone: bool,
 }
 
-pub fn search(
-    pool: &Pool,
-    scopes: &[Scope],
-    request: &Request,
-    deadline: Deadline,
-    learned: &Learned,
-) -> Result<Answer, Refusal> {
-    search_counted(pool, scopes, request, deadline, learned).map(|counted| counted.answer)
+pub fn search(pool: &Pool, scopes: &[Scope], request: &Request, learned: &Learned) -> Result<Answer, Refusal> {
+    search_counted(pool, scopes, request, learned).map(|counted| counted.answer)
 }
 
-pub fn search_beside(
-    pool: &Pool,
-    scopes: &[Scope],
-    request: &Request,
-    deadline: Deadline,
-    learned: &Learned,
-) -> Result<Answer, Refusal> {
-    tried(&SearchCall { pool, scopes, request, deadline, learned, alone: false }).map(|attempt| attempt.answer)
+pub fn search_beside(pool: &Pool, scopes: &[Scope], request: &Request, learned: &Learned) -> Result<Answer, Refusal> {
+    tried(&SearchCall { pool, scopes, request, learned, alone: false }).map(|attempt| attempt.answer)
 }
 
-pub fn search_counted(
-    pool: &Pool,
-    scopes: &[Scope],
-    request: &Request,
-    deadline: Deadline,
-    learned: &Learned,
-) -> Result<Counted, Refusal> {
-    tried(&SearchCall { pool, scopes, request, deadline, learned, alone: true })
+pub fn search_counted(pool: &Pool, scopes: &[Scope], request: &Request, learned: &Learned) -> Result<Counted, Refusal> {
+    tried(&SearchCall { pool, scopes, request, learned, alone: true })
         .map(|attempt| Counted { answer: attempt.answer, counts: attempt.survey })
 }
 
 fn tried(question: &SearchCall<'_>) -> Result<Attempt, Refusal> {
-    let blamed = Blamed { scopes: question.scopes, deadline: question.deadline };
+    let blamed = Blamed { scopes: question.scopes };
     let earlier: RefCell<Option<Attempt>> = RefCell::new(None);
     let attempt = || {
         let Essay { made, wounds } = attempted(question);
@@ -132,25 +113,13 @@ fn loses(earlier: &Attempt, made: &Attempt) -> bool {
     earlier.ran.beyond(made.ran) || (!made.whole && (fewer || earlier.answer.hits.iter().any(lost)))
 }
 
-struct Verdict {
-    notes: Vec<String>,
-    whole: bool,
-}
-
-fn judged(asked: &Asked<'_>, question: &SearchCall<'_>) -> Result<Verdict, Refusal> {
-    let whole = Cell::new(true);
-    let missed = |scope: u32, failure: &Failure| {
-        if matches!(failure, Failure::Late(_)) {
-            whole.set(false);
-        } else {
-            asked.note_unread(scope, failure);
-        }
-    };
-    let known = Known { held: &asked.held, deadline: asked.deadline, alone: question.alone, missed: &missed };
+fn judged(asked: &Asked<'_>, question: &SearchCall<'_>) -> Result<Vec<String>, Refusal> {
+    let missed = |scope: u32, failure: &Failure| asked.note_unread(scope, failure);
+    let known = Known { held: &asked.held, alone: question.alone, missed: &missed };
     let mut notes = asked.filter.as_deref().map_or(Ok(Vec::new()), |filter| known.unheld(filter))?;
     notes.extend(known.unknown(&question.request.fields));
     notes.extend(asked.standing());
-    Ok(Verdict { notes, whole: whole.get() })
+    Ok(notes)
 }
 
 struct Understood {
@@ -175,12 +144,12 @@ struct Preparation<'a> {
 }
 
 fn opened<'a>(question: &SearchCall<'a>) -> Result<Preparation<'a>, Refusal> {
-    let SearchCall { pool, scopes, request, deadline, .. } = *question;
+    let SearchCall { pool, scopes, request, .. } = *question;
     let Understood { phrasings, restriction } = understood(request)?;
     let first = scopes.first().ok_or_else(|| Refusal::Request("there is no collection to search".to_owned()))?;
     let clock = first.collection.clock();
     let started = clock.now();
-    let within = AskedWithin { deadline, phrase_checks: request.phrase_checks, reasons: request.reasons };
+    let within = AskedWithin { phrase_checks: request.phrase_checks, reasons: request.reasons };
     Ok(Preparation { asked: Asked::new(pool, scopes, clock, &within, restriction), phrasings, started })
 }
 
@@ -202,12 +171,11 @@ fn answered(
 ) -> Result<Attempt, Refusal> {
     let SearchCall { request, learned, .. } = *question;
     let clock = asked.clock;
-    let Verdict { mut notes, whole: known } = judged(asked, question)?;
-    let Prepared { queries, absent: mut missing, looked } = prepared(asked, phrasings, &mut notes);
+    let mut notes = judged(asked, question)?;
+    let Prepared { queries, absent: mut missing } = prepared(asked, phrasings, &mut notes);
     let parsed_at = clock.now();
     let words = worded(asked, &queries);
-    let quoted = unquoted(asked, &queries, &words, &missing);
-    missing.extend(quoted.absent);
+    missing.extend(unquoted(asked, &queries, &words, &missing));
     let worded_at = clock.now();
     let meaning = meant(asked, &learned.meaning, &queries, &words);
     let gathered_at = clock.now();
@@ -218,39 +186,28 @@ fn answered(
     notes.extend(words.capped.then(|| capped(request.phrase_checks)));
     notes.extend(meaning.note.into_iter().chain(ranking.note));
     let absent = fitted(missing, request.size.div_euclid(2), &mut notes);
-    let all = words.found.iter().chain(&meaning.found).all(|each| each.whole);
-    let gone_through = known && looked && quoted.looked && order.whole && all;
-    let rounding = Rounding { notes, absent, gone_through };
     let filling = Assembling { asked, queries: &queries, request };
-    let Closed { mut answer, whole } = closed(&filling, &order.turned, rounding);
+    let mut answer = closed(&filling, &order, Rounding { notes, absent });
     let marks = [started, parsed_at, worded_at, meaning.encoded, gathered_at, ranked_at, clock.now()];
     answer.steps = timed(&marks);
     let ran = LegsRun { meaning: meaning.ran, ranking: ranking.ran };
-    Ok(Attempt { answer, survey: asked.survey.surveyed(), whole, ran })
+    Ok(Attempt { answer, survey: asked.survey.surveyed(), whole: asked.unread().is_empty(), ran })
 }
 
 struct Rounding {
     notes: Vec<String>,
     absent: Vec<Missing>,
-    gone_through: bool,
 }
 
-struct Closed {
-    answer: Answer,
-    whole: bool,
-}
-
-fn closed(filling: &Assembling<'_>, turned: &[Turned<'_>], rounding: Rounding) -> Closed {
+fn closed(filling: &Assembling<'_>, turned: &[Turned<'_>], rounding: Rounding) -> Answer {
     let Assembling { asked, request, .. } = *filling;
-    let Rounding { notes, absent, gone_through } = rounding;
+    let Rounding { notes, absent } = rounding;
     let signals = Answer { absent, partial: joined(&notes, asked.unread()), ..Answer::default() };
     let mut answer = filled(filling, turned, request.size.saturating_sub(signals.noted()));
-    let whole = gone_through && answer.partial.is_none();
-    let late = (!whole).then(|| LATE.to_owned());
-    answer.partial = joined(&notes, asked.unread().into_iter().chain(late));
+    answer.partial = joined(&notes, asked.unread());
     answer.absent = signals.absent;
     answer.fit(request.size);
-    Closed { answer, whole: whole && asked.unread().is_empty() }
+    answer
 }
 
 fn joined(notes: &[String], more: impl IntoIterator<Item = String>) -> Option<String> {
@@ -259,16 +216,8 @@ fn joined(notes: &[String], more: impl IntoIterator<Item = String>) -> Option<St
     (!once.is_empty()).then(|| once.join("; "))
 }
 
-struct Arranged<'a> {
-    turned: Vec<Turned<'a>>,
-    whole: bool,
-}
-
-fn ordered<'a>(asked: &'a Asked<'_>, lists: &[Vec<Candidate>]) -> Arranged<'a> {
-    let until = halfway(asked.clock, asked.deadline);
-    let spanned: Vec<Spanned<'a>> = lists.iter().map(|candidates| spans(asked, until, candidates)).collect();
-    let whole = spanned.iter().all(|each| each.whole);
-    Arranged { turned: interleaved(spanned.into_iter().map(|each| each.matched).collect()), whole }
+fn ordered<'a>(asked: &'a Asked<'_>, lists: &[Vec<Candidate>]) -> Vec<Turned<'a>> {
+    interleaved(lists.iter().map(|candidates| spans(asked, candidates)).collect())
 }
 
 fn capped(most: u32) -> String {

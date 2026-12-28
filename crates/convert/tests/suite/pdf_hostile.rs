@@ -5,7 +5,7 @@ use sift_convert::{ConvertFault, Converter, PdfLibrary, Process};
 use sift_core::num::far;
 use sift_core::place::Place;
 use sift_proto::block::Piece;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::readout::{Body, Readout, sound};
 use sift_testkit::converter::read_whole;
 use sift_testkit::seeded::Seeded;

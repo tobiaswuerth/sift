@@ -1,6 +1,3 @@
-use std::time::Duration;
-
-use sift_core::time::Deadline;
 use sift_search::answer::{Learned, Refusal, Request};
 use sift_search::fields::fields;
 use sift_search::nearest::distance;
@@ -26,7 +23,6 @@ fn noted(kit: &Kit, notes: usize) -> Tested {
 }
 
 fn answered(kit: &Kit, filter: Option<&str>, names: &[&str]) -> Result<Option<String>, Refusal> {
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let request = Request {
         queries: vec!["gull".to_owned()],
         size: 1_000,
@@ -34,7 +30,7 @@ fn answered(kit: &Kit, filter: Option<&str>, names: &[&str]) -> Result<Option<St
         fields: names.iter().map(|name| (*name).to_owned()).collect(),
         ..Request::one("", 0)
     };
-    Ok(search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())?.partial)
+    Ok(search(&kit.pool, &kit.scopes(), &request, &Learned::default())?.partial)
 }
 
 fn refused(kit: &Kit, filter: &str) -> Result<String, Box<dyn std::error::Error>> {

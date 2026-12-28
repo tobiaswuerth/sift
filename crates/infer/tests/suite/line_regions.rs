@@ -1,5 +1,6 @@
 use sift_infer::lines::detected::TextLine;
 use sift_infer::lines::region_texts::{RegionText, region_texts};
+use sift_infer::lines::standing::standing;
 use sift_infer::page_regions::PageRegion;
 use sift_testkit::seeded::Seeded;
 
@@ -130,4 +131,15 @@ fn every_word_read_is_written_once_wherever_it_lies() -> Tested {
         assert!(read.is_sorted_by(|one, other| one < other), "{read:?}");
     }
     Ok(())
+}
+
+#[test]
+fn of_two_regions_on_the_same_corners_the_surer_stands_and_the_first_of_equals() {
+    let same = [0.0, 0.0, 90.0, 100.0];
+    let labels = ["text".to_owned()];
+    let ranks =
+        |regions: Vec<PageRegion>| standing(regions, &labels).into_iter().map(|region| region.rank).collect::<Vec<_>>();
+    assert_eq!(ranks(vec![region(same, 0, 0.5), region(same, 1, 0.9)]), [1]);
+    assert_eq!(ranks(vec![region(same, 0, 0.9), region(same, 1, 0.5)]), [0]);
+    assert_eq!(ranks(vec![region(same, 0, 0.7), region(same, 1, 0.7)]), [0]);
 }

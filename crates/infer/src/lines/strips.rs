@@ -1,10 +1,10 @@
 use std::iter;
 
-use crate::fitting::whole;
 use crate::lines::detected::TextLine;
 use crate::lines::grey::GreyPage;
 use crate::lines::sheet::inked;
 use crate::lines::spans::measure;
+use sift_core::num::whole;
 
 pub const STRIP_HEIGHT: usize = 64;
 const STRIP_TALL: f64 = 64.0;

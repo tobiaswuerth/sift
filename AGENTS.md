@@ -1,23 +1,29 @@
 # sift 4
 
-The engine of sift 4: a store of immutable segments under manifests, one pool that balances the stages of a sync, search
-by exact words and by meaning, and a command line, an HTTP and an MCP door over them. Its concept is
+The engine of sift 4: a store of immutable segments under manifests, one pool that balances the stages of a sync, one
+agent that holds the models for every engine of a user, search by exact words and by meaning, and a command line, an
+HTTP and an MCP door over them. Its concept is
 [docs/README.md](docs/README.md): what it must do, the design, the evidence and the order of work.
 [docs/store.md](docs/store.md) names every file a store holds, its owner and when it is deleted.
 
 ## Layout
 
-Crates are layers, each using only those before it: `core` (no I/O), `store`, `index`, `sched`, `proto` (worker
-messages), `start` (process start, memory cap), `tls` (certificates: whom a connection trusts and what a door shows),
-`reach` (the outgoing connection: an address reached under one deadline, one bounded HTTP exchange), `convert` (the
-convert worker: a file in, its documents out; the only user of the libraries for zip, mail and PDF), `model` (model
-folder, tokenizer), `fetch` (a provided package by its name, over HTTPS, checked and resumable), `infer` (the session
-runtime, the packer, the `sift-model` program, the only user of `ort`), `encode` (the engine's side of a worker),
-`sync`, `search`, `engine` (home, collections, background syncs, model slots, remote engines), `serve` (the doors: HTTP,
-MCP, their JSON, the client), `cli`. `testkit` holds the fakes and the reference scorer that tests share. A model runs
-through ONNX Runtime 1.32.0 (`session.rs` holds that seam) on the CPU, CUDA, TensorRT or the RTX provider; the gate
-builds and tests the CPU form. `sift-model pack` builds a package from a published model, and `sift-model engine` its
-TensorRT engine.
+Crates are layers, each using only those before it: `core` (no I/O), `plan` (the planner of the models, no I/O: which
+model lies on which device and when it leaves, the ledger of a device's memory, the sizes of calls, what counts as
+hung), `store`, `index`, `sched`, `proto` (the messages between engine, agent, model worker and convert worker), `start`
+(process start, memory cap), `tls` (certificates: whom a connection trusts and what a door shows), `reach` (the outgoing
+connection: an address reached under one deadline, one bounded HTTP exchange), `convert` (the convert worker: a file in,
+its documents out; the only user of the libraries for zip, mail and PDF), `model` (model folder, tokenizer, what a model
+costs on a device), `fetch` (a provided package by its name, over HTTPS, checked and resumable), `infer` (the session
+runtime, the packer, the `sift-model` program, which without a command is a model worker; the only user of `ort`),
+`encode` (the engine's side of the agents: the links and the seam a sync or a search calls a model through), `agent`
+(one agent a user and machine: it starts the model workers, holds the models as the planner says and serves every engine
+of that user), `sync`, `search`, `engine` (home, collections, background syncs, the models an engine uses, remote
+engines), `serve` (the doors: HTTP, MCP, their JSON, the client; and how an engine finds, starts and ends the agent,
+with the shelf that fetches a model's files), `cli`. `testkit` holds the fakes and the reference scorer that tests
+share. A model runs through ONNX Runtime 1.32.0 (`session.rs` holds that seam) on the CPU, CUDA,
+TensorRT or the RTX provider; the gate builds and tests the CPU form. `sift-model pack` builds a package from a
+published model, and `sift-model engine` its TensorRT engine.
 
 ## Gate
 
@@ -85,10 +91,12 @@ interface is recorded in `proof/api/<crate>.txt`, its tests with their helpers a
 `proof/expectations/<crate>.txt`. Only the reviewer changes them and records them again (`cargo xtask seal`, `api`,
 `sign`), saying why in the commit. A place that needs a leave (a wait without a deadline, a swallowed error, a field
 without a bound) stands in `xtask/src/allowed.rs`, `xtask/src/unbounded.rs`, `xtask/src/unbounded_above.rs` or
-`xtask/src/sized.rs` with its reason and the hash of the code that the reason rests on, and lapses when that code
-changes. To renew an entry, read its reason against the code as it is now, mend the code or the reason where it no
-longer holds, put in the hash the fault prints and run `cargo xtask seal`. In a reason a function is written with its
-brackets or in backticks and a constant in capitals, so that the entry follows them.
+`xtask/src/sized.rs` (for the planner, the models, the worker, the links and the agent in `xtask/src/allowed_models.rs`
+and `xtask/src/unbounded_models.rs`, for the worker protocol in `xtask/src/unbounded_talks.rs`) with its reason and the
+hash of the code that the reason rests on, and lapses when that code changes. To renew an entry, read its reason against
+the code as it is now, mend the code or the reason where it no longer holds, put in the hash the fault prints and run
+`cargo xtask seal`. In a reason a function is written with its brackets or in backticks and a constant in capitals, so
+that the entry follows them.
 
 The guard holds sub-agents to this. `.claude/settings.local.json` runs it before and after every tool call, from the
 copy that `cargo xtask seal` places in the git folder from the main checkout, and a call is refused where the guard
@@ -266,7 +274,7 @@ Those that no code holds, by the owner unless marked. What was decided and built
 `docs/scope.md`; what is owed is in the issues; the list as it stood before 2026-12-26 is in this file's history.
 
 - **Scope:** sift 4 serves the five musts of `docs/README.md`, and what sift 3 held beyond them stays out unless a test
-  named in `docs/scope.md` admits it. Remote workers and remote collections stay; no graphical interface; no Python
+  named in `docs/scope.md` admits it. Remote agents and remote collections stay; no graphical interface; no Python
   anywhere. sift reads files with readers of its own and hands none to a library that reads many formats for it; the
   older binary Office formats, HEIC pictures, Outlook data files, 7z and rar are not read for the time being (#398).
 - **Where it lives:** the public branch v4 of the sift repository on GitHub, beside sift 3 on its default branch. v4
@@ -300,6 +308,19 @@ Those that no code holds, by the owner unless marked. What was decided and built
 - **What a person is told:** whatever matters to the person is said, in one line. A command that did what was asked
   ends with success and names what it cut off or left undone, as `sift serve` does after `sift stop`; a failure is for
   a fault.
+- **Where models run:** one agent a user and machine holds every model and decides alone what lies on which device; an
+  engine holds none. Kinds of work are weighed alike, by the work done in the time: what is quick goes first and long
+  work comes last without holding anything up. A model stays five minutes at first, then as long as the gaps between
+  searches say, and leaves at once when its memory is wanted; the system's file cache is the only copy in main memory.
+  Models run through ONNX Runtime alone, with no native code of the project's own, and users on macOS are kept in mind.
+- **Documents enter once:** a document with pages to read is held until every page is read or refused and then enters
+  the store in one step; that such a document takes longer is accepted, since a whole store is synced anyway and the
+  long-running documents gather at the end (2026-12-27; the next stage of the rework).
+- **No fixed limits:** where a measurement can decide, no limit or timeout is written into the code. A search has no
+  budget and is never cut short for time. A fixed threshold stands only against what no longer answers: a worker, an
+  agent or a load that gives no sign of life is taken for hung and ended.
+- **Tests of the gate and of speed:** a test of the gate is functional, deterministic and reliable; what measures speed
+  is advisory, runs apart and fails no bar.
 - **Models:** every model is provided by the project as a package on Hugging Face, under the owner's account. The
   reviewer uploads a package as private once its model is fixed, and it becomes public on the owner's word. A user packs
   nothing, and the project publishes no engine bound to a GPU.

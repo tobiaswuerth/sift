@@ -11,6 +11,7 @@ pub enum Unanswered {
     Unwritten(String),
     Hushed,
     Late,
+    Silent,
     Gone(String),
     Foreign(String),
     Overlong(String),
@@ -33,8 +34,4 @@ pub(crate) fn unanswered(error: &hyper::Error) -> Unanswered {
     } else {
         Unanswered::Foreign(said)
     }
-}
-
-pub(crate) fn unread(error: &(dyn Error + Send + Sync + 'static)) -> Unanswered {
-    error.downcast_ref::<hyper::Error>().map_or_else(|| Unanswered::Overlong(error.to_string()), unanswered)
 }

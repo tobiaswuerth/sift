@@ -8,7 +8,7 @@ use sift_convert::{ConvertFault, GivePage, PageDrawer};
 use sift_core::held::locked;
 use sift_core::num::at;
 use sift_core::page::PageView;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::page::{DrawnPage, PIXEL_BYTES, PagesWanted};
 use sift_sync::{Drawers, OpenDrawer};
 

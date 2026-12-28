@@ -1,5 +1,6 @@
-use sift_core::num::at;
-use sift_encode::{Encoder, WorkerFault};
+use std::collections::VecDeque;
+
+use sift_encode::{CallShape, Encoder, TextRole, WorkerFault};
 
 use crate::pass::directed;
 
@@ -7,23 +8,78 @@ pub const CONTROL: &str = "Plain sentences like this one have a vector in every 
 
 pub type Judged = Option<Vec<f32>>;
 
-fn beside_a_control(encoder: &dyn Encoder) -> usize {
-    at(encoder.model().most_rows).saturating_sub(1).max(1)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CallCut {
+    pub kept: usize,
+    pub vouched: bool,
 }
 
-pub fn accompanied(encoder: &dyn Encoder, rows: &[Vec<u32>]) -> Result<Vec<Vec<u32>>, WorkerFault> {
-    let control = encoder.tokens(CONTROL, false)?;
-    let parts = rows.chunks(beside_a_control(encoder));
-    Ok(parts.flat_map(|part| part.iter().chain([&control])).cloned().collect())
+#[derive(Debug, PartialEq, Eq)]
+pub struct Controlled {
+    pub rows: Vec<Vec<u32>>,
+    pub cut: CallCut,
+}
+
+pub struct Unasked {
+    rows: VecDeque<Vec<u32>>,
+    control: Option<Vec<u32>>,
+    bare: bool,
+}
+
+pub fn control(encoder: &dyn Encoder) -> Result<Vec<u32>, WorkerFault> {
+    encoder.tokens(CONTROL, TextRole::Passage)
+}
+
+impl Unasked {
+    #[must_use]
+    pub fn new(rows: Vec<Vec<u32>>, control: Option<Vec<u32>>) -> Self {
+        Self { rows: rows.into(), control, bare: false }
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_empty() && !self.bare
+    }
+
+    fn fitting(&self, shape: CallShape, beside: &[u32]) -> usize {
+        let extra = usize::from(!beside.is_empty());
+        let mut reach = beside.len();
+        let admitted = |(taken, row): &(usize, &Vec<u32>)| {
+            reach = reach.max(row.len());
+            shape.admits(taken.saturating_add(1).saturating_add(extra), reach)
+        };
+        self.rows.iter().enumerate().take_while(admitted).count()
+    }
+
+    #[must_use]
+    pub fn call(&self, shape: CallShape) -> Controlled {
+        let taken = |count: usize| self.rows.iter().take(count).cloned();
+        let Some(control) = &self.control else {
+            let kept = self.fitting(shape, &[]).max(1).min(self.rows.len());
+            return Controlled { rows: taken(kept).collect(), cut: CallCut { kept, vouched: false } };
+        };
+        if self.bare {
+            return Controlled { rows: vec![control.clone()], cut: CallCut { kept: 0, vouched: true } };
+        }
+        match self.fitting(shape, control) {
+            0 => Controlled { rows: taken(1).collect(), cut: CallCut { kept: self.rows.len().min(1), vouched: false } },
+            kept => Controlled {
+                rows: taken(kept).chain([control.clone()]).collect(),
+                cut: CallCut { kept, vouched: true },
+            },
+        }
+    }
+
+    pub fn pass(&mut self, cut: CallCut) {
+        self.rows.drain(..cut.kept.min(self.rows.len()));
+        self.bare = self.control.is_some() && !cut.vouched;
+    }
 }
 
 #[must_use]
-pub fn vouched(encoder: &dyn Encoder, judged: &[Judged], width: usize) -> Option<Vec<Judged>> {
-    let mut vouched = Vec::with_capacity(judged.len());
-    for part in judged.chunks(beside_a_control(encoder).saturating_add(1)) {
-        let (control, rows) = part.split_last()?;
-        control.as_ref().and_then(|control| directed(control, width))?;
-        vouched.extend_from_slice(rows);
-    }
-    Some(vouched)
+pub fn vouched(mut answered: Vec<Judged>, kept: usize, width: usize) -> Option<Vec<Judged>> {
+    let sound = |control: &Judged| control.as_ref().is_some_and(|control| directed(control, width).is_some());
+    let whole = answered.get(kept..)?.iter().all(sound);
+    answered.truncate(kept);
+    whole.then_some(answered)
 }

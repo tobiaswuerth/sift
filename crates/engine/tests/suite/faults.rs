@@ -33,8 +33,11 @@ fn a_store_failure_that_refuses_is_refused_and_any_other_failed() {
 
 #[test]
 fn a_worker_fault_is_a_failure_with_its_words() {
-    let fault = Fault::from(WorkerFault::Late(Duration::from_millis(250)));
-    assert_eq!(fault, Fault::Failed("the model worker did not answer within 250 ms".to_owned()));
+    let ended = Fault::from(WorkerFault::Ended("the model worker ended".to_owned()));
+    assert_eq!(ended, Fault::Failed("the model worker ended".to_owned()));
+    let unreached = Fault::from(WorkerFault::Unreachable("no agent listens".to_owned()));
+    assert_eq!(unreached, Fault::Unreachable("no agent listens".to_owned()));
+    assert_eq!(Fault::from(WorkerFault::Crowded), Fault::Failed(sift_encode::CROWDED.to_owned()));
 }
 
 #[test]

@@ -1,12 +1,11 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use sift_core::held::locked;
 use sift_core::num::wide;
-use sift_encode::{Encoder, Running, Submitted, Urgency, WorkerFault};
+use sift_encode::{Encoder, ModelSeam, ModelStanding, ModelTold, Submitted, TextRole, Urgency, WorkerFault};
 use sift_index::collection::Collection;
 use sift_index::scan::covered;
-use sift_proto::message::Model;
 use sift_sync::Heard;
 use sift_sync::merge::due_join;
 use sift_testkit::encoder::Fake;
@@ -34,19 +33,26 @@ struct Followed {
     collection: Arc<Collection>,
     published: Arc<Published>,
     rounds: Arc<AtomicU64>,
+    with_it: Arc<AtomicUsize>,
     fed: Mutex<usize>,
     at_the_last: Mutex<Vec<Holding>>,
 }
 
-impl Running for Followed {
-    fn model(&self) -> &Model {
-        self.inner.model()
+impl ModelSeam for Followed {
+    fn told(&self) -> ModelTold {
+        self.inner.told()
+    }
+
+    fn standing(&self) -> ModelStanding {
+        let standing = self.inner.standing();
+        let roomy = self.with_it.load(Ordering::SeqCst) < WITH_THE_MODEL;
+        ModelStanding { roomy, ..standing }
     }
 }
 
 impl Encoder for Followed {
-    fn tokens(&self, text: &str, query: bool) -> Result<Vec<u32>, WorkerFault> {
-        self.inner.tokens(text, query)
+    fn tokens(&self, text: &str, role: TextRole) -> Result<Vec<u32>, WorkerFault> {
+        self.inner.tokens(text, role)
     }
 
     fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault> {
@@ -60,7 +66,14 @@ impl Encoder for Followed {
             *locked(&self.at_the_last) = holdings(&self.collection);
         }
         drop(fed);
-        self.inner.submit(rows, urgency)
+        let pending = self.inner.submit(rows, urgency)?;
+        self.with_it.fetch_add(1, Ordering::SeqCst);
+        let with_it = Arc::clone(&self.with_it);
+        Ok(Submitted::new(move || {
+            let answered = pending.finish();
+            with_it.fetch_sub(1, Ordering::SeqCst);
+            answered
+        }))
     }
 }
 
@@ -85,6 +98,7 @@ fn as_the_last_passage_is_encoded_no_segment_owes_a_fold_but_those_with_the_mode
         collection: Arc::clone(&kit.collection),
         published: Arc::clone(published),
         rounds: Arc::clone(&rounds),
+        with_it: Arc::default(),
         fed: Mutex::default(),
         at_the_last: Mutex::default(),
     });

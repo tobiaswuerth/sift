@@ -13,7 +13,6 @@ const PHRASES_BEHIND: &str = ", and the phrases quoted behind them were not appl
 pub(crate) struct Prepared {
     pub(crate) queries: Vec<Arc<Query>>,
     pub(crate) absent: Vec<Missing>,
-    pub(crate) looked: bool,
 }
 
 pub(crate) fn prepared(asked: &Asked<'_>, mut phrasings: Vec<Query>, notes: &mut Vec<String>) -> Prepared {
@@ -31,26 +30,21 @@ pub(crate) fn prepared(asked: &Asked<'_>, mut phrasings: Vec<Query>, notes: &mut
         ));
     }
     let mut told = Expanded::default();
-    let looked = expand(asked, &mut phrasings, &mut told).is_ok();
+    expand(asked, &mut phrasings, &mut told);
     notes.extend(told.notes);
     if asked.lacking {
         told.absent.clear();
     }
-    Prepared { queries: phrasings.into_iter().map(Arc::new).collect(), absent: told.absent, looked }
+    Prepared { queries: phrasings.into_iter().map(Arc::new).collect(), absent: told.absent }
 }
 
 const fn empty(found: &Gathered) -> bool {
-    found.whole && !found.faulted && found.candidates.is_empty()
+    !found.faulted && found.candidates.is_empty()
 }
 
-pub(crate) struct PhraseLook {
-    pub(crate) absent: Vec<Missing>,
-    pub(crate) looked: bool,
-}
-
-pub(crate) fn unquoted(asked: &Asked<'_>, queries: &[Arc<Query>], words: &ByWords, named: &[Missing]) -> PhraseLook {
+pub(crate) fn unquoted(asked: &Asked<'_>, queries: &[Arc<Query>], words: &ByWords, named: &[Missing]) -> Vec<Missing> {
     if asked.lacking {
-        return PhraseLook { absent: Vec::new(), looked: true };
+        return Vec::new();
     }
     let words_named: BTreeSet<&str> = named.iter().map(|held| held.word.as_str()).collect();
     let is_named = |word: &String| words_named.contains(word.as_str());
@@ -58,18 +52,12 @@ pub(crate) fn unquoted(asked: &Asked<'_>, queries: &[Arc<Query>], words: &ByWord
     let quoted = in_vain.flat_map(|(query, _)| &query.phrases).filter(|phrase| !phrase.iter().any(is_named));
     let mut met = BTreeSet::new();
     let phrases: Vec<&Vec<String>> = quoted.filter(|phrase| met.insert(*phrase)).collect();
-    let mut unfound = PhraseLook { absent: Vec::new(), looked: true };
-    for (number, some) in phrases.chunks(MOST_PHRASINGS).enumerate() {
-        if number > 0 && asked.late() {
-            unfound.looked = false;
-            break;
-        }
+    let mut unfound = Vec::new();
+    for some in phrases.chunks(MOST_PHRASINGS) {
         let sought: Vec<Arc<Query>> = some.iter().map(|phrase| Arc::new(probe(phrase))).collect();
         let answered = gathered(asked, &sought, None);
-        unfound.looked &= answered.found.iter().all(|found| found.whole);
         let nowhere = some.iter().zip(&answered.found).filter(|(_, found)| empty(found));
-        let missing = nowhere.map(|(phrase, _)| Missing { word: format!("\"{}\"", phrase.join(" ")), nearest: None });
-        unfound.absent.extend(missing);
+        unfound.extend(nowhere.map(|(phrase, _)| Missing { word: format!("\"{}\"", phrase.join(" ")), nearest: None }));
     }
     unfound
 }

@@ -2,7 +2,7 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use sift_core::page::PageView;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::page::PagesWanted;
 use sift_testkit::drawer::{DrawLot, DrawerFake, drawers, late};
 

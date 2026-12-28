@@ -97,7 +97,7 @@ struct Running {
     away: Arc<AtomicBool>,
 }
 
-fn running(chosen: Options) -> Result<Running, Box<dyn std::error::Error>> {
+fn running(chosen: impl FnOnce(&Rig) -> Options) -> Result<Running, Box<dyn std::error::Error>> {
     let rig = Rig::new()?;
     rig.add("notes", &rig.folder("notes", &[("a.md", "amber")])?)?;
     let armed: Arc<Mutex<Option<(Beside, Event)>>> = Arc::default();
@@ -106,7 +106,7 @@ fn running(chosen: Options) -> Result<Running, Box<dyn std::error::Error>> {
     let files =
         Interrupted { inner: Disk::from(Arc::clone(&clock)), away: Arc::clone(&away), armed: Arc::clone(&armed) };
     let home = Home::new(&rig.home.folder, Arc::new(files), clock);
-    let engine = Arc::new(Engine::open(home, chosen, Arc::new(Unplugged))?);
+    let engine = Arc::new(Engine::open(home, chosen(&rig), Arc::new(Unplugged))?);
     Ok(Running { rig, engine, armed, away })
 }
 
@@ -146,7 +146,7 @@ impl Running {
 #[test]
 fn settings_that_change_while_a_call_reads_them_are_taken_whole_and_as_they_are_now() -> Tested {
     for when in [Beside::BeforeTheRead, Beside::AfterTheRead] {
-        let running = running(options())?;
+        let running = running(options)?;
         assert_eq!(running.names()?, ["notes"]);
         let mail = running.rig.folder("mail", &[("b.md", "beryl")])?;
         let (home, engine) = (running.rig.home.clone(), Arc::clone(&running.engine));
@@ -169,7 +169,7 @@ fn settings_that_change_while_a_call_reads_them_are_taken_whole_and_as_they_are_
 
 #[test]
 fn a_running_engine_keeps_what_it_holds_while_its_settings_cannot_be_read() -> Tested {
-    let running = running(options())?;
+    let running = running(options)?;
     sync(&running.engine, &[], Wait::Words)?;
     let settings = running.settings()?;
     let cut = settings.get(..settings.len().saturating_sub(3)).ok_or("most of the settings")?;
@@ -191,7 +191,7 @@ fn a_running_engine_keeps_what_it_holds_while_its_settings_cannot_be_read() -> T
 
 #[test]
 fn settings_without_a_collection_say_so_in_the_file_and_are_no_fault() -> Tested {
-    let running = running(options())?;
+    let running = running(options)?;
     running.rig.configure(|config| config.collections.clear())?;
     assert_eq!(status(&running.engine)?.config, None);
     let emptied = running.settings()?;
@@ -210,9 +210,7 @@ fn settings_without_a_collection_say_so_in_the_file_and_are_no_fault() -> Tested
 #[test]
 fn a_collection_added_again_while_its_sync_still_runs_goes_on_with_the_store_that_sync_writes() -> Tested {
     let gate = Gate::closed();
-    let mut chosen = options();
-    chosen.starter = gated("sift-sync", Arc::clone(&gate));
-    let running = running(chosen)?;
+    let running = running(|rig| Options { starter: gated("sift-sync", Arc::clone(&gate)), ..options(rig) })?;
     running.engine.call(&syncing(&["notes"], Wait::Nothing))?;
     running.rig.configure(|config| config.collections.clear())?;
     assert_eq!(running.names()?, Vec::<String>::new());
@@ -233,9 +231,7 @@ fn a_collection_added_again_while_its_sync_still_runs_goes_on_with_the_store_tha
 #[test]
 fn a_removed_collection_lets_go_of_its_store_once_its_sync_has_ended() -> Tested {
     let gate = Gate::closed();
-    let mut chosen = options();
-    chosen.starter = gated("sift-sync", Arc::clone(&gate));
-    let running = running(chosen)?;
+    let running = running(|rig| Options { starter: gated("sift-sync", Arc::clone(&gate)), ..options(rig) })?;
     running.engine.call(&syncing(&["notes"], Wait::Nothing))?;
     running.rig.configure(|config| config.collections.clear())?;
     assert_eq!((running.names()?.len(), running.held()), (0, true));
@@ -248,7 +244,7 @@ fn a_removed_collection_lets_go_of_its_store_once_its_sync_has_ended() -> Tested
 
 #[test]
 fn whatever_lies_among_the_stores_is_listed_and_costs_the_status_nothing_else() -> Tested {
-    let running = running(options())?;
+    let running = running(options)?;
     sync(&running.engine, &[], Wait::Words)?;
     let stores = running.rig.home.store("notes").parent().ok_or("the stores")?.to_path_buf();
     fs::write(stores.join("desktop.ini"), "[ViewState]")?;
@@ -265,7 +261,7 @@ fn whatever_lies_among_the_stores_is_listed_and_costs_the_status_nothing_else() 
 
 #[test]
 fn a_running_engine_keeps_what_it_holds_though_its_settings_are_gone_and_a_foreign_file_lies_beside() -> Tested {
-    let running = running(options())?;
+    let running = running(options)?;
     sync(&running.engine, &[], Wait::Words)?;
     let settings = running.settings()?;
     fs::write(running.rig.home.folder.join(".sift.toml.swp"), "an editor's own")?;
@@ -273,7 +269,7 @@ fn a_running_engine_keeps_what_it_holds_though_its_settings_are_gone_and_a_forei
     let shown = status(&running.engine)?;
     let lost = shown.config.ok_or("a fault")?;
     assert_eq!((shown.collections.len(), lost.contains("sift.toml: is missing: "), running.held()), (1, true, true));
-    let opened = Engine::open(running.rig.home.clone(), options(), Arc::new(Unplugged)).err();
+    let opened = Engine::open(running.rig.home.clone(), options(&running.rig), Arc::new(Unplugged)).err();
     assert!(opened.is_none_or(|fault| !fault.to_string().contains("it is no sift 4 home")));
     running.written(&settings)?;
     assert_eq!((running.names()?, status(&running.engine)?.config), (vec!["notes".to_owned()], None));
@@ -301,9 +297,7 @@ fn a_collection_that_is_away_while_its_sync_runs_comes_back_to_its_store_and_its
     };
     for (away, advised) in [(Away::Removed, 1), (Away::At(Origin::Remote(remote)), 0), (Away::AroundTheHome, 0)] {
         let gate = Gate::closed();
-        let mut chosen = options();
-        chosen.starter = gated("sift-sync", Arc::clone(&gate));
-        let running = running(chosen)?;
+        let running = running(|rig| Options { starter: gated("sift-sync", Arc::clone(&gate)), ..options(rig) })?;
         let (around, home) = (matches!(away, Away::AroundTheHome), running.rig.dir.path().to_path_buf());
         running.engine.call(&syncing(&["notes"], Wait::Nothing))?;
         running.rig.configure(|config| {
@@ -320,7 +314,7 @@ fn a_collection_that_is_away_while_its_sync_runs_comes_back_to_its_store_and_its
         let refused = listed(&running.engine)?.iter().filter_map(|one| one.fault.as_deref()).any(overlapping);
         assert_eq!(refused, around, "a folder around the home is refused");
         assert!(told.iter().all(|fault| !fault.contains("delete the folder")), "{told:?}");
-        running.rig.configure(|config| config.tuning.model_idle = Duration::from_mins(7))?;
+        running.rig.configure(|config| config.tuning.engine_idle = Duration::from_mins(7))?;
         assert!(running.held(), "the sync still writes the store");
         running.rig.add("notes", &running.rig.dir.path().join("data").join("notes"))?;
         let back = listed(&running.engine)?;
@@ -333,7 +327,7 @@ fn a_collection_that_is_away_while_its_sync_runs_comes_back_to_its_store_and_its
 
 #[test]
 fn a_collection_whose_folder_holds_sifts_own_home_is_shown_with_the_reason_and_never_read() -> Tested {
-    let running = running(options())?;
+    let running = running(options)?;
     let around = running.rig.dir.path().to_path_buf();
     running.rig.add("all", &around)?;
     let all = listed(&running.engine)?;
@@ -346,7 +340,7 @@ fn a_collection_whose_folder_holds_sifts_own_home_is_shown_with_the_reason_and_n
 
 #[test]
 fn a_collection_whose_folder_cannot_be_looked_at_is_served_from_its_store() -> Tested {
-    let running = running(options())?;
+    let running = running(options)?;
     sync(&running.engine, &[], Wait::Words)?;
     let moved = running.rig.dir.path().join("a|b");
     running.rig.configure(|config| drop(config.collections.insert("notes".to_owned(), Origin::Folder(moved))))?;
@@ -381,7 +375,7 @@ fn a_collection_added_or_removed_while_a_status_is_gathered_has_its_store_not_of
 
 #[test]
 fn a_running_engine_whose_whole_home_is_out_of_reach_keeps_what_it_holds() -> Tested {
-    let running = running(options())?;
+    let running = running(options)?;
     sync(&running.engine, &[], Wait::Words)?;
     running.away.store(true, Ordering::SeqCst);
     let shown = status(&running.engine)?;

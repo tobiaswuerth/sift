@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use sift_engine::config::{Config, Origin, Remote, Secret, WorkerAt, check_name};
+use sift_engine::config::{AgentNamed, Config, Origin, Remote, Secret, check_name};
 use sift_engine::door::Door;
 use sift_engine::fault::Fault;
 use sift_engine::settings::table::listed;
@@ -15,15 +15,15 @@ fn refused(name: &str) -> Result<String, Box<dyn std::error::Error>> {
 }
 
 #[test]
-fn a_worker_written_as_token_at_address_is_read_and_written_back() -> Tested {
-    let worker = WorkerAt::parse("secret@127.0.0.1:4000")?;
-    assert_eq!((worker.token.as_str(), worker.address.as_str()), ("secret", "127.0.0.1:4000"));
-    assert_eq!(worker.written(), "secret@127.0.0.1:4000");
+fn an_agent_written_as_token_at_address_is_read_and_written_back() -> Tested {
+    let agent = AgentNamed::parse("secret@127.0.0.1:4000")?;
+    assert_eq!((agent.token.as_str(), agent.address.as_str()), ("secret", "127.0.0.1:4000"));
+    assert_eq!(agent.written(), "secret@127.0.0.1:4000");
     Ok(())
 }
 
 #[test]
-fn a_worker_without_a_token_or_an_address_is_refused_with_the_form_to_write() -> Tested {
+fn an_agent_without_a_token_or_an_address_is_refused_with_the_form_to_write() -> Tested {
     let cases = [
         ("host:1", "host:1"),
         ("a-token:host:1", "redacted"),
@@ -35,8 +35,8 @@ fn a_worker_without_a_token_or_an_address_is_refused_with_the_form_to_write() ->
         ("pa@ss@", "redacted@"),
     ];
     for (written, shown) in cases {
-        let fault = WorkerAt::parse(written).err().ok_or("a fault")?;
-        let wanted = format!("`{shown}` names no worker: write it as token@host:port");
+        let fault = AgentNamed::parse(written).err().ok_or("a fault")?;
+        let wanted = format!("`{shown}` names no agent: write it as token@host:port");
         assert_eq!(fault, Fault::Refused(wanted));
     }
     Ok(())
@@ -95,13 +95,13 @@ fn no_printed_form_of_a_configuration_holds_a_token() -> Tested {
         collection: "shared".to_owned(),
         certificate: None,
     };
-    let worker = WorkerAt::parse(&format!("{secret}@127.0.0.1:4000"))?;
+    let agent = AgentNamed::parse(&format!("{secret}@127.0.0.1:4000"))?;
     let door = Door { address: "127.0.0.1:7000".to_owned(), token: Secret::new(secret), mark: None };
-    let mut config = Config { worker: Some(worker.clone()), ranker_worker: Some(worker.clone()), ..Config::default() };
+    let mut config = Config { agent: Some(agent.clone()), ..Config::default() };
     config.collections.insert("team".to_owned(), Origin::Remote(remote.clone()));
     let printed = [
         format!("{remote:?}"),
-        format!("{worker:?}"),
+        format!("{agent:?}"),
         format!("{door:?}"),
         format!("{config:?}"),
         Secret::new(secret).to_string(),
@@ -116,10 +116,10 @@ fn no_printed_form_of_a_configuration_holds_a_token() -> Tested {
 
 #[test]
 fn a_token_that_holds_an_at_sign_is_read_whole_and_never_shown() -> Tested {
-    let worker = WorkerAt::parse("pa@ss@gpu:7000")?;
-    assert_eq!((worker.token.as_str(), worker.address.as_str()), ("pa@ss", "gpu:7000"));
-    assert_eq!(WorkerAt::parse(&worker.written())?, worker);
-    let config = Config { worker: Some(worker), ..Config::default() };
+    let agent = AgentNamed::parse("pa@ss@gpu:7000")?;
+    assert_eq!((agent.token.as_str(), agent.address.as_str()), ("pa@ss", "gpu:7000"));
+    assert_eq!(AgentNamed::parse(&agent.written())?, agent);
+    let config = Config { agent: Some(agent), ..Config::default() };
     let shown: Vec<String> = listed(&config).into_iter().filter(|one| !one.default).map(|one| one.value).collect();
     assert_eq!(shown, ["redacted@gpu:7000"]);
     Ok(())

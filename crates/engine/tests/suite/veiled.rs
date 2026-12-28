@@ -1,12 +1,11 @@
 use std::fs;
 use std::sync::Arc;
-use std::time::Duration;
 
 use sift_engine::access::{Granted, Rights};
-use sift_engine::call::{Call, Searched, Wait};
+use sift_engine::call::{Call, Wait};
 use sift_engine::config::{ModelChoice, Origin, Remote, Secret};
 use sift_engine::engine::{Engine, call_with};
-use sift_engine::far::Far;
+use sift_engine::far::{CallWait, Far};
 use sift_engine::fault::Fault;
 use sift_engine::home::CONFIG;
 use sift_engine::reply::{LeftUndone, ModelStatus, Reply};
@@ -15,9 +14,10 @@ use sift_store::publish::publish;
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::VPN;
+use sift_testkit::scripted::WorkerScript;
 use sift_testkit::worker::Serving;
 
-use crate::rig::{PATIENCE, Rig, Tested, modelled, reading, searched, searching, settled, sync, syncing};
+use crate::rig::{Rig, Tested, modelled, reading, searched, searching, served_by, settled, sync, syncing};
 use crate::tokens::granted;
 
 const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";
@@ -27,7 +27,7 @@ struct Barred {
 }
 
 impl Far for Barred {
-    fn call(&self, _remote: &Remote, _call: &Call, _patience: Duration) -> Result<Reply, Fault> {
+    fn call(&self, _remote: &Remote, _call: &Call, _wait: CallWait) -> Result<Reply, Fault> {
         Err(Fault::Refused(self.said.clone()))
     }
 }
@@ -180,16 +180,16 @@ fn why_a_model_refused_a_question_is_told_here_and_not_to_a_token() -> Tested {
     let rig = Rig::new()?;
     let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
     rig.add("notes", &folder)?;
-    let front = rig.model()?;
-    let sound = Serving::start(front, "tok", "m")?;
-    rig.serve(&format!("tok@{}", sound.address))?;
+    rig.model()?;
+    let sound = Serving::start("tok", Fake::new("m"))?;
+    served_by(&rig, &sound)?;
     let engine = rig.engine()?;
     let synced = sync(&engine, &["notes"], Wait::Meaning)?;
     assert_eq!(synced.first().map(|one| (one.encoded > 0, one.fault.clone())), Some((true, None)));
     settled(&engine);
-    let mute = Serving::with(front, "tok", Fake::with("m", Manner { mute: true, ..Manner::default() }))?;
-    rig.serve(&format!("tok@{}", mute.address))?;
-    let asked = Call::Search(Searched { deadline: Some(PATIENCE), ..searched(&["vpn"], &["notes"], 4_000) });
+    let mute = Serving::with("tok", WorkerScript::new(Fake::with("m", Manner { mute: true, ..Manner::default() })))?;
+    served_by(&rig, &mute)?;
+    let asked = Call::Search(searched(&["vpn"], &["notes"], 4_000));
     engine.call(&asked)?;
     modelled(&engine, |model| matches!(model, ModelStatus::Ready { .. }));
     let reach = granted(&rig, "wide", &["notes"], Rights { sync: false })?;
@@ -199,7 +199,10 @@ fn why_a_model_refused_a_question_is_told_here_and_not_to_a_token() -> Tested {
         other => Some(format!("{other:?}")),
     };
     let whole = told(&Granted::Everything).ok_or("a note")?;
-    assert!(whole.starts_with(&format!("{refused} (")) && whole.contains("something else than vectors"), "{whole}");
+    assert!(
+        whole.starts_with(&format!("{refused} (")) && whole.contains("something else than one vector for each row"),
+        "{whole}"
+    );
     assert_eq!(told(&reach).as_deref(), Some(refused));
     Ok(())
 }

@@ -1,16 +1,12 @@
 use std::fs;
 use std::sync::Arc;
-use std::time::Duration;
 
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Wait;
 use sift_engine::engine::Engine;
-use sift_engine::reply::{ModelStatus, Synced};
-use sift_engine::tuning::{MODEL_IDLE, Readable};
-use sift_testkit::worker::Serving;
+use sift_engine::reply::Synced;
+use sift_engine::tuning::Readable;
 
-use crate::rig::{
-    Rig, Tested, Unplugged, answered, converter_program, modelled, options, places, searching, settled, sync,
-};
+use crate::rig::{Rig, Tested, Unplugged, answered, converter_program, options, places, searching, sync};
 
 const COMMENT_BYTES: usize = 40_000_000;
 const ATTACHED_COMMENT_BYTES: usize = 12 << 20;
@@ -23,7 +19,7 @@ the letter mentions granite\r\n--cut\r\nContent-Type: text/html\r\n\
 Content-Disposition: attachment; filename=\"tide.html\"\r\n\r\n<p>the tide is basalt</p>\r\n--cut--\r\n";
 
 fn converting(rig: &Rig) -> Result<Engine, Box<dyn std::error::Error>> {
-    let mut chosen = options();
+    let mut chosen = options(rig);
     chosen.converter = converter_program()?;
     Ok(Engine::open(rig.home.clone(), chosen, Arc::new(Unplugged))?)
 }
@@ -136,49 +132,4 @@ fn an_attachment_that_breaks_the_memory_cap_is_left_out_alone_until_the_cap_is_r
     assert_eq!(counted(&sync(&engine, &[], Wait::Words)?)?, (1, 0, 0));
     assert_eq!(found("marble")?, ["notes/letter.eml#large.html:1-1"]);
     Ok(())
-}
-
-#[test]
-fn a_loaded_model_is_released_after_the_set_idle_time_and_not_before() -> Tested {
-    let rig = Rig::new()?;
-    let folder = rig.folder("notes", &[("a.txt", "granite ferry")])?;
-    rig.add("notes", &folder)?;
-    let front = rig.model()?;
-    let served = Serving::start(front, "tok", "m")?;
-    rig.serve(&format!("tok@{}", served.address))?;
-    let engine = rig.engine()?;
-    sync(&engine, &[], Wait::Meaning)?;
-    settled(&engine);
-    modelled(&engine, |status| matches!(status, ModelStatus::Ready { .. }));
-    rig.clock.advance(MODEL_IDLE.saturating_sub(Duration::from_secs(1)));
-    engine.rest();
-    assert_eq!(model(&engine)?, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
-    rig.clock.advance(Duration::from_secs(1));
-    engine.rest();
-    assert_eq!(model(&engine)?, ModelStatus::Unloaded);
-    Ok(())
-}
-
-#[test]
-fn a_changed_idle_time_applies_without_opening_the_engine_again() -> Tested {
-    let rig = Rig::new()?;
-    let folder = rig.folder("notes", &[("a.txt", "granite ferry")])?;
-    rig.add("notes", &folder)?;
-    let front = rig.model()?;
-    let served = Serving::start(front, "tok", "m")?;
-    rig.serve(&format!("tok@{}", served.address))?;
-    let engine = rig.engine()?;
-    sync(&engine, &[], Wait::Meaning)?;
-    settled(&engine);
-    modelled(&engine, |status| matches!(status, ModelStatus::Ready { .. }));
-    rig.configure(|config| config.tuning.model_idle = Duration::from_mins(1))?;
-    engine.call(&Call::Collections)?;
-    rig.clock.advance(Duration::from_mins(1));
-    engine.rest();
-    assert_eq!(model(&engine)?, ModelStatus::Unloaded);
-    Ok(())
-}
-
-fn model(engine: &Engine) -> Result<ModelStatus, Box<dyn std::error::Error>> {
-    Ok(crate::rig::status(engine)?.model)
 }

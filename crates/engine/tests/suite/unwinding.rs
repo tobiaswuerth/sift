@@ -2,22 +2,17 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
-use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_encode::Running;
 use sift_engine::call::Wait;
 use sift_engine::home::Home;
-use sift_engine::model::{ModelSlot, Start, Stationed};
-use sift_engine::reply::{ModelStatus, PagesReading, PagesWaiting, SyncPhase};
-use sift_engine::starter::threaded;
+use sift_engine::reply::{PagesReading, PagesWaiting, SyncPhase};
 use sift_store::disk::Disk;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 use sift_testkit::clock::Still;
-use sift_testkit::lingering::{Leaving, Lingering};
 
-use crate::rig::{PATIENCE, Tested, settled, status, sync};
+use crate::rig::{Tested, settled, status, sync};
 use crate::scans::{Scans, only};
 
 const FELL: &str = "the disk took its thread along";
@@ -118,41 +113,5 @@ fn a_reading_whose_thread_breaks_off_is_told_as_ended_and_the_next_one_finishes(
     let whole = only(&engine, "scans", Wait::Pages)?;
     let done = PagesWaiting { documents: 0, pages: 0, reading: PagesReading::Idle };
     assert_eq!((whole.pages, whole.fault), (done, None));
-    Ok(())
-}
-
-fn slot_of(
-    clock: &Arc<Still>,
-    start: impl Fn() -> Stationed<dyn Running> + Send + Sync + 'static,
-) -> Arc<ModelSlot<dyn Running>> {
-    let start: Start<dyn Running> = Arc::new(move || Ok(start()));
-    let clock: Arc<dyn Clock> = Arc::<Still>::clone(clock);
-    ModelSlot::new(start, clock, threaded())
-}
-
-#[test]
-fn a_model_whose_start_breaks_off_has_failed_and_loads_no_longer() -> Tested {
-    let slot = slot_of(&Arc::default(), || std::panic::resume_unwind(Box::new(FELL)));
-    let fault = slot.awaited(PATIENCE).ok_or("an answer in time")?.err().ok_or("a fault")?.to_string();
-    let why = format!("the model did not start: the work broke off: {FELL}");
-    assert!(fault.starts_with(&why), "{fault}");
-    let ModelStatus::Failed(told) = slot.status() else { return Err("a failure is shown".into()) };
-    assert!(told.starts_with(&why), "{told}");
-    Ok(())
-}
-
-#[test]
-fn a_model_that_breaks_off_as_it_is_let_go_says_so_and_is_started_anew_after_a_while() -> Tested {
-    let (clock, leaving) = (Arc::new(Still::default()), Arc::new(Leaving::default()));
-    leaving.allow();
-    leaving.break_off(FELL);
-    let lingering = Arc::clone(&leaving);
-    let slot = slot_of(&clock, move || Stationed { model: Arc::new(Lingering::new(&lingering)), note: None });
-    drop(slot.awaited(PATIENCE).ok_or("a model in time")??);
-    slot.rest(Duration::ZERO);
-    let ModelStatus::Failed(told) = slot.status() else { return Err("a failure is shown".into()) };
-    assert!(told.starts_with(&format!("the model broke off as it was let go: the work broke off: {FELL}")), "{told}");
-    clock.advance(Duration::from_secs(30));
-    assert_eq!(slot.awaited(PATIENCE).map(|again| again.is_ok()), Some(true));
     Ok(())
 }

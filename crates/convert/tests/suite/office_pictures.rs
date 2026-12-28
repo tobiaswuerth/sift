@@ -1,7 +1,7 @@
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
+use sift_proto::converting::{Message, Sent};
 use sift_proto::inside::{InnerPlace, ReadTerms};
-use sift_proto::message::{Message, Sent};
 use sift_proto::readout::Readout;
 
 use crate::office::{Docx, Files, RELATION_KINDS, Tested, answers_to, deck_files, placed, relationships, shown};

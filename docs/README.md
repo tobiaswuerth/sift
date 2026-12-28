@@ -12,7 +12,7 @@ Written 2026-12-18, after a first engine was built and measured. It replaces the
 2. **Use any hardware fully:** every core and the GPU busy during a sync, from a laptop to several GPUs.
 3. **Retrieve fast** from a file format that scales to terabytes of knowledge.
 4. **Be one server:** command line and agents land in one engine that starts itself and is reused.
-5. **Reach other machines:** remote model workers and remote collections.
+5. **Reach other machines:** models on an agent of another machine, and remote collections.
 
 Nothing else is built unless these need it or a test named in [scope.md](scope.md) admits it.
 
@@ -24,11 +24,11 @@ Nothing else is built unless these need it or a test named in [scope.md](scope.m
 | [interface.md](interface.md) | The four calls, the query, the answer, tokens, the one server, the settings, the setup |
 | [retrieval.md](retrieval.md) | Passages, words, vectors, fusion; what a search costs |
 | [storage.md](storage.md) | The store's design, and what it needs to hold terabytes |
-| [engine.md](engine.md) | Processes, the pool, sync, the model runtime, hardware, remote workers and collections |
+| [engine.md](engine.md) | Processes, the pool, sync, the model runtime, hardware, remote agents and collections |
 | [documents.md](documents.md) | Office files, PDF, mail and scans: what is read, by which rules, with which model |
 | [evidence.md](evidence.md) | Everything measured: models, passage size, runtime, sizes |
 | [status.md](status.md) | One table by milestone: done when, what stands, what falls short, what is open |
-| [store.md](store.md) | Every file of a home and a store as built: its owner and when it is deleted |
+| [store.md](store.md) | Every file of a home, a store and the agent's folder as built: its owner and when it is deleted |
 
 ## Terms
 
@@ -43,7 +43,8 @@ Nothing else is built unless these need it or a test named in [scope.md](scope.m
 | segment, manifest | A batch of documents with the immutable files derived from it; the file that names every live file of one state |
 | leg | The search of one representation: words or vectors |
 | door | One encoding of the calls: command line, HTTP, MCP |
-| model worker | The process that turns token ids into vectors |
+| agent | The process, one a user and machine, that starts the model workers, decides where each model lies and serves every engine of that user |
+| model worker | A process the agent starts to run models on one device: they encode, rank, find a page's regions, read or describe |
 
 ## How to read
 

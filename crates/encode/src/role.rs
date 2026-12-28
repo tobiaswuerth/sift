@@ -1,30 +1,54 @@
 use std::time::Duration;
 
-use sift_core::num::thin;
-use sift_core::page::PageTask;
-use sift_proto::message::Model;
+use sift_core::hash::ContentHash;
+use sift_proto::calls::{CropAsked, OutlinedRegion};
 use sift_proto::page::Picture;
-use sift_proto::reading::{PageAtWork, PageText, ReadingPlaces};
+use sift_proto::reading::PageText;
 
 use crate::fault::WorkerFault;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Urgency {
     Bulk,
-    Within(Duration),
+    Search,
 }
 
-impl Urgency {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextRole {
+    Query,
+    Passage,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModelTold {
+    pub package: ContentHash,
+    pub width: u32,
+    pub longest: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CallShape {
+    pub size: u64,
+    pub rows: u32,
+}
+
+impl CallShape {
     #[must_use]
-    pub fn shared(self, parts: usize) -> Self {
-        match self {
-            Self::Bulk => Self::Bulk,
-            Self::Within(whole) => Self::Within(whole.checked_div(thin(parts)).unwrap_or(whole)),
-        }
+    pub fn admits(self, rows: usize, longest: usize) -> bool {
+        let area = rows.checked_mul(longest).and_then(|area| u64::try_from(area).ok());
+        let within = area.is_some_and(|area| area <= self.size);
+        rows == 1 || (within && u32::try_from(rows).is_ok_and(|count| count <= self.rows))
     }
 }
 
-pub(crate) type Queried = bool;
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct WorkOwed {
+    pub units: u64,
+    pub worth: f64,
+    pub head: f64,
+    pub waited: Duration,
+    pub by: u64,
+}
 
 pub(crate) trait Forthcoming<Answer>: Send {
     fn arrived(&self, patience: Duration) -> bool;
@@ -43,26 +67,6 @@ impl<Answer, F: FnOnce() -> Result<Answer, WorkerFault> + Send> Forthcoming<Answ
 
     fn finish(self: Box<Self>) -> Result<Answer, WorkerFault> {
         (self.answer)()
-    }
-}
-
-pub trait Running: Send + Sync {
-    fn model(&self) -> &Model;
-
-    fn broken(&self) -> Option<WorkerFault> {
-        None
-    }
-}
-
-pub trait Encoder: Running {
-    fn tokens(&self, text: &str, query: Queried) -> Result<Vec<u32>, WorkerFault>;
-
-    fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault>;
-
-    fn retire(&self, _reason: &str) {}
-
-    fn encode(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<Vec<f32>>, WorkerFault> {
-        self.submit(rows, urgency)?.finish()
     }
 }
 
@@ -89,16 +93,38 @@ impl<Answer> Submitted<Answer> {
     }
 }
 
-pub trait Ranker: Running {
-    fn pair(&self, query: &str, passage: &str) -> Result<Vec<u32>, WorkerFault>;
-
-    fn rank(&self, pairs: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<f32>, WorkerFault>;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModelStanding {
+    pub shape: CallShape,
+    pub roomy: bool,
 }
 
-pub trait PageReader: Running {
-    fn places(&self) -> ReadingPlaces;
+pub trait ModelSeam: Send + Sync {
+    fn told(&self) -> ModelTold;
 
-    fn look(&self, task: PageTask, picture: Picture) -> Result<Submitted<PageText>, WorkerFault>;
+    fn standing(&self) -> ModelStanding;
 
-    fn at_work(&self) -> Vec<PageAtWork>;
+    fn owe(&self, _owed: WorkOwed) {}
+
+    fn retire(&self) {}
+}
+
+pub trait Encoder: ModelSeam {
+    fn tokens(&self, text: &str, role: TextRole) -> Result<Vec<u32>, WorkerFault>;
+
+    fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault>;
+}
+
+pub trait Ranker: ModelSeam {
+    fn pair(&self, query: &str, passage: &str) -> Result<Vec<u32>, WorkerFault>;
+
+    fn rank(&self, pairs: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted<Vec<f32>>, WorkerFault>;
+}
+
+pub trait Outliner: ModelSeam {
+    fn outline(&self, pages: Vec<Picture>) -> Result<Submitted<Vec<Vec<OutlinedRegion>>>, WorkerFault>;
+}
+
+pub trait Decoder: ModelSeam {
+    fn write(&self, crop: CropAsked) -> Result<Submitted<PageText>, WorkerFault>;
 }

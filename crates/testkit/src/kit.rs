@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use sift_convert::Converter;
 use sift_core::passages::Policy;
-use sift_core::time::{Clock, Deadline};
+use sift_core::time::Clock;
 use sift_encode::Encoder;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
@@ -100,9 +100,8 @@ impl Kit {
     }
 
     pub fn search(&self, query: &str, size: usize) -> Result<Answer, Refusal> {
-        let deadline = Deadline::within(self.clock.as_ref(), Duration::from_secs(30));
         let learned = Learned::default();
-        search(&self.pool, &self.scopes(), &Request::one(query, size), deadline, &learned)
+        search(&self.pool, &self.scopes(), &Request::one(query, size), &learned)
     }
 
     pub fn found(&self, query: &str) -> Result<Vec<String>, Refusal> {
@@ -110,12 +109,7 @@ impl Kit {
     }
 
     pub fn read(&self, pointer: &str, size: usize) -> Result<Lines, Refusal> {
-        read(
-            &self.scopes(),
-            pointer,
-            Excerpt { shape: &View::Lines, size, fields: &[] },
-            Deadline::within(self.clock.as_ref(), Duration::from_secs(30)),
-        )
+        read(&self.scopes(), pointer, Excerpt { shape: &View::Lines, size, fields: &[] })
     }
 }
 

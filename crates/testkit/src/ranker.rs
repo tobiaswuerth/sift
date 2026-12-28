@@ -1,20 +1,19 @@
 use std::collections::BTreeMap;
+use std::ops::Deref;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::wide;
-use sift_encode::{Ranker, Running, Urgency, WorkerFault};
-use sift_proto::message::{Model, ModelWork, Timing};
+use sift_encode::{CallShape, ModelSeam, ModelStanding, ModelTold, Ranker, Submitted, Urgency, WorkerFault};
 
-use crate::clock::Still;
-use crate::encoder::{id, spoken};
+use crate::encoder::{FAKE_LONGEST, id, spoken};
+use crate::seam::FakeSeam;
 
 const BETWEEN: u32 = u32::MAX;
-const PATIENCE: Duration = Duration::from_secs(30);
-pub(crate) const RANKED_ROWS: u32 = 100;
+const RANKED_ROWS: u32 = 100;
+const RANKED_SIZE: u64 = 1 << 32;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pairing {
@@ -22,28 +21,25 @@ pub struct Pairing {
     pub passage: String,
 }
 
-pub struct Expiry {
-    pub clock: Arc<Still>,
-    pub span: Duration,
-}
-
 #[derive(Default)]
 pub struct Taste {
     pub refused: Option<String>,
     pub liked: Option<String>,
     pub unwound: Option<String>,
-    pub expiring: Option<Expiry>,
 }
 
-pub struct FakeRanker {
-    model: Model,
+pub struct Tasting {
     taste: Taste,
     liked: Option<u32>,
-    late: bool,
     fault: Option<WorkerFault>,
     asked: Mutex<Vec<Pairing>>,
     urged: Mutex<Vec<Urgency>>,
     ranked: AtomicU64,
+}
+
+pub struct FakeRanker {
+    seam: FakeSeam,
+    tasting: Tasting,
 }
 
 impl FakeRanker {
@@ -54,32 +50,30 @@ impl FakeRanker {
 
     #[must_use]
     pub fn with(key: &str, taste: Taste) -> Self {
-        let model = Model {
-            front: ContentHash::of(b"front"),
-            weights: ContentHash::of(key.as_bytes()),
-            width: 0,
-            most_tokens: 4096,
-            most_rows: RANKED_ROWS,
-            work: ModelWork::Ranks,
-            device: "none".to_owned(),
-            timing: Timing::default(),
-        };
+        let told = ModelTold { package: ContentHash::of(key.as_bytes()), width: 0, longest: FAKE_LONGEST };
+        let shape = CallShape { size: RANKED_SIZE, rows: RANKED_ROWS };
         let liked = taste.liked.as_deref().map(|word| id(&BTreeMap::new(), word));
         let (asked, urged) = (Mutex::default(), Mutex::default());
-        Self { model, taste, liked, late: false, fault: None, asked, urged, ranked: AtomicU64::new(0) }
+        let tasting = Tasting { taste, liked, fault: None, asked, urged, ranked: AtomicU64::new(0) };
+        Self { seam: FakeSeam::new(told, shape), tasting }
     }
 
     #[must_use]
-    pub const fn late(mut self) -> Self {
-        self.late = true;
+    pub fn faulty(mut self, fault: WorkerFault) -> Self {
+        self.tasting.fault = Some(fault);
         self
     }
+}
 
-    #[must_use]
-    pub fn faulty(self, fault: WorkerFault) -> Self {
-        Self { fault: Some(fault), ..self }
+impl Deref for FakeRanker {
+    type Target = Tasting;
+
+    fn deref(&self) -> &Tasting {
+        &self.tasting
     }
+}
 
+impl Tasting {
     #[must_use]
     pub fn asked(&self) -> Vec<Pairing> {
         locked(&self.asked).clone()
@@ -111,39 +105,37 @@ fn scored(pair: &[u32], liked: Option<u32>) -> f32 {
     f32::from(u16::try_from(common).unwrap_or(u16::MAX)) + bonus
 }
 
-impl Running for FakeRanker {
-    fn model(&self) -> &Model {
-        &self.model
+impl ModelSeam for FakeRanker {
+    fn told(&self) -> ModelTold {
+        self.seam.told()
+    }
+
+    fn standing(&self) -> ModelStanding {
+        self.seam.standing()
     }
 }
 
 impl Ranker for FakeRanker {
     fn pair(&self, query: &str, passage: &str) -> Result<Vec<u32>, WorkerFault> {
-        locked(&self.asked).push(Pairing { query: query.to_owned(), passage: passage.to_owned() });
-        if let Some(expiry) = &self.taste.expiring {
-            expiry.clock.advance(expiry.span);
-        }
-        if let Some(word) =
-            self.taste.unwound.as_deref().filter(|word| ids(passage).contains(&id(&BTreeMap::new(), word)))
-        {
+        let Tasting { taste, asked, .. } = &self.tasting;
+        locked(asked).push(Pairing { query: query.to_owned(), passage: passage.to_owned() });
+        if let Some(word) = taste.unwound.as_deref().filter(|word| ids(passage).contains(&id(&BTreeMap::new(), word))) {
             std::panic::resume_unwind(Box::new(format!("the fake ranker broke on `{word}`")));
         }
         Ok(ids(query).into_iter().chain([BETWEEN]).chain(ids(passage)).collect())
     }
 
-    fn rank(&self, pairs: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<f32>, WorkerFault> {
-        locked(&self.urged).push(urgency);
-        if self.late {
-            let most = if let Urgency::Within(limit) = urgency { limit } else { PATIENCE };
-            return Err(WorkerFault::Late(most));
-        }
-        if let Some(fault) = &self.fault {
+    fn rank(&self, pairs: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted<Vec<f32>>, WorkerFault> {
+        let Tasting { taste, liked, fault, urged, ranked, .. } = &self.tasting;
+        locked(urged).push(urgency);
+        if let Some(fault) = fault {
             return Err(fault.clone());
         }
-        if let Some(reason) = &self.taste.refused {
+        if let Some(reason) = &taste.refused {
             return Err(WorkerFault::Refused(reason.clone()));
         }
-        self.ranked.fetch_add(wide(pairs.len()), Ordering::SeqCst);
-        Ok(pairs.iter().map(|pair| scored(pair, self.liked)).collect())
+        ranked.fetch_add(wide(pairs.len()), Ordering::SeqCst);
+        let scores: Vec<f32> = pairs.iter().map(|pair| scored(pair, *liked)).collect();
+        Ok(Submitted::new(move || Ok(scores)))
     }
 }

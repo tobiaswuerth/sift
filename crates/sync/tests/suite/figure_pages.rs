@@ -14,7 +14,7 @@ use sift_testkit::reader::{PageLot, describe_figure, figure_name, whole};
 use crate::nested::{Tested, outer};
 use crate::paged::{assert_pages_add_up, packed, row};
 use crate::placed_pages::lay_parts;
-use crate::reading_rig::{ReadingRig, reading_rig};
+use crate::reading_rig::{ReadingRig, Titling, reading_rig};
 
 const NONE: PageSum = PageSum { documents: 0, pages: 0 };
 
@@ -54,7 +54,9 @@ fn a_figure_on_a_page_of_text_is_described_at_its_place_with_the_mark_and_the_te
     let rig = reading_rig(4)?;
     let pages = [(1, "amber"), (2, "basalt"), (2, "Figure 1: the tides"), (3, "cedar")];
     report(&rig, "a.aa", &pages, vec![figure(2, 1, 1)?, figure(3, 1, 1)?]);
-    described(&rig, "a.aa", &[(2, 1, "## Tides\n\na chart with its peak at noon"), (3, 1, "a quay in fog")]);
+    described(&rig, "a.aa", &[(2, 1, ""), (3, 1, "a quay in fog")]);
+    let tides = Titling { label: "paragraph_title", title: "Tides", body: "a chart with its peak at noon" };
+    rig.line.headed(&figure_name("a.aa", 2, 1), &tides);
     rig.kit.sync()?;
     let before = text(&rig, "a.aa")?;
     assert_eq!((before.as_str(), rig.waiting()), ("amber\n\nbasalt\n\nFigure 1: the tides\n\ncedar", 2));

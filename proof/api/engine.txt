@@ -16,16 +16,6 @@ crate::access::Rights struct
 crate::access::Rights.sync field bool
 crate::access::Rights::named fn named (words : & [String]) -> Result < Self , Fault >
 crate::access::Rights::words fn words (self) -> Vec < & 'static str >
-crate::account mod
-crate::account::GpuAccount # [derive (Default)]
-crate::account::GpuAccount struct
-crate::account::GpuAccount::settle fn settle (& self , share : GpuShare , sharer : Option < GpuSharer >)
-crate::account::GpuAccount::spared fn spared (& self , files : & dyn Files , asking : GpuShare , deadline : Deadline) -> u64
-crate::account::GpuShare # [derive (Clone , Copy , Debug , PartialEq , Eq)]
-crate::account::GpuShare enum {Embedding, Ranking, Reading}
-crate::account::GpuSharer struct
-crate::account::GpuSharer.folder field PathBuf
-crate::account::GpuSharer.loaded field Box < dyn Fn () -> bool + Send + Sync >
 crate::calendar mod
 crate::calendar::Calendar type = Arc < dyn Fn () -> Duration + Send + Sync >
 crate::calendar::machine_calendar fn machine_calendar () -> Calendar
@@ -34,9 +24,8 @@ crate::call use sift_search :: read :: View
 crate::call::Call # [derive (Clone , Debug , PartialEq , Eq)]
 crate::call::Call enum {Search (Searched), Read (Reading), Collections, Sync (Syncing), Load (Duration), Status, Stop}
 crate::call::Call::name const fn name (& self) -> & 'static str
-crate::call::Call::patience fn patience (& self) -> Duration
+crate::call::Call::patience const fn patience (& self) -> Duration
 crate::call::DEFAULT_SIZE const usize
-crate::call::MOST_DEADLINE const Duration
 crate::call::MOST_PATIENCE const Duration
 crate::call::MOST_POINTERS const usize
 crate::call::Reading # [derive (Clone , Debug , PartialEq , Eq)]
@@ -49,7 +38,6 @@ crate::call::Searched # [derive (Clone , Debug , PartialEq , Eq)]
 crate::call::Searched struct
 crate::call::Searched.collections field Vec < String >
 crate::call::Searched.compact field bool
-crate::call::Searched.deadline field Option < Duration >
 crate::call::Searched.fields field Vec < String >
 crate::call::Searched.filter field Option < String >
 crate::call::Searched.queries field Vec < String >
@@ -80,8 +68,16 @@ crate::changes::remove fn remove (home : & Home , name : & str) -> Result < () ,
 crate::config impl fmt :: Debug for Secret
 crate::config impl fmt :: Display for Secret
 crate::config mod
+crate::config::AgentNamed # [derive (Clone , Debug , PartialEq , Eq)]
+crate::config::AgentNamed struct
+crate::config::AgentNamed.address field String
+crate::config::AgentNamed.token field Secret
+crate::config::AgentNamed::parse fn parse (written : & str) -> Result < Self , Fault >
+crate::config::AgentNamed::written fn written (& self) -> String
 crate::config::Config # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::config::Config struct
+crate::config::Config.agent field Option < AgentNamed >
+crate::config::Config.agent_certificate field Option < PathBuf >
 crate::config::Config.certificate field Option < PathBuf >
 crate::config::Config.collections field BTreeMap < String , Origin >
 crate::config::Config.dimensions field BTreeMap < String , u32 >
@@ -89,17 +85,10 @@ crate::config::Config.key field Option < PathBuf >
 crate::config::Config.listen field Option < String >
 crate::config::Config.model field ModelChoice
 crate::config::Config.ranker field ModelChoice
-crate::config::Config.ranker_certificate field Option < PathBuf >
-crate::config::Config.ranker_worker field Option < WorkerAt >
 crate::config::Config.reader field ModelChoice
-crate::config::Config.reader_certificate field Option < PathBuf >
-crate::config::Config.reader_worker field Option < WorkerAt >
 crate::config::Config.route field Option < ModelRoute >
 crate::config::Config.runtime field Option < PathBuf >
-crate::config::Config.threads field Option < NonZeroU32 >
 crate::config::Config.tuning field Tuning
-crate::config::Config.worker field Option < WorkerAt >
-crate::config::Config.worker_certificate field Option < PathBuf >
 crate::config::Config::retarget fn retarget (& mut self , name : & str , folder : & Path) -> Result < () , Fault >
 crate::config::MASKED const & str
 crate::config::ModelChoice # [derive (Clone , Debug , Default , PartialEq , Eq)]
@@ -119,12 +108,6 @@ crate::config::Secret # [derive (Clone , Default , PartialEq , Eq , PartialOrd ,
 crate::config::Secret struct
 crate::config::Secret::as_str fn as_str (& self) -> & str
 crate::config::Secret::new fn new (text : impl Into < String >) -> Self
-crate::config::WorkerAt # [derive (Clone , Debug , PartialEq , Eq)]
-crate::config::WorkerAt struct
-crate::config::WorkerAt.address field String
-crate::config::WorkerAt.token field Secret
-crate::config::WorkerAt::parse fn parse (written : & str) -> Result < Self , Fault >
-crate::config::WorkerAt::written fn written (& self) -> String
 crate::config::check_name fn check_name (name : & str) -> Result < () , Fault >
 crate::config::check_token_name fn check_token_name (name : & str) -> Result < () , Fault >
 crate::config::unknown fn unknown (name : & str , known : & [& str]) -> Fault
@@ -156,18 +139,19 @@ crate::engine::Engine::open fn open (home : Home , options : Options , far : Arc
 crate::engine::Engine::rest fn rest (& self)
 crate::engine::Options # [derive (Clone)]
 crate::engine::Options struct
+crate::engine::Options.agent field OwnAgent
 crate::engine::Options.calendar field Calendar
 crate::engine::Options.converter field PathBuf
-crate::engine::Options.deadline field Duration
-crate::engine::Options.launcher field Arc < dyn ReaderLauncher >
 crate::engine::Options.naps field Naps
-crate::engine::Options.program field Program
+crate::engine::Options.pulse field Arc < dyn Clock >
 crate::engine::Options.starter field Starter
 crate::engine::Options.threads field usize
 crate::engine::call_with fn call_with (engine : & Engine , call : & Call , reach : & Granted) -> Result < Reply , Fault >
 crate::far mod
+crate::far::CallWait # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::far::CallWait enum {Within (Duration), WhileAlive}
 crate::far::Far trait : Send + Sync
-crate::far::Far::call fn call (& self , remote : & Remote , call : & Call , patience : Duration) -> Result < Reply , Fault >
+crate::far::Far::call fn call (& self , remote : & Remote , call : & Call , wait : CallWait) -> Result < Reply , Fault >
 crate::fault impl From < Failure > for Fault
 crate::fault impl From < Refusal > for Fault
 crate::fault impl From < Unfit > for Fault
@@ -224,31 +208,19 @@ crate::home::holds_folder fn holds_folder (home : & Home , name : & str , folder
 crate::home::standing fn standing (home : & Home) -> Result < Standing , Fault >
 crate::home::stored_source fn stored_source (home : & Home , name : & str) -> Result < Option < String > , Fault >
 crate::json mod
-crate::launcher impl < F > ReaderLauncher for F where F : Fn (& Program , & ReadingFolder , & WorkerPatience) -> Result < Arc < dyn PageReader > , WorkerFault > + Send + Sync ,
-crate::launcher mod
-crate::launcher::ReaderLauncher trait : Send + Sync
-crate::launcher::ReaderLauncher::launch fn launch (& self , program : & Program , model : & ReadingFolder , patience : & WorkerPatience ,) -> Result < Arc < dyn PageReader > , WorkerFault >
-crate::launcher::start_reader fn start_reader (program : & Program , model : & ReadingFolder , patience : & WorkerPatience ,) -> Result < Arc < dyn PageReader > , WorkerFault >
-crate::model mod
-crate::model::Anew # [derive (Clone , Copy , Debug , PartialEq , Eq)]
-crate::model::Anew enum {Failed, Stepped}
-crate::model::MODEL_LOADING const Duration
-crate::model::ModelSlot impl < M : Running + ? Sized + 'static >
-crate::model::ModelSlot struct < M : ? Sized >
-crate::model::ModelSlot::awaited fn awaited (self : & Arc < Self > , patience : Duration) -> Option < Result < Arc < M > , Fault > >
-crate::model::ModelSlot::new fn new (start : Start < M > , clock : Arc < dyn Clock > , starter : Starter) -> Arc < Self >
-crate::model::ModelSlot::news fn news (& self) -> Option < String >
-crate::model::ModelSlot::offer fn offer (self : & Arc < Self > , reach : & Granted) -> Offer < M >
-crate::model::ModelSlot::renew fn renew (self : & Arc < Self > , anew : Anew)
-crate::model::ModelSlot::rest fn rest (self : & Arc < Self > , idle : Duration)
-crate::model::ModelSlot::status fn status (& self) -> ModelStatus
-crate::model::Start type < M > = Arc < dyn Fn () -> Result < Stationed < M > , Fault > + Send + Sync >
-crate::model::Stationed struct < M : ? Sized >
-crate::model::Stationed.model field Arc < M >
-crate::model::Stationed.note field Option < String >
-crate::model::require_kind fn require_kind (formula : & Formula , kind : Purpose) -> Result < () , Fault >
+crate::models mod
+crate::models::MODEL_LOADING const std :: time :: Duration
+crate::models::OwnAgent type = Arc < dyn Fn () -> Result < Reached , WorkerFault > + Send + Sync >
+crate::models::require_kind fn require_kind (formula : & sift_model :: formula :: Formula , kind : Purpose) -> Result < () , Fault >
 crate::reply mod
 crate::reply use sift_search :: fields :: Field
+crate::reply::AgentStatus # [derive (Clone , Debug , PartialEq , Eq)]
+crate::reply::AgentStatus struct
+crate::reply::AgentStatus.agent field String
+crate::reply::AgentStatus.devices field Vec < DeviceStatus >
+crate::reply::AgentStatus.fault field Option < String >
+crate::reply::AgentStatus.refused field bool
+crate::reply::AgentStatus.unplaced field Vec < ModelHosted >
 crate::reply::CertificateState # [derive (Clone , Debug , PartialEq , Eq)]
 crate::reply::CertificateState enum {Sound, Early, Ending, Ended, Unfit (String)}
 crate::reply::CertificateStatus # [derive (Clone , Debug , PartialEq , Eq)]
@@ -283,11 +255,23 @@ crate::reply::Detail.stages field Vec < StageReport >
 crate::reply::Detail.textless field Textless
 crate::reply::Detail.unread field UnreadPages
 crate::reply::Detail.without_vector field WithoutVector
+crate::reply::DeviceMemory # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::reply::DeviceMemory struct
+crate::reply::DeviceMemory.free field u64
+crate::reply::DeviceMemory.total field u64
+crate::reply::DeviceStatus # [derive (Clone , Debug , PartialEq , Eq)]
+crate::reply::DeviceStatus struct
+crate::reply::DeviceStatus.device field String
+crate::reply::DeviceStatus.memory field Option < DeviceMemory >
+crate::reply::DeviceStatus.models field Vec < ModelHosted >
+crate::reply::DeviceStatus.name field String
 crate::reply::Documents # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::Documents struct
 crate::reply::Documents.failed field Vec < Missed >
 crate::reply::Documents.left_out field Vec < String >
 crate::reply::Documents.read field Vec < Lines >
+crate::reply::HostedState # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::reply::HostedState enum {Out, Loading, Loaded, Leaving}
 crate::reply::LeftUndone # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::reply::LeftUndone enum {Nothing, Pages, Sync}
 crate::reply::MOST_DOCUMENTS_NAMED const usize
@@ -297,17 +281,25 @@ crate::reply::Missed # [derive (Clone , Debug , PartialEq , Eq)]
 crate::reply::Missed struct
 crate::reply::Missed.pointer field String
 crate::reply::Missed.reason field String
+crate::reply::ModelHosted # [derive (Clone , Debug , PartialEq , Eq)]
+crate::reply::ModelHosted struct
+crate::reply::ModelHosted.bytes field u64
+crate::reply::ModelHosted.package field String
+crate::reply::ModelHosted.rows field u32
+crate::reply::ModelHosted.state field HostedState
+crate::reply::ModelHosted.why field String
 crate::reply::ModelPages # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::ModelPages struct
 crate::reply::ModelPages.model field String
 crate::reply::ModelPages.pages field u64
 crate::reply::ModelStatus # [derive (Clone , Debug , Default , PartialEq , Eq)]
-crate::reply::ModelStatus enum {# [default] Unset, Unloaded, Loading, Ready { device : String , note : Option < String > , }, Unanswered (String), Failed (String)}
+crate::reply::ModelStatus enum {# [default] Unset, Unloaded, Loading, Waiting (String), Ready { device : String , note : Option < String > , }, Unanswered (String), Failed (String)}
 crate::reply::ModelStatus::note fn note (& self) -> Option < & str >
 crate::reply::Models # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::Models struct
 crate::reply::Models.model field ModelStatus
 crate::reply::Models.ranker field ModelStatus
+crate::reply::PROCESSOR_WORD const & str
 crate::reply::PageCount # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::PageCount struct < D >
 crate::reply::PageCount.documents field u64
@@ -329,7 +321,7 @@ crate::reply::PagesKnown.read field u64
 crate::reply::PagesKnown.refused field u64
 crate::reply::PagesKnown.waiting field PagesWaiting
 crate::reply::PagesReading # [derive (Clone , Debug , Default , PartialEq , Eq)]
-crate::reply::PagesReading enum {# [default] Idle, Unset, Next, Underway { at_work : u64 , tokens : u64 , }, Ended (String)}
+crate::reply::PagesReading enum {# [default] Idle, Unset, Next, Underway { at_work : u64 , }, Ended (String)}
 crate::reply::PagesWaiting # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::PagesWaiting struct
 crate::reply::PagesWaiting.documents field u64
@@ -340,6 +332,7 @@ crate::reply::Reply enum {Answer (Answer), Documents (Documents), Collections (V
 crate::reply::Reply::faulted fn faulted (& self) -> bool
 crate::reply::Status # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::Status struct
+crate::reply::Status.agents field Vec < AgentStatus >
 crate::reply::Status.broken field Vec < Described >
 crate::reply::Status.certificate field Option < CertificateStatus >
 crate::reply::Status.collections field Vec < Detail >
@@ -401,12 +394,14 @@ crate::reply::WithoutVector # [derive (Clone , Debug , Default , PartialEq , Eq)
 crate::reply::WithoutVector struct
 crate::reply::WithoutVector.fault field Option < String >
 crate::reply::WithoutVector.named field Vec < Skipped >
-crate::routes mod
-crate::routes::WorkerFolders # [derive (Clone , Debug , Default , PartialEq , Eq)]
-crate::routes::WorkerFolders struct
-crate::routes::WorkerFolders.libraries field Option < PathBuf >
-crate::routes::WorkerFolders.runtime field Option < PathBuf >
-crate::routes::worker_folders fn worker_folders (home : & Home , route : ModelRoute) -> Result < WorkerFolders , Fault >
+crate::runtimes mod
+crate::runtimes::WorkerFolders # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::runtimes::WorkerFolders struct
+crate::runtimes::WorkerFolders.libraries field Option < PathBuf >
+crate::runtimes::WorkerFolders.runtime field Option < PathBuf >
+crate::runtimes::brought fn brought (home : & Home) -> Result < Option < ModelRoute > , Fault >
+crate::runtimes::supplied fn supplied (home : & Home , route : ModelRoute) -> Result < Option < PathBuf > , Fault >
+crate::runtimes::worker_folders fn worker_folders (home : & Home) -> Result < WorkerFolders , Fault >
 crate::secret mod
 crate::secret::fresh fn fresh () -> Result < String , Fault >
 crate::secret::fresh_from fn fresh_from < E : Display > (fill : impl FnOnce (& mut [u8]) -> Result < () , E >) -> Result < String , Fault >
@@ -420,7 +415,7 @@ crate::settings::table::InForce.about field & 'static str
 crate::settings::table::InForce.default field bool
 crate::settings::table::InForce.key field String
 crate::settings::table::InForce.value field String
-crate::settings::table::NumberSlot enum {Minutes (fn (& mut Config) -> & mut Duration), Seconds (fn (& mut Config) -> & mut Duration), Mebibytes (fn (& mut Config) -> & mut u64), Threads (fn (& mut Config) -> & mut Option < NonZeroU32 >)}
+crate::settings::table::NumberSlot enum {Minutes (fn (& mut Config) -> & mut Duration), Seconds (fn (& mut Config) -> & mut Duration), Mebibytes (fn (& mut Config) -> & mut u64)}
 crate::settings::table::NumberSlot::range const fn range (& self) -> RangeInclusive < u64 >
 crate::settings::table::NumberSlot::set fn set (& self , config : & mut Config , count : u64)
 crate::settings::table::Put enum {Text (TextSlot), Number (NumberSlot), Reads (Readable)}
@@ -428,14 +423,13 @@ crate::settings::table::Read type = fn (& Config) -> Option < Stated >
 crate::settings::table::Stated # [derive (Clone , Debug , PartialEq , Eq)]
 crate::settings::table::Stated enum {Text (String), Number (u64), Switch (bool)}
 crate::settings::table::TUNABLES const & [Tunable]
-crate::settings::table::TextSlot enum {Folder (FolderSlot), Package (fn (& mut Config) -> & mut ModelChoice), Worker (WorkerSlot), Route, Address}
+crate::settings::table::TextSlot enum {Folder (FolderSlot), Package (fn (& mut Config) -> & mut ModelChoice), Agent, Route, Address}
 crate::settings::table::Tunable struct
 crate::settings::table::Tunable.about field & 'static str
 crate::settings::table::Tunable.key field & 'static str
 crate::settings::table::Tunable.put field Put
 crate::settings::table::Tunable.stated field Read
 crate::settings::table::Tunable.table field & 'static str
-crate::settings::table::WorkerSlot type = fn (& mut Config) -> & mut Option < WorkerAt >
 crate::settings::table::listed fn listed (config : & Config) -> Vec < InForce >
 crate::starter mod
 crate::starter::Starter type = Arc < dyn Fn (String , Task) -> io :: Result < () > + Send + Sync >
@@ -460,7 +454,6 @@ crate::tuning::LeftOut struct
 crate::tuning::LeftOut::holds const fn holds (self , readable : Readable) -> bool
 crate::tuning::LeftOut::leave const fn leave (& mut self , readable : Readable)
 crate::tuning::LeftOut::take const fn take (& mut self , readable : Readable)
-crate::tuning::MODEL_IDLE const Duration
 crate::tuning::Readable # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord)]
 crate::tuning::Readable enum {Pdf, Word, Powerpoint, Excel, Web, Mail, Archives}
 crate::tuning::Readable::EVERY const [Self ; 7]
@@ -470,6 +463,5 @@ crate::tuning::Tuning struct
 crate::tuning::Tuning.convert_memory field u64
 crate::tuning::Tuning.engine_idle field Duration
 crate::tuning::Tuning.file_patience field Duration
-crate::tuning::Tuning.model_idle field Duration
 crate::tuning::Tuning.unread field LeftOut
 crate::tuning::Tuning::unread_kinds fn unread_kinds (& self) -> BTreeSet < & 'static str >

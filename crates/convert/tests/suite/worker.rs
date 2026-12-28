@@ -6,7 +6,7 @@ use sift_convert::{ANSWER_QUEUE, Allotment, ConvertFault, Converter, ConverterKi
 use sift_core::text::Kind;
 use sift_core::wire::Writer;
 use sift_proto::block::{MOST_BLOCKS, Piece};
-use sift_proto::message::{Message, Ticket};
+use sift_proto::converting::{Message, Ticket};
 use sift_proto::readout::Readout;
 use sift_proto::stream::receive;
 use sift_sched::pool::Task;
@@ -174,7 +174,7 @@ fn an_answer_of_another_kind_or_without_a_call_breaks_the_worker() -> Tested {
     let (odd_worker, odd_running) = server(
         |from, to| {
             let call = asked(from)?;
-            answer(to, &Message::Scores { id: call.id, values: vec![1.0] })?;
+            answer(to, &Message::Undrawn { id: call.id, number: 1, part: 0, reason: "no page".to_owned() })?;
             drain(from)
         },
         PATIENCE,

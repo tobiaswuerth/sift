@@ -153,7 +153,7 @@ fn probed(rig: &Rig, path: &Path) -> Result<(), Failure> {
     vectors.codes_of(io, &[0])?;
     let nothing = RowSet::empty(vectors.rows());
     let sought = Sought { query: &[1.0; 16], keep: 5, barred: &nothing };
-    nearest(io, &vectors, &sought, &mut || false).map(drop)
+    nearest(io, &vectors, &sought).map(drop)
 }
 
 fn place(random: &mut Seeded, length: usize) -> usize {

@@ -1,7 +1,6 @@
 use std::error::Error;
 use std::fs;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use sift_core::time::Clock;
@@ -10,7 +9,6 @@ use sift_engine::call::{Call, Wait};
 use sift_engine::config::ModelChoice;
 use sift_engine::engine::{Engine, call_with};
 use sift_engine::home::Home;
-use sift_engine::launcher::start_reader;
 use sift_engine::reply::{LeftUndone, PagesByModel, PagesReading, PagesWaiting, Reply};
 use sift_sched::pool::Task;
 use sift_store::disk::Disk;
@@ -19,11 +17,10 @@ use sift_testkit::memory::stalled_write;
 use sift_testkit::reader::PageLot;
 use sift_testkit::scan::scanned;
 
-use crate::rig::{Gate, Tested, Unplugged, gated, options, sync, syncing};
-use crate::scans::{A_SECOND, Remembered, Scans, detail, only, read_out, remembered, waits};
+use crate::rig::{Gate, Tested, Unplugged, gated, options, sync, syncing, unhost};
+use crate::scans::{A_SECOND, Remembered, Scans, detail, only, read_out, readers_loaded, remembered, waits};
 
 const THREE_SCANS: [&str; 3] = ["a.bmp", "b.bmp", "c.bmp"];
-const HURRIED: Duration = Duration::from_millis(150);
 const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";
 
 struct Waiting {
@@ -111,7 +108,7 @@ fn a_reading_model_taken_away_before_its_turn_is_not_started() -> Tested {
     scans.rig.clock.advance(A_SECOND);
     gate.open();
     until(|| !engine.idle().is_zero());
-    assert_eq!(scans.started.load(Ordering::SeqCst), 0);
+    assert_eq!(readers_loaded(&scans), 0);
     Ok(())
 }
 
@@ -120,8 +117,8 @@ fn a_token_is_told_that_the_reading_ended_and_not_why() -> Tested {
     let scans = Scans::new()?;
     scans.collection("scans", &["a.bmp"])?;
     scans.reader()?;
-    let mut chosen = scans.options()?;
-    chosen.launcher = Arc::new(start_reader);
+    unhost(&scans.rig);
+    let chosen = scans.options()?;
     let engine = scans.engine_with(chosen)?;
     let reach = Granted::Scoped { collections: ["scans".to_owned()].into(), sync: true };
     let Reply::Synced(told) = call_with(&engine, &syncing(&["scans"], Wait::Pages), &reach)? else {
@@ -170,9 +167,8 @@ fn counted(scans: &Scans, disk: &Arc<dyn Clock>, step: Duration) -> Result<Pages
     let clock = Arc::new(Ticking::default());
     let shared: Arc<dyn Clock> = Arc::<Ticking>::clone(&clock);
     let home = Home::new(&scans.rig.dir.path().join("home"), Arc::new(Disk::from(Arc::clone(disk))), shared);
-    let mut chosen = options();
-    chosen.deadline = HURRIED;
-    let engine = Engine::open(home, chosen, Arc::new(Unplugged))?;
+    unhost(&scans.rig);
+    let engine = Engine::open(home, options(&scans.rig), Arc::new(Unplugged))?;
     clock.tick(step);
     let found = detail(&engine, "scans");
     clock.tick(Duration::ZERO);
@@ -211,7 +207,7 @@ fn the_pages_of_each_model_are_counted_in_part_where_the_time_is_short() -> Test
 }
 
 #[test]
-fn a_page_that_ends_after_the_stop_is_read_but_not_put_in_place_and_counts_as_left() -> Tested {
+fn a_page_still_at_the_model_at_a_stop_is_let_go_and_counts_as_left() -> Tested {
     let scans = Scans::new()?;
     scans.collection("scans", &["a.bmp"])?;
     scans.collection("texts", &[])?;
@@ -222,11 +218,10 @@ fn a_page_that_ends_after_the_stop_is_read_but_not_put_in_place_and_counts_as_le
     assert_eq!(scans.fake.asked(1), ["a.bmp page 1"]);
     assert_eq!(detail(&engine, "texts")?.pages.waiting, PagesWaiting::default());
     engine.call(&Call::Stop)?;
-    scans.fake.let_go("a.bmp", 1);
     read_out(&scans);
     assert_eq!(engine.close(), Ok(LeftUndone::Pages));
     let waiting = detail(&engine, "scans")?.pages.waiting;
-    assert_eq!((waiting.documents, waiting.pages), (0, 0));
+    assert_eq!((waiting.documents, waiting.pages), (1, 1));
     Ok(())
 }
 

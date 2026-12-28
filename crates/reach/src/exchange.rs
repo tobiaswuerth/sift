@@ -1,15 +1,17 @@
 use std::io::{self, Read};
 use std::net::IpAddr;
+use std::pin::pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use http_body_util::{BodyExt, Full, Limited};
+use http_body_util::{BodyExt, Full};
 use hyper::body::{Body, Bytes, Incoming};
 use hyper::header::HOST;
 use hyper::{Method, Request, Response};
 use hyper_util::rt::TokioIo;
 use sift_core::time::{Clock, Deadline};
+use sift_plan::hung::WORKER_SILENT;
 use sift_tls::mistrust::Mistrust;
 use sift_tls::trust::Trusted;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -18,9 +20,10 @@ use tokio::runtime::{Builder, Runtime};
 
 use crate::dial::Dialer;
 use crate::join::joined;
-use crate::unanswered::{Unanswered, told, unanswered, unread};
+use crate::unanswered::{Unanswered, told, unanswered};
 
 const UNHEARD: &str = "it did not answer in time";
+const BODY_OVERLONG: &str = "length limit exceeded";
 
 pub struct Header<'a> {
     pub name: &'static str,
@@ -42,6 +45,20 @@ pub struct Patience {
     pub answer: Duration,
 }
 
+pub const PULSE_EVERY: Duration = Duration::from_secs(1);
+pub const PULSE_SILENT: Duration = WORKER_SILENT;
+
+pub struct Pulse<'a> {
+    pub every: Duration,
+    pub silent: Duration,
+    pub alive: &'a dyn Fn() -> bool,
+}
+
+pub struct Awaiting<'a> {
+    pub patience: Patience,
+    pub pulse: Option<Pulse<'a>>,
+}
+
 pub type Vouching<'a> = dyn Fn(IpAddr) -> Result<Option<Trusted>, Mistrust> + 'a;
 
 impl Outgoing<'_> {
@@ -61,6 +78,7 @@ pub struct Responded {
     clock: Arc<dyn Clock>,
     until: Deadline,
     patience: Duration,
+    silent: Option<Duration>,
 }
 
 async fn sent<Stream>(request: Request<Full<Bytes>>, stream: Stream) -> hyper::Result<Response<Incoming>>
@@ -78,6 +96,16 @@ pub fn responded(
     patience: Patience,
     vouching: &Vouching<'_>,
 ) -> Result<Responded, Unanswered> {
+    awaited(dialer, asked, &Awaiting { patience, pulse: None }, vouching)
+}
+
+pub fn awaited(
+    dialer: &Dialer,
+    asked: &Outgoing<'_>,
+    awaiting: &Awaiting<'_>,
+    vouching: &Vouching<'_>,
+) -> Result<Responded, Unanswered> {
+    let patience = awaiting.patience;
     let runtime = Builder::new_current_thread().enable_io().enable_time().build().map_err(Unanswered::Unreached)?;
     let stream = dialer.connected(asked.address, patience.reach).map_err(Unanswered::Unreached)?;
     let peer = stream.peer_addr().map_err(Unanswered::Unreached)?.ip();
@@ -98,12 +126,27 @@ pub fn responded(
         };
         answered.map_err(|error| unanswered(&error))
     };
-    let until = Deadline::within(dialer.clock.as_ref(), patience.answer);
-    let answered = runtime.block_on(async { tokio::time::timeout(patience.answer, answering).await });
-    let late = |_elapsed| if greeted.load(Ordering::Relaxed) { Unanswered::Late } else { Unanswered::Hushed };
-    let response = answered.map_err(late)??;
+    let begun = Deadline::within(dialer.clock.as_ref(), patience.answer);
+    let mut answering = pin!(answering);
+    let span = awaiting.pulse.as_ref().map_or(patience.answer, |pulse| pulse.every);
+    let mut heard = dialer.clock.now();
+    let response = loop {
+        let waited = runtime.block_on(async { tokio::time::timeout(span, answering.as_mut()).await });
+        let Some(pulse) = &awaiting.pulse else {
+            let late = |_elapsed| if greeted.load(Ordering::Relaxed) { Unanswered::Late } else { Unanswered::Hushed };
+            break waited.map_err(late)??;
+        };
+        if let Ok(answered) = waited {
+            break answered?;
+        } else if (pulse.alive)() {
+            heard = dialer.clock.now();
+        } else if dialer.clock.now().since(heard) >= pulse.silent {
+            return Err(Unanswered::Silent);
+        }
+    };
     let clock = Arc::clone(&dialer.clock);
-    Ok(Responded { runtime, response, ready: Bytes::new(), clock, until, patience: patience.answer })
+    let silent = awaiting.pulse.as_ref().map(|pulse| pulse.silent);
+    Ok(Responded { runtime, response, ready: Bytes::new(), clock, until: begun, patience: patience.answer, silent })
 }
 
 impl Responded {
@@ -122,12 +165,20 @@ impl Responded {
         self.response.body().size_hint().lower()
     }
 
-    pub fn whole(self, most: usize) -> Result<Vec<u8>, Unanswered> {
-        let left = self.until.left(self.clock.as_ref());
-        let collecting = Limited::new(self.response.into_body(), most).collect();
-        let collected = self.runtime.block_on(async { tokio::time::timeout(left, collecting).await });
-        let read = collected.map_err(|_late| Unanswered::Late)?;
-        read.map(|body| body.to_bytes().to_vec()).map_err(|error| unread(error.as_ref()))
+    pub fn whole(mut self, most: usize) -> Result<Vec<u8>, Unanswered> {
+        let mut body = Vec::new();
+        loop {
+            let left = self.silent.unwrap_or_else(|| self.until.left(self.clock.as_ref()));
+            let framing = self.response.body_mut().frame();
+            let next = self.runtime.block_on(async { tokio::time::timeout(left, framing).await });
+            let late = |_elapsed| if self.silent.is_some() { Unanswered::Silent } else { Unanswered::Late };
+            let Some(frame) = next.map_err(late)? else { return Ok(body) };
+            let piece = frame.map_err(|error| unanswered(&error))?.into_data().unwrap_or_default();
+            if body.len().saturating_add(piece.len()) > most {
+                return Err(Unanswered::Overlong(BODY_OVERLONG.to_owned()));
+            }
+            body.extend_from_slice(&piece);
+        }
     }
 }
 

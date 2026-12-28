@@ -1,11 +1,9 @@
 use std::ops::RangeInclusive;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use sift_core::place::Place;
 use sift_core::text::Kind;
-use sift_core::time::Deadline;
 use sift_search::answer::{Learned, Lines, LinesHeld, Refusal, Request};
 use sift_search::read::{Excerpt, View, read};
 use sift_search::search;
@@ -97,8 +95,7 @@ fn kit() -> Result<(Kit, Arc<ConverterFake>), Box<dyn std::error::Error>> {
 }
 
 fn shaped(kit: &Kit, pointer: &str, shape: &View, size: usize) -> Result<Lines, Refusal> {
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    read(&kit.scopes(), pointer, Excerpt { shape, size, fields: &[] }, deadline)
+    read(&kit.scopes(), pointer, Excerpt { shape, size, fields: &[] })
 }
 
 fn shown_lines(kit: &Kit, pointer: &str, shape: &View) -> Result<Vec<String>, Box<dyn std::error::Error>> {
@@ -149,8 +146,7 @@ fn read_returns_a_place_by_lines_and_outline_lists_places() -> Tested {
 fn overlapping_spans_of_two_phrasings_widen_to_the_earlier_place() -> Tested {
     let (kit, _) = kit()?;
     let request = Request { queries: vec!["second".to_owned(), "page".to_owned()], ..Request::one("page", 4_000) };
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    let answer = search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())?;
+    let answer = search(&kit.pool, &kit.scopes(), &request, &Learned::default())?;
     let hit = answer.hits.iter().find(|hit| hit.at.starts_with("kit/report.pdf:")).ok_or("report hit")?;
     assert_eq!((hit.at.as_str(), hit.under.as_str()), ("kit/report.pdf:1-7", "p1 > Report"));
     Ok(())

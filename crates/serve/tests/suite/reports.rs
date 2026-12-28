@@ -8,10 +8,13 @@ use sift_engine::engine::Options;
 use sift_engine::reply::{ModelPages, PagesByModel, PagesKnown, PagesReading, PagesWaiting, Reply, SyncPhase, Synced};
 use sift_serve::host::DoorWaits;
 use sift_serve::wire::printed::shown;
+use sift_testkit::encoder::Fake;
 use sift_testkit::programs::CONVERT_WORKER;
 use sift_testkit::reader::{PageLot, ReaderFake, whole};
 use sift_testkit::reading_models::lay_stubs;
-use sift_testkit::scan::{one_by_one, scanned, started};
+use sift_testkit::scan::{one_by_one, scanned};
+use sift_testkit::scripted::WorkerScript;
+use sift_testkit::worker::Serving;
 
 use crate::far::sync_call;
 use crate::replies::{assert_round, synced};
@@ -39,7 +42,7 @@ fn every_state_of_the_waiting_pages_survives_the_trip_and_says_what_happens_with
         (PagesReading::Idle, "not being read: `sift sync` reads them"),
         (PagesReading::Unset, "no reading model is set"),
         (PagesReading::Next, "read as soon as no sync runs"),
-        (PagesReading::Underway { at_work: 1, tokens: 0 }, "being read"),
+        (PagesReading::Underway { at_work: 1 }, "being read"),
         (PagesReading::Ended("the model did not start".to_owned()), "the model did not start"),
     ];
     for (reading, said) in states {
@@ -55,10 +58,17 @@ fn every_state_of_the_waiting_pages_survives_the_trip_and_says_what_happens_with
     assert_round(&sync_call(), &Reply::Synced(vec![none]))
 }
 
-fn reading_options(fake: ReaderFake) -> Result<Options, Box<dyn Error>> {
+fn reading_agent(fake: ReaderFake) -> std::io::Result<Serving> {
+    let mut script = WorkerScript::new(Fake::new("m"));
+    script.reader = Some(Arc::new(fake));
+    Serving::with("tok", script)
+}
+
+fn reading_options(agent: &Serving) -> Result<Options, Box<dyn Error>> {
     let mut chosen = options();
     chosen.converter = CONVERT_WORKER.found()?;
-    chosen.launcher = Arc::new(started(Arc::new(fake), Arc::default()));
+    let site = agent.site("fake");
+    chosen.agent = Arc::new(move || (site.join)());
     Ok(chosen)
 }
 
@@ -73,7 +83,8 @@ fn a_scan_is_read_behind_the_sync_of_a_caller_that_waits_for_its_pages() -> Test
     let mut config = folders(&[("scans", &folder)]);
     config.reader = ModelChoice::Package(package);
     rig.home.write(&config)?;
-    let engine = rig.engine_of(reading_options(fake)?, Arc::new(far()))?;
+    let agent = reading_agent(fake)?;
+    let engine = rig.engine_of(reading_options(&agent)?, Arc::new(far()))?;
     let door = hosted(rig, engine, DoorWaits::default())?;
     let (code, synced) = door.value("/v1/sync", "{\"wait\": \"pages\"}")?;
     assert_eq!((code, synced.pointer("/synced/0/pages")), (200, None), "{synced}");
@@ -83,7 +94,48 @@ fn a_scan_is_read_behind_the_sync_of_a_caller_that_waits_for_its_pages() -> Test
         (read("waiting"), read("read"), read("counted_whole")),
         (Some(json!(0)), Some(json!(1)), Some(json!(true)))
     );
-    assert_eq!(at(&status, "/reader"), "ready on cpu");
+    assert_eq!(at(&status, "/reader"), "ready on the processor");
+    assert_hosts_the_reading_models(&status);
+    Ok(())
+}
+
+fn assert_hosts_the_reading_models(status: &Value) {
+    let told = |pointer: &str| status.pointer(pointer).cloned();
+    assert_eq!(
+        (told("/agents/0/agent"), told("/agents/0/fault"), told("/agents/1")),
+        (Some(json!("this machine")), None, None)
+    );
+    let device = |key: &str| told(&format!("/agents/0/devices/0/{key}"));
+    assert_eq!(
+        (device("device"), device("name"), device("memory_bytes"), device("free_bytes")),
+        (Some(json!("the processor")), Some(json!("the fake processor")), None, None)
+    );
+    let hosted: Vec<Value> = device("models")
+        .and_then(|models| models.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .map(|model| json!([model.get("state"), model.get("rows"), model.get("bytes"), model.get("why")]))
+        .collect();
+    let loaded = |rows: u32| json!(["loaded", rows, 1_u32 << 20, "work waits for it"]);
+    assert_eq!(hosted, [loaded(1 << 20), loaded(4)]);
+}
+
+#[test]
+fn a_status_over_the_door_says_that_an_agent_cannot_be_reached_and_why() -> Tested {
+    let rig = Rig::new()?;
+    let package = rig.dir.path().join("reader");
+    lay_stubs(rig.files.as_ref(), &package, "one")?;
+    let mut config = folders(&[]);
+    config.reader = ModelChoice::Package(package);
+    rig.home.write(&config)?;
+    let engine = rig.engine_with(Arc::new(far()))?;
+    let door = hosted(rig, engine, DoorWaits::default())?;
+    let (code, status) = door.value("/v1/status", "{}")?;
+    assert_eq!(
+        (code, status.pointer("/agents")),
+        (200, Some(&json!([{ "agent": "this machine", "fault": "no agent in this test", "devices": [] }])))
+    );
+    assert_eq!(at(&status, "/reader"), "no answer yet: no agent in this test");
     Ok(())
 }
 

@@ -9,7 +9,7 @@ How a search finds its spans. Marks as in [README.md](README.md).
 | Enter | Parse into a typed request; pin one manifest per collection | 1 ms |
 | Constrain | Quoted text, negations and `where` become one filter per segment | 3 ms |
 | Words | The words leg over all segments, which hands over its best 200 passages | 15 ms with meaning |
-| Encode | All phrasings as one batch on the model worker, after the words, ahead of any bulk batch and within half the time left; nothing is sent once the deadline has passed | 10 ms |
+| Encode | All phrasings as one batch, through the agent to a model worker, after the words, ahead of any bulk call | 10 ms |
 | Meaning | The meaning leg over all segments, which hands over its best 200 passages; the best by words are scored too | as above |
 | Fuse | Weighted sum of each leg's z-scores (5) | 3 ms |
 | Rank | A ranking model reads the query with each of the best 20 passages of a phrasing (6) | 45 ms |
@@ -17,12 +17,8 @@ How a search finds its spans. Marks as in [README.md](README.md).
 | Slack | What bulk work in flight can cost | 25 ms |
 
 Today the whole takes 13-26 ms at the median and 31-44 ms at the 95th percentile on sets of up to 25,000 passages
-[M 7]; nothing is measured at scale [M 12]. Every step checks the deadline and hands on its best so far, and
-`partial` says where an answer was cut. So that what was found can still be shown, none takes all the time: the scoring by
-words and, once the question is encoded, the search by meaning each end after three quarters of the time left when they
-begin, and where one step prepares another (the lists before the scoring, the scan or the estimate before the exact
-scores, the scoring before the check of quoted text, the finding of the passages before their texts) the first ends
-after half of what is left for both.
+[M 7]; nothing is measured at scale [M 12]. A search has no time limit: every step runs to its end, and a search
+waits for a model that is still loading. `partial` says what an answer lacks and why.
 
 ## 2. Passages
 
@@ -54,7 +50,7 @@ after half of what is left for both.
 | A row stores one sign bit and one 8-bit code per dimension; candidates are found by the sign bits and ranked by the codes | Measured on small sets, built | Equal to exact vectors [M 3]; 8-bit costs at most 1.5 points, one bit alone is significantly worse [2611.06859] |
 | A segment below 8,192 rows, or one still receiving vectors, is scanned whole: every sign bit, 1,600 candidates per file ranked by codes | Built; falls short where a store holds only such segments | 17 GB of sign bits for the reference knowledge base stored that way [M 9] |
 | Rows grouped into clusters per segment; a search reads the nearest clusters of all segments within one budget: 600,000 entries a phrasing, more where a filter lets few pass, and the 3,200 best estimates ranked by codes. Rows of scanned segments and the word search's 50 best join the same list. A passage without a vector, a row of zeros in its vector file, is never a candidate: no search reads the clusters that hold such rows, a scan passes over them, and among the word search's best the next one takes its place. The budget counts it as a row that passes the filter: such rows are few, since a sync stops when many are. The work is cut into even lots across the pool: 4,096 clusters ranked, 128 estimated or 64 rows ranked by codes in one | Built (#206, #207); measured for accuracy outside the engine, not yet through it, and not for time | [storage.md](storage.md) 2, [evidence.md](evidence.md) 16 |
-| The engine tokenizes; the worker receives token ids and returns vectors | Built | Nothing a passage spells becomes a control token |
+| The engine tokenizes; a model worker receives the token ids through the agent and returns vectors | Built | Nothing a passage spells becomes a control token |
 
 ## 5. Fusion
 
@@ -89,9 +85,10 @@ of each phrasing, at most 100 pairs a search.
   agents, more than added reasoning buys [2601.14224].
 - Its score is blended with the fused score and never replaces it: a ranking model alone lost on scientific and
   financial text here [M 13] and before [M 10], and rankers degrade as they score more documents [2411.11767].
-- Depth and model follow from the time left: within 25 ms a shallow model beat a large one by 51% [2403.20222],
-  and a depth chosen per query did no better than a fixed one [2611.38368].
-- A machine that cannot rank in time answers with the fused order and says so in `partial`.
+- Depth and model are fixed: within 25 ms a shallow model beat a large one by 51% [2403.20222], and a depth chosen
+  per query did no better than a fixed one [2611.38368].
+- A search waits for the ranking model; where the model fails, it answers with the fused order and says so in
+  `partial`.
 
 ## 7. Several collections, several engines
 

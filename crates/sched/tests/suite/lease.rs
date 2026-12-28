@@ -3,7 +3,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
-use sift_core::time::Deadline;
 use sift_sched::chain::{By, Chain, Emit, Spec, Tally, Unit};
 use sift_sched::pool::{Job, Naps, Pool, spawned};
 use sift_testkit::clock::{Still, until};
@@ -97,14 +96,13 @@ fn nothing_is_leased_while_a_request_lives() -> Tested {
     chain.feed(0, 1, 1);
     let (started, release) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
     let (began, freed, asking) = (Arc::clone(&started), Arc::clone(&release), Arc::clone(&pool));
-    let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(20));
     let request = std::thread::spawn(move || {
         let job: Job<u64> = Box::new(move || {
             began.store(true, Ordering::SeqCst);
             until(|| freed.load(Ordering::SeqCst));
             1
         });
-        asking.urgent(deadline, vec![job])
+        asking.urgent(vec![job])
     });
     until(|| started.load(Ordering::SeqCst));
     assert_eq!(leased(&chain, 0), None);

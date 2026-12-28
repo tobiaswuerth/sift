@@ -13,7 +13,8 @@ use sift_engine::call::Call;
 use sift_engine::config::{Config, ModelChoice};
 use sift_engine::fault::Fault;
 use sift_engine::home::{Home, RUNTIMES};
-use sift_engine::reply::{ModelStatus, Models, Reply};
+use sift_engine::reply::{AgentStatus, ModelStatus, Models, PROCESSOR_WORD, Reply, Status};
+use sift_engine::runtimes::brought;
 use sift_fetch::progress::Silent;
 use sift_fetch::screen::Screen;
 use sift_model::formula::Purpose;
@@ -32,6 +33,7 @@ use crate::wheels::{TABLES, served};
 
 pub(crate) const NO_GPU: &str = "no NVIDIA GPU answers here: nvidia-smi lists none";
 const AMPLE: u64 = 500_000_000_000;
+const WHERE_SET: &str = "where the home is set";
 pub(crate) const BRIEF: Duration = Duration::from_millis(5);
 
 pub(crate) type Loading = fn(Duration) -> Result<Reply, Fault>;
@@ -42,6 +44,7 @@ pub(crate) struct Scene {
     pub(crate) serving: Serving,
     pub(crate) gpu: Result<Gpu, Fault>,
     pub(crate) loading: Loading,
+    pub(crate) agents: fn() -> Vec<AgentStatus>,
     pub(crate) invoked: &'static str,
     pub(crate) noted: Result<Option<PathBuf>, Fault>,
     pub(crate) named: Option<PathBuf>,
@@ -106,7 +109,27 @@ impl Files for Roomy {
 }
 
 fn running() -> ModelStatus {
-    ModelStatus::Ready { device: "cpu".to_owned(), note: None }
+    ModelStatus::Ready { device: WHERE_SET.to_owned(), note: None }
+}
+
+fn placed(reply: Reply, home: &Home) -> Result<Reply, Fault> {
+    let Reply::Loaded(Models { model, ranker }) = reply else { return Ok(reply) };
+    let card = brought(home)?.is_some_and(|route| route != ModelRoute::Cpu);
+    let word = if card { "GPU 0" } else { PROCESSOR_WORD };
+    let there = home.read()?.agent.map_or_else(String::new, |agent| format!(" at {}", agent.address));
+    let moved = |status| match status {
+        ModelStatus::Ready { device, note } if device == WHERE_SET => {
+            ModelStatus::Ready { device: format!("{word}{there}"), note }
+        }
+        other @ (ModelStatus::Unset
+        | ModelStatus::Unloaded
+        | ModelStatus::Loading
+        | ModelStatus::Waiting(_)
+        | ModelStatus::Ready { .. }
+        | ModelStatus::Unanswered(_)
+        | ModelStatus::Failed(_)) => other,
+    };
+    Ok(Reply::Loaded(Models { model: moved(model), ranker: moved(ranker) }))
 }
 
 fn shown(scene: &Scene, bytes: &[u8]) -> String {
@@ -125,6 +148,7 @@ fn staged(counter: Counter) -> Result<Scene, Box<dyn std::error::Error>> {
         serving: served,
         gpu: Err(Fault::Failed(NO_GPU.to_owned())),
         loading: |_| Ok(Reply::Loaded(Models { model: running(), ranker: running() })),
+        agents: Vec::new,
         invoked: "sift",
         noted: Ok(None),
         named: None,
@@ -193,14 +217,18 @@ impl Scene {
         let dial = || Ok(self.counter.dialled(self.serving));
         let offering =
             Offering { entries: self.counter.entries(), libraries: TABLES, dial: &dial, onlooker: &mut Silent };
-        setup(&mut Surroundings { home, answers, housing, offering, scout, console, asking: &mut *asking }, flags)
+        let engine = &mut |call: &Call| asking(call).and_then(|reply| placed(reply, home));
+        setup(&mut Surroundings { home, answers, housing, offering, scout, console, asking: engine }, flags)
     }
 
     pub(crate) fn asked(&self, call: &Call) -> Result<Reply, Fault> {
-        let Call::Load(patience) = call else {
-            return Err(Fault::Failed(format!("setup asked for {}", call.name())));
-        };
-        (self.loading)(*patience)
+        match call {
+            Call::Load(patience) => (self.loading)(*patience),
+            Call::Status => Ok(Reply::Status(Box::new(Status { agents: (self.agents)(), ..Status::default() }))),
+            Call::Search(_) | Call::Read(_) | Call::Collections | Call::Sync(_) | Call::Stop => {
+                Err(Fault::Failed(format!("setup asked for {}", call.name())))
+            }
+        }
     }
 
     pub(crate) fn whole(&self) -> Config {

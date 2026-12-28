@@ -5,8 +5,8 @@ use sift_convert::{Unfolding, finish, serve};
 use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
+use sift_proto::converting::{Message, Sent, Ticket};
 use sift_proto::inside::ReadTerms;
-use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::readout::{Body, Readout};
 use sift_proto::stream::{receive, send};
 use sift_testkit::converter::readouts_of;
@@ -323,17 +323,10 @@ pub(crate) fn hear(unfolding: &mut Unfolding, answer: Message) -> Result<(), Str
         Message::Part { place, readout, .. } => unfolding.hold(place, readout),
         Message::Readouts { readouts, .. } => finish(unfolding, readouts),
         Message::Failed { reason, .. } | Message::Refused { reason, .. } => return Err(reason),
-        other @ (Message::Hello { .. }
-        | Message::Ready(_)
-        | Message::Encode { .. }
-        | Message::Vectors { .. }
-        | Message::Rank { .. }
-        | Message::Scores { .. }
-        | Message::Convert { .. }
+        other @ (Message::Convert { .. }
         | Message::Draw { .. }
         | Message::Drawn { .. }
         | Message::Undrawn { .. }
-        | Message::Page(_)
         | Message::Bye) => return Err(format!("an unexpected answer: {other:?}")),
     };
     heard.map_err(|fault| fault.to_string())

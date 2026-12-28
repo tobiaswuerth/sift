@@ -202,6 +202,12 @@ pub(crate) fn hash(reader: &mut Reader<'_>) -> Result<ContentHash, Damaged> {
     reader.raw(HASH_BYTES)?.first_chunk::<HASH_BYTES>().map(|bytes| ContentHash::from_bytes(*bytes)).ok_or(Damaged)
 }
 
+pub(crate) fn brief(text: &str) -> &str {
+    let most = usize::try_from(MOST_READ_NAME).unwrap_or(usize::MAX).min(text.len());
+    let cut = (0..=most).rev().find(|at| text.is_char_boundary(*at)).unwrap_or(0);
+    text.get(..cut).unwrap_or_default()
+}
+
 pub(crate) fn short(reader: &mut Reader<'_>) -> Result<String, Damaged> {
     let text = reader.text()?;
     if wide(text.len()) > MOST_READ_NAME {

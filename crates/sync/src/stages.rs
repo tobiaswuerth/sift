@@ -8,7 +8,7 @@ use sift_core::held::locked;
 use sift_core::markup::titled;
 use sift_core::num::wide;
 use sift_core::text::decoded;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_sched::chain::{By, Emit, Spec, Step};
 use sift_store::catalog::{Entry, Stamp, State};
 use sift_store::failure::Failure;

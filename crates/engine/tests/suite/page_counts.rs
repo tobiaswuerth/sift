@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use sift_core::time::Clock;
 use sift_engine::call::Wait;
-use sift_engine::engine::{Engine, Options};
+use sift_engine::engine::Engine;
 use sift_engine::home::Home;
 use sift_engine::reply::{MOST_DOCUMENTS_NAMED, Textless};
 use sift_store::disk::Disk;
@@ -14,14 +14,7 @@ use sift_testkit::clock::{Still, Ticking};
 use crate::rig::{Rig, Tested, Unplugged, options, settled, status, sync};
 
 const NOTES: u64 = 60;
-const BEFORE_A_READ: Duration = Duration::from_millis(100);
 const TOO_LATE: Duration = Duration::from_secs(1);
-
-#[derive(Clone, Copy)]
-enum Ticks {
-    Engine,
-    EngineAndDisk,
-}
 
 struct Ticked {
     rig: Rig,
@@ -37,7 +30,7 @@ fn whole(number: u64) -> String {
     format!("---\npages: 2\n---\n\nNote {number}.\n")
 }
 
-fn ticked(ticks: Ticks, chosen: Options, note: fn(u64) -> String) -> Result<Ticked, Box<dyn Error>> {
+fn ticked(note: fn(u64) -> String) -> Result<Ticked, Box<dyn Error>> {
     let rig = Rig::new()?;
     let names: Vec<String> = (0..NOTES).map(|number| format!("note{number:03}.md")).collect();
     let texts: Vec<String> = (0..NOTES).map(note).collect();
@@ -46,12 +39,8 @@ fn ticked(ticks: Ticks, chosen: Options, note: fn(u64) -> String) -> Result<Tick
     rig.add("notes", &folder)?;
     let clock = Arc::new(Ticking::default());
     let shared: Arc<dyn Clock> = Arc::<Ticking>::clone(&clock);
-    let stored: Arc<dyn Clock> = match ticks {
-        Ticks::Engine => Arc::new(Still::default()),
-        Ticks::EngineAndDisk => Arc::clone(&shared),
-    };
-    let home = Home::new(&rig.dir.path().join("home"), Arc::new(Disk::from(stored)), shared);
-    let engine = Engine::open(home, chosen, Arc::new(Unplugged))?;
+    let home = Home::new(&rig.dir.path().join("home"), Arc::new(Disk::from(Arc::<Still>::clone(&rig.clock))), shared);
+    let engine = Engine::open(home, options(&rig), Arc::new(Unplugged))?;
     sync(&engine, &[], Wait::Words)?;
     settled(&engine);
     Ok(Ticked { rig, clock, engine })
@@ -80,7 +69,7 @@ fn unnamed(found: Textless) -> Textless {
 
 #[test]
 fn the_pages_without_text_are_counted_whole_though_no_time_is_left_to_name_the_documents() -> Tested {
-    let kit = ticked(Ticks::Engine, options(), note)?;
+    let kit = ticked(note)?;
     let late = kit.look(TOO_LATE)?;
     assert_eq!((late.named.len(), unnamed(late)), (1, all(NOTES)));
     let calm = kit.look(Duration::ZERO)?;
@@ -88,33 +77,18 @@ fn the_pages_without_text_are_counted_whole_though_no_time_is_left_to_name_the_d
     Ok(())
 }
 
-fn hurried() -> Options {
-    let mut chosen = options();
-    chosen.deadline = Duration::from_millis(150);
-    chosen
-}
-
 #[test]
-fn a_collection_without_such_pages_is_told_so_without_reading_a_row_of_its_pages() -> Tested {
-    let kit = ticked(Ticks::EngineAndDisk, hurried(), whole)?;
-    assert_eq!(kit.look(BEFORE_A_READ)?, all(0));
-    Ok(())
-}
-
-#[test]
-fn the_counts_stand_and_say_why_when_the_documents_cannot_be_named() -> Tested {
-    let kit = ticked(Ticks::EngineAndDisk, hurried(), note)?;
-    let found = kit.look(BEFORE_A_READ)?;
-    let fault = found.fault.clone().ok_or("a reason")?;
-    assert!(fault.contains("pages") && fault.ends_with("passed its deadline"), "{fault}");
-    assert_eq!(unnamed(found), Textless { fault: Some(fault), ..all(NOTES) });
-    assert_eq!(unnamed(kit.look(Duration::ZERO)?), all(NOTES));
+fn a_collection_without_such_pages_is_told_so_and_keeps_no_row_of_pages_to_read() -> Tested {
+    let kit = ticked(whole)?;
+    assert_eq!(kit.look(Duration::ZERO)?, all(0));
+    let store = kit.rig.dir.path().join("home").join("stores").join("notes");
+    assert_eq!((store.join("catalog").is_dir(), store.join("pages").exists()), (true, false));
     Ok(())
 }
 
 #[test]
 fn counts_that_a_damaged_file_took_are_told_as_not_whole_until_the_next_sync() -> Tested {
-    let kit = ticked(Ticks::Engine, options(), note)?;
+    let kit = ticked(note)?;
     let Ticked { rig, engine, .. } = kit;
     drop(engine);
     let pages = rig.dir.path().join("home").join("stores").join("notes").join("pages");

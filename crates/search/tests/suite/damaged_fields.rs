@@ -1,6 +1,5 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::help::Alone;
@@ -74,23 +73,6 @@ impl Files for Denying {
 }
 
 #[test]
-fn a_filter_past_its_deadline_answers_late_without_the_filter() -> Tested {
-    let kit = Kit::new()?;
-    kit.tree.put("a.md", "---\nyear: 2024\n---\nthe gull cries");
-    kit.sync()?;
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::ZERO);
-    let request = Request {
-        queries: vec!["gull".to_owned()],
-        size: 100_000,
-        filter: Some("year = 2024".to_owned()),
-        ..Request::one("", 0)
-    };
-    let answer = search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())?;
-    assert_eq!(answer.partial.as_deref(), Some("the deadline passed before the answer was whole"));
-    Ok(())
-}
-
-#[test]
 fn a_fields_request_checks_its_names_without_reading_a_column() -> Tested {
     let kit = Kit::new()?;
     kit.tree.put("a.md", "---\nyear: 2024\n---\nthe gull cries");
@@ -100,14 +82,13 @@ fn a_fields_request_checks_its_names_without_reading_a_column() -> Tested {
     let collection = Arc::new(Collection::open(storage, Arc::clone(&kit.clock), Path::new("store"), Arc::new(Alone))?);
     let scopes = vec![Scope { name: "kit".to_owned(), collection }];
     *locked(&files.lex_reads) = 1;
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let request = Request {
         queries: vec!["gull".to_owned()],
         size: 100_000,
         fields: vec!["year".to_owned()],
         ..Request::one("", 0)
     };
-    let answer = search(&kit.pool, &scopes, &request, deadline, &Learned::default())?;
+    let answer = search(&kit.pool, &scopes, &request, &Learned::default())?;
     let shown: Vec<&str> =
         answer.hits.iter().flat_map(|hit| hit.fields.iter()).map(|held| held.value.as_str()).collect();
     assert_eq!(shown, ["2024"]);

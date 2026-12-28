@@ -5,7 +5,9 @@ use std::process::{Command, Output};
 use serde_json::json;
 use sift_testkit::homes;
 
-use crate::rig::{Sandbox, Tested, at, binary, command, hinted, json, led, quiet, refused, sandbox, sift, text};
+use crate::rig::{
+    Sandbox, Tested, agent_of, at, binary, command, hinted, json, led, quiet, refused, sandbox, sift, text,
+};
 
 fn run_as_printed(kit: &Sandbox, call: &str) -> Result<Output, Box<dyn std::error::Error>> {
     let (shell, flags, name) =
@@ -19,7 +21,7 @@ fn run_as_printed(kit: &Sandbox, call: &str) -> Result<Output, Box<dyn std::erro
     let known = std::env::var_os("PATH").unwrap_or_default();
     let path = std::env::join_paths(once(beside).chain(std::env::split_paths(&known)))?;
     let mut command = Command::new(shell);
-    homes::sealed(&mut command).env("SIFT4_IDLE_S", "20").env("PATH", path);
+    homes::sealed(&mut command).env("SIFT4_IDLE_S", "20").env("SIFT4_AGENT", agent_of(&kit.home)).env("PATH", path);
     Ok(command.args(flags).arg(script).current_dir(elsewhere).output()?)
 }
 
@@ -47,6 +49,7 @@ fn a_home_written_from_where_the_caller_stands_is_named_in_full() -> Tested {
     let kit = sandbox()?;
     let notes = text(&kit.notes);
     let mut near = command(None, &["--home", "home", "add", "notes", &notes]);
+    near.env("SIFT4_AGENT", agent_of(&kit.home));
     let added = json(&near.current_dir(&kit.root).output()?)?;
     assert_eq!(at(&added, "/next"), json!(format!("{} sync notes", led(&kit.home))));
     Ok(())
@@ -58,6 +61,7 @@ fn a_home_that_a_plain_call_finds_by_itself_is_not_named() -> Tested {
     let notes = text(&kit.notes);
     let next = |home, usual, name| {
         let mut adding = command(home, &["add", name, &notes]);
+        adding.env("SIFT4_AGENT", agent_of(&kit.home));
         json(&homes::environment(&mut adding, usual).output()?).map(|added| added.pointer("/next").cloned())
     };
     let other = kit.root.join("other");
@@ -75,6 +79,7 @@ fn an_error_that_advises_a_call_says_how_calls_for_this_home_begin() -> Tested {
     assert_eq!(refused(&searched), (Some(1), hinted(said, &kit.home)));
     quiet(&kit.home)?;
     let mut usual = command(None, &["search", "amber"]);
+    usual.env("SIFT4_AGENT", agent_of(&kit.home));
     assert_eq!(refused(&homes::environment(&mut usual, &kit.home).output()?), (Some(1), said.to_owned()));
     quiet(&kit.home)?;
     let unknown = sift(&kit.home, &["remove", "notes"])?;

@@ -20,7 +20,6 @@ sift-proto = { workspace = true }
 sift-sched = { workspace = true }
 sift-start = { workspace = true }
 sift-store = { workspace = true }
-sift-tls = { workspace = true }
 
 [dev-dependencies]
 sift-testkit = { workspace = true }

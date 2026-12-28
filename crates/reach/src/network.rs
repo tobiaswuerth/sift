@@ -16,6 +16,7 @@ impl Network for SystemNetwork {
     }
 
     fn connect(&self, place: &SocketAddr, most: Duration) -> io::Result<TcpStream> {
-        TcpStream::connect_timeout(place, most)
+        let stream = TcpStream::connect_timeout(place, most)?;
+        stream.peer_addr().map(|_peer| stream)
     }
 }

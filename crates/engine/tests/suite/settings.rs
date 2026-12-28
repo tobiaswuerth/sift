@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use sift_engine::config::{Config, ModelChoice, Origin, Remote, Secret};
+use sift_engine::config::{AgentNamed, Config, ModelChoice, Origin, Remote, Secret};
 use sift_engine::home::CONFIG;
 use sift_engine::settings::table::{TUNABLES, listed};
 use sift_engine::tuning::Readable;
@@ -10,8 +10,8 @@ use crate::rig::{Rig, Tested};
 pub(crate) const OPENING: &str =
     "# sift's settings. A key that is absent has its default: `sift config` lists every key.\n\n";
 
-const KEPT: &str = "# my settings\n\n# the embedder\n[model]\n# keep it warm\nidle_minutes = 30   # half an hour\n\
-package = \"models/embedder\"\n\n[reading]\nexcel = true\npdf = false\n\n[door]\nlisten = \"0.0.0.0:7000\"\n";
+const KEPT: &str = "# my settings\n\n# the embedder\n[model]\npackage = \"models/embedder\"\n\n\
+# the engine\n[engine]\n# keep it warm\nidle_minutes = 30   # half an hour\n\n[reading]\nexcel = true\npdf = false\n\n[door]\nlisten = \"0.0.0.0:7000\"\n";
 
 pub(crate) fn contents(rig: &Rig) -> Result<String, Box<dyn std::error::Error>> {
     Ok(String::from_utf8(rig.home.get(CONFIG)?.ok_or("a configuration")?)?)
@@ -22,7 +22,7 @@ pub(crate) fn placed(rig: &Rig, written: &str) -> Tested {
 }
 
 fn idle(rig: &Rig, minutes: u64) -> Tested {
-    rig.configure(|config| config.tuning.model_idle = std::time::Duration::from_mins(minutes))
+    rig.configure(|config| config.tuning.engine_idle = std::time::Duration::from_mins(minutes))
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn a_change_of_one_setting_leaves_the_rest_of_the_file_byte_for_byte() -> Tested
 fn a_value_that_would_not_read_back_is_refused_and_the_file_stays() -> Tested {
     let rig = Rig::new()?;
     placed(&rig, KEPT)?;
-    let halved = rig.configure(|config| config.tuning.model_idle = std::time::Duration::from_secs(90));
+    let halved = rig.configure(|config| config.tuning.engine_idle = std::time::Duration::from_secs(90));
     let said = "nothing was changed: the settings file, as it is written now, cannot take this change: write it into the \
                 file by hand";
     assert_eq!(halved.err().map(|error| error.to_string()), Some(said.to_owned()));
@@ -79,12 +79,12 @@ fn a_setting_changed_back_to_its_default_stays_written() -> Tested {
 #[test]
 fn a_setting_cleared_leaves_the_file_and_one_added_joins_its_section() -> Tested {
     let rig = Rig::new()?;
-    placed(&rig, "[door]\nlisten = \"0.0.0.0:7000\"\n\n[model]\n# warm\nidle_minutes = 30\n")?;
+    placed(&rig, "[door]\nlisten = \"0.0.0.0:7000\"\n\n[reading]\n# warm\nseconds_a_file = 30\n")?;
     rig.configure(|config| {
         config.listen = None;
-        config.model = ModelChoice::Package(PathBuf::from("models/small"));
+        config.tuning.convert_memory = 128 << 20;
     })?;
-    let wanted = "[door]\n\n[model]\n# warm\nidle_minutes = 30\npackage = \"models/small\"\n";
+    let wanted = "[door]\n\n[reading]\n# warm\nseconds_a_file = 30\nmemory_mib = 128\n";
     assert_eq!(contents(&rig)?, wanted);
     assert_eq!(rig.home.read()?.listen, None);
     Ok(())
@@ -93,16 +93,16 @@ fn a_setting_cleared_leaves_the_file_and_one_added_joins_its_section() -> Tested
 #[test]
 fn a_change_keeps_the_blank_lines_that_begin_a_file() -> Tested {
     let rig = Rig::new()?;
-    placed(&rig, "\n\n[model]\nidle_minutes = 30\n")?;
+    placed(&rig, "\n\n[engine]\nidle_minutes = 30\n")?;
     idle(&rig, 45)?;
-    assert_eq!(contents(&rig)?, "\n\n[model]\nidle_minutes = 45\n");
+    assert_eq!(contents(&rig)?, "\n\n[engine]\nidle_minutes = 45\n");
     Ok(())
 }
 
 #[test]
 fn a_change_keeps_the_line_endings_of_a_file_written_on_windows() -> Tested {
     let rig = Rig::new()?;
-    let written = "# mine\r\n[model]\r\nidle_minutes = 30\r\n\r\n[door]\r\nlisten = \"h:1\"\r\n";
+    let written = "# mine\r\n[engine]\r\nidle_minutes = 30\r\n\r\n[door]\r\nlisten = \"h:1\"\r\n";
     placed(&rig, written)?;
     idle(&rig, 45)?;
     assert_eq!(contents(&rig)?, written.replace("= 30", "= 45"));
@@ -128,16 +128,16 @@ fn collect(rig: &Rig, name: &str, origin: Origin) -> Tested {
 #[test]
 fn a_collection_added_gets_its_section_and_one_removed_loses_it() -> Tested {
     let rig = Rig::new()?;
-    placed(&rig, "# mine\n[model]\nidle_minutes = 30\n")?;
+    placed(&rig, "# mine\n[engine]\nidle_minutes = 30\n")?;
     collect(&rig, "notes", Origin::Folder(PathBuf::from("data/notes")))?;
     collect(&rig, "far", far())?;
     let notes = "\n[collections.notes]\nfolder = \"data/notes\"\n";
     let remote = "\n[collections.far]\nremote = \"host:7461\"\ntoken = \"secret\"\ncollection = \"papers\"\n";
-    assert_eq!(contents(&rig)?, format!("# mine\n[model]\nidle_minutes = 30\n{notes}{remote}"));
+    assert_eq!(contents(&rig)?, format!("# mine\n[engine]\nidle_minutes = 30\n{notes}{remote}"));
     rig.configure(|config| {
         config.collections.remove("notes");
     })?;
-    assert_eq!(contents(&rig)?, format!("# mine\n[model]\nidle_minutes = 30\n{remote}"));
+    assert_eq!(contents(&rig)?, format!("# mine\n[engine]\nidle_minutes = 30\n{remote}"));
     assert_eq!(rig.home.read()?.collections.get("far"), Some(&far()));
     Ok(())
 }
@@ -196,9 +196,9 @@ fn a_collection_added_to_a_file_that_writes_its_sections_inline_is_read_back() -
 #[test]
 fn a_setting_changed_in_a_section_written_inline_is_read_back() -> Tested {
     let rig = Rig::new()?;
-    placed(&rig, "model = { idle_minutes = 30 }\n")?;
+    placed(&rig, "engine = { idle_minutes = 30 }\n")?;
     idle(&rig, 45)?;
-    assert_eq!(contents(&rig)?, "model = { idle_minutes = 45 }\n");
+    assert_eq!(contents(&rig)?, "engine = { idle_minutes = 45 }\n");
     Ok(())
 }
 
@@ -252,5 +252,26 @@ fn a_remote_written_with_its_token_before_the_address_is_refused_without_showing
     let refused = rig.home.read().err().ok_or("a refusal")?.to_string();
     let advice = "`collections.team` holds `remote` with an `@`: write it as host:port, and the token as `token`";
     assert!(refused.ends_with(advice) && !refused.contains("s3cret"), "{refused}");
+    Ok(())
+}
+
+#[test]
+fn the_agent_and_its_certificate_are_set_read_back_and_listed_without_the_token() -> Tested {
+    let rig = Rig::new()?;
+    rig.configure(|config| {
+        config.agent = AgentNamed::parse("tok@host:7462").ok();
+        config.agent_certificate = Some(PathBuf::from("papers/agent.pem"));
+    })?;
+    let written = "[agent]\naddress = \"tok@host:7462\"\ncertificate = \"papers/agent.pem\"\n";
+    assert_eq!(contents(&rig)?, format!("{OPENING}{written}"));
+    let held = rig.home.read()?;
+    assert_eq!(held.agent, Some(AgentNamed::parse("tok@host:7462")?));
+    assert_eq!(held.agent_certificate, Some(PathBuf::from("papers/agent.pem")));
+    let shown: Vec<(String, String)> =
+        listed(&held).into_iter().filter(|one| !one.default).map(|one| (one.key, one.value)).collect();
+    let wanted = [("agent.address", "redacted@host:7462"), ("agent.certificate", "papers/agent.pem")];
+    assert_eq!(shown, wanted.map(|(key, value)| (key.to_owned(), value.to_owned())));
+    rig.configure(|config| (config.agent, config.agent_certificate) = (None, None))?;
+    assert_eq!(contents(&rig)?, format!("{OPENING}[agent]\n"));
     Ok(())
 }

@@ -4,17 +4,17 @@ use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
 use sift_core::time::{Clock, Moment};
-use sift_encode::PageReader;
 use sift_index::collection::Collection;
 use sift_sched::pool::unbroken;
 use sift_sync::folder::Folder;
+use sift_sync::lent::Lent;
 use sift_sync::{Drawers, PagesErrand, PagesHeard, PagesReport, ReadingPlan};
 
 use crate::fault::Fault;
 use crate::jobs::Jobs;
-use crate::lending::{Borrowed, Borrower, Lender, Lending};
+use crate::lending::{Borrower, Lender, Lending, lent};
 use crate::local::Local;
-use crate::model::ModelSlot;
+use crate::models::PagesRead;
 use crate::orders::Orders;
 use crate::reply::STOPPED_READING;
 use crate::setup::Setup;
@@ -81,7 +81,7 @@ struct PagesAt {
     local: Arc<Local>,
     folder: Folder,
     drawers: Drawers,
-    slot: Arc<ModelSlot<dyn PageReader>>,
+    slot: Arc<PagesRead>,
 }
 
 impl PagesAt {
@@ -110,7 +110,6 @@ struct PagesBorrower {
     local: Arc<Local>,
     began: Moment,
     paused: Arc<AtomicBool>,
-    stepped: Arc<Mutex<Option<String>>>,
 }
 
 impl Borrower for PagesBorrower {
@@ -121,10 +120,6 @@ impl Borrower for PagesBorrower {
         let paused = jobs.stopped() || !jobs.quiet(Duration::ZERO) || turn_over();
         self.paused.fetch_or(paused, Ordering::SeqCst);
         paused
-    }
-
-    fn hear_note(&self, note: Option<String>) {
-        *locked(&self.stepped) = note;
     }
 }
 
@@ -204,10 +199,15 @@ impl Readings {
     fn pages_at(&self, name: &str) -> Result<PagesAt, PagesTurn> {
         let setup = Arc::clone(&locked(&self.orders.live));
         let slot = match lending(&setup, name) {
-            Lending::Slot(slot) => slot,
-            Lending::Gone(why) => return Err(ended(why)),
+            Lending::Model(slot) => slot,
+            Lending::Gone(why) => return Err(ended(&why)),
         };
-        let Some(Ok(local)) = setup.local.get(name) else { return Err(ended(NO_LONGER_THERE)) };
+        slot.agents.begin();
+        let local = match setup.local.get(name) {
+            Some(Ok(local)) => local,
+            Some(Err(fault)) => return Err(ended(&fault.to_string())),
+            None => return Err(ended(NO_LONGER_THERE)),
+        };
         let folder = Folder::new(setup.folder(name));
         Ok(PagesAt { name: name.to_owned(), local: Arc::clone(local), folder, drawers: setup.drawers.clone(), slot })
     }
@@ -215,21 +215,29 @@ impl Readings {
     fn read(self: &Arc<Self>, pages: &PagesAt) -> PagesTurn {
         let collection: &Collection = &pages.local.collection;
         let (live, name) = (Arc::clone(&self.orders.live), pages.name.clone());
-        let lender: Lender<dyn PageReader> = Arc::new(move || lending(&locked(&live), &name));
-        let (paused, stepped) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(None)));
+        let lender: Lender<PagesRead> = Arc::new(move || lending(&locked(&live), &name));
+        let paused = Arc::new(AtomicBool::new(false));
         let borrower = PagesBorrower {
             readings: Arc::clone(self),
             local: Arc::clone(&pages.local),
             began: self.clock.now(),
             paused: Arc::clone(&paused),
-            stepped: Arc::clone(&stepped),
         };
-        let loan = Borrowed::from(Arc::clone(&lender), Box::new(borrower));
-        let plan = ReadingPlan { reader: Arc::new(loan), drawers: pages.drawers.clone() };
+        let Lent { model: read_by, recall } = match lent(Arc::clone(&lender), Box::new(borrower)) {
+            Ok(taken) => taken,
+            Err(why) => return ended(&why.to_string()),
+        };
+        let plan = ReadingPlan {
+            looker: Arc::clone(&read_by.looker),
+            model: read_by.model,
+            longest: read_by.longest,
+            recall,
+            drawers: pages.drawers.clone(),
+        };
         let hear = |heard: PagesHeard| self.update(|book| book.settle(&pages.name, PagesTurn::Underway(heard)));
         let read = PagesErrand { collection, source: &pages.folder, plan: &plan, hear: &hear }.read();
-        let anew = matches!(lender(), Lending::Slot(slot) if !Arc::ptr_eq(&slot, &pages.slot));
-        let over = |why| PagesTurn::over(why, locked(&stepped).take());
+        let anew = matches!(lender(), Lending::Model(slot) if !Arc::ptr_eq(&slot, &pages.slot));
+        let over = PagesTurn::Over;
         match read {
             Ok(PagesReport { ended: None, left, .. }) => over(left),
             Ok(_) if anew || paused.load(Ordering::SeqCst) => PagesTurn::Due,
@@ -253,11 +261,15 @@ fn keep_quiet(jobs: &Jobs) {
     while !jobs.quiet(QUIET_LOOK) && !jobs.stopped() {}
 }
 
-fn lending(setup: &Setup, name: &str) -> Lending<dyn PageReader> {
+fn lending(setup: &Setup, name: &str) -> Lending<PagesRead> {
     if !setup.config.collections.contains_key(name) {
-        return Lending::Gone(NO_LONGER_THERE);
+        return Lending::Gone(NO_LONGER_THERE.to_owned());
     }
-    setup.models.readers.clone().map_or(Lending::Gone(NO_READER_SET), Lending::Slot)
+    match &setup.models.readers {
+        None => Lending::Gone(NO_READER_SET.to_owned()),
+        Some(Ok(pages)) => Lending::Model(Arc::clone(pages)),
+        Some(Err(why)) => Lending::Gone(why.to_string()),
+    }
 }
 
 fn ended(why: &str) -> PagesTurn {

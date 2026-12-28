@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde_json::Value;
 use sift_core::held::locked;
 use sift_core::time::Clock;
-use sift_encode::worker::Program;
+use sift_encode::WorkerFault;
 use sift_engine::access::{Grant, Rights};
 use sift_engine::call::{Call, Syncing, Wait};
 use sift_engine::config::{Config, Origin};
@@ -16,7 +16,6 @@ use sift_engine::engine::{Engine, Options};
 use sift_engine::far::Far;
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
-use sift_engine::launcher::start_reader;
 use sift_engine::reply::Reply;
 use sift_engine::starter::threaded;
 use sift_engine::tokens::{self, Minted};
@@ -32,22 +31,20 @@ use tempfile::TempDir;
 
 pub(crate) type Tested = Result<(), Box<dyn Error>>;
 
-const WORKER_DEADLINE: Duration = Duration::from_secs(30);
+const NO_AGENT: &str = "no agent in this test";
 pub(crate) const NOW: Duration = Duration::from_secs(2_000_000_000);
 const WORKER_THREADS: usize = 2;
 const SYNC_PATIENCE: Duration = Duration::from_secs(30);
 
 pub(crate) fn options() -> Options {
-    let program = Program::new(PathBuf::from("a-worker-program-that-does-not-exist"));
     Options {
-        program,
+        agent: Arc::new(|| Err(WorkerFault::Unreachable(NO_AGENT.to_owned()))),
         converter: PathBuf::from("a-converter-that-does-not-exist"),
-        deadline: WORKER_DEADLINE,
         threads: WORKER_THREADS,
         starter: threaded(),
-        launcher: Arc::new(start_reader),
         calendar: Arc::new(|| NOW),
         naps: Naps::default(),
+        pulse: Arc::new(sift_testkit::clock::Still::default()),
     }
 }
 

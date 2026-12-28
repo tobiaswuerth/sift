@@ -1,7 +1,7 @@
 use std::fs::File;
 use std::io::{Seek, SeekFrom, Write};
 
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::readout::Readout;
 
 use crate::office::{Tested, read_sent};

@@ -156,12 +156,7 @@ pub(crate) fn incoming(line: &str) -> Incoming {
 
 fn tool_call(params: Params) -> Result<Call, Fault> {
     let name = params.name.ok_or_else(|| Fault::Misasked("the call names no tool".to_owned()))?;
-    let mut arguments = params.arguments.unwrap_or_else(|| json!({}));
-    if name == "search"
-        && let Some(object) = arguments.as_object_mut()
-    {
-        object.remove("deadline_ms");
-    }
+    let arguments = params.arguments.unwrap_or_else(|| json!({}));
     match name.as_str() {
         "search" | "read" | "collections" | "sync" => requests::called(&name, arguments),
         other => Err(Fault::Misasked(format!(

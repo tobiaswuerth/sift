@@ -1,6 +1,6 @@
 use std::fs::File;
 
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 
 use crate::mail_build::{attached, eml, forwarded, headed, mixed, read_mail};
 use crate::msg_build::{chained, single, single_damaged};

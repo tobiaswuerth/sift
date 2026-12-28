@@ -216,7 +216,7 @@ fn pages_read_before_and_after_the_drawing_alone_changed_are_counted_and_found_t
         let reading = begun(scope, &rig);
         assert_eq!(rig.line.fake().asked(2).len(), 2);
         rig.line.recall().begin("a sync was asked for");
-        rig.line.fake().end();
+        rig.line.end();
         ended(reading)
     })?;
     assert_eq!((told.read, rig.waiting()), (1, 2));
@@ -249,7 +249,7 @@ fn pages_read_after_the_drawing_alone_changed_are_found_though_more_were_placed_
         let reading = begun(scope, &rig);
         assert_eq!(rig.line.fake().asked(33).len(), 33);
         rig.line.recall().begin("a sync was asked for");
-        rig.line.fake().end();
+        rig.line.end();
         ended(reading)
     })?;
     assert_eq!((told.read, rig.waiting()), (32, 4));

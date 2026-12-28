@@ -1,6 +1,5 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use sift_core::help::Alone;
 use sift_core::time::Deadline;
@@ -40,8 +39,7 @@ fn hurt(paths: &[PathBuf]) -> Result<Kit, Box<dyn std::error::Error>> {
 fn asked(kit: &Kit, scopes: &[Scope]) -> Result<Answer, Refusal> {
     let queries = PHRASINGS.map(str::to_owned).to_vec();
     let request = Request { queries, ..Request::one("", 100_000) };
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    search(&kit.pool, scopes, &request, deadline, &Learned::default())
+    search(&kit.pool, scopes, &request, &Learned::default())
 }
 
 fn sorted(mut found: Vec<String>) -> Vec<String> {

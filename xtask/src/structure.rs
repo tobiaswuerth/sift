@@ -6,16 +6,19 @@ use crate::excused::Excused;
 use crate::lapses::List;
 use crate::syntax::Parsed;
 use crate::{
-    allowed, api, approved, bounds, comments, complexity, configs, docnames, duplicates, encoding, excused,
-    expectations, folders, globals, hatches, hazards, lapses, layers, ledger, levels, lookups, manifests, methods,
-    names, outside, paths, reaches, shapes, sized, sizes, sources, surfaces, syntax, trials, unbounded,
-    unbounded_above,
+    allowed, allowed_models, api, approved, bounds, comments, complexity, configs, docnames, duplicates, encoding,
+    excused, expectations, folders, globals, hatches, hazards, lapses, layers, ledger, levels, lookups, manifests,
+    methods, names, outside, paths, reaches, shapes, sized, sizes, sources, surfaces, syntax, trials, unbounded,
+    unbounded_above, unbounded_models, unbounded_talks,
 };
 
 pub struct Lists<'a> {
     pub hazards: &'a [Allowed],
+    pub model_hazards: &'a [Allowed],
     pub globals: &'a [Allowed],
     pub unbounded: &'a [Allowed],
+    pub talk_bounds: &'a [Allowed],
+    pub model_bounds: &'a [Allowed],
     pub unbounded_above: &'a [Allowed],
     pub sized: &'a [Allowed],
     pub excused: &'a [Excused],
@@ -23,21 +26,28 @@ pub struct Lists<'a> {
 
 pub const ALLOWLISTS: Lists<'static> = Lists {
     hazards: allowed::ALLOWED,
+    model_hazards: allowed_models::ALLOWED_OF_MODELS,
     globals: allowed::GLOBALS,
     unbounded: unbounded::BOUNDS,
+    talk_bounds: unbounded_talks::BOUNDS_OF_TALKS,
+    model_bounds: unbounded_models::BOUNDS_OF_MODELS,
     unbounded_above: unbounded_above::BOUNDS_ABOVE,
     sized: sized::SIZED,
     excused: excused::EXCUSED,
 };
 
 fn excepted(parsed: &[Parsed<'_>], lists: &Lists<'_>) -> Vec<String> {
-    let mut faults = hazards::faults(parsed, lists.hazards);
+    let mut faults = hazards::faults(parsed, &[lists.hazards, lists.model_hazards].concat());
     faults.extend(globals::faults(parsed, lists.globals));
-    faults.extend(bounds::faults(parsed, &[lists.unbounded, lists.unbounded_above, lists.sized].concat()));
+    let low = [lists.unbounded, lists.talk_bounds, lists.model_bounds];
+    faults.extend(bounds::faults(parsed, &[low.concat().as_slice(), lists.unbounded_above, lists.sized].concat()));
     let listed = [
         List { file: "xtask/src/allowed.rs", entries: lists.hazards },
+        List { file: "xtask/src/allowed_models.rs", entries: lists.model_hazards },
         List { file: "xtask/src/allowed.rs", entries: lists.globals },
         List { file: "xtask/src/unbounded.rs", entries: lists.unbounded },
+        List { file: "xtask/src/unbounded_talks.rs", entries: lists.talk_bounds },
+        List { file: "xtask/src/unbounded_models.rs", entries: lists.model_bounds },
         List { file: "xtask/src/unbounded_above.rs", entries: lists.unbounded_above },
         List { file: "xtask/src/sized.rs", entries: lists.sized },
     ];

@@ -70,7 +70,6 @@ fn the_times_of_a_search_are_told_to_the_whole_reach_that_asks_and_to_no_token()
             size: 4_000,
             compact: false,
             fields: Vec::new(),
-            deadline: None,
             timed,
         })
     };

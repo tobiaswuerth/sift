@@ -1,9 +1,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
+use sift_engine::call::{Call, Reading, Syncing, View, Wait};
 use sift_engine::config::{Config, Origin, Remote, Secret};
 use sift_engine::engine::Engine;
+use sift_engine::far::CallWait;
 use sift_engine::fault::Fault;
 use sift_engine::home::CONFIG;
 use sift_engine::reply::{Described, Documents, LeftUndone, Missed, Reply, SyncPhase, Synced};
@@ -12,7 +13,7 @@ use sift_testkit::clock::until;
 use sift_testkit::kit::VPN;
 
 use crate::fakes::{Asked, Scripted};
-use crate::rig::{Rig, Tested, answered, listed, places, read, searched, searching, settled, status, sync};
+use crate::rig::{Rig, Tested, answered, listed, places, read, searching, settled, status, sync};
 
 const ADDRESS: &str = "127.0.0.1:9";
 
@@ -82,30 +83,12 @@ fn a_search_merges_the_hits_of_the_home_and_the_remote_by_turns_under_the_local_
     assert_eq!(found.partial.as_deref(), Some("team: meaning covers 50%"));
     let asked = far.seen();
     let searches = asked.into_iter().find(|each| matches!(each.call, Call::Search(_)));
-    let Some(Asked { remote: peer, call: Call::Search(sent), patience }) = searches else {
+    let Some(Asked { remote: peer, call: Call::Search(sent), wait }) = searches else {
         return Err("a search was sent".into());
     };
     assert_eq!(peer, remote());
-    assert_eq!(
-        (sent.collections, sent.queries, sent.deadline),
-        (pointers(&["shared"]), pointers(&["wireguard"]), Some(Duration::from_secs(24)))
-    );
-    assert_eq!(patience, Duration::from_millis(30_050));
-    Ok(())
-}
-
-#[test]
-fn a_remote_is_given_no_longer_deadline_than_a_door_takes() -> Tested {
-    let far = answering(remote_answer());
-    let (_rig, engine) = teamed(Arc::clone(&far))?;
-    for (seconds, given) in [(75, 60), (76, 60)] {
-        let asked =
-            Searched { deadline: Some(Duration::from_secs(seconds)), ..searched(&["wireguard"], &["team"], 100) };
-        engine.call(&Call::Search(asked))?;
-        let sent = far.seen().pop().map(|each| each.call);
-        let Some(Call::Search(sent)) = sent else { return Err("a search was sent".into()) };
-        assert_eq!(sent.deadline, Some(Duration::from_secs(given)), "{seconds} s");
-    }
+    assert_eq!((sent.collections, sent.queries), (pointers(&["shared"]), pointers(&["wireguard"])));
+    assert_eq!(wait, CallWait::WhileAlive);
     Ok(())
 }
 
@@ -232,7 +215,7 @@ fn a_sync_asks_the_remote_for_its_collection_and_reports_it_under_the_local_name
         wait: Wait::Words,
         patience: Duration::from_secs(30),
     });
-    assert_eq!(asked.last().map(|each| (each.call.clone(), each.patience)), Some((sent, Duration::from_secs(32))));
+    assert_eq!(asked.last().map(|each| (each.call.clone(), each.wait)), Some((sent, CallWait::WhileAlive)));
     Ok(())
 }
 
@@ -379,5 +362,16 @@ fn a_running_engine_that_mounts_only_remote_collections_keeps_them_when_its_sett
     assert_eq!(shown()?, (0, None));
     std::fs::remove_file(&settings)?;
     assert_eq!((shown()?, engine.config()), ((0, None), Config::default()), "no collection is lost here");
+    Ok(())
+}
+
+#[test]
+fn a_listing_afar_waits_two_seconds_for_the_other_engine() -> Tested {
+    let far = answering(remote_answer());
+    let (_rig, engine) = teamed(Arc::clone(&far))?;
+    let before = far.seen().len();
+    engine.call(&Call::Collections)?;
+    let asked: Vec<(Call, CallWait)> = far.seen().into_iter().skip(before).map(|each| (each.call, each.wait)).collect();
+    assert_eq!(asked, [(Call::Collections, CallWait::Within(Duration::from_secs(2)))]);
     Ok(())
 }

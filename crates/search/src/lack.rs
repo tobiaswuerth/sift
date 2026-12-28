@@ -1,9 +1,13 @@
+use std::time::Duration;
+
 use sift_core::time::Deadline;
 use sift_index::collection::forsaken;
 use sift_index::snapshot::Snapshot;
 use sift_store::failure::Failure;
 
 use crate::answer::{LACKING, Refusal, Scope};
+
+const PROVING: Duration = Duration::from_secs(10);
 
 #[must_use]
 pub fn lack(snapshot: &Snapshot) -> Option<String> {
@@ -13,7 +17,6 @@ pub fn lack(snapshot: &Snapshot) -> Option<String> {
 
 pub(crate) struct Blamed<'a> {
     pub(crate) scopes: &'a [Scope],
-    pub(crate) deadline: Deadline,
 }
 
 impl Blamed<'_> {
@@ -22,7 +25,10 @@ impl Blamed<'_> {
         for failure in failures {
             let Some(path) = failure.unusable() else { continue };
             let mut owners = self.scopes.iter().filter(|scope| path.starts_with(scope.collection.folder()));
-            any |= owners.any(|scope| forsaken(&scope.collection, failure, self.deadline));
+            any |= owners.any(|scope| {
+                let proving = Deadline::within(scope.collection.clock(), PROVING);
+                forsaken(&scope.collection, failure, proving)
+            });
         }
         any
     }

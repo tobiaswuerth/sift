@@ -34,7 +34,6 @@ pub fn setup(around: &mut Surroundings<'_>, flags: &SetupArguments) -> Result<bo
     let packages = Packages { home: around.home, entries: around.offering.entries, trust };
     let findings = Findings::over(packages, around.home.read()?, around.scout);
     let siting = around.answers.siting();
-    findings.require_workers(siting)?;
     let agenda = findings.plan(siting)?;
     let gait = if flags.caution.check { Gait::Checking } else { Gait::Changing };
     match agenda.fits(around.home) {

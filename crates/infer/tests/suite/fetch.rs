@@ -34,13 +34,15 @@ fn the_fetch_command_describes_its_name_and_its_folder() -> Tested {
     let shown = String::from_utf8_lossy(&output.stdout).replace(&program, "sift-model");
     assert_eq!(
         shown,
-        "Fetch a package that sift provides, by its name, and print the folder it lies in\n\n\
+        "Fetch a provided package by its name\n\n\
          Usage: sift-model fetch [OPTIONS] --to <TO> <NAME>\n\n\
          Arguments:\n  <NAME>  The name of the package\n\n\
          Options:\n      \
-         --to <TO>            The folder to put the package into, under its hash\n      \
-         --runtime <RUNTIME>  The folder holding ONNX Runtime (default: the program's own folder)\n  \
-         -h, --help               Print help\n"
+         --to <TO>                The folder to put the package into, under its hash\n      \
+         --libraries <LIBRARIES>  The folder of the libraries the models run on, which must be on the system's search \
+         path for libraries\n      \
+         --runtime <RUNTIME>      The folder holding ONNX Runtime (default: the program's own folder)\n  \
+         -h, --help                   Print help\n"
     );
     Ok(())
 }

@@ -94,16 +94,23 @@ crate::drawer::WindowCall.pages field Vec < u32 >
 crate::drawer::WindowCall.path field Option < String >
 crate::drawer::drawers fn drawers (fake : & Arc < DrawerFake > , count : usize , version : u64) -> Drawers
 crate::drawer::late const fn late () -> ConvertFault
+crate::encoder impl Deref for Fake type Target = Faking ;
 crate::encoder impl Encoder for Fake
-crate::encoder impl Running for Fake
+crate::encoder impl ModelSeam for Fake
 crate::encoder mod
+crate::encoder::FAKE_LONGEST const u32
+crate::encoder::FAKE_WIDTH const u32
 crate::encoder::Fake struct
-crate::encoder::Fake::encoded fn encoded (& self) -> Fed
 crate::encoder::Fake::key fn key (key : & str) -> ContentHash
 crate::encoder::Fake::new fn new (key : & str) -> Self
-crate::encoder::Fake::resume fn resume (& self)
-crate::encoder::Fake::widest fn widest (& self) -> u64
+crate::encoder::Fake::seam const fn seam (& self) -> & FakeSeam
 crate::encoder::Fake::with fn with (key : & str , manner : Manner) -> Self
+crate::encoder::Faking struct
+crate::encoder::Faking::broken fn broken (& self) -> Option < WorkerFault >
+crate::encoder::Faking::encoded fn encoded (& self) -> Fed
+crate::encoder::Faking::resume fn resume (& self)
+crate::encoder::Faking::retired fn retired (& self) -> u64
+crate::encoder::Faking::widest fn widest (& self) -> u64
 crate::encoder::Fed # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::encoder::Fed struct
 crate::encoder::Fed.rows field u64
@@ -127,11 +134,8 @@ crate::encoder::Manner.refused field Option < String >
 crate::encoder::Manner.unwinding_from field Option < u64 >
 crate::encoder::Manner.unwound field Option < String >
 crate::encoder::Manner::aliased fn aliased (pairs : & [[& str ; 2]]) -> Self
-crate::encoder::at_hand fn at_hand (encoder : Arc < dyn Encoder >) -> Arc < dyn Promised < dyn Encoder > >
+crate::encoder::at_hand fn at_hand (encoder : Arc < dyn Encoder >) -> Lent < dyn Encoder >
 crate::encoder::times fn times (fake : & Fake , text : & str) -> Result < u64 , WorkerFault >
-crate::far_reader mod
-crate::far_reader::WRONG_TOKEN const & str
-crate::far_reader::listening fn listening (fake : & Arc < ReaderFake > , token : & 'static str) -> io :: Result < Acceptor >
 crate::gated impl Source for Gated
 crate::gated mod
 crate::gated::Gated struct
@@ -148,6 +152,7 @@ crate::homes::data fn data (command : & mut Command , folder : & Path) -> PathBu
 crate::homes::environment fn environment < 'a > (command : & 'a mut Command , home : & Path) -> & 'a mut Command
 crate::homes::of_a_user fn of_a_user < 'a > (command : & 'a mut Command , folder : & Path) -> & 'a mut Command
 crate::homes::sealed fn sealed (command : & mut Command) -> & mut Command
+crate::homes::without_runtime fn without_runtime (command : & mut Command) -> & mut Command
 crate::imprints mod
 crate::imprints::imprint fn imprint (io : Io < '_ > , path : & Path) -> Result < Imprint , Failure >
 crate::imprints::layers fn layers (io : Io < '_ > , folder : & Path , ids : & [u64]) -> Result < Vec < Layered > , Failure >
@@ -194,17 +199,6 @@ crate::latch::Latch # [derive (Default)]
 crate::latch::Latch struct
 crate::latch::Latch::closed_after fn closed_after (& self , most : Duration) -> bool
 crate::latch::Latch::release fn release (& self)
-crate::lingering impl Drop for Lingering
-crate::lingering impl Running for Lingering
-crate::lingering mod
-crate::lingering::Leaving # [derive (Default)]
-crate::lingering::Leaving struct
-crate::lingering::Leaving::allow fn allow (& self)
-crate::lingering::Leaving::begun_within fn begun_within (& self , most : Duration) -> bool
-crate::lingering::Leaving::break_off fn break_off (& self , why : & 'static str)
-crate::lingering::Leaving::ended fn ended (& self) -> bool
-crate::lingering::Lingering struct
-crate::lingering::Lingering::new fn new (leaving : & Arc < Leaving >) -> Self
 crate::listen impl Drop for Guard
 crate::listen mod
 crate::listen::Acceptor struct
@@ -213,6 +207,32 @@ crate::listen::Acceptor.guard field Guard
 crate::listen::Acceptor::on fn on (listener : TcpListener , handle : impl Fn (TcpStream) + Send + Sync + 'static) -> io :: Result < Self >
 crate::listen::Acceptor::start fn start (handle : impl Fn (TcpStream) + Send + Sync + 'static) -> io :: Result < Self >
 crate::listen::Guard struct
+crate::looking impl Decoder for FakePageModel
+crate::looking impl ModelSeam for FakePageModel
+crate::looking impl Outliner for FakePageModel
+crate::looking mod
+crate::looking::FakeDecoder type = FakePageModel
+crate::looking::FakeOutliner type = FakePageModel
+crate::looking::FakePageModel struct
+crate::looking::FakePageModel::seam const fn seam (& self) -> & FakeSeam
+crate::looking::decoder fn decoder (fake : & Arc < ReaderFake >) -> FakeDecoder
+crate::looking::looker fn looker (fake : & Arc < ReaderFake >) -> Arc < PageLooker >
+crate::looking::outliner fn outliner (fake : & Arc < ReaderFake >) -> FakeOutliner
+crate::machine impl Default for FakeDevices
+crate::machine impl Default for FakePricer
+crate::machine impl DeviceReader for FakeDevices
+crate::machine impl Pricer for FakePricer
+crate::machine mod
+crate::machine::FakeDevices # [derive (Clone)]
+crate::machine::FakeDevices struct
+crate::machine::FakeDevices::set fn set (& self , devices : Vec < DeviceRead >)
+crate::machine::FakePricer # [derive (Clone , Debug)]
+crate::machine::FakePricer struct
+crate::machine::FakePricer.bytes field u64
+crate::machine::FakePricer.each field f64
+crate::machine::FakePricer.load field Duration
+crate::machine::FakePricer.refused field Option < String >
+crate::machine::FakePricer.seats field u32
 crate::meaning mod
 crate::meaning use crate :: kit :: encoded_sync as encode
 crate::meaning::meant fn meant (kit : & Kit , query : & str , size : usize , encoder : Option < & Arc < dyn Encoder > >) -> Result < Answer , Refusal >
@@ -277,6 +297,7 @@ crate::papers::authority fn authority (subject : & Subject < '_ >) -> Papers
 crate::papers::issued fn issued (subject : & Subject < '_ >) -> Papers
 crate::pdfium mod
 crate::pdfium::library fn library () -> Option < PathBuf >
+crate::programs impl Drop for WorkerTalk
 crate::programs impl Error for Unbuilt
 crate::programs impl fmt :: Display for Unbuilt
 crate::programs mod
@@ -289,21 +310,20 @@ crate::programs::MODEL_WORKER const Companion
 crate::programs::PROGRAM_AS_INPUT const & str
 crate::programs::Unbuilt # [derive (Clone , Debug)]
 crate::programs::Unbuilt struct
+crate::programs::WorkerTalk struct
+crate::programs::WorkerTalk::hear fn hear (& mut self) -> io :: Result < Option < WorkerNews > >
+crate::programs::WorkerTalk::over const fn over (wires : WorkerWires) -> Self
+crate::programs::WorkerTalk::started fn started (program : & Path , runtime : Option < & Path >) -> io :: Result < Self >
+crate::programs::WorkerTalk::tell fn tell (& mut self , order : & WorkerOrder) -> io :: Result < () >
 crate::programs::standing_in fn standing_in (folder : & Path , name : & str , says : & str , code : u8) -> Result < PathBuf , std :: io :: Error >
 crate::programs::vanished fn vanished (program : & Path , folder : & Path) -> Result < fs :: File , std :: io :: Error >
+crate::ranker impl Deref for FakeRanker type Target = Tasting ;
+crate::ranker impl ModelSeam for FakeRanker
 crate::ranker impl Ranker for FakeRanker
-crate::ranker impl Running for FakeRanker
 crate::ranker mod
-crate::ranker::Expiry struct
-crate::ranker::Expiry.clock field Arc < Still >
-crate::ranker::Expiry.span field Duration
 crate::ranker::FakeRanker struct
-crate::ranker::FakeRanker::asked fn asked (& self) -> Vec < Pairing >
-crate::ranker::FakeRanker::faulty fn faulty (self , fault : WorkerFault) -> Self
-crate::ranker::FakeRanker::late const fn late (mut self) -> Self
+crate::ranker::FakeRanker::faulty fn faulty (mut self , fault : WorkerFault) -> Self
 crate::ranker::FakeRanker::new fn new (key : & str) -> Self
-crate::ranker::FakeRanker::ranked fn ranked (& self) -> u64
-crate::ranker::FakeRanker::urged fn urged (& self) -> Vec < Urgency >
 crate::ranker::FakeRanker::with fn with (key : & str , taste : Taste) -> Self
 crate::ranker::Pairing # [derive (Clone , Debug , PartialEq , Eq)]
 crate::ranker::Pairing struct
@@ -311,53 +331,40 @@ crate::ranker::Pairing.passage field String
 crate::ranker::Pairing.query field String
 crate::ranker::Taste # [derive (Default)]
 crate::ranker::Taste struct
-crate::ranker::Taste.expiring field Option < Expiry >
 crate::ranker::Taste.liked field Option < String >
 crate::ranker::Taste.refused field Option < String >
 crate::ranker::Taste.unwound field Option < String >
+crate::ranker::Tasting struct
+crate::ranker::Tasting::asked fn asked (& self) -> Vec < Pairing >
+crate::ranker::Tasting::ranked fn ranked (& self) -> u64
+crate::ranker::Tasting::urged fn urged (& self) -> Vec < Urgency >
 crate::reader mod
-crate::reader::FIGURE_AS_A_PAGE const & str
 crate::reader::PageLot # [derive (Clone , Debug)]
 crate::reader::PageLot enum {Read (PageText), Refused, EndsOnce (PageText), Ends, Silent, Held (PageText)}
+crate::reader::READER_GONE const & str
+crate::reader::REFUSED_PAGE const & str
 crate::reader::ReaderFake struct
 crate::reader::ReaderFake::asked fn asked (& self , count : usize) -> Vec < String >
-crate::reader::ReaderFake::become_model fn become_model (& self , model : ContentHash)
 crate::reader::ReaderFake::end fn end (& self)
 crate::reader::ReaderFake::let_go fn let_go (& self , file : & str , number : u32)
 crate::reader::ReaderFake::most_side_by_side fn most_side_by_side (& self) -> usize
+crate::reader::ReaderFake::outlined fn outlined (& self , picture : & Picture) -> Result < Vec < OutlinedRegion > , WorkerFault >
 crate::reader::ReaderFake::page fn page (& self , file : & str , number : u32 , lot : PageLot) -> Result < Picture , Damaged >
-crate::reader::ReaderFake::sign fn sign (& self , tokens : u32)
+crate::reader::ReaderFake::regions fn regions (& self , name : & str , regions : Vec < OutlinedRegion >)
 crate::reader::ReaderFake::stranger fn stranger (& self , lot : PageLot)
-crate::reader::ReaderFake::with fn with (places : ReadingPlaces) -> Self
-crate::reader::ReaderFake::worker fn worker (& self , patience : & WorkerPatience) -> Result < PageWorker , Box < dyn Error > >
+crate::reader::ReaderFake::with fn with (places : usize) -> Self
+crate::reader::ReaderFake::written fn written (& self , crop : & CropAsked) -> Option < Result < PageText , WorkerFault > >
 crate::reader::STRANGER const & str
-crate::reader::become_folder fn become_folder (fake : & ReaderFake , folder : & ReadingFolder)
+crate::reader::derived_text fn derived_text (picture : & Picture) -> String
 crate::reader::describe_figure fn describe_figure (fake : & ReaderFake , name : String , lot : PageLot)
 crate::reader::figure_name fn figure_name (file : & str , number : u32 , part : u32) -> String
 crate::reader::page_name fn page_name (file : & str , number : u32) -> String
+crate::reader::page_region fn page_region (picture : & Picture , text : String) -> OutlinedRegion
 crate::reader::pictured fn pictured (file : & str , number : u32) -> Result < Picture , Damaged >
 crate::reader::reading_model fn reading_model () -> ContentHash
 crate::reader::shown_as fn shown_as (name : & str) -> Result < Picture , Damaged >
-crate::reader::sign_idle fn sign_idle (fake : & ReaderFake)
-crate::reader::sign_was_heard fn sign_was_heard (fake : & ReaderFake) -> bool
 crate::reader::view_name fn view_name (file : & str , view : & PageView) -> String
 crate::reader::whole fn whole (text : & str) -> PageText
-crate::reader_line impl Promised < dyn PageReader > for ReaderLine
-crate::reader_line mod
-crate::reader_line::Following enum {Fails (String), Loads}
-crate::reader_line::LineRecall # [derive (Default)]
-crate::reader_line::LineRecall struct
-crate::reader_line::LineRecall::begin fn begin (& self , why : & str)
-crate::reader_line::LineRecall::end fn end (& self)
-crate::reader_line::LineRecall::heeded fn heeded (& self) -> bool
-crate::reader_line::ReaderLine struct
-crate::reader_line::ReaderLine::fake const fn fake (& self) -> & ReaderFake
-crate::reader_line::ReaderLine::leave fn leave (& self)
-crate::reader_line::ReaderLine::of fn of (fake : ReaderFake , patience : WorkerPatience) -> Self
-crate::reader_line::ReaderLine::plan fn plan (& self , from : u64 , following : Following)
-crate::reader_line::ReaderLine::put_off fn put_off (& self) -> u64
-crate::reader_line::ReaderLine::recall const fn recall (& self) -> & LineRecall
-crate::reader_line::ReaderLine::started fn started (& self) -> u64
 crate::reading_models mod
 crate::reading_models::describer_stub fn describer_stub (files : & dyn Files , shelf : & Path , word : & str) -> Stubbed
 crate::reading_models::describing_recipe fn describing_recipe () -> DescribingRecipe
@@ -367,6 +374,14 @@ crate::reading_models::lines_recipe fn lines_recipe () -> LinesRecipe
 crate::reading_models::lines_stub fn lines_stub (files : & dyn Files , shelf : & Path , word : & str) -> Stubbed
 crate::reading_models::pack_both fn pack_both (folder : & Path) -> Result < () , Box < dyn Error > >
 crate::reading_models::reader_stub fn reader_stub (files : & dyn Files , shelf : & Path , word : & str) -> Stubbed
+crate::recall mod
+crate::recall::LineRecall # [derive (Default)]
+crate::recall::LineRecall struct
+crate::recall::LineRecall::begin fn begin (& self , why : & str)
+crate::recall::LineRecall::end fn end (& self)
+crate::recall::LineRecall::heeded fn heeded (& self) -> bool
+crate::recall::lent_on fn lent_on < M : ? Sized > (line : & Arc < LineRecall > , model : Arc < M >) -> Lent < M >
+crate::recall::recall_of fn recall_of (line : & Arc < LineRecall >) -> Arc < Recall >
 crate::recited mod
 crate::recited::PromptToken # [derive (Clone , Debug , PartialEq)]
 crate::recited::PromptToken struct
@@ -393,7 +408,21 @@ crate::scan::copy_folder fn copy_folder (files : & dyn Files , folder : & Path) 
 crate::scan::half_black fn half_black () -> Result < Vec < u8 > , Box < dyn Error > >
 crate::scan::one_by_one fn one_by_one () -> ReaderFake
 crate::scan::scanned fn scanned (file : & str) -> Result < Vec < u8 > , Box < dyn Error > >
-crate::scan::started fn started (fake : Arc < ReaderFake > , count : Arc < AtomicUsize > ,) -> impl Fn (& Program , & ReadingFolder , & WorkerPatience) -> Result < Arc < dyn PageReader > , WorkerFault > + Send + Sync
+crate::scripted mod
+crate::scripted::OrdersHeard type = Arc < Mutex < Vec < WorkerOrder > > >
+crate::scripted::WorkerScript struct
+crate::scripted::WorkerScript.encoder field Arc < Fake >
+crate::scripted::WorkerScript.ranker field Option < Arc < FakeRanker > >
+crate::scripted::WorkerScript.reader field Option < Arc < ReaderFake > >
+crate::scripted::WorkerScript::new fn new (encoder : Fake) -> Self
+crate::scripted::converse fn converse (script : & WorkerScript , heard : & OrdersHeard , from : & mut dyn Read , to : & mut dyn Write) -> io :: Result < () >
+crate::seam mod
+crate::seam::FakeSeam struct
+crate::seam::FakeSeam::crowd fn crowd (& self)
+crate::seam::FakeSeam::owed fn owed (& self) -> Vec < WorkOwed >
+crate::seam::FakeSeam::relieve fn relieve (& self)
+crate::seam::FakeSeam::reshape fn reshape (& self , shape : CallShape)
+crate::seam::RoomGate type = Box < dyn Fn () -> bool + Send + Sync >
 crate::secure mod
 crate::secure::secure_host fn secure_host (papers : & Papers , reply : impl Fn (& str) -> Vec < u8 > + Send + Sync + 'static) -> io :: Result < Acceptor >
 crate::seeded mod
@@ -428,6 +457,7 @@ crate::tiny::id fn id (word : & str) -> Option < u32 >
 crate::tiny::packaged fn packaged (to : & Path , kind : TinyModel) -> Result < PathBuf , Box < dyn Error > >
 crate::tiny::packaged_long fn packaged_long (to : & Path , places : u32) -> Result < PathBuf , Box < dyn Error > >
 crate::tiny::packaged_with fn packaged_with (to : & Path , kind : TinyModel , query : & str , passage : & str) -> Result < PathBuf , Box < dyn Error > >
+crate::tiny::row_words fn row_words (to : & Path) -> Result < RowWords , Box < dyn Error > >
 crate::tiny::tokenizer fn tokenizer () -> String
 crate::tiny::write fn write (folder : & Path , kind : TinyModel) -> Made
 crate::tiny_describer mod
@@ -595,13 +625,25 @@ crate::withheld::Withheld.given field Latch
 crate::withheld::Withheld.inner field Arc < Memory >
 crate::withheld::Withheld.name field & 'static str
 crate::withheld::Withheld.waiting field AtomicUsize
-crate::worker impl Deref for Serving type Target = Acceptor ;
+crate::worker impl Deref for Serving type Target = ListensAt ;
+crate::worker impl Drop for Serving
+crate::worker impl WorkerStarter for FakeWorkers
 crate::worker mod
+crate::worker::FakeWorkers # [derive (Clone)]
+crate::worker::FakeWorkers struct
+crate::worker::FakeWorkers::join fn join (& self)
+crate::worker::FakeWorkers::new fn new (script : Arc < WorkerScript >) -> Self
+crate::worker::FakeWorkers::orders fn orders (& self) -> Vec < WorkerOrder >
+crate::worker::ListensAt struct
+crate::worker::ListensAt.address field String
 crate::worker::Serving struct
-crate::worker::Serving::asked fn asked (& self) -> Vec < u64 >
-crate::worker::Serving::cutting fn cutting (front : ContentHash , token : & str , fake : Fake , calls : usize) -> io :: Result < Self >
-crate::worker::Serving::on fn on (listener : TcpListener , front : ContentHash , token : & str , fake : Fake) -> io :: Result < Self >
-crate::worker::Serving::ranking fn ranking (front : ContentHash , token : & str , key : & str) -> io :: Result < Self >
+crate::worker::Serving::asked fn asked (& self) -> Vec < CallHead >
+crate::worker::Serving::cutting fn cutting (token : & str , script : WorkerScript , answers : usize) -> io :: Result < Self >
+crate::worker::Serving::local fn local (token : & str , script : WorkerScript) -> io :: Result < Self >
+crate::worker::Serving::on fn on (listener : TcpListener , token : & str , script : WorkerScript) -> io :: Result < Self >
+crate::worker::Serving::orders fn orders (& self) -> Vec < WorkerOrder >
+crate::worker::Serving::pulse fn pulse (& self) -> Arc < dyn Clock >
 crate::worker::Serving::resume fn resume (& self)
-crate::worker::Serving::start fn start (front : ContentHash , token : & str , key : & str) -> io :: Result < Self >
-crate::worker::Serving::with fn with (front : ContentHash , token : & str , fake : Fake) -> io :: Result < Self >
+crate::worker::Serving::site fn site (& self , name : & str) -> AgentSite
+crate::worker::Serving::start fn start (token : & str , fake : Fake) -> io :: Result < Self >
+crate::worker::Serving::with fn with (token : & str , script : WorkerScript) -> io :: Result < Self >

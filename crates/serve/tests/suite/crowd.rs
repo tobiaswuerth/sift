@@ -12,7 +12,7 @@ use sift_engine::access::Rights;
 use sift_engine::call::{Call, Reading, View};
 use sift_engine::config::{Origin, Remote};
 use sift_engine::engine::Engine;
-use sift_engine::far::Far;
+use sift_engine::far::{CallWait, Far};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::reply::{Described, Field, Reply};
@@ -96,7 +96,7 @@ struct Gathering {
 }
 
 impl Far for Gathering {
-    fn call(&self, _: &Remote, call: &Call, _: Duration) -> Result<Reply, Fault> {
+    fn call(&self, _: &Remote, call: &Call, _: CallWait) -> Result<Reply, Fault> {
         if matches!(call, Call::Read(_)) {
             self.reads.fetch_add(1, Ordering::SeqCst);
             assert!(!self.released.closed_after(LONG), "the reads were never released");
@@ -182,7 +182,7 @@ fn a_stop_by_a_token_that_may_not_stop_needs_a_place_like_any_other_call() -> Te
 struct Shouting;
 
 impl Far for Shouting {
-    fn call(&self, _: &Remote, _: &Call, _: Duration) -> Result<Reply, Fault> {
+    fn call(&self, _: &Remote, _: &Call, _: CallWait) -> Result<Reply, Fault> {
         let loud = Field { name: "a".repeat(SHOUT), ..Field::default() };
         let shouted = Described { name: "docs".to_owned(), fields: vec![loud], ..Described::default() };
         Ok(Reply::Collections(vec![shouted]))
@@ -297,5 +297,22 @@ fn a_page_that_a_remote_answers_is_cut_short_and_pushes_no_hit_out_of_the_answer
     assert_eq!((status, hits), (200, Some(2)));
     let said = format!("far was left out: <html>{}…", "a".repeat(194));
     assert_eq!(at(&found, "/partial"), said);
+    Ok(())
+}
+
+#[test]
+fn a_door_with_every_place_taken_still_answers_its_pulse() -> Tested {
+    let (rig, gathering) = (far_rig()?, Arc::new(Gathering::default()));
+    let engine = rig.engine_with(Arc::<Gathering>::clone(&gathering))?;
+    let _host = Host::open(&engine)?;
+    let (address, token) = door_of(&rig.home)?;
+    let calls = crowded(&gathering, &address, &token)?;
+    assert_turned_away(&address, &token)?;
+    let shown = answer(&talked(&address, b"GET /v1/pulse HTTP/1.1\r\nHost: x\r\n\r\n")?);
+    assert_eq!((shown.status, shown.body), (200, Vec::new()));
+    gathering.released.release();
+    for call in calls {
+        assert_eq!(answer(&drained(&call)?).status, 200);
+    }
     Ok(())
 }

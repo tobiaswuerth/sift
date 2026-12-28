@@ -1,10 +1,9 @@
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_engine::call::Call;
 use sift_engine::config::Remote;
-use sift_engine::far::Far;
+use sift_engine::far::{CallWait, Far};
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
 
@@ -14,7 +13,7 @@ pub(crate) type Replied = Box<dyn Fn(&Remote, &Call) -> Result<Reply, Fault> + S
 pub(crate) struct Asked {
     pub(crate) remote: Remote,
     pub(crate) call: Call,
-    pub(crate) patience: Duration,
+    pub(crate) wait: CallWait,
 }
 
 pub(crate) struct Scripted {
@@ -33,8 +32,8 @@ impl Scripted {
 }
 
 impl Far for Scripted {
-    fn call(&self, remote: &Remote, call: &Call, patience: Duration) -> Result<Reply, Fault> {
-        locked(&self.seen).push(Asked { remote: remote.clone(), call: call.clone(), patience });
+    fn call(&self, remote: &Remote, call: &Call, wait: CallWait) -> Result<Reply, Fault> {
+        locked(&self.seen).push(Asked { remote: remote.clone(), call: call.clone(), wait });
         (self.reply)(remote, call)
     }
 }

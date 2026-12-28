@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_search::answer::Request;
 use sift_search::search;
@@ -42,9 +41,8 @@ fn meaning_shows_no_passage_the_filter_may_refuse_when_the_words_broke() -> Test
     let encoder: Arc<dyn Encoder> = Arc::new(Fake::new("model"));
     encode(&kit, &encoder, EVERY)?;
     let request = Request { filter: Some("year = 2020".to_owned()), ..Request::one("ferry", 100_000) };
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     kit.files.faults.unwind_on_read("0.lex", VOCABULARY_READS);
-    let answer = search(&kit.pool, &kit.scopes(), &request, deadline, &ready(&encoder))?;
+    let answer = search(&kit.pool, &kit.scopes(), &request, &ready(&encoder))?;
     assert_eq!((answer.hits, answer.partial.as_deref()), (Vec::new(), Some(BROKEN_OFF)));
     Ok(())
 }

@@ -4,8 +4,8 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use sift_convert::{ConvertFault, Converter, Process, TURN_PATIENCES, TurnEnd, Unfolding, finish};
+use sift_proto::converting::Message;
 use sift_proto::inside::InnerPlace;
-use sift_proto::message::Message;
 use sift_proto::readout::{MOST_READOUTS, Readout};
 use sift_proto::stream::receive;
 use sift_testkit::clock::Ticking;

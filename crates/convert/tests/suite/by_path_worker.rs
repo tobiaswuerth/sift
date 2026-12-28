@@ -8,7 +8,7 @@ use sift_convert::{
 };
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
-use sift_proto::message::{Message, Sent};
+use sift_proto::converting::{Message, Sent};
 use sift_proto::readout::Readout;
 use sift_proto::stream::receive;
 use sift_testkit::clock::Still;

@@ -2,7 +2,7 @@ use std::iter::repeat_n;
 
 use sift_convert::kind;
 use sift_core::num::{at, far, wide};
-use sift_proto::message::{Message, Sent};
+use sift_proto::converting::{Message, Sent};
 use sift_proto::reading::SCAN_LONGEST;
 use sift_testkit::seeded::Seeded;
 

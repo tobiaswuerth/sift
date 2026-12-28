@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::help::Helpers;
-use sift_core::time::{Clock, Deadline};
+use sift_core::time::Clock;
 use sift_sched::chain::{By, Chain, Spec, Step};
 use sift_sched::pool::{Job, Naps, Pool, Task, Unended, spawned};
 use sift_testkit::clock::{Counting, Still, until};
@@ -107,8 +107,7 @@ fn a_pool_thread_with_nothing_urgent_to_run_naps_on_the_clock_while_an_urgent_ca
         finish.store(true, Ordering::SeqCst);
         napped
     });
-    let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(30));
-    assert_eq!(pool.urgent(deadline, vec![job]), [Ok(7)]);
+    assert_eq!(pool.urgent(vec![job]), [Ok(7)]);
     assert_eq!(controller.join().ok(), Some(READS_AFTER_A_RUN));
     pool.close()?;
     Ok(())
@@ -199,8 +198,7 @@ fn the_jobs_of_a_request_wake_a_resting_thread_and_the_end_of_one_wakes_its_call
         })
     };
     until(|| clock.reads() >= READS_INTO_A_REST);
-    let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(60));
-    let mut answers = pool.urgent(deadline, vec![job(), job()]);
+    let mut answers = pool.urgent(vec![job(), job()]);
     answers.sort_by_key(|answer| *answer == Ok(true));
     assert_eq!(answers, [Ok(false), Ok(true)]);
     pool.close()?;
@@ -234,8 +232,7 @@ fn the_end_of_a_request_wakes_a_thread_for_the_work_that_waited() -> Tested {
             locked(&sink).clone()
         })
     };
-    let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(60));
-    assert_eq!(pool.urgent(deadline, vec![job(), job()]), [Ok(Vec::new()), Ok(Vec::new())]);
+    assert_eq!(pool.urgent(vec![job(), job()]), [Ok(Vec::new()), Ok(Vec::new())]);
     until(|| !locked(&sink).is_empty());
     assert_eq!(*locked(&sink), [9]);
     pool.close()?;
@@ -254,11 +251,9 @@ impl Drop for Breaking {
 fn a_request_that_unwinds_lets_the_other_work_go_on() -> Tested {
     let clock = Arc::new(Still::default());
     let pool = Pool::start(0, Arc::<Still>::clone(&clock))?;
-    let (leaping, held) = (Arc::clone(&clock), Breaking);
-    let first: Job<()> = Box::new(move || leaping.advance(Duration::from_secs(60)));
-    let second: Job<()> = Box::new(move || drop(held));
-    let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(30));
-    let asked = catch_unwind(AssertUnwindSafe(|| pool.urgent(deadline, vec![first, second])));
+    let first: Job<()> = Box::new(|| std::panic::resume_unwind(Box::new(Breaking)));
+    let second: Job<()> = Box::new(|| ());
+    let asked = catch_unwind(AssertUnwindSafe(|| pool.urgent(vec![first, second])));
     let broke = asked.err().and_then(|why| why.downcast_ref::<&str>().copied());
     assert_eq!(broke, Some("what a job held broke as it was dropped"));
     let chain = pool.chain(vec![Spec { name: "leased", room: 1, by: By::Lease }]);

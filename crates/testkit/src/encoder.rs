@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::ops::Range;
+use std::ops::{Deref, Range};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -7,14 +7,18 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::wide;
-use sift_encode::{Encoder, Running, Submitted, Urgency, WorkerFault};
-use sift_proto::message::{Model, ModelWork, Timing};
-use sift_sync::promise::{Lent, Promised};
+use sift_encode::{
+    CallShape, Encoder, ModelSeam, ModelStanding, ModelTold, Submitted, TextRole, Urgency, WorkOwed, WorkerFault,
+};
+use sift_sync::lent::Lent;
 
 use crate::latch::Latch;
+use crate::seam::FakeSeam;
 use crate::tiny;
 
-const WIDTH: u32 = 128;
+pub const FAKE_WIDTH: u32 = 128;
+pub const FAKE_LONGEST: u32 = 4096;
+const WIDE_SHAPE: u64 = 1 << 32;
 const HOLD: Duration = Duration::from_secs(30);
 const ENCODED_ROWS: u32 = 64;
 
@@ -53,16 +57,17 @@ impl Manner {
 }
 
 pub struct Fake {
-    model: Model,
+    seam: FakeSeam,
     state: Arc<Faking>,
 }
 
-struct Faking {
+pub struct Faking {
     manner: Manner,
     released: Latch,
     calls: AtomicU64,
     sent: AtomicU64,
     ended: OnceLock<String>,
+    retired: AtomicU64,
     rows: AtomicU64,
     tokens: AtomicU64,
     widest: AtomicU64,
@@ -77,28 +82,21 @@ impl Fake {
 
     #[must_use]
     pub fn with(key: &str, manner: Manner) -> Self {
-        let model = Model {
-            front: ContentHash::of(b"front"),
-            weights: Self::key(key),
-            width: WIDTH,
-            most_tokens: 4096,
-            most_rows: manner.most_rows.unwrap_or(ENCODED_ROWS),
-            work: ModelWork::Embeds,
-            device: "none".to_owned(),
-            timing: Timing::default(),
-        };
+        let told = ModelTold { package: Self::key(key), width: FAKE_WIDTH, longest: FAKE_LONGEST };
+        let shape = CallShape { size: WIDE_SHAPE, rows: manner.most_rows.unwrap_or(ENCODED_ROWS) };
         let state = Faking {
             manner,
             released: Latch::default(),
             calls: AtomicU64::new(0),
             sent: AtomicU64::new(0),
             ended: OnceLock::new(),
+            retired: AtomicU64::new(0),
             rows: AtomicU64::new(0),
             tokens: AtomicU64::new(0),
             widest: AtomicU64::new(0),
             texts: Mutex::default(),
         };
-        Self { model, state: Arc::new(state) }
+        Self { seam: FakeSeam::new(told, shape), state: Arc::new(state) }
     }
 
     #[must_use]
@@ -106,40 +104,60 @@ impl Fake {
         ContentHash::of(key.as_bytes())
     }
 
-    pub fn resume(&self) {
-        self.state.released.release();
-    }
-
     #[must_use]
-    pub fn encoded(&self) -> Fed {
-        Fed { rows: self.state.rows.load(Ordering::SeqCst), tokens: self.state.tokens.load(Ordering::SeqCst) }
+    pub const fn seam(&self) -> &FakeSeam {
+        &self.seam
     }
+}
 
-    #[must_use]
-    pub fn widest(&self) -> u64 {
-        self.state.widest.load(Ordering::SeqCst)
+impl Deref for Fake {
+    type Target = Faking;
+
+    fn deref(&self) -> &Faking {
+        &self.state
     }
 }
 
 pub fn times(fake: &Fake, text: &str) -> Result<u64, WorkerFault> {
-    let ids = fake.tokens(text, false)?;
+    let ids = fake.tokens(text, TextRole::Passage)?;
     Ok(locked(&fake.state.texts).get(&ids).copied().unwrap_or(0))
 }
 
 impl Faking {
+    pub fn resume(&self) {
+        self.released.release();
+    }
+
+    #[must_use]
+    pub fn encoded(&self) -> Fed {
+        Fed { rows: self.rows.load(Ordering::SeqCst), tokens: self.tokens.load(Ordering::SeqCst) }
+    }
+
+    #[must_use]
+    pub fn widest(&self) -> u64 {
+        self.widest.load(Ordering::SeqCst)
+    }
+
+    #[must_use]
+    pub fn retired(&self) -> u64 {
+        self.retired.load(Ordering::SeqCst)
+    }
+
+    #[must_use]
+    pub fn broken(&self) -> Option<WorkerFault> {
+        self.ended.get().cloned().map(WorkerFault::Ended)
+    }
+
     fn end(&self, reason: String) -> WorkerFault {
         WorkerFault::Ended(self.ended.get_or_init(|| reason).clone())
     }
 
-    fn pause(&self, call: u64, urgency: Urgency) -> Result<(), WorkerFault> {
+    fn pause(&self, call: u64, urgency: Urgency) {
         let paused = self.manner.pausing_at.is_some_and(|from| call >= from)
-            || self.manner.pausing_bulk_at.is_some_and(|from| call >= from && matches!(urgency, Urgency::Bulk));
-        if !paused {
-            return Ok(());
+            || self.manner.pausing_bulk_at.is_some_and(|from| call >= from && urgency == Urgency::Bulk);
+        if paused {
+            self.released.closed_after(HOLD);
         }
-        let most = if let Urgency::Within(limit) = urgency { limit.min(HOLD) } else { HOLD };
-        let late = self.released.closed_after(most) && most < HOLD;
-        if late { Err(WorkerFault::Late(most)) } else { Ok(()) }
     }
 
     fn fail(&self, call: u64) -> Result<(), WorkerFault> {
@@ -157,7 +175,7 @@ impl Faking {
 
     fn answered(&self, rows: &[Vec<u32>], urgency: Urgency) -> Result<Vec<Vec<f32>>, WorkerFault> {
         let call = self.calls.fetch_add(1, Ordering::SeqCst);
-        self.pause(call, urgency)?;
+        self.pause(call, urgency);
         self.fail(call)?;
         if self.manner.mute {
             return Ok(Vec::new());
@@ -212,7 +230,7 @@ fn component(id: u32, place: u32) -> f32 {
 }
 
 fn vector(ids: &[u32]) -> Vec<f32> {
-    let mut sum: Vec<f32> = (0..WIDTH).map(|place| ids.iter().map(|id| component(*id, place)).sum()).collect();
+    let mut sum: Vec<f32> = (0..FAKE_WIDTH).map(|place| ids.iter().map(|id| component(*id, place)).sum()).collect();
     let size = sum.iter().map(|value| value * value).sum::<f32>().sqrt();
     if size > 0.0 {
         for value in &mut sum {
@@ -222,18 +240,26 @@ fn vector(ids: &[u32]) -> Vec<f32> {
     sum
 }
 
-impl Running for Fake {
-    fn model(&self) -> &Model {
-        &self.model
+impl ModelSeam for Fake {
+    fn told(&self) -> ModelTold {
+        self.seam.told()
     }
 
-    fn broken(&self) -> Option<WorkerFault> {
-        self.state.ended.get().cloned().map(WorkerFault::Ended)
+    fn standing(&self) -> ModelStanding {
+        self.seam.standing()
+    }
+
+    fn owe(&self, owed: WorkOwed) {
+        self.seam.record(owed);
+    }
+
+    fn retire(&self) {
+        self.state.retired.fetch_add(1, Ordering::SeqCst);
     }
 }
 
 impl Encoder for Fake {
-    fn tokens(&self, text: &str, _query: bool) -> Result<Vec<u32>, WorkerFault> {
+    fn tokens(&self, text: &str, _role: TextRole) -> Result<Vec<u32>, WorkerFault> {
         let lowered = text.to_lowercase();
         let words = spoken(&lowered);
         let manner = &self.state.manner;
@@ -259,17 +285,7 @@ impl Encoder for Fake {
     }
 }
 
-struct AtHand {
-    encoder: Arc<dyn Encoder>,
-}
-
-impl Promised<dyn Encoder> for AtHand {
-    fn lent(&self, _patience: Duration) -> Lent<dyn Encoder> {
-        Lent::Ready(Arc::clone(&self.encoder))
-    }
-}
-
 #[must_use]
-pub fn at_hand(encoder: Arc<dyn Encoder>) -> Arc<dyn Promised<dyn Encoder>> {
-    Arc::new(AtHand { encoder })
+pub fn at_hand(encoder: Arc<dyn Encoder>) -> Lent<dyn Encoder> {
+    Lent::kept(encoder)
 }

@@ -5,20 +5,19 @@ use sift_core::num::{at, thin};
 use sift_core::query::Query;
 use sift_core::rows::RowSet;
 use sift_core::time::Moment;
-use sift_encode::{Encoder, vectors};
+use sift_encode::{Encoder, TextRole, Urgency, vectors};
 use sift_index::scan::covered;
 use sift_index::snapshot::Part;
 use sift_index::vectors::shortened;
 
-use crate::answer::{Offer, UNMEANT_IN_TIME};
-use crate::asked::{Asked, Pinned, in_time};
+use crate::answer::Offer;
+use crate::asked::{Asked, Pinned};
 use crate::gather::{Barred, ByWords, Gathered, Site};
 use crate::probing::{Shelf, swept};
 use crate::unserved::{Sayings, Unserved};
 
 const UNMEANT: Sayings = Sayings {
     silent: "meaning was left out, as the model did not answer: the words were searched; search again, and look at `sift status` if this stays",
-    slow: UNMEANT_IN_TIME,
     crowded: "meaning was left out, as the model is full of other calls: the words were searched; search again",
     refused: "meaning was left out, as the model refused the question",
 };
@@ -50,14 +49,14 @@ pub(crate) fn meant(
         Offer::Unready(why) => return nothing(Some(format!("meaning was left out: {why}"))),
         Offer::Ready(encoder) => encoder,
     };
-    let key = encoder.model().weights;
+    let key = encoder.told().package;
     if !any {
         return nothing(coverage(asked, key));
     }
     if !asked.held.iter().any(|held| held.snapshot.manifest().encoder == Some(key)) {
         return nothing(Some(OTHER.to_owned()));
     }
-    match encoded(asked, encoder.as_ref(), asked_for) {
+    match encoded(encoder.as_ref(), asked_for) {
         Ok(queries) => {
             let turned = asked.clock.now();
             let found = swept(asked, &shelved(asked, key, &queries, asked_for, &words.barred), &words.found);
@@ -67,14 +66,12 @@ pub(crate) fn meant(
     }
 }
 
-fn encoded(asked: &Asked<'_>, encoder: &dyn Encoder, asked_for: &[Arc<Query>]) -> Result<Vec<Arc<Vec<f32>>>, Unserved> {
+fn encoded(encoder: &dyn Encoder, asked_for: &[Arc<Query>]) -> Result<Vec<Arc<Vec<f32>>>, Unserved> {
     let mut tokens = Vec::with_capacity(asked_for.len());
     for query in asked_for {
-        in_time(asked)?;
-        tokens.push(encoder.tokens(&query.plain, true)?);
+        tokens.push(encoder.tokens(&query.plain, TextRole::Query)?);
     }
-    in_time(asked)?;
-    let queries = vectors(encoder, tokens, asked.urgency())?;
+    let queries = vectors(encoder, tokens, Urgency::Search)?;
     Ok(queries.into_iter().map(Arc::new).collect())
 }
 

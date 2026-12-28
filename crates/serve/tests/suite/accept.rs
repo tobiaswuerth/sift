@@ -10,7 +10,7 @@ use sift_engine::call::Call;
 use sift_engine::config::{Origin, Remote};
 use sift_engine::door::DOOR;
 use sift_engine::engine::Engine;
-use sift_engine::far::Far;
+use sift_engine::far::{CallWait, Far};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::reply::Reply;
@@ -161,7 +161,7 @@ struct Held {
 }
 
 impl Far for Held {
-    fn call(&self, _: &Remote, _: &Call, _: Duration) -> Result<Reply, Fault> {
+    fn call(&self, _: &Remote, _: &Call, _: CallWait) -> Result<Reply, Fault> {
         self.entered.release();
         if self.released.closed_after(HOLD) {
             return Err(Fault::Failed("the handler was never released".to_owned()));

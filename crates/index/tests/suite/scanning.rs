@@ -44,35 +44,12 @@ fn the_nearest_rows_are_exactly_the_best_by_code_without_the_barred_ones() -> Te
     reference.sort_by(|one, other| other.score.total_cmp(&one.score).then(one.row.cmp(&other.row)));
     for keep in [1, 5, 40] {
         let sought = Sought { query: &held.query, keep, barred: &held.barred };
-        let found = nearest(rig.io(), &held.opened, &sought, &mut || false)?;
-        assert!(found.whole);
-        assert_eq!(found.found, reference.get(..keep).unwrap_or_default(), "keep {keep}");
+        let found = nearest(rig.io(), &held.opened, &sought)?;
+        assert_eq!(found, reference.get(..keep).unwrap_or_default(), "keep {keep}");
     }
     let nothing = RowSet::empty(END);
     let sought = Sought { query: &held.query, keep: 1000, barred: &nothing };
-    assert_eq!(nearest(rig.io(), &held.opened, &sought, &mut || false)?.found.len(), 240);
-    Ok(())
-}
-
-#[test]
-fn a_scan_that_is_late_says_it_is_not_whole() -> Tested {
-    let rig = Rig::new();
-    let held = scanned(&rig)?;
-    let sought = Sought { query: &held.query, keep: 5, barred: &held.barred };
-    let none = nearest(rig.io(), &held.opened, &sought, &mut || true)?;
-    assert!(!none.whole && none.found.is_empty());
-    let wide: Vec<Vec<f32>> = vec![vec![1.0; 8]; 9000];
-    let big = open(&rig, "big", &vectored(0, 8, &wide))?;
-    let mut asked = 0;
-    let mut late = || {
-        asked += 1;
-        asked > 1
-    };
-    let everything = RowSet::empty(9000);
-    let part = nearest(rig.io(), &big, &Sought { query: &[1.0; 8], keep: 5, barred: &everything }, &mut late)?;
-    assert!(!part.whole);
-    assert_eq!(part.found.len(), 5);
-    assert!(part.found.iter().all(|near| near.row < 8192));
+    assert_eq!(nearest(rig.io(), &held.opened, &sought)?.len(), 240);
     Ok(())
 }
 

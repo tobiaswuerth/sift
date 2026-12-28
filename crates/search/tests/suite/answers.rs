@@ -1,20 +1,14 @@
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use sift_core::help::Alone;
 use sift_core::query::Refused;
-use sift_core::time::Deadline;
 use sift_index::collection::Collection;
-use sift_sched::pool::Pool;
 use sift_search::answer::{Answer, Hit, LACKING, Learned, Lines, LinesHeld, Refusal, Request, Scope};
 use sift_search::search;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
-use sift_testkit::clock::Ticking;
 use sift_testkit::kit::{Kit, NAME, VPN, filled};
-use sift_testkit::memory::Memory;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -50,17 +44,11 @@ fn an_answer_stays_within_its_size_and_names_what_it_left_out() -> Tested {
 }
 
 #[test]
-fn a_query_that_cannot_be_answered_and_a_passed_deadline_say_so() -> Tested {
+fn a_query_that_cannot_be_answered_says_so_as_do_the_other_refusals() -> Tested {
     let kit = filled()?;
     kit.sync()?;
     assert_eq!(kit.search("\"exact", 100).err(), Some(Refusal::Query(Refused::Unclosed)));
     assert_eq!(kit.search("", 100).err().map(|refusal| refusal.to_string()), Some(Refused::Empty.to_string()));
-    let passed = Deadline::within(kit.clock.as_ref(), Duration::ZERO);
-    let late = search(&kit.pool, &kit.scopes(), &Request::one("wireguard", 4000), passed, &Learned::default())?;
-    assert_eq!(
-        (late.hits.len(), late.partial.as_deref()),
-        (0, Some("the deadline passed before the answer was whole"))
-    );
     let unknown = Refusal::Unknown("x".to_owned()).to_string();
     assert_eq!(unknown, "no document `x` is held: take the pointer from a search hit");
     let pointer = Refusal::Pointer("x:0".to_owned()).to_string();
@@ -72,7 +60,6 @@ fn a_query_that_cannot_be_answered_and_a_passed_deadline_say_so() -> Tested {
         Refusal::from(Failure::Missing("f".into())).to_string(),
         "it could not be read from its store: ask again, and sync its collection if this stays"
     );
-    assert!(kit.clock.now().nanos() > 0);
     Ok(())
 }
 
@@ -149,10 +136,9 @@ fn a_store_file_damaged_anywhere_is_refused_or_answers_as_before() -> Tested {
             files.faults.damage(&path, place);
             let opened =
                 Collection::open(files, Arc::clone(&kit.clock), &PathBuf::from("store"), Arc::new(Alone)).map(Arc::new);
-            let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
             let answered = opened
                 .map_err(Refusal::Store)
-                .and_then(|store| search(&kit.pool, &scopes_of(store), &request, deadline, &Learned::default()));
+                .and_then(|store| search(&kit.pool, &scopes_of(store), &request, &Learned::default()));
             let sound = match answered {
                 Ok(answer) => (answer.hits == expected && answer.partial.is_none()) || left_out(&answer),
                 Err(refusal) => refusal == Refusal::Store(Failure::Damaged(path.clone())) && manifest(&path),
@@ -165,40 +151,6 @@ fn a_store_file_damaged_anywhere_is_refused_or_answers_as_before() -> Tested {
 
 fn manifest(path: &Path) -> bool {
     path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("MANIFEST-"))
-}
-
-#[test]
-fn a_tighter_deadline_gives_less_but_never_a_wrong_hit() -> Tested {
-    let ticking = Arc::new(Ticking::default());
-    let kit = Kit::timed(Arc::<Ticking>::clone(&ticking))?;
-    for number in 0..6 {
-        kit.tree.put(&format!("{number}.md"), &format!("# Zebra {number}\n\nstripes of herd {number}"));
-    }
-    kit.sync()?;
-    let request = Request::one("zebra", 4000);
-    let whole = kit.search("zebra stripes", request.size)?;
-    assert_eq!((whole.hits.len(), whole.partial.clone()), (6, None));
-    kit.pool.close()?;
-    let alone = Pool::start(0, Arc::clone(&kit.clock))?;
-    ticking.tick(Duration::from_micros(1));
-    let mut seen = BTreeSet::new();
-    for budget in 0..1500 {
-        let cold = Arc::new(Collection::open(
-            Arc::<Memory>::clone(&kit.files),
-            Arc::clone(&kit.clock),
-            &PathBuf::from("store"),
-            Arc::new(Alone),
-        )?);
-        let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_micros(budget));
-        let answer = search(&alone, &scopes_of(cold), &request, deadline, &Learned::default())?;
-        assert!(answer.hits.iter().all(|hit| whole.hits.contains(hit)), "budget {budget}");
-        assert!(answer.partial.is_some() || answer.hits == whole.hits, "budget {budget}");
-        seen.insert((answer.hits.len(), answer.partial.is_some()));
-    }
-    assert!(seen.contains(&(0, true)) && seen.contains(&(6, false)));
-    assert!(seen.iter().any(|(hits, partial)| *partial && (1..6).contains(hits)), "{seen:?}");
-    alone.close()?;
-    Ok(())
 }
 
 #[test]

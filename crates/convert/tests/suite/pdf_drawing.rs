@@ -1,7 +1,7 @@
 use std::io::Cursor;
 
 use sift_convert::serve_with;
-use sift_proto::message::{Message, Sent, Ticket};
+use sift_proto::converting::{Message, Sent, Ticket};
 use sift_proto::page::DrawnPage;
 use sift_proto::reading::SCAN_LONGEST;
 use sift_proto::stream::send;

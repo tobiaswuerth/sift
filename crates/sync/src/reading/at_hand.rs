@@ -2,7 +2,7 @@ use std::ops::ControlFlow;
 
 use sift_convert::{Control, ConvertFault, PageDrawer, control};
 use sift_core::page::PageView;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::page::PagesWanted;
 
 use super::halt::ReadingHalt;

@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::runtime::LIBRARY;
+
 const NOTHING: &str = "";
 pub const HOME_VARIABLE: &str = "SIFT4_HOME";
 const TOOLKIT_VARIABLE: &str = "CUDA_PATH";
@@ -22,6 +24,10 @@ pub fn sealed(command: &mut Command) -> &mut Command {
 pub fn bare(command: &mut Command) -> &mut Command {
     let needed = NEEDED.iter().filter_map(|name| std::env::var_os(name).map(|value| (name, value)));
     command.env_clear().envs(needed)
+}
+
+pub fn without_runtime(command: &mut Command) -> &mut Command {
+    command.env_remove(LIBRARY)
 }
 
 pub fn of_a_user<'a>(command: &'a mut Command, folder: &Path) -> &'a mut Command {

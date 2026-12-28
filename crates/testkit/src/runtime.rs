@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 use sift_infer::session::Runtime;
 
-const LIBRARY: &str = "ORT_DYLIB_PATH";
+pub(crate) const LIBRARY: &str = "ORT_DYLIB_PATH";
 const MISSING: &str = "ORT_DYLIB_PATH names no runtime: run `cargo xtask gate tools`";
 #[cfg(unix)]
 const TELEMETRY: &str = "ORT_DISABLE_TELEMETRY";

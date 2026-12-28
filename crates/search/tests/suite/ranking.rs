@@ -2,25 +2,20 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::time::Deadline;
 use sift_encode::WorkerFault;
 use sift_encode::{Encoder, Ranker, Urgency};
 use sift_search::answer::{Answer, LACKING, Learned, Offer, Request};
 use sift_search::search;
 use sift_store::files::Files;
 use sift_store::manifest::text_name;
-use sift_testkit::clock::Still;
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, ranked};
-use sift_testkit::ranker::{Expiry, FakeRanker, Taste};
+use sift_testkit::ranker::{FakeRanker, Taste};
 use sift_testkit::seeded::Seeded;
-
-const LATE: &str = "the deadline passed before the answer was whole";
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
-const UNRANKED_IN_TIME: &str = "the hits were not ranked by the model, as the time ran out before it answered";
 const UNRANKED: &str = "the hits were not ranked by the model, as it did not answer: search again, and look at `sift status` if this stays";
 
 fn pair(fake: FakeRanker) -> (Arc<FakeRanker>, Arc<dyn Ranker>) {
@@ -147,16 +142,6 @@ fn a_ranker_that_is_gone_or_has_no_room_is_told_apart() -> Tested {
 }
 
 #[test]
-fn a_ranker_that_answers_late_leaves_the_fused_order_and_says_so() -> Tested {
-    let kit = stocked(Kit::timed(Arc::new(Still::default()))?, &trio())?;
-    let (_, answer) =
-        with(&kit, FakeRanker::with("rank", Taste { liked: Some("gamma".to_owned()), ..Taste::default() }).late())?;
-    assert_eq!(places(&answer), ["a", "b", "c"]);
-    assert_eq!(answer.partial.as_deref(), Some(UNRANKED_IN_TIME));
-    Ok(())
-}
-
-#[test]
 fn a_pairing_job_that_breaks_is_told_and_the_fused_order_stays() -> Tested {
     let kit = store(&trio())?;
     let (_, answer) = with(
@@ -174,12 +159,11 @@ fn a_pairing_job_that_breaks_is_told_and_the_fused_order_stays() -> Tested {
 #[test]
 fn a_ranking_that_is_off_unready_or_has_nothing_to_read_changes_nothing_but_the_note() -> Tested {
     let kit = store(&trio())?;
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let request = Request::one("ferry", 100_000);
-    let off = search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())?;
+    let off = search(&kit.pool, &kit.scopes(), &request, &Learned::default())?;
     assert_eq!((places(&off), off.partial), (["a", "b", "c"].map(String::from).to_vec(), None));
     let unready = Learned { meaning: Offer::Off, ranking: Offer::Unready("the model folder is missing".to_owned()) };
-    let left = search(&kit.pool, &kit.scopes(), &request, deadline, &unready)?;
+    let left = search(&kit.pool, &kit.scopes(), &request, &unready)?;
     assert_eq!(places(&left), ["a", "b", "c"]);
     assert_eq!(left.partial.as_deref(), Some("ranking was left out: the model folder is missing"));
     let (fake, ranker) = pair(FakeRanker::new("rank"));
@@ -191,31 +175,13 @@ fn a_ranking_that_is_off_unready_or_has_nothing_to_read_changes_nothing_but_the_
 }
 
 #[test]
-fn pairs_that_are_still_to_start_when_the_deadline_passes_leave_the_fused_order_and_say_so() -> Tested {
-    let clock = Arc::new(Still::default());
-    let kit = stocked(Kit::timed(Arc::<Still>::clone(&clock))?, &crowd())?;
-    let expiring = FakeRanker::with(
-        "rank",
-        Taste {
-            expiring: Some(Expiry { clock: Arc::clone(&clock), span: Duration::from_secs(31) }),
-            ..Taste::default()
-        },
-    );
-    let (_, answer) = with(&kit, expiring)?;
-    assert_eq!(places(&answer), Vec::<String>::new());
-    assert_eq!(answer.partial.as_deref(), Some(format!("ranking was left out: {LATE}; {LATE}").as_str()));
-    Ok(())
-}
-
-#[test]
 fn what_meaning_alone_finds_is_ranked_as_well() -> Tested {
     let kit = store(&trio())?;
     let encoder: Arc<dyn Encoder> = Arc::new(Fake::with("model", Manner::aliased(&[["boat", "ferry"]])));
     encode(&kit, &encoder, Duration::from_secs(60))?;
     let (fake, ranker) = pair(FakeRanker::with("rank", Taste { liked: Some("gamma".to_owned()), ..Taste::default() }));
     let learned = Learned { meaning: Offer::Ready(encoder), ranking: Offer::Ready(ranker) };
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    let answer = search(&kit.pool, &kit.scopes(), &Request::one("boat", 100_000), deadline, &learned)?;
+    let answer = search(&kit.pool, &kit.scopes(), &Request::one("boat", 100_000), &learned)?;
     assert_eq!((places(&answer).first().map(String::as_str), answer.partial), (Some("c"), None));
     assert_eq!(fake.asked().first().map(|asked| asked.query.clone()).as_deref(), Some("boat"));
     Ok(())
@@ -235,10 +201,9 @@ ferry ferry"
         )],
     )?;
     let (fake, ranker) = pair(FakeRanker::new("rank"));
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
     let request = Request { filter: Some("type = nothing".to_owned()), ..Request::one("ferry", 100_000) };
-    let answer = search(&kit.pool, &kit.scopes(), &request, deadline, &learned)?;
+    let answer = search(&kit.pool, &kit.scopes(), &request, &learned)?;
     assert_eq!((answer.hits.len(), answer.partial, fake.asked().len()), (0, None, 0));
     Ok(())
 }
@@ -280,8 +245,7 @@ fn a_text_damaged_at_any_byte_costs_its_segment_and_never_only_the_ranking() -> 
         files.faults.damage(&path, place);
         let (_, ranker) = pair(FakeRanker::new("rank"));
         let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
-        let deadline = Deadline::within(open.clock.as_ref(), Duration::from_secs(30));
-        let answer = search(&open.pool, &open.scopes(), &request, deadline, &learned)?;
+        let answer = search(&open.pool, &open.scopes(), &request, &learned)?;
         let found = places(&answer);
         let whole = answer.partial.is_none() && found == ["a", "b", "c"];
         let without = answer.partial == told && found == ["b", "c"];
@@ -326,15 +290,11 @@ fn two_passages_that_the_fusion_and_the_ranker_order_apart_stand_in_the_fused_or
 }
 
 #[test]
-fn a_ranking_is_asked_for_within_half_of_the_time_that_is_left() -> Tested {
-    let clock = Arc::new(Still::default());
-    let kit = stocked(Kit::timed(Arc::<Still>::clone(&clock))?, &trio())?;
-    for left in [Duration::from_secs(10), Duration::from_millis(300)] {
-        let (fake, ranker) = pair(FakeRanker::new("rank"));
-        let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
-        let deadline = Deadline::within(clock.as_ref(), left);
-        search(&kit.pool, &kit.scopes(), &Request::one("ferry", 100_000), deadline, &learned)?;
-        assert_eq!(fake.urged(), [Urgency::Within(left / 2)]);
-    }
+fn a_ranking_is_asked_for_with_the_urgency_of_a_search() -> Tested {
+    let kit = store(&trio())?;
+    let (fake, ranker) = pair(FakeRanker::new("rank"));
+    let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
+    search(&kit.pool, &kit.scopes(), &Request::one("ferry", 100_000), &learned)?;
+    assert_eq!(fake.urged(), [Urgency::Search]);
     Ok(())
 }

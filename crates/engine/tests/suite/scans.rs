@@ -15,21 +15,25 @@ use sift_engine::home::Home;
 use sift_engine::reply::{Detail, PagesWaiting, Synced};
 use sift_model::package::Trust;
 use sift_model::reading_folder::ReadingFolder;
+use sift_proto::worker::{ModelKind, WorkerOrder};
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
+use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::memory::Memory;
 use sift_testkit::pdfium;
 use sift_testkit::reader::{PageLot, ReaderFake, page_name, whole};
 use sift_testkit::reading_models::lay_stubs;
-use sift_testkit::scan::{copy_folder, one_by_one, scanned, started};
+use sift_testkit::scan::{copy_folder, one_by_one, scanned};
+use sift_testkit::scripted::WorkerScript;
+use sift_testkit::worker::Serving;
 
-use crate::rig::{PATIENCE, Rig, Unplugged, converter_program, counting, options, status, sync};
+use crate::rig::{PATIENCE, Rig, Unplugged, converter_program, counting, host, options, status, sync};
 
 pub(crate) struct Scans {
     pub(crate) rig: Rig,
     pub(crate) fake: Arc<ReaderFake>,
-    pub(crate) started: Arc<AtomicUsize>,
-    running: Arc<AtomicUsize>,
+    served: Serving,
+    pub(crate) running: Arc<AtomicUsize>,
 }
 
 pub(crate) struct Remembered {
@@ -54,10 +58,46 @@ pub(crate) fn read_out(scans: &Scans) {
     until(|| scans.running.load(Ordering::SeqCst) == 0);
 }
 
+pub(crate) fn encoding_scans(manner: Manner) -> Result<Scans, Box<dyn Error>> {
+    let fake = Arc::new(one_by_one());
+    let encoder = Arc::new(Fake::with("m", manner));
+    let script = WorkerScript { encoder, ranker: None, reader: Some(Arc::clone(&fake)) };
+    let (rig, served) = (Rig::new()?, Serving::with("tok", script)?);
+    host(&rig, &served);
+    Ok(Scans { rig, fake, served, running: Arc::default() })
+}
+
+pub(crate) fn resume_encoding(scans: &Scans) {
+    scans.served.resume();
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ModelOrder {
+    Loaded(ModelKind),
+    Unloaded,
+}
+
+pub(crate) fn model_orders(scans: &Scans) -> Vec<ModelOrder> {
+    let told = |order: WorkerOrder| match order {
+        WorkerOrder::Load(load) => Some(ModelOrder::Loaded(load.kind)),
+        WorkerOrder::Unload { .. } => Some(ModelOrder::Unloaded),
+        WorkerOrder::Hello { .. }
+        | WorkerOrder::Call(_)
+        | WorkerOrder::Turn { .. }
+        | WorkerOrder::Grant { .. }
+        | WorkerOrder::Bye => None,
+    };
+    scans.served.orders().into_iter().filter_map(told).collect()
+}
+
+pub(crate) fn readers_loaded(scans: &Scans) -> usize {
+    let reading = |order: &WorkerOrder| matches!(order, WorkerOrder::Load(load) if load.kind == ModelKind::Reading);
+    scans.served.orders().iter().filter(|order| reading(order)).count()
+}
+
 impl Scans {
     pub(crate) fn new() -> Result<Self, Box<dyn Error>> {
-        let fake = Arc::new(one_by_one());
-        Ok(Self { rig: Rig::new()?, fake, started: Arc::default(), running: Arc::default() })
+        encoding_scans(Manner::default())
     }
 
     pub(crate) fn collection(&self, name: &str, files: &[&str]) -> Result<PathBuf, Box<dyn Error>> {
@@ -95,14 +135,13 @@ impl Scans {
     }
 
     pub(crate) fn reader_of(&self, model: &str) -> Result<ContentHash, Box<dyn Error>> {
-        Ok(folder_of(self, model)?.name())
+        Ok(folder_of(self, model)?.weights())
     }
 
     pub(crate) fn options(&self) -> Result<Options, Box<dyn Error>> {
-        let mut chosen = options();
+        let mut chosen = options(&self.rig);
         chosen.converter = converter_program()?;
         chosen.starter = counting("sift-reading", Arc::clone(&self.running));
-        chosen.launcher = Arc::new(started(Arc::clone(&self.fake), Arc::clone(&self.started)));
         Ok(chosen)
     }
 

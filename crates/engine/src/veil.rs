@@ -1,4 +1,4 @@
-use sift_search::answer::{LACKING, LATE, READ_LATE, UNMEANT_IN_TIME, UNRANKED_IN_TIME};
+use sift_search::answer::LACKING;
 
 use crate::access::Granted;
 use crate::fault::Fault;
@@ -9,14 +9,11 @@ const UNOPENED: &str = "its store could not be opened: `sift status` says why an
 const NOTED_AFAR: &str = "was answered with a note where it is served: whoever runs that sift can see it";
 
 const TOLD: [&str; 3] = [LACKING, STOPPED_SYNC, STOPPED_READING];
-const LATENESS: [&str; 3] = [LATE, UNMEANT_IN_TIME, UNRANKED_IN_TIME];
 
 pub(crate) fn said(reach: &Granted, fault: &Fault) -> String {
     match (reach, fault) {
         (Granted::Everything, _) | (Granted::Scoped { .. }, Fault::Misasked(_)) => fault.to_string(),
-        (Granted::Scoped { .. }, Fault::Refused(reason) | Fault::Failed(reason) | Fault::Unreachable(reason)) => {
-            (if reason == READ_LATE { READ_LATE } else { UNTOLD }).to_owned()
-        }
+        (Granted::Scoped { .. }, Fault::Refused(_) | Fault::Failed(_) | Fault::Unreachable(_)) => UNTOLD.to_owned(),
     }
 }
 
@@ -29,12 +26,7 @@ pub(crate) fn said_afar(reach: &Granted, fault: &Fault) -> String {
 }
 
 pub(crate) fn noted_afar(reach: &Granted, name: &str, note: &str) -> String {
-    if matches!(reach, Granted::Everything) {
-        return format!("{name}: {note}");
-    }
-    let late = LATENESS.iter().filter(|told| note.contains(**told)).map(|told| format!("{name}: {told}"));
-    let other = note.split("; ").any(|said| !LATENESS.contains(&said));
-    late.chain(other.then(|| format!("{name} {NOTED_AFAR}"))).collect::<Vec<String>>().join("; ")
+    if matches!(reach, Granted::Everything) { format!("{name}: {note}") } else { format!("{name} {NOTED_AFAR}") }
 }
 
 pub(crate) fn told(reach: &Granted, answered: Result<Reply, Fault>) -> Result<Reply, Fault> {

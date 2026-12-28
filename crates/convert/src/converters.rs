@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::{Clock, Moment};
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 
 use crate::fault::ConvertFault;
 use crate::kind;

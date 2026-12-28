@@ -1,94 +1,157 @@
-crate use crate :: calls :: Greeting
-crate use crate :: checked :: { Encoding , encoding , scores , unwhole , vectors }
-crate use crate :: ends :: { Attended , Wires }
-crate use crate :: fault :: { CROWDED , WorkerFault }
-crate use crate :: link :: { MOST_PENDING , WorkerPatience }
-crate use crate :: role :: { Encoder , PageReader , Ranker , Running , Submitted , Urgency }
-crate use crate :: underway :: MOST_BATCHES
-crate use sift_proto :: ending :: LOADING
-crate::calls::Greeting struct < 'a >
-crate::calls::Greeting.allowance field Option < u64 >
-crate::calls::Greeting.model field ContentHash
-crate::calls::Greeting.token field & 'a str
+crate use agents :: { AgentSite , AgentState , Agents , AgentsMade , JOIN_WAIT , Joiner , MOST_AGENTS , Reached , Starting , name_models , }
+crate use checked :: { Encoding , encoding , parted , scores , undivided , unwhole , vectors }
+crate use fault :: { CROWDED , WorkerFault }
+crate use link :: { MOST_PENDING , MOST_USED , ModelUsed , Wires }
+crate use linked :: FIRST_SHAPE
+crate use role :: { CallShape , Decoder , Encoder , ModelSeam , ModelStanding , ModelTold , Outliner , Ranker , Submitted , TextRole , Urgency , WorkOwed , }
+crate::agents mod
+crate::agents::AgentSite struct
+crate::agents::AgentSite.join field Joiner
+crate::agents::AgentSite.name field String
+crate::agents::AgentState struct
+crate::agents::AgentState.name field String
+crate::agents::AgentState.state field Result < MachineState , WorkerFault >
+crate::agents::Agents struct
+crate::agents::Agents::begin fn begin (& self)
+crate::agents::Agents::model fn model (& self , package : & PackageAt) -> Option < u32 >
+crate::agents::Agents::new fn new (made : AgentsMade) -> Arc < Self >
+crate::agents::Agents::rest fn rest (& self , idle : impl FnOnce () -> bool)
+crate::agents::Agents::seek fn seek (& self , models : & [u32])
+crate::agents::Agents::states fn states (& self) -> Vec < AgentState >
+crate::agents::AgentsMade struct
+crate::agents::AgentsMade.clock field Arc < dyn Clock >
+crate::agents::AgentsMade.engine field String
+crate::agents::AgentsMade.join_wait field Duration
+crate::agents::AgentsMade.sites field Vec < AgentSite >
+crate::agents::AgentsMade.starting field Starting
+crate::agents::AgentsMade.uses field Vec < ModelUsed >
+crate::agents::JOIN_WAIT const Duration
+crate::agents::Joiner type = Box < dyn Fn () -> Result < Reached , WorkerFault > + Send + Sync >
+crate::agents::MOST_AGENTS const usize
+crate::agents::MOST_OWING const usize
+crate::agents::Reached struct
+crate::agents::Reached.token field String
+crate::agents::Reached.wires field Wires
+crate::agents::Starting type = Arc < dyn Fn (String , Task) -> std :: io :: Result < () > + Send + Sync >
+crate::agents::name_models fn name_models (agents : & Agents)
+crate::checked mod
 crate::checked::Encoding struct
 crate::checked::Encoding::arrived fn arrived (& self , patience : Duration) -> bool
 crate::checked::Encoding::finish fn finish (self) -> Result < Vec < Vec < f32 > > , WorkerFault >
 crate::checked::Encoding::judged fn judged (self) -> Result < Vec < Option < Vec < f32 > > > , WorkerFault >
 crate::checked::encoding fn encoding (encoder : & dyn Encoder , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Encoding , WorkerFault >
+crate::checked::parted fn parted (rows : Vec < Vec < u32 > > , shape : CallShape , longest : u32) -> Result < Vec < Vec < Vec < u32 > > > , WorkerFault >
 crate::checked::scores fn scores (ranker : & dyn Ranker , pairs : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < f32 > , WorkerFault >
+crate::checked::undivided fn undivided (encoder : & dyn Encoder , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Encoding , WorkerFault >
 crate::checked::unwhole fn unwhole () -> WorkerFault
 crate::checked::vectors fn vectors (encoder : & dyn Encoder , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < Vec < f32 > > , WorkerFault >
-crate::ends impl Attended for Child
-crate::ends::Attended trait : Send
-crate::ends::Attended::ended fn ended (& mut self) -> std :: io :: Result < Option < ExitStatus > >
-crate::ends::Attended::kill fn kill (& mut self) -> std :: io :: Result < () >
-crate::ends::Wires struct
-crate::ends::Wires.from field Box < dyn Read + Send >
-crate::ends::Wires.to field Box < dyn Write + Send >
+crate::dial mod
+crate::dial::AgentAt struct
+crate::dial::AgentAt.address field String
+crate::dial::AgentAt.trusted field Option < Trusted >
+crate::dial::dialled fn dialled (dialer : & Dialer , at : & AgentAt , clock : & Arc < dyn Clock >) -> Result < Wires , WorkerFault >
 crate::fault impl fmt :: Display for WorkerFault
 crate::fault impl std :: error :: Error for WorkerFault
+crate::fault mod
 crate::fault::CROWDED const & str
 crate::fault::WorkerFault # [derive (Clone , Debug , PartialEq , Eq)]
-crate::fault::WorkerFault enum {Unreachable (String), Ended (String), Late (Duration), Crowded, Refused (String)}
+crate::fault::WorkerFault enum {Unreachable (String), Ended (String), Crowded, Refused (String)}
+crate::link mod
 crate::link::MOST_PENDING const usize
-crate::link::WorkerPatience # [derive (Clone)]
-crate::link::WorkerPatience struct
-crate::link::WorkerPatience.clock field Arc < dyn Clock >
-crate::link::WorkerPatience.most field Duration
-crate::reader impl PageReader for PageWorker
-crate::reader impl Running for PageWorker
-crate::reader mod
-crate::reader::PageWorker struct
-crate::reader::PageWorker::attended fn attended (wires : Wires , greeting : & Greeting < '_ > , patience : & WorkerPatience) -> Result < Self , WorkerFault >
-crate::reader::PageWorker::joined fn joined (remote : & RemoteWorker , model : & ReadingFolder , trusted : & Trusted , patience : & WorkerPatience ,) -> Result < Self , WorkerFault >
-crate::reader::PageWorker::joined_within fn joined_within (remote : & RemoteWorker , model : & ReadingFolder , trusted : & Trusted , patience : & WorkerPatience , silent : Duration ,) -> Result < Self , WorkerFault >
-crate::reader::PageWorker::start fn start (program : & Program , model : & ReadingFolder , patience : & WorkerPatience) -> Result < Self , WorkerFault >
-crate::role::Encoder trait : Running
-crate::role::Encoder::encode default
-crate::role::Encoder::encode fn encode (& self , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < Vec < f32 > > , WorkerFault >
-crate::role::Encoder::retire default
-crate::role::Encoder::retire fn retire (& self , _reason : & str)
+crate::link::MOST_USED const usize
+crate::link::ModelUsed # [derive (Clone , Debug , PartialEq , Eq)]
+crate::link::ModelUsed struct
+crate::link::ModelUsed.beside field Option < PackageAt >
+crate::link::ModelUsed.package field PackageAt
+crate::link::Wires struct
+crate::link::Wires.from field Box < dyn Read + Send >
+crate::link::Wires.hang_up field Box < dyn Fn () + Send + Sync >
+crate::link::Wires.to field Box < dyn Write + Send >
+crate::linked mod
+crate::linked::FIRST_SHAPE const CallShape
+crate::models impl < Doing : Send + Sync > ModelSeam for LinkedModel < Doing >
+crate::models impl Decoder for LinkedModel < CropKind >
+crate::models impl Encoder for LinkedModel < RowWords >
+crate::models impl Outliner for LinkedModel < PageWork >
+crate::models impl Ranker for LinkedModel < RowWords >
+crate::models mod
+crate::models::CropKind struct
+crate::models::CropKind.describes field bool
+crate::models::LinkedModel struct < Doing >
+crate::models::ModelAt # [derive (Clone)]
+crate::models::ModelAt struct
+crate::models::ModelAt::doing const fn doing < Doing > (self , doing : Doing) -> LinkedModel < Doing >
+crate::models::ModelAt::new const fn new (agents : Arc < Agents > , model : u32 , told : ModelTold) -> Self
+crate::models::PageWork struct
+crate::paging mod
+crate::paging::MOST_PAGE_CROPS const usize
+crate::paging::PageLooker struct
+crate::paging::PageLooker.describer field Option < Arc < dyn Decoder > >
+crate::paging::PageLooker.lined field bool
+crate::paging::PageLooker.outliner field Arc < dyn Outliner >
+crate::paging::PageLooker.reader field Arc < dyn Decoder >
+crate::paging::PageLooker::look fn look (self : & Arc < Self > , picture : Picture) -> Result < Submitted < PageText > , WorkerFault >
+crate::role mod
+crate::role::CallShape # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::role::CallShape struct
+crate::role::CallShape.rows field u32
+crate::role::CallShape.size field u64
+crate::role::CallShape::admits fn admits (self , rows : usize , longest : usize) -> bool
+crate::role::Decoder trait : ModelSeam
+crate::role::Decoder::write fn write (& self , crop : CropAsked) -> Result < Submitted < PageText > , WorkerFault >
+crate::role::Encoder trait : ModelSeam
 crate::role::Encoder::submit fn submit (& self , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Submitted , WorkerFault >
-crate::role::Encoder::tokens fn tokens (& self , text : & str , query : Queried) -> Result < Vec < u32 > , WorkerFault >
-crate::role::PageReader trait : Running
-crate::role::PageReader::at_work fn at_work (& self) -> Vec < PageAtWork >
-crate::role::PageReader::look fn look (& self , task : PageTask , picture : Picture) -> Result < Submitted < PageText > , WorkerFault >
-crate::role::PageReader::places fn places (& self) -> ReadingPlaces
-crate::role::Ranker trait : Running
+crate::role::Encoder::tokens fn tokens (& self , text : & str , role : TextRole) -> Result < Vec < u32 > , WorkerFault >
+crate::role::ModelSeam trait : Send + Sync
+crate::role::ModelSeam::owe default
+crate::role::ModelSeam::owe fn owe (& self , _owed : WorkOwed)
+crate::role::ModelSeam::retire default
+crate::role::ModelSeam::retire fn retire (& self)
+crate::role::ModelSeam::standing fn standing (& self) -> ModelStanding
+crate::role::ModelSeam::told fn told (& self) -> ModelTold
+crate::role::ModelStanding # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::role::ModelStanding struct
+crate::role::ModelStanding.roomy field bool
+crate::role::ModelStanding.shape field CallShape
+crate::role::ModelTold # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::role::ModelTold struct
+crate::role::ModelTold.longest field u32
+crate::role::ModelTold.package field ContentHash
+crate::role::ModelTold.width field u32
+crate::role::Outliner trait : ModelSeam
+crate::role::Outliner::outline fn outline (& self , pages : Vec < Picture >) -> Result < Submitted < Vec < Vec < OutlinedRegion > > > , WorkerFault >
+crate::role::Ranker trait : ModelSeam
 crate::role::Ranker::pair fn pair (& self , query : & str , passage : & str) -> Result < Vec < u32 > , WorkerFault >
-crate::role::Ranker::rank fn rank (& self , pairs : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < f32 > , WorkerFault >
-crate::role::Running trait : Send + Sync
-crate::role::Running::broken default
-crate::role::Running::broken fn broken (& self) -> Option < WorkerFault >
-crate::role::Running::model fn model (& self) -> & Model
+crate::role::Ranker::rank fn rank (& self , pairs : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Submitted < Vec < f32 > > , WorkerFault >
 crate::role::Submitted struct < Answer = Vec < Vec < f32 > > >
 crate::role::Submitted::arrived fn arrived (& self , patience : Duration) -> bool
 crate::role::Submitted::finish fn finish (self) -> Result < Answer , WorkerFault >
 crate::role::Submitted::new fn new (answer : impl FnOnce () -> Result < Answer , WorkerFault > + Send + 'static) -> Self
+crate::role::TextRole # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::role::TextRole enum {Query, Passage}
 crate::role::Urgency # [derive (Clone , Copy , Debug , PartialEq , Eq)]
-crate::role::Urgency enum {Bulk, Within (Duration)}
-crate::role::Urgency::shared fn shared (self , parts : usize) -> Self
-crate::underway::MOST_BATCHES const usize
-crate::worker impl Encoder for Worker
-crate::worker impl Ranker for Worker
-crate::worker impl Running for Worker
-crate::worker mod
-crate::worker::Program # [derive (Clone , Debug , PartialEq , Eq)]
-crate::worker::Program struct
-crate::worker::Program.libraries field Option < PathBuf >
-crate::worker::Program.path field PathBuf
-crate::worker::Program.route field ModelRoute
-crate::worker::Program.runtime field Option < PathBuf >
-crate::worker::Program.searched field Option < OsString >
-crate::worker::Program.spare field u64
-crate::worker::Program.threads field Option < NonZeroU32 >
-crate::worker::Program::new const fn new (path : PathBuf) -> Self
-crate::worker::RemoteWorker struct
-crate::worker::RemoteWorker::joined fn joined (& self , package : & impl AsRef < PackageWords > , trusted : & Trusted , patience : & WorkerPatience ,) -> Result < Worker , WorkerFault >
-crate::worker::RemoteWorker::joined_with fn joined_with (& self , package : & impl AsRef < PackageWords > , trusted : & Trusted , patience : & WorkerPatience , spawn : Spawn < '_ > ,) -> Result < Worker , WorkerFault >
-crate::worker::RemoteWorker::new fn new (address : & str , token : & str) -> Self
-crate::worker::RemoteWorker::through fn through (dialer : Dialer , address : & str , token : & str) -> Self
-crate::worker::Worker struct
-crate::worker::Worker::attended fn attended (wires : Wires , process : Box < dyn Attended > , package : & Package , patience : & WorkerPatience ,) -> Result < Self , WorkerFault >
-crate::worker::Worker::paired fn paired (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , package : & Package , token : & str , patience : & WorkerPatience ,) -> Result < Self , WorkerFault >
-crate::worker::Worker::start fn start (program : & Program , package : & Package , folder : & Path , patience : & WorkerPatience ,) -> Result < Self , WorkerFault >
+crate::role::Urgency enum {Bulk, Search}
+crate::role::WorkOwed # [derive (Clone , Copy , Debug , Default , PartialEq)]
+crate::role::WorkOwed struct
+crate::role::WorkOwed.by field u64
+crate::role::WorkOwed.head field f64
+crate::role::WorkOwed.units field u64
+crate::role::WorkOwed.waited field Duration
+crate::role::WorkOwed.worth field f64
+crate::sharing mod
+crate::sharing::LinkOffer # [derive (Clone , Copy , Debug , PartialEq)]
+crate::sharing::LinkOffer struct
+crate::sharing::LinkOffer.each field Option < f64 >
+crate::sharing::LinkOffer.outstanding field u64
+crate::sharing::LinkOffer.stands field bool
+crate::sharing::LinkOffer.taking field Uptake
+crate::sharing::Uptake # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::sharing::Uptake enum {Unable, Full, Room}
+crate::sharing::bulk_taker fn bulk_taker (offers : & [LinkOffer] , piece : u64 , backlog : u64) -> Option < usize >
+crate::sharing::search_taker fn search_taker (offers : & [LinkOffer] , piece : u64) -> Option < usize >
+crate::words mod
+crate::words::RowWords struct
+crate::words::RowWords::load fn load (words : & PackageWords) -> Result < Self , WorkerFault >
+crate::words::RowWords::pair fn pair (& self , query : & str , passage : & str) -> Result < Vec < u32 > , WorkerFault >
+crate::words::RowWords::tokens fn tokens (& self , text : & str , role : TextRole) -> Result < Vec < u32 > , WorkerFault >
+crate::words::RowWords::told const fn told (& self) -> ModelTold

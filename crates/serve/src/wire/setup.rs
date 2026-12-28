@@ -3,6 +3,7 @@ use serde_json::json;
 
 pub const ADVISED: &str = "`sift ";
 pub const HOMED: &str = "--home ";
+pub const HOMELESS: &str = "agent ";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -94,10 +95,8 @@ impl SetupStep<'_> {
 pub fn led(told: &str, invoked: &str) -> String {
     let mut calls = told.split(ADVISED);
     let opening = calls.next().unwrap_or_default().to_owned();
-    calls.fold(
-        opening,
-        |led, call| {
-            if call.starts_with(HOMED) { led + ADVISED + call } else { format!("{led}`{invoked} {call}") }
-        },
-    )
+    calls.fold(opening, |led, call| {
+        let as_written = call.starts_with(HOMED) || call.starts_with(HOMELESS);
+        if as_written { led + ADVISED + call } else { format!("{led}`{invoked} {call}") }
+    })
 }

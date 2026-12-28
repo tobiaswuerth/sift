@@ -6,16 +6,14 @@ use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_engine::call::Wait;
-use sift_engine::engine::{Engine, Options};
+use sift_engine::engine::Engine;
 use sift_engine::home::Home;
-use sift_model::libraries::ModelRoute;
 use sift_store::disk::Disk;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 use sift_testkit::clock::{Still, Ticking};
 
-use crate::rig::{Rig, Tested, Unplugged, options, settled, sync, worker_program};
-use crate::routes::set;
+use crate::rig::{Rig, Tested, Unplugged, options, settled, sync};
 
 struct Cramped {
     inner: Disk,
@@ -80,7 +78,7 @@ fn a_sync_whose_merge_waits_for_space_says_so_with_both_numbers_until_there_is_r
     let files =
         Cramped { inner: Disk::from(clock), free: Arc::clone(&free), growing: None, times: AtomicUsize::new(0) };
     let home = Home::new(&rig.home.folder, Arc::new(files), Arc::<Still>::clone(&rig.clock));
-    let engine = Engine::open(home, options(), Arc::new(Unplugged))?;
+    let engine = Engine::open(home, options(&rig), Arc::new(Unplugged))?;
     let mut notes = Vec::new();
     for number in 0..10 {
         fs::write(folder.join(format!("n{number}.md")), format!("amber cedar {number}"))?;
@@ -115,28 +113,5 @@ fn a_file_of_the_home_that_another_program_never_stops_writing_is_given_up_with_
     assert_eq!(growing(2)?, Some(b"one++".to_vec()));
     let told = growing(usize::MAX).err().ok_or("a fault")?.to_string();
     assert!(told.starts_with(&path.display().to_string()) && told.contains("changes without a pause"), "{told}");
-    Ok(())
-}
-
-#[test]
-fn a_merge_that_waits_is_told_beside_what_the_model_has_to_say() -> Tested {
-    let rig = set(ModelRoute::Rtx)?;
-    let folder = rig.dir.path().join("data").join("notes");
-    let files = Cramped {
-        inner: Disk::from(Arc::<Still>::clone(&rig.clock)),
-        free: Arc::default(),
-        growing: None,
-        times: AtomicUsize::new(0),
-    };
-    let home = Home::new(&rig.home.folder, Arc::new(files), Arc::<Still>::clone(&rig.clock));
-    let engine = Engine::open(home, Options { program: worker_program()?, ..options() }, Arc::new(Unplugged))?;
-    let mut last = None;
-    for number in 0..8 {
-        fs::write(folder.join(format!("n{number}.md")), format!("amber cedar {number}"))?;
-        last = sync(&engine, &["notes"], Wait::Meaning)?.into_iter().next();
-        settled(&engine);
-    }
-    let note = last.and_then(|told| told.note).ok_or("a note")?;
-    assert!(note.starts_with("set to rtx, runs on cpu: ") && note.contains("; a merge waits for space: "), "{note}");
     Ok(())
 }

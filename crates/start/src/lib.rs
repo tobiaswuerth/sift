@@ -7,7 +7,10 @@ mod drivers;
 pub use crate::consulting::{Consulted, Consulting, consult, consult_beside};
 pub use crate::drivers::{Prober, probers};
 pub use crate::fault::StartFault;
-pub use crate::launch::{AS_THE_DRIVER_LISTS, GPU_ORDER, await_end, spawn, spawn_beside, start};
+pub use crate::launch::{
+    AS_THE_DRIVER_LISTS, GPU_ORDER, GPU_SHOWN, OnDevice, SystemMemory, await_end, memory, spawn, spawn_beside,
+    spawn_on, start,
+};
 #[cfg(not(windows))]
 pub use crate::launch::{RUNTIME_TELEMETRY, TURNED_OFF, leave};
 #[cfg(windows)]

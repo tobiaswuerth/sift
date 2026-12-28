@@ -2,7 +2,6 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_search::answer::{Learned, Request};
 use sift_search::search;
@@ -122,8 +121,7 @@ fn a_hit_is_cut_within_its_best_passage_though_a_later_one_holds_more_of_the_wor
     kit.sync()?;
     let queries = vec!["needle".to_owned(), "thimble".to_owned()];
     let request = Request { queries, ..Request::one("", 1_000) };
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    let cut = search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())?;
+    let cut = search(&kit.pool, &kit.scopes(), &request, &Learned::default())?;
     let hit = cut.hits.first().ok_or("a hit")?;
     assert_eq!((hit.cut, hit.phrasings.as_slice()), (true, &[0, 1][..]));
     assert!(hit.text.starts_with("# first\n\nneedle needle"), "{}", hit.text);

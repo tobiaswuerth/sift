@@ -10,11 +10,12 @@ use sift_engine::engine::Engine;
 use sift_engine::reply::{Status, SyncPhase, Synced};
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner};
+use sift_testkit::scripted::WorkerScript;
 use sift_testkit::worker::Serving;
 
 use crate::corners::failing_engine;
 use crate::loading::UNSET;
-use crate::rig::{Gate, Rig, Tested, Unplugged, gated, listed, options, settled, status, sync};
+use crate::rig::{Gate, Rig, Tested, Unplugged, gated, options, served_by, settled, status, sync};
 use crate::yielding::{NOTES, finished};
 
 struct Shelf {
@@ -35,8 +36,8 @@ impl Shelf {
     }
 
     fn worker(&self, manner: Manner) -> Result<Serving, Box<dyn std::error::Error>> {
-        let served = Serving::with(self.rig.model()?, "tok", Fake::with("m", manner))?;
-        self.rig.serve(&format!("tok@{}", served.address))?;
+        let served = Serving::with("tok", WorkerScript::new(Fake::with("m", manner)))?;
+        served_by(&self.rig, &served)?;
         Ok(served)
     }
 
@@ -88,15 +89,15 @@ fn who_waits_for_a_sync_that_gives_way_waits_on_and_hears_what_that_sync_did_and
 fn what_a_sync_encoded_before_it_gave_way_is_counted_for_who_waited_for_it() -> Tested {
     let shelf = Shelf::new()?;
     shelf.put("d.md", "nectar orchid pebble quartz")?;
-    let served = shelf.worker(Manner { pausing_at: Some(3), most_rows: Some(1), ..Manner::default() })?;
+    let served = shelf.worker(Manner { pausing_at: Some(1), ..Manner::default() })?;
     let engine = Arc::new(shelf.rig.engine()?);
     let first = waiting(&engine, Wait::Meaning);
-    until(|| listed(&engine).is_ok_and(|each| each.first().is_some_and(|one| one.encoded == 3)));
+    until(|| served.asked().len() == 2);
     words(&engine)?;
     served.resume();
     let told = heard(first)?;
     assert_eq!((counts(&told), told.encoded), ((4, 0, None), 4));
-    assert_eq!(finished(&engine)?.encoded, 1);
+    assert_eq!(finished(&engine)?.encoded, 3);
     Ok(())
 }
 
@@ -110,7 +111,7 @@ fn a_fault_of_the_sync_that_took_over_is_told_with_what_the_first_one_did() -> T
     words(&engine)?;
     shelf.rig.configure(|config| {
         config.model = ModelChoice::Open;
-        (config.worker, config.worker_certificate) = (None, None);
+        (config.agent, config.agent_certificate) = (None, None);
     })?;
     assert_eq!(counts(&finished(&engine)?), (0, 3, Some(UNSET.to_owned())));
     assert_eq!(counts(&heard(first)?), (3, 0, Some(UNSET.to_owned())));
@@ -172,7 +173,7 @@ fn a_stop_tells_who_waits_on_that_the_engine_stopped_and_what_its_sync_did() -> 
 fn beside_a_held_one(shelf: &Shelf, gate: &Arc<Gate>) -> Result<Arc<Engine>, Box<dyn std::error::Error>> {
     let tides = shelf.rig.folder("tides", &[("harbor.md", "the harbor log lists the tides")])?;
     shelf.rig.add("tides", &tides)?;
-    let mut chosen = options();
+    let mut chosen = options(&shelf.rig);
     chosen.starter = gated("sift-sync-tides", Arc::clone(gate));
     Ok(Arc::new(Engine::open(shelf.rig.home.clone(), chosen, Arc::new(Unplugged))?))
 }

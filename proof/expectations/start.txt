@@ -68,6 +68,15 @@ cee5c9a5b083ebce98b93772f50d62ed tests/suite/detached.rs::heard
 cc0eb01bea63242c9a2d933e3dbd0d0f tests/suite/detached.rs::struct Told
 30691e5f0cf0d188e028245c3422b992 tests/suite/detached.rs::telling
 51c0b46174d4dbb6b0c376a884dd2b9c tests/suite/detached.rs::telling_child
+89652d3e81e2ad89f063544b13ee1d22 tests/suite/devices.rs::a_program_is_not_started_on_a_card_with_a_folder_that_no_search_path_can_name
+e99f614bd8f072fe6971b60f91e9fa2c tests/suite/devices.rs::a_program_started_on_a_card_finds_its_libraries_before_whatever_its_starter_would_find
+276b6809c9594e6c6870572d80576db0 tests/suite/devices.rs::a_program_started_on_a_card_is_shown_that_card_alone_and_one_without_a_card_is_shown_none
+1dff16d7e53d37691c2a20931f3a7a9c tests/suite/devices.rs::const FOUND
+a780161c5f93990be351a8dc07551f68 tests/suite/devices.rs::const PARTING
+b3a358f3db79064f24fe475f7afc17e5 tests/suite/devices.rs::const SHOWN
+f4d94edffce2cd8722b4249c64b01797 tests/suite/devices.rs::const SHOWN_CHILD
+0627751ae78e68136321160e9b5abb9d tests/suite/devices.rs::sees
+c3d9e64039eb614b784e5b6a985f078d tests/suite/devices.rs::shown_child
 4837829c4f059375a265f1f0f78c477b tests/suite/drivers.rs::a_gpu_is_asked_for_in_the_folder_the_system_names_and_a_hosted_linux_asks_its_host_first
 09cd7d28b97689be564d4fe1b49eb886 tests/suite/drivers.rs::asked
 d06d277dc7b6ed6a441fcd5aa376ae23 tests/suite/fallback.rs::a_program_is_started_out_of_its_starters_job_and_only_a_refusal_of_that_is_tried_again_without_it
@@ -80,6 +89,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod allocating
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod caps
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod consulting
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod detached
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod devices
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod drivers
 36116716615f9a2511d3a436ca806808 tests/suite/main.rs::mod fallback
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod orphans

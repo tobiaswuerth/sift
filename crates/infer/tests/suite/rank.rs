@@ -20,7 +20,7 @@ fn rows(count: u64) -> Result<Vec<Vec<u32>>, Box<dyn Error>> {
 
 #[test]
 fn a_ranker_scores_one_finite_number_per_row() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Ranker)?;
+    let (_folder, package, mut loaded) = model(TinyModel::Ranker)?;
     assert_eq!((package.formula().kind, package.formula().width), (Purpose::Ranking, 1));
     let scores = loaded.score(&even(3)?)?;
     assert_eq!(scores.len(), 3);
@@ -31,7 +31,7 @@ fn a_ranker_scores_one_finite_number_per_row() -> Tested {
 
 #[test]
 fn a_ranker_answers_the_recorded_golden_score() -> Tested {
-    let (_folder, _package, loaded) = model(TinyModel::Ranker)?;
+    let (_folder, _package, mut loaded) = model(TinyModel::Ranker)?;
     let found = loaded.score(&[golden::ROW.to_vec()])?;
     let wanted = golden::expected(TinyModel::Ranker)?;
     assert_eq!(found.len(), wanted.len());
@@ -42,7 +42,7 @@ fn a_ranker_answers_the_recorded_golden_score() -> Tested {
 
 #[test]
 fn a_rankers_score_is_the_same_alone_and_in_a_batch_with_longer_rows() -> Tested {
-    let (_folder, _package, loaded) = model(TinyModel::Ranker)?;
+    let (_folder, _package, mut loaded) = model(TinyModel::Ranker)?;
     let rows = rows(4)?;
     let together = loaded.score(&rows)?;
     for (place, alone) in rows.iter().enumerate() {
@@ -56,7 +56,7 @@ fn a_rankers_score_is_the_same_alone_and_in_a_batch_with_longer_rows() -> Tested
 
 #[test]
 fn a_ranker_scores_different_inputs_differently_and_the_same_input_the_same() -> Tested {
-    let (_folder, _package, loaded) = model(TinyModel::Ranker)?;
+    let (_folder, _package, mut loaded) = model(TinyModel::Ranker)?;
     let held = rows(2)?;
     let (first, second) = (held.first().ok_or("a row")?, held.get(1).ok_or("a row")?);
     let base = loaded.score(std::slice::from_ref(first))?;
@@ -67,7 +67,7 @@ fn a_ranker_scores_different_inputs_differently_and_the_same_input_the_same() ->
 
 #[test]
 fn an_embedder_states_its_width_and_cannot_score() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::ModernBert)?;
+    let (_folder, package, mut loaded) = model(TinyModel::ModernBert)?;
     assert_eq!((package.formula().kind, usize::try_from(package.formula().width)?), (Purpose::Embedding, WIDTH));
     let refusal = loaded.score(&rows(1)?).err().map(|error| error.to_string());
     assert_eq!(refusal.as_deref(), Some("this model embeds and does not rank"));
@@ -76,7 +76,7 @@ fn an_embedder_states_its_width_and_cannot_score() -> Tested {
 
 #[test]
 fn a_ranker_refuses_to_embed_and_goes_on_scoring() -> Tested {
-    let (_folder, _package, loaded) = model(TinyModel::Ranker)?;
+    let (_folder, _package, mut loaded) = model(TinyModel::Ranker)?;
     let refused = loaded.embed(&even(2)?).err().ok_or("a ranker embedded")?;
     assert_eq!(refused.to_string(), "this model ranks and does not embed");
     assert!(refused.harmless());

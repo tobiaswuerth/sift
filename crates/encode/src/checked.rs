@@ -1,14 +1,12 @@
 use std::time::Duration;
 
-use sift_core::num::{at, unit};
-use sift_proto::message::Model;
+use sift_core::num::unit;
 
 use crate::fault::WorkerFault;
-use crate::role::{Encoder, Ranker, Submitted, Urgency};
+use crate::role::{CallShape, Encoder, Ranker, Submitted, Urgency};
 
 const UNFIT_ROW: &str =
     "a text became no token or more tokens than the model takes: use the same model folder on both ends";
-const ROWLESS: &str = "the model worker takes no rows in a call: use the same sift on both ends";
 const UNWHOLE_VECTORS: &str = "the model answered with vectors that are missing, of another width, not numbers or not of length one: check \
      the model folder, then sync again";
 const UNWHOLE_SCORES: &str =
@@ -47,33 +45,42 @@ pub fn unwhole() -> WorkerFault {
     WorkerFault::Refused(UNWHOLE_VECTORS.to_owned())
 }
 
-struct Parted {
-    parts: Vec<Vec<Vec<u32>>>,
-    urgency: Urgency,
+fn fit(rows: &[Vec<u32>], longest: u32) -> Result<(), WorkerFault> {
+    let most = usize::try_from(longest).unwrap_or(usize::MAX);
+    let unfit = rows.iter().any(|row| row.is_empty() || row.len() > most);
+    if unfit { Err(WorkerFault::Refused(UNFIT_ROW.to_owned())) } else { Ok(()) }
 }
 
-fn parted(model: &Model, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Parted, WorkerFault> {
-    let most = at(model.most_rows);
-    if most == 0 {
-        return Err(WorkerFault::Refused(ROWLESS.to_owned()));
+pub fn parted(rows: Vec<Vec<u32>>, shape: CallShape, longest: u32) -> Result<Vec<Vec<Vec<u32>>>, WorkerFault> {
+    fit(&rows, longest)?;
+    let mut parts: Vec<Vec<Vec<u32>>> = Vec::new();
+    let mut reach = 0;
+    for row in rows {
+        let grown = reach.max(row.len());
+        if let Some(part) = parts.last_mut().filter(|part| shape.admits(part.len().saturating_add(1), grown)) {
+            part.push(row);
+            reach = grown;
+        } else {
+            reach = row.len();
+            parts.push(vec![row]);
+        }
     }
-    if rows.iter().any(|row| row.is_empty() || row.len() > at(model.most_tokens)) {
-        return Err(WorkerFault::Refused(UNFIT_ROW.to_owned()));
-    }
-    let mut rest = rows.into_iter().peekable();
-    let mut parts = Vec::new();
-    while rest.peek().is_some() {
-        parts.push(rest.by_ref().take(most).collect());
-    }
-    Ok(Parted { urgency: urgency.shared(parts.len()), parts })
+    Ok(parts)
 }
 
 pub fn encoding(encoder: &dyn Encoder, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Encoding, WorkerFault> {
-    let model = encoder.model();
-    let (asked, width) = (rows.len(), at(model.width));
-    let Parted { parts, urgency } = parted(model, rows, urgency)?;
+    let told = encoder.told();
+    let (asked, width) = (rows.len(), usize::try_from(told.width).unwrap_or(usize::MAX));
+    let parts = parted(rows, encoder.standing().shape, told.longest)?;
     let parts = parts.into_iter().map(|part| encoder.submit(part, urgency)).collect::<Result<_, _>>()?;
     Ok(Encoding { parts, asked, width })
+}
+
+pub fn undivided(encoder: &dyn Encoder, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Encoding, WorkerFault> {
+    let told = encoder.told();
+    fit(&rows, told.longest)?;
+    let (asked, width) = (rows.len(), usize::try_from(told.width).unwrap_or(usize::MAX));
+    Ok(Encoding { parts: vec![encoder.submit(rows, urgency)?], asked, width })
 }
 
 pub fn vectors(encoder: &dyn Encoder, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<Vec<f32>>, WorkerFault> {
@@ -82,10 +89,11 @@ pub fn vectors(encoder: &dyn Encoder, rows: Vec<Vec<u32>>, urgency: Urgency) -> 
 
 pub fn scores(ranker: &dyn Ranker, pairs: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<f32>, WorkerFault> {
     let asked = pairs.len();
-    let Parted { parts, urgency } = parted(ranker.model(), pairs, urgency)?;
+    let parts = parted(pairs, ranker.standing().shape, ranker.told().longest)?;
+    let sent = parts.into_iter().map(|part| ranker.rank(part, urgency)).collect::<Result<Vec<_>, _>>()?;
     let mut scores = Vec::with_capacity(asked);
-    for part in parts {
-        scores.extend(ranker.rank(part, urgency)?);
+    for part in sent {
+        scores.extend(part.finish()?);
     }
     if scores.len() == asked && scores.iter().all(|score| score.is_finite()) {
         Ok(scores)

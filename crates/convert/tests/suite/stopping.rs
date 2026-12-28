@@ -4,8 +4,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_convert::{ConvertFault, Converter, MOST_LEFT_OUT, Process, TurnEnd, Unfolding};
+use sift_proto::converting::{Message, Sent};
 use sift_proto::inside::InnerPlace;
-use sift_proto::message::{Message, Sent};
 use sift_testkit::converter::{read_whole, readouts_of};
 use sift_testkit::latch::Latch;
 

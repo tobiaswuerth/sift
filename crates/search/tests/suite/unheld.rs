@@ -1,11 +1,10 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::help::Alone;
 use sift_core::markup::markdown;
 use sift_core::passages::Policy;
-use sift_core::time::{Clock, Deadline};
+use sift_core::time::Clock;
 use sift_index::collection::Collection;
 use sift_index::segment::built;
 use sift_search::answer::{Learned, Request, Scope};
@@ -52,10 +51,7 @@ fn a_text_that_no_live_document_holds_is_not_answered() -> Tested {
     })?;
     let pool = sift_sched::pool::Pool::start(2, Arc::<Still>::clone(&clock))?;
     let scopes = vec![Scope { name: "held".to_owned(), collection }];
-    let ask = |query: &str| {
-        let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(5));
-        search(&pool, &scopes, &Request::one(query, 10_000), deadline, &Learned::default())
-    };
+    let ask = |query: &str| search(&pool, &scopes, &Request::one(query, 10_000), &Learned::default());
     let both = ask("shared")?;
     assert_eq!(both.hits.iter().map(|hit| hit.at.as_str()).collect::<Vec<_>>(), ["held/a.md:1-1"]);
     assert_eq!(ask("beta")?.hits.len(), 0);

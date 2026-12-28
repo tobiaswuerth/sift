@@ -2,10 +2,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_convert::{ConvertFault, Converter, PageDrawer};
+use sift_core::hash::ContentHash;
 use sift_core::passages::Policy;
-use sift_encode::{Encoder, PageReader};
+use sift_encode::Encoder;
+use sift_encode::paging::PageLooker;
 
-use crate::promise::Promised;
+use crate::lent::{Lent, Recall};
 
 #[derive(Clone)]
 pub struct Plan {
@@ -16,7 +18,7 @@ pub struct Plan {
     pub rooms: [u64; WORD_COUNT],
     pub source: String,
     pub converter: Option<Arc<dyn Converter>>,
-    pub encoder: Option<Arc<dyn Promised<dyn Encoder>>>,
+    pub encoder: Option<Lent<dyn Encoder>>,
     pub dimensions: Option<u32>,
 }
 
@@ -31,7 +33,10 @@ pub struct Drawers {
 
 #[derive(Clone)]
 pub struct ReadingPlan {
-    pub reader: Arc<dyn Promised<dyn PageReader>>,
+    pub looker: Arc<PageLooker>,
+    pub model: ContentHash,
+    pub longest: u16,
+    pub recall: Arc<Recall>,
     pub drawers: Drawers,
 }
 

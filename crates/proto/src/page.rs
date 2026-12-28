@@ -1,4 +1,4 @@
-use sift_core::num::wide;
+use sift_core::num::{at, whole, wide};
 use sift_core::page::{PageArea, PageToRead, PageView, ReadingCause};
 use sift_core::wire::{Damaged, Reader, Writer};
 
@@ -9,6 +9,7 @@ pub const MOST_FIGURES_A_FILE: u32 = 2_000;
 pub(crate) const MOST_VIEWS: u64 = 22_000;
 pub const MOST_PIXELS: u32 = 1 << 22;
 pub const PIXEL_BYTES: u32 = 3;
+pub const LEAST_CROP_SIDE: u32 = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PagesWanted {
@@ -54,6 +55,30 @@ impl Picture {
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
     }
+
+    #[must_use]
+    pub fn cropped(&self, corners: &[f32]) -> Option<Self> {
+        let [left, right] = edge(corners, 0, self.width);
+        let [top, bottom] = edge(corners, 1, self.height);
+        let (width, height) = (right.checked_sub(left)?, bottom.checked_sub(top)?);
+        if width < LEAST_CROP_SIDE || height < LEAST_CROP_SIDE {
+            return None;
+        }
+        let colours = at(PIXEL_BYTES);
+        let stride = at(self.width).saturating_mul(colours);
+        let span = at(left).saturating_mul(colours)..at(right).saturating_mul(colours);
+        let rows = self.pixels.chunks(stride.max(1)).skip(at(top)).take(at(height));
+        let pixels = rows.flat_map(|row| row.get(span.clone()).unwrap_or(&[])).copied().collect();
+        Some(Self { width, height, pixels })
+    }
+}
+
+fn edge(corners: &[f32], first: usize, most: u32) -> [u32; 2] {
+    let along = corners.iter().skip(first).step_by(2).copied();
+    let low = along.clone().fold(f32::MAX, f32::min).max(0.0).floor();
+    let high = along.fold(f32::MIN, f32::max).max(0.0).ceil();
+    let within = |value: f32| u32::try_from(whole(f64::from(value))).unwrap_or(u32::MAX).min(most);
+    [within(low), within(high)]
 }
 
 #[must_use]

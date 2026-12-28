@@ -1,6 +1,11 @@
 pub mod num;
 pub mod wire;
 pub mod page;
+pub mod page_bounds;
+mod page_formulas;
+mod page_tables;
+pub mod page_described;
+pub mod page_text;
 pub mod place;
 pub mod words;
 pub mod fields;

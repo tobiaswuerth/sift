@@ -19,11 +19,6 @@ pub struct Near {
     pub score: f32,
 }
 
-pub struct Nearest {
-    pub found: Vec<Near>,
-    pub whole: bool,
-}
-
 pub struct Sought<'a> {
     pub query: &'a [f32],
     pub keep: usize,
@@ -68,22 +63,12 @@ impl Skim<'_> {
     }
 }
 
-pub fn scanned(
-    io: Io<'_>,
-    vectors: &Vectors,
-    sought: &Sought<'_>,
-    late: &mut dyn FnMut() -> bool,
-) -> Result<Nearest, Failure> {
+pub fn scanned(io: Io<'_>, vectors: &Vectors, sought: &Sought<'_>) -> Result<Vec<Near>, Failure> {
     let Sought { query, barred, .. } = *sought;
     let skim = Skim { io, vectors, barred, signs: bits(query), probes: probes(sought.keep) };
     let mut closest: BinaryHeap<Neighbour> = BinaryHeap::new();
-    let mut whole = true;
     let mut from = 0;
     while from < vectors.rows() {
-        if late() {
-            whole = false;
-            break;
-        }
         let until = vectors.rows().min(from.saturating_add(SCAN_STEP));
         skim.take(&mut closest, from..until)?;
         from = until;
@@ -91,7 +76,7 @@ pub fn scanned(
     let locals: Vec<u32> = closest.into_iter().map(|near| near.local).collect();
     let mut found = rescored(io, vectors, query, &locals)?;
     found.truncate(sought.keep);
-    Ok(Nearest { found, whole })
+    Ok(found)
 }
 
 pub fn rescored(io: Io<'_>, vectors: &Vectors, query: &[f32], locals: &[u32]) -> Result<Vec<Near>, Failure> {

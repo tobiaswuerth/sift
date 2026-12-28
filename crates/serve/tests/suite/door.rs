@@ -6,7 +6,7 @@ use std::time::Duration;
 use sift_engine::call::Call;
 use sift_engine::config::{Origin, Remote, Secret};
 use sift_engine::door::DOOR;
-use sift_engine::far::Far;
+use sift_engine::far::{CallWait, Far};
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
 use sift_serve::host::DoorWaits;
@@ -278,7 +278,7 @@ fn a_caller_that_stalls_its_head_or_its_body_is_cut_off() -> Tested {
 struct Panicking;
 
 impl Far for Panicking {
-    fn call(&self, _: &Remote, _: &Call, _: Duration) -> Result<Reply, Fault> {
+    fn call(&self, _: &Remote, _: &Call, _: CallWait) -> Result<Reply, Fault> {
         std::panic::resume_unwind(Box::new("the far fell over"))
     }
 }

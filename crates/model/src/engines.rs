@@ -20,9 +20,9 @@ fn numbered(digits: &str) -> bool {
     !digits.is_empty() && digits.bytes().all(|digit| digit.is_ascii_digit())
 }
 
-fn built_for(folder: &str, device: &str) -> bool {
-    let version = folder.strip_prefix(device).and_then(|rest| rest.strip_prefix('-'));
-    version.is_some_and(|version| version.split('.').all(numbered))
+fn version_of(folder: &str, device: &str) -> Option<Vec<u64>> {
+    let version = folder.strip_prefix(device).and_then(|rest| rest.strip_prefix('-'))?;
+    version.split('.').map(|part| part.parse().ok().filter(|_| numbered(part))).collect()
 }
 
 pub(crate) fn sized(rung: &str) -> bool {
@@ -31,12 +31,16 @@ pub(crate) fn sized(rung: &str) -> bool {
 
 pub(crate) fn recorded(files: &dyn Files, package: &Path, device: &str) -> Result<Vec<PathBuf>, Failure> {
     let (engines, device) = (package.join(PACKAGE_ENGINES), gpu_folder(device));
+    let listed = files.list(&engines)?;
+    let mut built: Vec<(Vec<u64>, &String)> =
+        listed.iter().filter_map(|folder| Some((version_of(folder, &device)?, folder))).collect();
+    built.sort_by(|one, other| other.0.cmp(&one.0));
     let mut sets = Vec::new();
-    for folder in files.list(&engines)?.iter().filter(|folder| built_for(folder, &device)) {
-        let built = engines.join(folder);
-        for rung in files.list(&built)?.iter().filter(|rung| sized(rung)) {
-            if files.list(&built.join(rung))?.iter().any(|name| name == ENGINE_RECORD) {
-                sets.push(built.join(rung));
+    for (_, folder) in built {
+        let version = engines.join(folder);
+        for rung in files.list(&version)?.iter().filter(|rung| sized(rung)) {
+            if files.list(&version.join(rung))?.iter().any(|name| name == ENGINE_RECORD) {
+                sets.push(version.join(rung));
             }
         }
     }

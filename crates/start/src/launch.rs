@@ -13,6 +13,8 @@ pub(crate) const NAP: Duration = Duration::from_millis(10);
 const ENDING_PATIENCE: Duration = Duration::from_secs(5);
 pub const GPU_ORDER: &str = "CUDA_DEVICE_ORDER";
 pub const AS_THE_DRIVER_LISTS: &str = "PCI_BUS_ID";
+pub const GPU_SHOWN: &str = "CUDA_VISIBLE_DEVICES";
+const NO_GPU: &str = "-1";
 
 pub fn start(program: &Path, arguments: &[OsString]) -> Result<(), StartFault> {
     Ok(launch(&absolute(program)?, arguments)?)
@@ -20,6 +22,21 @@ pub fn start(program: &Path, arguments: &[OsString]) -> Result<(), StartFault> {
 
 pub fn spawn_beside(program: &Path, arguments: &[OsString], sought: LibraryPath<'_>) -> Result<Child, StartFault> {
     Ok(piped(Command::new(program), arguments).env(SEARCH_PATH, sought.path()?).spawn()?)
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct OnDevice<'a> {
+    pub sought: Option<LibraryPath<'a>>,
+    pub card: Option<u32>,
+}
+
+pub fn spawn_on(program: &Path, arguments: &[OsString], device: &OnDevice<'_>) -> Result<Child, StartFault> {
+    let mut command = piped(Command::new(program), arguments);
+    if let Some(sought) = device.sought {
+        command.env(SEARCH_PATH, sought.path()?);
+    }
+    let shown = device.card.map_or_else(|| NO_GPU.to_owned(), |card| card.to_string());
+    Ok(command.env(GPU_SHOWN, shown).spawn()?)
 }
 
 pub fn await_end(clock: &dyn Clock, lives: &mut dyn FnMut() -> bool) {
@@ -139,6 +156,8 @@ use windows_sys::Win32::System::JobObjects::{
     JobObjectExtendedLimitInformation, SetInformationJobObject,
 };
 #[cfg(windows)]
+use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+#[cfg(windows)]
 use windows_sys::Win32::System::Threading::{
     CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CreateProcessW, GetCurrentProcess,
     PROCESS_INFORMATION, STARTUPINFOW, TerminateProcess,
@@ -200,6 +219,32 @@ fn job_limits(limit: usize) -> JobLimits {
     values.JobMemoryLimit = limit;
     let size = u32::try_from(size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>()).unwrap_or(u32::MAX);
     JobLimits { values, size }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SystemMemory {
+    pub total: u64,
+    pub free: u64,
+}
+
+#[cfg(not(windows))]
+#[must_use]
+pub const fn memory() -> Option<SystemMemory> {
+    None
+}
+
+#[cfg(windows)]
+#[expect(
+    unsafe_code,
+    reason = "the standard library cannot read how much memory the system has free; the one pointer points to a \
+              value that outlives the call and says its own size"
+)]
+#[must_use]
+pub fn memory() -> Option<SystemMemory> {
+    let length = u32::try_from(size_of::<MEMORYSTATUSEX>()).unwrap_or(u32::MAX);
+    let mut status = MEMORYSTATUSEX { dwLength: length, ..MEMORYSTATUSEX::default() };
+    let read = unsafe { GlobalMemoryStatusEx(&raw mut status) };
+    (read != 0).then_some(SystemMemory { total: status.ullTotalPhys, free: status.ullAvailPhys })
 }
 
 #[cfg(windows)]

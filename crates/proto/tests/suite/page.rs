@@ -1,8 +1,9 @@
 use sift_core::page::{PageArea, PageToRead, PageView, ReadingCause};
 use sift_core::wire::{Damaged, Writer};
-use sift_proto::message::{Message, Sent, Ticket};
+use sift_proto::converting::{Message, Sent, Ticket};
 use sift_proto::page::{DrawnPage, MOST_FIGURES_A_FILE, MOST_PAGES, MOST_PIXELS, PagesWanted};
 use sift_proto::readout::{Readout, sound};
+use sift_proto::wired::Wired;
 use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;

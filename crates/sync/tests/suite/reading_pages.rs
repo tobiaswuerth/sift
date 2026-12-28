@@ -51,8 +51,7 @@ fn a_folder_of_scans_is_read_with_one_call_for_each_picture_and_then_nothing_wai
     let PageTotals { waiting, read: done, .. } = rig.kit.collection.snapshot().manifest().totals;
     assert_eq!((waiting, done), (PageSum::default(), 55));
     assert_pages_add_up(&rig.kit, "after the reading")?;
-    let started = rig.line.started();
-    assert_eq!((rig.read()?, rig.line.started()), (PagesReport::default(), started));
+    assert_eq!(rig.read()?, PagesReport::default());
     assert_eq!(rig.asked().len(), 55);
     Ok(())
 }
@@ -63,7 +62,7 @@ fn nothing_that_waits_asks_for_no_model_and_opens_no_drawer() -> Tested {
     rig.kit.tree.put("plain.md", "a note without pages");
     rig.kit.sync()?;
     assert_eq!(rig.read()?, PagesReport::default());
-    assert_eq!((rig.line.started(), rig.drawer.opened()), (0, 0));
+    assert_eq!((rig.asked(), rig.drawer.opened()), (Vec::new(), 0));
     Ok(())
 }
 
@@ -81,7 +80,7 @@ fn the_shortest_documents_are_read_first_in_windows_of_eight_pages_at_the_side_t
     let asked: Vec<(&str, usize)> = calls.iter().map(|call| (call.name.as_str(), call.pages.len())).collect();
     assert_eq!(asked, [("short.aa", 2), ("middle.aa", 8), ("long.aa", 8), ("long.aa", 8), ("long.aa", 3)]);
     assert_eq!(calls.iter().map(|call| call.longest).collect::<Vec<u16>>(), [SCAN_LONGEST; 5]);
-    assert_eq!((rig.drawer.opened(), rig.line.started()), (1, 1));
+    assert_eq!(rig.drawer.opened(), 1);
     Ok(())
 }
 
@@ -127,13 +126,12 @@ fn the_same_picture_is_read_once_whether_it_is_at_work_just_read_or_long_publish
 
 #[test]
 fn a_picture_of_another_shape_or_for_another_model_is_read_though_its_pixels_were_read_before() -> Tested {
-    let rig = reading_rig(1)?;
+    let mut rig = reading_rig(1)?;
     rig.scanned("a.aa", 2)?;
     rig.drawer.page("a.aa", 2, DrawLot::Narrow { file: "a.aa".to_owned(), number: 1 });
     rig.kit.sync()?;
     assert_eq!((rig.read()?, rig.asked()), (read(2), pages_of("a.aa", [1, 1])));
-    rig.line.fake().become_model(ContentHash::of(b"another reading model"));
-    rig.line.leave();
+    rig.model = ContentHash::of(b"another reading model");
     rig.scanned("b.aa", 1)?;
     rig.drawer.page("b.aa", 1, like("a.aa", 1));
     rig.kit.sync()?;
@@ -158,11 +156,11 @@ fn a_page_that_ran_into_the_bound_or_a_loop_keeps_its_text_and_counts_as_read_in
     let rig = reading_rig(1)?;
     rig.scanned("a.aa", 3)?;
     for (number, end) in [(1, PageEnd::AtBound), (3, PageEnd::InLoop)] {
-        rig.lot("a.aa", number, PageLot::Read(PageText { text: "marl ".repeat(40), end }))?;
+        rig.lot("a.aa", number, PageLot::Read(PageText { text: "marl ".repeat(40).trim_end().to_owned(), end }))?;
     }
     rig.kit.sync()?;
     assert_eq!(rig.read()?, PagesReport { read: 1, cut: 2, ..PagesReport::default() });
-    let part = "marl ".repeat(40);
+    let part = "marl ".repeat(40).trim_end().to_owned();
     let expected = [format!("1 in part: {part}"), "2: a.aa text 2".to_owned(), format!("3 in part: {part}")];
     assert_eq!(rig.texts("a.aa")?, expected);
     assert_eq!(locked(&rig.heard).last().map(|heard| heard.read), Some(3));
@@ -176,7 +174,7 @@ fn what_was_read_is_there_after_the_store_is_opened_anew_and_the_hearer_was_told
     rig.kit.sync()?;
     rig.read()?;
     let last = locked(&rig.heard).last().copied().ok_or("something was heard")?;
-    assert_eq!((last.read, last.at_work, last.tokens), (5, 0, 0));
+    assert_eq!((last.read, last.at_work), (5, 0));
     let files = Arc::<Memory>::clone(&rig.kit.files);
     let rig = rig.reopened(&files)?;
     assert_eq!(rig.texts("a.aa")?, texts_of("a.aa", 1..=5));

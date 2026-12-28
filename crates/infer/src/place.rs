@@ -1,7 +1,6 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use sift_infer::room::GpuAsked;
 use sift_start::SEARCH_PATH;
 
 #[cfg(windows)]
@@ -16,29 +15,21 @@ const fn library_name() -> &'static str {
 
 #[derive(Clone)]
 pub(crate) struct RuntimePlace {
-    pub(crate) program: PathBuf,
     pub(crate) library: PathBuf,
     pub(crate) providers: PathBuf,
-    pub(crate) runtime: Option<PathBuf>,
-    pub(crate) libraries: Option<PathBuf>,
-    pub(crate) gpu: GpuAsked,
 }
 
 pub(crate) struct WorkerSurroundings {
     pub(crate) program: PathBuf,
     pub(crate) searched: Vec<PathBuf>,
-    pub(crate) gpu: GpuAsked,
 }
 
 impl WorkerSurroundings {
     pub(crate) fn located(self, runtime: Option<&Path>, libraries: Option<&Path>) -> io::Result<RuntimePlace> {
-        let Self { program, searched, gpu } = self;
+        let Self { program, searched } = self;
         let beside = program.parent().unwrap_or_else(|| Path::new("."));
         let own = runtime.unwrap_or(beside).to_owned();
-        let given = |library: PathBuf, providers: PathBuf| {
-            let (runtime, libraries) = (runtime.map(Path::to_path_buf), libraries.map(Path::to_path_buf));
-            RuntimePlace { program: program.clone(), library, providers, runtime, libraries, gpu }
-        };
+        let given = |library: PathBuf, providers: PathBuf| RuntimePlace { library, providers };
         let Some(folder) = libraries else { return Ok(given(own.join(library_name()), own)) };
         if !searched.iter().any(|sought| sought == folder) {
             let folder = folder.display();

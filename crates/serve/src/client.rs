@@ -5,6 +5,7 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_engine::call::Call;
 use sift_engine::door::{self, Door};
+use sift_engine::far::CallWait;
 use sift_engine::fault::Fault;
 use sift_engine::home::{Home, standing};
 use sift_engine::reply::Reply;
@@ -17,7 +18,6 @@ use crate::http::secured::GREETING;
 
 const DOOR_REACH: Duration = Duration::from_secs(20);
 const DOOR_POLL: Duration = Duration::from_millis(50);
-const CALL_ANSWER: Duration = Duration::from_secs(120);
 pub const MARK_ANSWER: Duration = Duration::from_secs(2);
 
 pub type EngineStart = Arc<dyn Fn(&Home) -> Result<(), Fault> + Send + Sync>;
@@ -33,6 +33,12 @@ enum Tried {
     Another(Door),
     Silent(Door),
     Doorless,
+}
+
+const MAYBE_TAKEN: &str = "the engine may have taken the call: look at `sift status` before asking again";
+
+const fn repeatable(call: &Call) -> bool {
+    matches!(call, Call::Search(_) | Call::Read(_) | Call::Collections | Call::Status | Call::Stop)
 }
 
 impl Tried {
@@ -121,9 +127,11 @@ impl Caller {
         }
         let token = door.token.as_str();
         let request = Post { address: &door.address, token, call, trust: Assurance::Signed, greeting: GREETING };
-        match post(&self.dialer, &request, call.patience().saturating_add(CALL_ANSWER)) {
+        match post(&self.dialer, &request, CallWait::WhileAlive) {
             Ok(reply) => Ok(Tried::Answered(reply)),
             Err(Posted::Settled(fault)) => Err(fault),
+            Err(Posted::Gone(_)) if matches!(call, Call::Stop) => Ok(Tried::Answered(Reply::Stopping)),
+            Err(Posted::Gone(said)) if !repeatable(call) => Err(Fault::Unreachable(format!("{said}: {MAYBE_TAKEN}"))),
             Err(Posted::Unreachable(_) | Posted::Gone(_) | Posted::Foreign(_)) => Ok(Tried::Silent(door)),
         }
     }

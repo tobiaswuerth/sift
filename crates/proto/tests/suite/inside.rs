@@ -1,7 +1,8 @@
 use sift_core::wire::{Damaged, Writer};
+use sift_proto::converting::{Message, Sent, Ticket};
 use sift_proto::inside::{InnerPlace, ReadTerms};
-use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::readout::{Body, MOST_READ_NAME, Readout};
+use sift_proto::wired::Wired;
 use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;

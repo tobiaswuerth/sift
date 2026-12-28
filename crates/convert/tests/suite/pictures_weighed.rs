@@ -1,6 +1,6 @@
 use std::iter::repeat_n;
 
-use sift_proto::message::Message;
+use sift_proto::converting::Message;
 use sift_proto::page::DrawnPage;
 
 use crate::office::Tested;

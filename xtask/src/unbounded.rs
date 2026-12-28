@@ -14,44 +14,6 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "one entry per block of a document being converted, bounded by the 64 MiB of a document read or converted, MOST_FILE and MOST_TEXT, and dropped after the segment is built: call life",
     },
     Allowed {
-        place: "crates/encode/src/link.rs Waiting",
-        kind: "urgent",
-        hash: "4d08888b71f3e2806634b99d6a605aa4",
-        reason: "holds only calls that admit() took and that were not sent yet, at most MOST_PENDING of them, and the one farewell of close()",
-    },
-    Allowed {
-        place: "crates/encode/src/link.rs Waiting",
-        kind: "bulk",
-        hash: "0f4039e48d41546a72b4f73d8a98e0ed",
-        reason: "holds only batches that admit() took and that were not sent yet, at most MOST_PENDING of them",
-    },
-    Allowed {
-        place: "crates/encode/src/link.rs Waiting",
-        kind: "asked",
-        hash: "fb942c2ce76d9123775c0e11804c9824",
-        reason: "admit() takes a batch while fewer than MOST_PENDING batches are held and another call while \
-                 fewer than MOST_PENDING others are; forget() takes a call out with its receipt",
-    },
-    Allowed {
-        place: "crates/encode/src/link.rs Waiting",
-        kind: "batches",
-        hash: "a38c57e41717c7c6134b1a3248d7265a",
-        reason: "the batches among the calls held, which admit() takes while fewer than MOST_PENDING are held",
-    },
-    Allowed {
-        place: "crates/encode/src/underway.rs Underway",
-        kind: "calls",
-        hash: "a3ae9821ac599b115f854fa75b2163fd",
-        reason: "roomy() lets a call go while fewer than CALLS_AHEAD are under way, of batches fewer than \
-                 MOST_BATCHES, to a reading worker fewer than its places, which read_places() holds to MOST_PLACES",
-    },
-    Allowed {
-        place: "crates/proto/src/timing.rs Timing",
-        kind: "shapes",
-        hash: "3de9aa358c1228b8fdf764a2b52c9193",
-        reason: "read_timing() refuses more than MOST_TIMING_SHAPES shapes, and points() reads no more",
-    },
-    Allowed {
         place: "crates/store/src/container.rs Container",
         kind: "sections",
         hash: "c058c6feb828703942bd254cb2dac7f5",
@@ -112,13 +74,6 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "the words of one passage once each with their weights, bounded by the passage and the title and headings above it, and dropped after its segment is built: call life",
     },
     Allowed {
-        place: "crates/model/src/formula.rs Formula",
-        kind: "inputs",
-        hash: "1a77a2982651e133bed40453860e258a",
-        reason: "the model recipe's inputs: read from package.json and limited to MOST_INPUTS in the same module, or the \
-                 two the packer names",
-    },
-    Allowed {
         place: "crates/sched/src/chain.rs Chain",
         kind: "specs",
         hash: "3be2203a4e9865ee046390b000b55ff9",
@@ -127,13 +82,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "urgent",
-        hash: "fc05c6291ac05f441dc154e852cacb11",
-        reason: "one entry per job of an urgent pool call in flight, bounded by the call's jobs and its deadline: call life",
+        hash: "755f552042a4107cb9bec3c86fd54e48",
+        reason: "one entry per job of an urgent pool call in flight, bounded by the call's jobs: call life",
     },
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "bulk",
-        hash: "70c4cb42b5ad10f115789a0ec6617ad2",
+        hash: "d49a6ec8c6efce21e1e95b42c8f4fe4e",
         reason: "one entry per chain running on the pool, bounded by active sync, meaning and search chains: call life",
     },
     Allowed {
@@ -185,24 +140,6 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "as many locks as the maker asks for, made once and never grown: one for each SHARD_ROOM of the cache's budget, the racks of the open files, SHARD_COUNT for addresses",
     },
     Allowed {
-        place: "crates/infer/src/tether.rs Tethered",
-        kind: "pieces",
-        hash: "33e65a8cc0497597adb152d8f1bbce6e",
-        reason: "the channel is made for PIECES_AHEAD pieces, and the thread that fills it reads each into PIECE_BYTES",
-    },
-    Allowed {
-        place: "crates/infer/src/tether.rs Tethered",
-        kind: "held",
-        hash: "be8bd48b59743ab7a853904b51023b44",
-        reason: "one piece of the channel at a time, which the thread that fills it reads into PIECE_BYTES",
-    },
-    Allowed {
-        place: "crates/infer/src/turns.rs WaitingLine",
-        kind: "waiting",
-        hash: "ca65e1eee92ec52856039bfb07d0f587",
-        reason: "one place for each connection that waits for the model's turn: at most the callers a worker seats, MOST_CALLERS in seats.rs, and one over standard input",
-    },
-    Allowed {
         place: "crates/index/src/framed.rs Framed",
         kind: "cached",
         hash: "165a1948f6517466f3e024dfde3fc39d",
@@ -227,141 +164,9 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "a filter holds at most MOST_TESTS tests and nests to MOST_DEPTH, which its reader in the same module refuses beyond, and its text is at most MOST_FILTER bytes",
     },
     Allowed {
-        place: "crates/infer/src/inbox.rs WorkerCall",
-        kind: "rows",
-        hash: "f3bad9f91f1f29164fcfbc3373ef4386",
-        reason: "the judge beside it refuses in refusal() a call of more rows, or of a longer row, than the model it serves states, and MOST_ROWS holds on the wire before that",
-    },
-    Allowed {
-        place: "crates/infer/src/pages.rs LooksHeard",
-        kind: "asked",
-        hash: "2f7b20a46e75bfb01942f55ddcda3f0d",
-        reason: "the thread that hears waits while the field holds as many looks as the decoder's places take ahead, and goes over that by one look only when the other end is gone",
-    },
-    Allowed {
         place: "crates/reach/src/lookup.rs Lookups",
         kind: "underway",
         hash: "cc637c517cac62dae14f06be7c653ec4",
         reason: "a name is refused while MOST_UNDERWAY others are being looked up, and each is taken out once it is answered or its lookup breaks off",
-    },
-    Allowed {
-        place: "crates/model/src/package.rs PackageWords",
-        kind: "tokenizer",
-        hash: "782d6c4bf95412981a88a43e8a10d6b2",
-        reason: "its reader refuses in bounded(), through within(), a file of more than MOST_TOKENIZER bytes",
-    },
-    Allowed {
-        place: "crates/model/src/reference.rs Case",
-        kind: "ids",
-        hash: "0de4c74bc48e7078183a42a4e53ad0ad",
-        reason: "its reader refuses a case of more than MOST_TOKENS tokens",
-    },
-    Allowed {
-        place: "crates/model/src/reference.rs Case",
-        kind: "output",
-        hash: "f478d0897d0cee4c33be67db5953d907",
-        reason: "its reader refuses a case of more than MOST_WIDTH numbers",
-    },
-    Allowed {
-        place: "crates/model/src/reference.rs Reference",
-        kind: "cases",
-        hash: "d53f3a36e4659186560e8638ddba8437",
-        reason: "its reader refuses more than MOST_CASES cases",
-    },
-    Allowed {
-        place: "crates/model/src/weights.rs Recorded",
-        kind: "shape",
-        hash: "c467e49f96ce3fede659dac95799a799",
-        reason: "its reader refuses a tensor of more than MOST_DIMENSIONS dimensions",
-    },
-    Allowed {
-        place: "crates/model/src/weights.rs Layout",
-        kind: "tensors",
-        hash: "5a3b971ce22388590e351c209af01c48",
-        reason: "its reader refuses a file that describes more than MOST_TENSORS tensors",
-    },
-    Allowed {
-        place: "crates/proto/src/inside.rs InnerPlace",
-        kind: "steps",
-        hash: "ae0afce6324dfecdf371cfc66fb49264",
-        reason: "its reader refuses in read_listed() more than MOST_STEPS steps, and the convert worker opens no file deeper than MOST_ENCLOSING",
-    },
-    Allowed {
-        place: "crates/proto/src/inside.rs ReadTerms",
-        kind: "unread",
-        hash: "23d9d203df8a9a9c2613c09a1cd14ff7",
-        reason: "its reader refuses in read_listed() more than MOST_FAMILIES families, and the engine names them from the fixed set of those sift reads",
-    },
-    Allowed {
-        place: "crates/proto/src/message.rs Message",
-        kind: "Encode.rows",
-        hash: "3148bffc317202b238667981232b1d46",
-        reason: "its reader refuses more than MOST_ROWS rows, and a frame holds at most MOST_MESSAGE bytes",
-    },
-    Allowed {
-        place: "crates/proto/src/message.rs Message",
-        kind: "Rank.pairs",
-        hash: "eedb61dac552ae36ecd35d444266bd33",
-        reason: "its reader refuses more than MOST_ROWS rows, and a frame holds at most MOST_MESSAGE bytes",
-    },
-    Allowed {
-        place: "crates/proto/src/message.rs Message",
-        kind: "Vectors.values",
-        hash: "a71b07152d3696dd735a027fc81d099e",
-        reason: "the answer to one call of at most MOST_ROWS rows, in a frame of at most MOST_MESSAGE bytes, whose block may not say more than the frame holds",
-    },
-    Allowed {
-        place: "crates/proto/src/message.rs Message",
-        kind: "Scores.values",
-        hash: "8e6ab5c9d3eca757f7401cd1be822014",
-        reason: "the answer to one call of at most MOST_ROWS rows, in a frame of at most MOST_MESSAGE bytes, whose block may not say more than the frame holds",
-    },
-    Allowed {
-        place: "crates/proto/src/message.rs Message",
-        kind: "Readouts.readouts",
-        hash: "c1a43ce0849b5ba94b3ef8408fafe189",
-        reason: "its reader refuses more than MOST_READOUTS documents, and the convert worker makes sure of that before it sends them",
-    },
-    Allowed {
-        place: "crates/proto/src/page.rs PagesWanted",
-        kind: "pages",
-        hash: "925b6eb11bd241986e26214a595834c3",
-        reason: "read_listed() refuses more than MOST_VIEWS pages, and a sync asks for at most MOST_WINDOW at once",
-    },
-    Allowed {
-        place: "crates/proto/src/page.rs DrawnPage",
-        kind: "pixels",
-        hash: "e36992c8e4624d130079d4daeb5caf69",
-        reason: "its reader refuses a page of more than MOST_PIXELS pixels, each of PIXEL_BYTES bytes",
-    },
-    Allowed {
-        place: "crates/proto/src/page.rs Picture",
-        kind: "pixels",
-        hash: "11095bb158c154ad5a2bb1559fa44046",
-        reason: "made only by a constructor that refuses more than MOST_PIXELS pixels, each of PIXEL_BYTES bytes",
-    },
-    Allowed {
-        place: "crates/proto/src/reading.rs PageMessage",
-        kind: "Alive.pages",
-        hash: "15c4026fcb33bcf8cce4ce4b890d7944",
-        reason: "read_listed() refuses more than MOST_PLACES pages, and a worker names those it has seated",
-    },
-    Allowed {
-        place: "crates/proto/src/readout.rs Body",
-        kind: "Blocks.0",
-        hash: "3fbda494a6531bd7859fa68062008d68",
-        reason: "`sound` in the same module refuses more than MOST_BLOCKS blocks, and the convert worker refuses a document of more than MOST_PIECES pieces or MOST_TEXT bytes",
-    },
-    Allowed {
-        place: "crates/proto/src/readout.rs Body",
-        kind: "Raw.0",
-        hash: "b7c676a11f6bd01a04d53b67e1518e55",
-        reason: "its reader and `sound` in the same module refuse more than MOST_RAW bytes",
-    },
-    Allowed {
-        place: "crates/proto/src/sent.rs Sent",
-        kind: "Bytes.0",
-        hash: "3563b7863adda7ba75dde8d4b7263b24",
-        reason: "the bytes of one file, which a sync refuses to read beyond MOST_FILE, in a frame of at most MOST_MESSAGE bytes",
     },
 ];

@@ -117,3 +117,35 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod dial
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod exchange
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod lookup
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod lookups_at_once
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pulse
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod shutting
+130a13f10fb0453cfe9b6432882ad4f2 tests/suite/pulse.rs::Beating::asked
+79bde7150f7dd0c63149d2f34a0cc365 tests/suite/pulse.rs::Beating::beat
+80702190be0700bc533fe961cad2bcb4 tests/suite/pulse.rs::Beating::new
+ed29b498d5b2b2904f45942cdace8150 tests/suite/pulse.rs::Beating::outcome
+ba27d8cdc19148b962f87756a143de2c tests/suite/pulse.rs::Beating::pulsed
+b4b9d5d010821fc3d953208655fb0ce2 tests/suite/pulse.rs::a_body_frame_that_does_not_come_within_the_silence_of_a_pulsed_exchange_ends_it_as_silent
+0fb008f9bc1e417be21e9012a90d3c83 tests/suite/pulse.rs::a_head_that_comes_after_three_spans_of_a_living_peer_is_answered
+0ec5301b5545fd35233a1c8d30bfc757 tests/suite/pulse.rs::a_head_that_comes_before_the_first_span_ends_is_answered_without_a_pulse_and_its_frames_are_read_whole
+a0ac1ac3977ea912097d0d24d31f6943 tests/suite/pulse.rs::a_pulsed_body_of_several_frames_that_holds_one_byte_more_than_the_bound_is_refused
+ae1bc16c78020178d460b9fe830bf277 tests/suite/pulse.rs::a_sign_of_life_starts_the_count_of_the_silence_anew
+395e5d80e76b21d2ef0a3ffef83fee7b tests/suite/pulse.rs::a_silent_peer_is_given_up_on_as_soon_as_the_clock_has_passed_its_silence_and_not_before
+7655e659f3f4c9dcfd9fa80dfdb32fc2 tests/suite/pulse.rs::const AMPLE
+911aa4a44f5b91804552dd95a62fe03c tests/suite/pulse.rs::const FIRST_FRAME
+3d8db58bb7cf8f4606122ab1a252352c tests/suite/pulse.rs::const FRAMES
+ceed2dc3fd7703f29a1ac6a6070fd3f9 tests/suite/pulse.rs::const FRAME_SILENT
+7c72f924fd68bd1c9d60874a8e585586 tests/suite/pulse.rs::const SILENT
+ba3b6fc79eea03965d89794d4c1b6821 tests/suite/pulse.rs::const SPAN
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/pulse.rs::impl Beating
+6eee3208b9b177f180dbba9e19a78de2 tests/suite/pulse.rs::read
+7bf602a3352c1e33150bb2ff1e1ea96f tests/suite/pulse.rs::serving
+7b40e9d706b3f94c361baee458f56afd tests/suite/pulse.rs::struct Beating
+5eb36bdf155b609452a4b12580e36f4b tests/suite/pulse.rs::type Pulsed
+ead624f9b9bff06041e6cf128c14da86 tests/suite/shutting.rs::const DIALLERS
+7d3c3f7e8775dc14c7a2842451a1a854 tests/suite/shutting.rs::const DIALS_EACH
+46fba1cef7961de7d3ca86122719b96e tests/suite/shutting.rs::const LAST
+460875c07fb959a854d417399ff83eed tests/suite/shutting.rs::const REACH
+cc877eb1ce66bfdc32341685aaa915fa tests/suite/shutting.rs::ended_ones
+0fd5262406d4e919e08c979abc0bf1bd tests/suite/shutting.rs::every_connection_dialled_beside_many_others_is_shut_down_through_a_copy_at_once
+577ce6ce5a9c8003aaa90f049687abab tests/suite/shutting.rs::shut_ones
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/shutting.rs::type Tested

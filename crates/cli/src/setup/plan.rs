@@ -133,44 +133,17 @@ impl<'a> Findings<'a> {
     }
 
     fn placing(&self, kind: Purpose, siting: &Siting) -> Result<ModelPlan<'a>, Fault> {
-        let remote = siting.remote(kind).filter(|_| self.wants(kind)).cloned();
+        let remote = siting.remote().filter(|_| self.wants(kind)).cloned();
         Ok(ModelPlan { provision: self.provision(kind, remote.as_ref())?, remote })
     }
 
     fn away(&self, siting: &Siting) -> bool {
-        let mut wanted = [Purpose::Embedding, Purpose::Ranking].into_iter().filter(|kind| self.wants(*kind)).peekable();
-        let read_here = self.config.reader.package().is_some() && self.config.reader_worker.is_none();
-        !read_here && wanted.peek().is_some() && wanted.all(|kind| siting.remote(kind).is_some())
+        let wanted = [Purpose::Embedding, Purpose::Ranking].into_iter().any(|kind| self.wants(kind));
+        wanted && siting.remote().is_some()
     }
 
     pub(crate) fn settled(&self) -> bool {
         self.config.route.is_some() || self.away(&Siting::as_set(&self.config))
-    }
-
-    pub(crate) fn require_workers(&self, siting: &Siting) -> Result<(), Fault> {
-        if !matches!(siting, Siting::Away(_)) {
-            return Ok(());
-        }
-        for kind in [Purpose::Embedding, Purpose::Ranking] {
-            let (model, section) = (kind.word(), section(kind));
-            let flag = if kind == Purpose::Embedding { "--worker" } else { "--ranker-worker" };
-            match (self.wants(kind), siting.remote(kind).is_some()) {
-                (true, false) => {
-                    return Err(Fault::Refused(format!(
-                        "one sift-model runs one model, and the {model} model has no worker yet: name its own with \
-                         {flag} TOKEN@HOST:PORT, or leave that model out with `sift {section} --none`"
-                    )));
-                }
-                (false, true) => {
-                    return Err(Fault::Refused(format!(
-                        "{flag} names a worker, and this sift is set to use no {model} model: leave {flag} out, or \
-                         take `package` out of `[{section}]`"
-                    )));
-                }
-                (true, true) | (false, false) => {}
-            }
-        }
-        Ok(())
     }
 
     pub(crate) fn plan(&self, siting: &Siting) -> Result<Agenda<'a>, Fault> {

@@ -2,17 +2,17 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use sift_core::hash::ContentHash;
 use sift_engine::call::Wait;
 use sift_engine::config::ModelChoice;
 use sift_engine::engine::Engine;
 use sift_engine::reply::{ModelStatus, SyncPhase, Synced};
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner};
+use sift_testkit::scripted::WorkerScript;
 use sift_testkit::worker::Serving;
 
 use crate::loading::UNSET;
-use crate::rig::{Rig, Tested, answered, listed, places, searching, settled, status, sync};
+use crate::rig::{Rig, Tested, answered, listed, places, searching, served_by, settled, status, sync};
 
 pub(crate) const NOTES: [(&str, &str); 3] = [
     ("a.md", "amber cedar delta ember"),
@@ -26,22 +26,21 @@ struct Held {
     engine: Engine,
     served: Serving,
     folder: PathBuf,
-    front: ContentHash,
 }
 
 fn held() -> Result<Held, Box<dyn std::error::Error>> {
     let rig = Rig::new()?;
     let folder = rig.folder("notes", &NOTES)?;
     rig.add("notes", &folder)?;
-    let front = rig.model()?;
+    rig.model()?;
     let paused = Fake::with("m", Manner { pausing_at: Some(0), ..Manner::default() });
-    let served = Serving::with(front, "tok", paused)?;
-    rig.serve(&format!("tok@{}", served.address))?;
+    let served = Serving::with("tok", WorkerScript::new(paused))?;
+    served_by(&rig, &served)?;
     let engine = rig.engine()?;
     let first = sync(&engine, &[], Wait::Words)?;
     assert_eq!(first.first().map(|one| (one.phase, one.added)), Some((SyncPhase::Meaning, 3)));
     until(|| !served.asked().is_empty());
-    Ok(Held { rig, engine, served, folder, front })
+    Ok(Held { rig, engine, served, folder })
 }
 
 pub(crate) fn finished(engine: &Engine) -> Result<Synced, Box<dyn std::error::Error>> {
@@ -52,7 +51,7 @@ pub(crate) fn finished(engine: &Engine) -> Result<Synced, Box<dyn std::error::Er
 
 #[test]
 fn a_sync_asked_while_a_round_encodes_ends_that_round_and_indexes_what_changed_first() -> Tested {
-    let Held { rig: _rig, engine, served, folder, .. } = held()?;
+    let Held { rig: _rig, engine, served, folder } = held()?;
     fs::write(folder.join("d.md"), "nectar orchid pebble quartz")?;
     let again = sync(&engine, &[], Wait::Words)?;
     assert_eq!(again.first().map(|one| (one.added, one.unchanged)), Some((1, 3)));
@@ -70,7 +69,7 @@ fn unsetting_the_model_ends_a_round_that_encodes_and_says_why() -> Tested {
     let Held { rig, engine, served, .. } = held()?;
     rig.configure(|config| {
         config.model = ModelChoice::Open;
-        (config.worker, config.worker_certificate) = (None, None);
+        (config.agent, config.agent_certificate) = (None, None);
     })?;
     let last = finished(&engine)?;
     assert_eq!((last.phase, last.encoded, last.fault.as_deref()), (SyncPhase::Done, 0, Some(UNSET)));
@@ -81,9 +80,9 @@ fn unsetting_the_model_ends_a_round_that_encodes_and_says_why() -> Tested {
 
 #[test]
 fn another_model_set_while_a_round_encodes_ends_that_round_and_says_to_sync_again() -> Tested {
-    let Held { rig, engine, served, front, .. } = held()?;
-    let other = Serving::start(front, "tok", "m")?;
-    rig.serve(&format!("tok@{}", other.address))?;
+    let Held { rig, engine, served, .. } = held()?;
+    let other = Serving::start("tok", Fake::new("m"))?;
+    served_by(&rig, &other)?;
     let last = finished(&engine)?;
     assert_eq!((last.phase, last.encoded, last.fault.as_deref()), (SyncPhase::Done, 0, Some(REPLACED)));
     let again = sync(&engine, &[], Wait::Meaning)?;

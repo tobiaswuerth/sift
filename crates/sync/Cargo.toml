@@ -12,6 +12,7 @@ sift-core = { workspace = true }
 sift-convert = { workspace = true }
 sift-encode = { workspace = true }
 sift-index = { workspace = true }
+sift-plan = { workspace = true }
 sift-proto = { workspace = true }
 sift-sched = { workspace = true }
 sift-store = { workspace = true }

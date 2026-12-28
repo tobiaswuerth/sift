@@ -10,7 +10,6 @@ use sift_testkit::clock::{Occurrence, Still, until};
 use sift_testkit::drawer::DrawLot;
 use sift_testkit::kit::nameless;
 use sift_testkit::reader::{PageLot, STRANGER, whole};
-use sift_testkit::reader_line::Following;
 use sift_testkit::seeded::Seeded;
 
 use crate::nested::Tested;
@@ -33,12 +32,12 @@ pub(crate) fn ended(reading: ScopedJoinHandle<'_, Told>) -> Told {
     reading.join().unwrap_or_else(|_broke| Err("the reading broke".to_owned()))
 }
 
-fn held(places: u32, pages: u32, holding: &[u32]) -> Tested<ReadingRig> {
+fn held(places: usize, pages: u32, holding: &[u32]) -> Tested<ReadingRig> {
     held_at(places, Arc::new(Still::default()), pages, holding)
 }
 
-pub(crate) fn held_at(places: u32, clock: Arc<dyn Clock>, pages: u32, holding: &[u32]) -> Tested<ReadingRig> {
-    let rig = ReadingRig::timed(places, clock, Arc::new(Still::default()))?;
+pub(crate) fn held_at(places: usize, clock: Arc<dyn Clock>, pages: u32, holding: &[u32]) -> Tested<ReadingRig> {
+    let rig = ReadingRig::timed(places, clock)?;
     rig.scanned("a.aa", pages)?;
     for number in holding {
         rig.lot("a.aa", *number, PageLot::Held(whole(&format!("a.aa text {number}"))))?;
@@ -63,35 +62,30 @@ fn asked_until(rig: &ReadingRig, number: u32) -> u32 {
 }
 
 #[test]
-fn a_recall_lets_the_pages_at_the_model_finish_and_begins_no_further_one() -> Tested {
+fn a_recall_drops_the_pages_at_the_model_and_begins_no_further_one() -> Tested {
     let rig = held(2, 9, &[2, 3])?;
     let told = scope(|scope| {
         let reading = begun(scope, &rig);
         assert_eq!(rig.line.fake().asked(3).len(), 3);
         rig.line.recall().begin(WHY);
-        until(|| rig.line.recall().heeded());
-        rig.line.fake().let_go("a.aa", 2);
-        rig.line.fake().let_go("a.aa", 3);
         ended(reading)
     })?;
-    assert_eq!((told, rig.asked()), (recalled(3), pages_of("a.aa", 1..=3)));
-    assert_eq!((rig.texts("a.aa")?, rig.waiting()), (texts_of("a.aa", 1..=3), 6));
+    assert_eq!((told, rig.asked()), (recalled(1), pages_of("a.aa", 1..=3)));
+    assert_eq!((rig.texts("a.aa")?, rig.waiting()), (texts_of("a.aa", [1]), 8));
     Ok(())
 }
 
 #[test]
-fn a_recall_publishes_what_was_read_before_it_waits_for_the_pages_at_the_model() -> Tested {
+fn a_recall_publishes_what_was_read_and_does_not_wait_for_the_page_at_the_model() -> Tested {
     let rig = held(2, 3, &[2])?;
     rig.drawer.at_page("a.aa", 3, until_recalled(&rig));
     let told = scope(|scope| {
         let reading = begun(scope, &rig);
         assert_eq!(rig.line.fake().asked(2).len(), 2);
         rig.line.recall().begin(WHY);
-        until(|| rig.waiting() == 2 || reading.is_finished());
-        rig.line.fake().let_go("a.aa", 2);
         ended(reading)
     })?;
-    assert_eq!((told, rig.texts("a.aa")?), (recalled(2), texts_of("a.aa", 1..=2)));
+    assert_eq!((told, rig.texts("a.aa")?, rig.waiting()), (recalled(1), texts_of("a.aa", [1]), 2));
     Ok(())
 }
 
@@ -102,41 +96,31 @@ fn a_recall_whose_model_is_ended_keeps_what_was_read_and_blames_no_page() -> Tes
         let reading = begun(scope, &rig);
         assert_eq!(rig.line.fake().asked(3).len(), 3);
         rig.line.recall().begin(WHY);
-        rig.line.fake().end();
+        rig.line.end();
         ended(reading)
     })?;
-    assert_eq!((told, rig.line.started()), (recalled(1), 1));
+    assert_eq!(told, recalled(1));
     assert_eq!((rig.texts("a.aa")?, rig.waiting()), (texts_of("a.aa", [1]), 8));
     Ok(())
 }
 
 #[test]
-fn a_model_that_is_still_loading_is_waited_for() -> Tested {
-    let rig = held(1, 2, &[])?;
-    rig.line.plan(0, Following::Loads);
+fn a_model_without_room_is_given_no_page_until_it_has_room() -> Tested {
+    let still = Arc::new(Still::default());
+    let clock: Arc<dyn Clock> = Arc::<Still>::clone(&still);
+    let rig = held_at(1, clock, 2, &[])?;
+    rig.line.outliner.seam().crowd();
     let told = scope(|scope| {
         let reading = begun(scope, &rig);
-        until(|| rig.line.put_off() > 1);
-        rig.line.plan(1, Following::Loads);
+        until(|| {
+            still.advance(Duration::from_secs(1));
+            locked(&rig.heard).len() > 1 || reading.is_finished()
+        });
+        assert_eq!((rig.asked(), rig.waiting()), (Vec::new(), 2));
+        rig.line.outliner.seam().relieve();
         ended(reading)
     })?;
-    assert_eq!((told, rig.line.started()), (PagesReport { read: 2, ..PagesReport::default() }, 1));
-    Ok(())
-}
-
-#[test]
-fn a_recall_while_the_model_starts_anew_ends_the_reading_and_blames_no_page() -> Tested {
-    let rig = held(1, 2, &[])?;
-    rig.lot("a.aa", 2, PageLot::Ends)?;
-    rig.line.plan(1, Following::Loads);
-    let told = scope(|scope| {
-        let reading = begun(scope, &rig);
-        until(|| rig.line.put_off() > 0);
-        rig.line.recall().begin(WHY);
-        ended(reading)
-    })?;
-    assert_eq!((told, rig.line.started()), (recalled(1), 1));
-    assert_eq!((rig.texts("a.aa")?, rig.waiting()), (texts_of("a.aa", [1]), 1));
+    assert_eq!((told, rig.asked()), (PagesReport { read: 2, ..PagesReport::default() }, pages_of("a.aa", 1..=2)));
     Ok(())
 }
 
@@ -151,7 +135,7 @@ fn a_recall_while_a_blank_page_is_looked_at_blames_no_page() -> Tested {
         rig.line.recall().begin(WHY);
         ended(reading)
     })?;
-    assert_eq!((told, rig.waiting(), rig.line.started()), (recalled(0), 1, 4));
+    assert_eq!((told, rig.waiting()), (recalled(0), 1));
     Ok(())
 }
 
@@ -165,11 +149,9 @@ fn a_recall_while_drawing_waits_for_room_ends_the_drawing_too() -> Tested {
         let reading = begun(scope, &rig);
         until(|| rig.drawer.offered() == 7 || reading.is_finished());
         rig.line.recall().begin(WHY);
-        until(|| rig.line.recall().heeded());
-        rig.line.fake().let_go("a.aa", 1);
         ended(reading)
     })?;
-    assert_eq!((told, rig.waiting(), rig.drawer.offered()), (recalled(1), 8, 7));
+    assert_eq!((told, rig.waiting(), rig.drawer.offered()), (recalled(0), 9, 7));
     Ok(())
 }
 
@@ -189,6 +171,7 @@ fn a_store_that_cannot_be_written_ends_the_reading_with_that_and_the_next_one_go
     assert!(told.clone().is_err_and(|failure| failure.contains("pages")), "{told:?}");
     assert_eq!((rig.texts("a.aa")?, rig.waiting()), (Vec::new(), 3));
     rig.lot("a.aa", 2, PageLot::Read(whole("a.aa text 2")))?;
+    rig.line.fake().end();
     assert_eq!(rig.read()?.read, 3);
     assert_eq!((rig.texts("a.aa")?, rig.waiting()), (texts_of("a.aa", 1..=3), 0));
     Ok(())
@@ -198,7 +181,7 @@ fn a_store_that_cannot_be_written_ends_the_reading_with_that_and_the_next_one_go
 fn a_recall_before_the_first_page_reads_none() -> Tested {
     let rig = held(1, 2, &[])?;
     rig.line.recall().begin(WHY);
-    assert_eq!((rig.read()?, rig.waiting(), rig.line.started()), (recalled(0), 2, 0));
+    assert_eq!((rig.read()?, rig.waiting(), rig.asked()), (recalled(0), 2, Vec::new()));
     Ok(())
 }
 
@@ -216,7 +199,7 @@ fn what_was_read_is_published_every_thirty_seconds_while_the_reading_goes_on() -
         assert_eq!(rig.kit.collection.snapshot().manifest().number, before);
         still.advance(Duration::from_millis(1));
         until(|| rig.waiting() == 2 || reading.is_finished());
-        rig.line.fake().let_go("a.aa", 2);
+        rig.line.let_go("a.aa", 2);
         ended(reading)
     })?;
     assert_eq!((told.read, rig.kit.collection.snapshot().manifest().number), (3, before + 2));
@@ -229,36 +212,35 @@ fn a_hearer_is_told_once_a_second_what_is_read_and_how_far_the_pages_at_work_are
     let still = Arc::new(Still::default());
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&still);
     let rig = held_at(2, clock, 4, &[2, 3, 4])?;
-    let (expected, advanced) = (PagesHeard { read: 1, at_work: 2, tokens: 14 }, Cell::new(0));
+    let (expected, advanced) = (PagesHeard { read: 1, at_work: 2 }, Cell::new(0));
     scope(|scope| {
         let reading = begun(scope, &rig);
         assert_eq!(rig.line.fake().asked(3).len(), 3);
         until(|| {
             let heard = locked(&rig.heard).clone();
             if heard.len() == advanced.get() {
-                rig.line.fake().sign(7);
                 advanced.set(advanced.get() + 1);
                 still.advance(Duration::from_secs(1));
             }
             heard.contains(&expected) || heard.len() > advanced.get() || reading.is_finished()
         });
-        rig.line.fake().let_go("a.aa", 2);
+        rig.line.let_go("a.aa", 2);
         assert_eq!(rig.line.fake().asked(4).len(), 4);
-        rig.line.fake().let_go("a.aa", 3);
-        rig.line.fake().let_go("a.aa", 4);
+        rig.line.let_go("a.aa", 3);
+        rig.line.let_go("a.aa", 4);
         ended(reading)
     })?;
     let heard = locked(&rig.heard).clone();
     assert!(heard.contains(&expected), "{heard:?}");
     assert_eq!(heard.first().map(|first| (first.read, first.at_work)), Some((1, 2)));
-    assert_eq!(heard.last(), Some(&PagesHeard { read: 4, at_work: 0, tokens: 0 }));
+    assert_eq!(heard.last(), Some(&PagesHeard { read: 4, at_work: 0 }));
     assert_eq!((heard.len(), rig.waiting()), (advanced.get() + 1, 0), "once for each second and once at the end");
     Ok(())
 }
 
 #[test]
 fn more_than_a_mebibyte_of_what_was_read_is_published_at_once() -> Tested {
-    let rig = ReadingRig::timed(1, Arc::new(Still::default()), Arc::new(Still::default()))?;
+    let rig = ReadingRig::timed(1, Arc::new(Still::default()))?;
     rig.scanned("a.aa", 4_100)?;
     for number in 1..=4_100 {
         rig.drawer.page("a.aa", number, DrawLot::Blank);
@@ -272,7 +254,7 @@ fn more_than_a_mebibyte_of_what_was_read_is_published_at_once() -> Tested {
 
 #[test]
 fn long_texts_are_published_once_they_pass_a_mebibyte() -> Tested {
-    let rig = ReadingRig::timed(1, Arc::new(Still::default()), Arc::new(Still::default()))?;
+    let rig = ReadingRig::timed(1, Arc::new(Still::default()))?;
     rig.scanned("a.aa", 8)?;
     let mut seeded = Seeded::new(8);
     for number in 1..=8 {
@@ -303,8 +285,8 @@ fn a_page_whose_document_the_store_gave_up_meanwhile_is_not_kept() -> Tested {
         }
         let gone = rig.kit.collection.snapshot().pages().document(rig.kit.collection.working(), &given_up);
         assert_eq!(gone, Ok(None));
-        rig.line.fake().let_go("a.aa", 1);
-        rig.line.fake().let_go("b.aa", 1);
+        rig.line.let_go("a.aa", 1);
+        rig.line.let_go("b.aa", 1);
         ended(reading)
     })?;
     let (snapshot, io) = (rig.kit.collection.snapshot(), rig.kit.collection.working());
@@ -321,12 +303,12 @@ fn a_long_reading_that_publishes_often_keeps_the_files_of_pages_few() -> Tested 
     let told = scope(|scope| {
         let reading = begun(scope, &rig);
         for number in 1..=12 {
-            rig.line.fake().let_go("a.aa", asked_until(&rig, number));
+            rig.line.let_go("a.aa", asked_until(&rig, number));
             asked_until(&rig, number + 1);
             still.advance(PUBLISHED_EVERY);
             until(|| rig.waiting() == u64::from(13 - number) || reading.is_finished());
         }
-        rig.line.fake().let_go("a.aa", 13);
+        rig.line.let_go("a.aa", 13);
         ended(reading)
     })?;
     let layers = rig.kit.collection.snapshot().manifest().pages.len();
@@ -352,7 +334,7 @@ fn drawing_waits_once_sixty_four_mebibytes_of_pictures_wait_for_the_model() -> T
             locked(&rig.heard).len() > LOOKS || reading.is_finished()
         });
         let drawn = (rig.drawer.given(), rig.drawer.offered());
-        rig.line.fake().let_go("a.aa", 1);
+        rig.line.let_go("a.aa", 1);
         assert_eq!(drawn, (6, 7), "the first page and five pictures of 12,000,000 bytes");
         ended(reading)
     })?;

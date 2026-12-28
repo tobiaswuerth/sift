@@ -2,7 +2,6 @@ use std::collections::BTreeSet;
 
 use sift_core::filter::Filter;
 use sift_core::num::thin;
-use sift_core::time::Deadline;
 use sift_core::words::{MOST_REPEATED, clipped, folded};
 use sift_store::failure::Failure;
 
@@ -21,7 +20,6 @@ const NONE_KNOWN: &str = "no collection searched here is known to hold";
 
 pub(crate) struct Known<'a> {
     pub(crate) held: &'a [Pinned],
-    pub(crate) deadline: Deadline,
     pub(crate) alone: bool,
     pub(crate) missed: &'a dyn Fn(u32, &Failure),
 }
@@ -74,7 +72,7 @@ impl Known<'_> {
     fn lacking(&self, name: &str) -> Vec<&Pinned> {
         let numbered = (0_u32..).zip(self.held);
         let without = numbered.filter(|(scope, pinned)| {
-            let held = holds(&pinned.snapshot, pinned.io(self.deadline), name);
+            let held = holds(&pinned.snapshot, pinned.io(), name);
             !held.unwrap_or_else(|failure| {
                 (self.missed)(*scope, &failure);
                 true
@@ -86,7 +84,7 @@ impl Known<'_> {
     fn names(&self) -> FieldNames {
         let mut names = FieldNames { known: BTreeSet::new(), whole: true };
         for (scope, pinned) in self.held.iter().enumerate() {
-            if let Err(failure) = gather(pinned, self.deadline, &mut names.known) {
+            if let Err(failure) = gather(pinned, &mut names.known) {
                 (self.missed)(thin(scope), &failure);
                 names.whole = false;
             }
@@ -129,10 +127,10 @@ impl FieldNames {
     }
 }
 
-fn gather(pinned: &Pinned, deadline: Deadline, known: &mut BTreeSet<String>) -> Result<(), Failure> {
+fn gather(pinned: &Pinned, known: &mut BTreeSet<String>) -> Result<(), Failure> {
     for part in pinned.snapshot.parts() {
         for name in part.opened.rows.columns().names() {
-            if !known.contains(&name) && field_lives(pinned.io(deadline), part, &name)? {
+            if !known.contains(&name) && field_lives(pinned.io(), part, &name)? {
                 known.insert(name);
             }
         }

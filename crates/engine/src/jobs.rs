@@ -14,13 +14,12 @@ use sift_sched::pool::{Pool, unbroken};
 use sift_store::failure::Failure;
 use sift_sync::folder::Folder;
 use sift_sync::merge::merges;
-use sift_sync::promise::Promised;
 use sift_sync::{Heard, Plan, ROOMS, Report, SEGMENT_BYTES, watched};
 
 use crate::call::Wait;
 use crate::fault::Fault;
 use crate::handover::{RoundEnd, RoundEnds, completed, further};
-use crate::lending::{Borrowed, Borrower, Lender, OVERTAKEN, YIELDED};
+use crate::lending::{Borrower, Lender, YIELDED, lent};
 use crate::local::Local;
 use crate::reply::{STOPPED_SYNC, SyncPhase, Synced};
 use crate::starter::Starter;
@@ -38,10 +37,6 @@ struct SyncBorrower {
 impl Borrower for SyncBorrower {
     fn overtaken(&self) -> bool {
         self.jobs.asked_again(&self.name)
-    }
-
-    fn hear_note(&self, note: Option<String>) {
-        self.jobs.update(&self.name, |job| job.synced.note = note);
     }
 }
 
@@ -302,11 +297,15 @@ impl SyncRound<'_> {
 
     fn sync(&self) {
         let order = &self.order;
-        let promised = order.encoders.clone().map(|lender| {
+        let borrowed = order.encoders.clone().map(|lender| {
             let borrower = SyncBorrower { jobs: Arc::clone(self.jobs), name: order.name.clone() };
-            let loan: Arc<dyn Promised<dyn Encoder>> = Arc::new(Borrowed::from(lender, Box::new(borrower)));
-            loan
+            lent(lender, Box::new(borrower))
         });
+        let (promised, unlent) = match borrowed {
+            Some(Ok(lent)) => (Some(lent), None),
+            Some(Err(why)) => (None, Some(format!("meaning: {why}"))),
+            None => (None, None),
+        };
         let source = order.folder.to_string_lossy().into_owned();
         let plan = Plan {
             policy: Policy::STANDARD,
@@ -319,13 +318,17 @@ impl SyncRound<'_> {
             encoder: promised,
             dimensions: order.dimensions,
         };
-        let hear = |heard: Heard| self.hear(heard);
         let folder = Folder::new(order.folder.clone());
-        let ended = watched(&order.pool, &order.local.collection, Arc::new(folder), plan, &hear);
+        let ended = watched(&order.pool, &order.local.collection, Arc::new(folder), plan, &|heard| self.hear(heard));
         let failed = ended.is_err();
-        self.update(|job| match ended {
-            Ok(report) => apply(job, &report),
-            Err(failure) => job.synced.fault = Some(failure.to_string()),
+        self.update(|job| {
+            match ended {
+                Ok(report) => apply(job, &report),
+                Err(failure) => job.synced.fault = Some(failure.to_string()),
+            }
+            if let Some(why) = unlent {
+                job.synced.fault = Some(further(job.synced.fault.take(), why));
+            }
         });
         self.answer();
         let (step, merged) = if failed { ("clearing", Ok(0)) } else { ("merging", merges(&order.local.collection)) };
@@ -372,7 +375,7 @@ fn apply(job: &mut SyncJob, report: &Report) {
         job.synced.note = Some(further(job.synced.note.take(), waiting.to_string()));
     }
     if let Some(why) = report.meaning.as_ref().map(ToString::to_string) {
-        job.passes_on = [OVERTAKEN, YIELDED].iter().any(|said| why.ends_with(said));
+        job.passes_on = why.ends_with(YIELDED);
         if !job.passes_on {
             job.synced.fault = Some(format!("meaning: {why}"));
         }

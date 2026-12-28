@@ -9,7 +9,7 @@ use sift_convert::{
 };
 use sift_core::time::Clock;
 use sift_proto::block::Piece;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::readout::Readout;
 use sift_testkit::clock::Still;
 use sift_testkit::converter::read_whole;

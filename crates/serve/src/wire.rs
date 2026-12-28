@@ -5,6 +5,7 @@ mod certificates;
 mod phases;
 pub(crate) mod requests;
 mod reports;
+mod devices;
 pub(crate) mod replies;
 pub(crate) mod tools;
 pub(crate) mod rpc;

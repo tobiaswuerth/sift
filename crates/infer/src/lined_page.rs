@@ -1,6 +1,6 @@
 use crate::line_reader::LinesReader;
-use crate::lines::page_text::{RegionSaid, every_region, page_text, standing};
 use crate::lines::region_texts::RegionText;
+use crate::lines::standing::{every_region, standing};
 use crate::page_regions::{CORNER_NUMBERS, PageRegion};
 use crate::patches::Raster;
 use crate::session::Breakdown;
@@ -26,13 +26,4 @@ pub(crate) fn lined_regions(
         LinedRegion { region: held.unwrap_or(NOWHERE), text }
     };
     Ok(texts.into_iter().map(placed).collect())
-}
-
-pub(crate) fn lined_text(lined: &[LinedRegion], labels: &[String]) -> String {
-    let said = lined.iter().map(|LinedRegion { region, text }| RegionSaid {
-        label: region.label(labels),
-        corners: region.corners,
-        text,
-    });
-    page_text(&said.collect::<Vec<RegionSaid<'_>>>()).text
 }

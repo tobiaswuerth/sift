@@ -137,7 +137,7 @@ use std::time::Duration;
 use sift_convert::{Allotment, Process};
 use sift_core::hash::checksum;
 use sift_core::time::Clock;
-use sift_proto::message::{Message, Sent};
+use sift_proto::converting::{Message, Sent};
 use sift_proto::stream::{receive, send};
 use sift_testkit::clock::Still;
 
@@ -188,7 +188,7 @@ pub(crate) const fn nothing() -> Sent {
 }
 
 pub(crate) fn drain(from: &mut dyn Read) -> Tested {
-    while receive(from)?.is_some() {}
+    while receive::<Message>(from)?.is_some() {}
     Ok(())
 }
 

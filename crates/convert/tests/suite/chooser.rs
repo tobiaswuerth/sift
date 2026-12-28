@@ -4,7 +4,7 @@ use std::sync::Arc;
 use sift_convert::{
     Allotment, Chooser, ConvertFault, Converter, ConverterKind, DRAWING_VERSION, TurnEnd, Unfolding, finish, kind,
 };
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::readout::Readout;
 use sift_testkit::converter::read_whole;
 

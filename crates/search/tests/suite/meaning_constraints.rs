@@ -2,7 +2,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_search::answer::{Answer, LACKING, Refusal, Request};
 use sift_search::search;
@@ -32,14 +31,13 @@ fn built(notes: &[(&str, &str)]) -> Result<(Kit, Arc<dyn Encoder>), Box<dyn std:
 }
 
 fn ask(kit: &Kit, encoder: &Arc<dyn Encoder>, query: &str, filter: Option<&str>) -> Result<Answer, Refusal> {
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let request = Request {
         queries: vec![query.to_owned()],
         size: 100_000,
         filter: filter.map(str::to_owned),
         ..Request::one("", 0)
     };
-    search(&kit.pool, &kit.scopes(), &request, deadline, &learned::ready(encoder))
+    search(&kit.pool, &kit.scopes(), &request, &learned::ready(encoder))
 }
 
 fn paths(answer: &Answer) -> Vec<String> {
@@ -119,17 +117,6 @@ fn every_constraint_together_leaves_only_documents_that_meet_all() -> Tested {
 }
 
 #[test]
-fn a_search_with_a_left_out_word_whose_deadline_passed_before_the_words_were_read_returns_no_meaning_hits() -> Tested {
-    let (kit, encoder) = built(&NOTES)?;
-    let passed = Deadline::within(kit.clock.as_ref(), Duration::ZERO);
-    let request = Request { queries: vec!["boat -gale".to_owned()], size: 100_000, ..Request::one("", 0) };
-    let answer = search(&kit.pool, &kit.scopes(), &request, passed, &learned::ready(&encoder))?;
-    assert!(answer.hits.is_empty(), "{:?}", answer.hits);
-    assert!(answer.partial.as_deref().is_some_and(|note| note.contains("deadline")), "{:?}", answer.partial);
-    Ok(())
-}
-
-#[test]
 fn a_collection_whose_vectors_are_damaged_leaves_only_its_own_meaning_out() -> Tested {
     let (alpha, encoder) = built(&NOTES)?;
     let (beta, _) = built(&[("other.txt", "a ferry in the fog")])?;
@@ -140,9 +127,8 @@ fn a_collection_whose_vectors_are_damaged_leaves_only_its_own_meaning_out() -> T
     let mut scopes = alpha.scopes();
     scopes
         .extend(beta.scopes().into_iter().map(|scope| sift_search::answer::Scope { name: "beta".to_owned(), ..scope }));
-    let deadline = Deadline::within(alpha.clock.as_ref(), Duration::from_secs(30));
     let request = Request { queries: vec!["boat".to_owned()], size: 100_000, ..Request::one("", 0) };
-    let answer = search(&alpha.pool, &scopes, &request, deadline, &learned::ready(&encoder))?;
+    let answer = search(&alpha.pool, &scopes, &request, &learned::ready(&encoder))?;
     let told = format!("beta {LACKING}; meaning covers 80% of passages");
     assert_eq!(answer.partial, Some(told));
     assert!(paths(&answer).contains(&"near.txt".to_owned()), "{:?}", paths(&answer));

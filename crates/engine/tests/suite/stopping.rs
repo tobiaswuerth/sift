@@ -50,8 +50,8 @@ fn a_wait_to_see_whether_a_halt_was_asked_answers_once_the_stop_comes() -> Teste
     Ok(())
 }
 
-fn hasty() -> Options {
-    Options { naps: Naps { patience: SOON_GIVEN_UP, ..Naps::default() }, ..options() }
+fn hasty(rig: &Rig) -> Options {
+    Options { naps: Naps { patience: SOON_GIVEN_UP, ..Naps::default() }, ..options(rig) }
 }
 
 fn in_memory(rig: &mut Rig) -> Arc<Memory> {
@@ -64,7 +64,7 @@ fn in_memory(rig: &mut Rig) -> Arc<Memory> {
 fn stalled(rig: &Rig) -> Result<Engine, Box<dyn std::error::Error>> {
     let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
     rig.add("notes", &folder)?;
-    let mut chosen = options();
+    let mut chosen = options(rig);
     chosen.starter = Arc::new(|name: String, work: Task| {
         drop(name);
         drop(work);
@@ -101,7 +101,7 @@ fn an_engine_closed_while_a_step_of_a_sync_holds_on_says_that_the_sync_was_left_
     let mut rig = Rig::new()?;
     let files = in_memory(&mut rig);
     rig.add("notes", &rig.folder("notes", &[("vpn.md", VPN)])?)?;
-    let engine = Engine::open(rig.home.clone(), hasty(), Arc::new(Unplugged))?;
+    let engine = Engine::open(rig.home.clone(), hasty(&rig), Arc::new(Unplugged))?;
     let step = stalled_write(&files.faults, ".lex");
     sync(&engine, &[], Wait::Nothing)?;
     until(|| step.met());
@@ -118,7 +118,7 @@ fn a_thread_that_does_not_end_without_a_sync_is_a_fault_told_after_that_of_the_n
     let mut rig = Rig::new()?;
     let files = in_memory(&mut rig);
     rig.add("notes", &rig.folder("notes", &[("vpn.md", VPN)])?)?;
-    let (gate, mut chosen) = (Gate::closed(), Options { threads: 1, ..hasty() });
+    let (gate, mut chosen) = (Gate::closed(), Options { threads: 1, ..hasty(&rig) });
     chosen.starter = gated("sift-pool-0", Arc::clone(&gate));
     let engine = Engine::open(rig.home.clone(), chosen, Arc::new(Unplugged))?;
     files.faults.refuse_at(files.faults.changes());

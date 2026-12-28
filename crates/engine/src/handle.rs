@@ -4,13 +4,10 @@ use std::time::Duration;
 
 use sift_core::num::wide;
 use sift_core::time::Deadline;
-use sift_encode::Running;
 use sift_index::scan::covered;
 use sift_index::snapshot::{Part, Snapshot, vectorless};
 use sift_sched::pool::{Alongside, alongside};
-use sift_search::answer::{
-    Answer, Form, LACKING, Lines, PHRASE_CHECKS, READ_LATE, Reasons, Request, Scope, shown_pointer,
-};
+use sift_search::answer::{Answer, Form, LACKING, Lines, PHRASE_CHECKS, Reasons, Request, Scope, shown_pointer};
 use sift_search::fields::fields;
 use sift_search::read::{Excerpt, read};
 use sift_search::{search, search_beside, vet};
@@ -20,15 +17,15 @@ use sift_sync::report::MOST_NAMED;
 
 use crate::access::{Granted, NO_SYNC};
 use crate::calendar::Calendar;
-use crate::call::{Call, MOST_DEADLINE, MOST_POINTERS, Reading, Searched, Syncing};
+use crate::call::{Call, MOST_POINTERS, Reading, Searched, Syncing};
 use crate::certificate::door_certificate;
 use crate::door;
-use crate::far::{self, CALLER, Distant, Far, merged};
+use crate::far::{self, CALLER, CallWait, Distant, Far, merged};
 use crate::fault::Fault;
 use crate::halt::Halt;
 use crate::home::Home;
 use crate::jobs::Jobs;
-use crate::model::{Anew, ModelSlot, proven};
+use crate::models::ModelsShown;
 use crate::orders::Orders;
 use crate::pages::{NAMING_SPAN, Naming, PagesFound, ReaderChosen, pages_by_model, pages_found};
 use crate::reading::Readings;
@@ -36,22 +33,18 @@ use crate::reply::{
     Described, Detail, Documents, MOST_FIELDS_LISTED, Missed, ModelStatus, Models, PagesKnown, Status, Synced,
 };
 use crate::setup::{Scoped, Setup};
-use crate::slots::Tending;
 use crate::tokens;
 use crate::vectorless::without_vector;
 use crate::veil::{said, unopened};
 use crate::waiting::SyncWait;
 
 const FAR_SLACK: Duration = Duration::from_secs(2);
-const TRANSIT: Duration = Duration::from_millis(50);
-const REMOTE_SHARE: f64 = 0.8;
 const HALT_LOOK: Duration = Duration::from_millis(50);
 const STOPPED_LOAD: &str =
     "the engine was stopped while it started the models: run `sift setup` again to see that they run";
 
 pub(crate) struct Handling<'a> {
     pub(crate) home: &'a Home,
-    pub(crate) deadline: Duration,
     pub(crate) orders: &'a Orders,
     pub(crate) jobs: &'a Arc<Jobs>,
     pub(crate) readings: &'a Arc<Readings>,
@@ -77,9 +70,7 @@ impl Handling<'_> {
     pub(crate) fn search(&self, searched: &Searched, reach: &Granted) -> Result<Answer, Fault> {
         self.setup.sound()?;
         let Scoped { scopes, distant, broken, .. } = self.setup.scoped(&searched.collections, reach)?.filled()?;
-        let span = searched.deadline.unwrap_or(self.deadline);
         let learned = self.setup.learned(&scopes, reach);
-        let deadline = Deadline::within(self.home.clock.as_ref(), span);
         let request = requested(searched, reach);
         if scopes.is_empty() {
             vet(&request)?;
@@ -90,16 +81,15 @@ impl Handling<'_> {
             .map(|distant| {
                 let call = Call::Search(Searched {
                     collections: vec![distant.remote.collection.clone()],
-                    deadline: Some(span.mul_f64(REMOTE_SHARE).min(MOST_DEADLINE)),
                     timed: false,
                     ..searched.clone()
                 });
-                move || far.call(&distant.remote, &call, span.saturating_add(TRANSIT))
+                move || far.call(&distant.remote, &call, CallWait::WhileAlive)
             })
             .collect();
         let asking = if distant.is_empty() && broken.is_empty() { search } else { search_beside };
         let Alongside { jobs: called, main: local } = alongside(CALLER, calls, |_refused| {
-            (!scopes.is_empty()).then(|| asking(&self.orders.pool, &scopes, &request, deadline, &learned))
+            (!scopes.is_empty()).then(|| asking(&self.orders.pool, &scopes, &request, &learned))
         });
         let mut answers = Vec::new();
         if let Some(local) = local {
@@ -111,8 +101,7 @@ impl Handling<'_> {
         let mut merged = merged(answers, searched.size, if searched.compact { Form::Bare } else { Form::Whole });
         let broken_notes =
             broken.iter().map(|broken| format!("{} was left out: {}", broken.name, said(reach, &unopened())));
-        let news = self.setup.models.news(reach);
-        let notes: Vec<String> = broken_notes.chain(news).chain(merged.partial.take()).collect();
+        let notes: Vec<String> = broken_notes.chain(merged.partial.take()).collect();
         if !broken.is_empty() {
             merged.absent.clear();
         }
@@ -131,14 +120,13 @@ impl Handling<'_> {
         let scoped = self.setup.scoped(&[], reach)?;
         let mut documents = Documents::default();
         let mut budget = reading.size;
-        let deadline = Deadline::within(self.home.clock.as_ref(), self.deadline);
         for pointer in &reading.pointers {
             if budget == 0 {
                 documents.left_out.push(pointer.clone());
                 continue;
             }
             let wanted = Excerpt { shape: &reading.shape, size: budget, fields: &reading.fields };
-            match self.lines(&scoped, pointer, wanted, deadline) {
+            match self.lines(&scoped, pointer, wanted) {
                 Ok(lines) if !documents.read.is_empty() && (lines.note.is_some() || lines.cost() > budget) => {
                     documents.left_out.push(pointer.clone());
                 }
@@ -154,21 +142,17 @@ impl Handling<'_> {
         Ok(documents)
     }
 
-    fn lines(&self, scoped: &Scoped, pointer: &str, wanted: Excerpt<'_>, deadline: Deadline) -> Result<Lines, Fault> {
+    fn lines(&self, scoped: &Scoped, pointer: &str, wanted: Excerpt<'_>) -> Result<Lines, Fault> {
         let within = |name: &str| pointer.strip_prefix(name).is_some_and(|rest| rest.starts_with('/'));
         if scoped.broken.iter().any(|broken| within(&broken.name)) {
             return Err(unopened());
         }
-        let clock = self.home.clock.as_ref();
-        if deadline.passed(clock) {
-            return Err(Fault::Failed(READ_LATE.to_owned()));
-        }
         if let Some((distant, rest)) =
             scoped.distant.iter().find_map(|distant| Some((distant, distant.within(pointer)?)))
         {
-            return distant.read(self.far, rest, wanted, deadline.left(clock).saturating_add(FAR_SLACK));
+            return distant.read(self.far, rest, wanted);
         }
-        Ok(read(&scoped.scopes, pointer, wanted, deadline)?)
+        Ok(read(&scoped.scopes, pointer, wanted)?)
     }
 
     pub(crate) fn collections(&self, reach: &Granted) -> Result<Vec<Described>, Fault> {
@@ -187,16 +171,19 @@ impl Handling<'_> {
             return Err(Fault::Misasked(NO_SYNC.to_owned()));
         }
         let Scoped { scopes, held, distant, broken } = self.setup.scoped(&syncing.collections, reach)?;
-        self.setup.models.tend(Tending::Renewing(Anew::Failed));
         let ordered = scopes.iter().zip(&held).map(|(scope, local)| self.orders.order(&self.setup, &scope.name, local));
-        let started = ordered.map(|order| self.jobs.start(order)).collect::<Result<Vec<_>, Fault>>()?;
+        let started: Vec<Result<_, Fault>> = ordered.map(|order| self.jobs.start(order)).collect();
+        if let Some(agents) = self.setup.models.agents.as_ref().filter(|_| started.iter().any(Result::is_ok)) {
+            agents.begin();
+        }
+        let started = started.into_iter().collect::<Result<Vec<_>, Fault>>()?;
         let far = self.far;
         let calls: Vec<_> = distant
             .iter()
             .map(|distant| {
                 let collections = vec![distant.remote.collection.clone()];
                 let call = Call::Sync(Syncing { collections, ..syncing.clone() });
-                move || far.call(&distant.remote, &call, syncing.patience.saturating_add(FAR_SLACK))
+                move || far.call(&distant.remote, &call, CallWait::WhileAlive)
             })
             .collect();
         let waiting = waiting(self);
@@ -212,29 +199,24 @@ impl Handling<'_> {
 
     pub(crate) fn load(&self, patience: Duration) -> Result<Models, Fault> {
         self.setup.sound()?;
-        self.setup.models.tend(Tending::Renewing(Anew::Stepped));
-        let mut left = patience;
-        let rankers = self.setup.models.rankers.as_ref();
-        let begun = proven(rankers, Duration::ZERO);
-        let model = self.started(self.setup.models.encoders.as_ref(), &mut left)?;
-        let ranker = if begun == ModelStatus::Loading { self.started(rankers, &mut left)? } else { begun };
-        Ok(Models { model, ranker })
-    }
-
-    fn started<M: Running + ?Sized + 'static>(
-        &self,
-        slot: Option<&Arc<ModelSlot<M>>>,
-        left: &mut Duration,
-    ) -> Result<ModelStatus, Fault> {
+        self.setup.models.name_again();
+        self.setup.models.seek();
+        let clock = self.home.clock.as_ref();
+        let until = Deadline::within(clock, patience);
         loop {
-            let status = proven(slot, (*left).min(HALT_LOOK));
-            if status != ModelStatus::Loading || left.is_zero() {
-                return Ok(status);
+            let [model, ranker, _] = self.setup.models.statuses();
+            let waits = |status: &ModelStatus| {
+                matches!(status, ModelStatus::Loading | ModelStatus::Unloaded | ModelStatus::Waiting(_))
+            };
+            let loading = [&model, &ranker].into_iter().any(|status| *status == ModelStatus::Loading);
+            if !(waits(&model) || waits(&ranker)) || (until.passed(clock) && !loading) {
+                return Ok(Models { model, ranker });
             }
-            if self.halt.asked(Duration::ZERO) {
+            let left = until.left(clock);
+            let look = if left.is_zero() { HALT_LOOK } else { left.min(HALT_LOOK) };
+            if self.halt.asked(look) {
                 return Err(Fault::Failed(STOPPED_LOAD.to_owned()));
             }
-            *left = left.saturating_sub(HALT_LOOK);
         }
     }
 
@@ -242,13 +224,13 @@ impl Handling<'_> {
         let held = self.setup.held(self.home)?;
         let Scoped { scopes, held: _kept_open, distant, broken } = self.setup.scoped(&[], &Granted::Everything)?;
         let clock = self.home.clock.as_ref();
-        let (reading, until) = (Deadline::within(clock, self.deadline), Deadline::within(clock, NAMING_SPAN));
+        let until = Deadline::within(clock, NAMING_SPAN);
         let mut collections = Vec::new();
         for scope in &scopes {
             let snapshot = scope.collection.snapshot();
             let manifest = snapshot.manifest();
             let progress = self.jobs.progress(&scope.name);
-            let io = scope.collection.io(reading);
+            let io = scope.collection.working();
             let naming = Naming { io, clock, until };
             let PagesFound { textless, unread } = pages_found(&snapshot, &naming);
             let PageTotals { read, cut, refused, left_out, .. } = manifest.totals;
@@ -268,11 +250,13 @@ impl Handling<'_> {
                 without_vector: without_vector(&snapshot, io),
             });
         }
+        let ModelsShown { models: [model, ranker, reader], agents } = self.setup.models.shown();
         Ok(Status {
             home: self.home.folder.to_string_lossy().into_owned(),
-            model: self.setup.models.encoders.as_ref().map_or(ModelStatus::Unset, |slot| slot.status()),
-            ranker: self.setup.models.rankers.as_ref().map_or(ModelStatus::Unset, |slot| slot.status()),
-            reader: self.setup.models.readers.as_ref().map_or(ModelStatus::Unset, |slot| slot.status()),
+            model,
+            ranker,
+            reader,
+            agents,
             door: door::found(self.home).map(|door| door.address),
             certificate: door_certificate(self.home, &self.setup.config, (self.calendar)()),
             config: self.setup.fault.clone(),
@@ -285,13 +269,13 @@ impl Handling<'_> {
     }
 
     fn far_described(&self, distant: &[Distant]) -> Vec<Described> {
-        far::described(self.far, distant, self.deadline.saturating_add(FAR_SLACK))
+        far::described(self.far, distant, CallWait::Within(FAR_SLACK))
     }
 
     fn described(&self, scope: &Scope) -> Described {
         let snapshot = scope.collection.snapshot();
         let parts = snapshot.parts();
-        let io = scope.collection.io(Deadline::within(self.home.clock.as_ref(), self.deadline));
+        let io = scope.collection.working();
         let listing = fields(&snapshot, io, MOST_FIELDS_LISTED);
         let unlisted = listing.as_ref().err().map(ToString::to_string);
         let listing = listing.unwrap_or_default();

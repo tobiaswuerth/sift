@@ -144,7 +144,7 @@ pub(crate) fn refusal(result: Result<Session, Breakdown>) -> Result<String, Box<
 #[test]
 fn the_pinned_runtime_opens_from_the_path_the_gate_names() -> Tested {
     let fixture = embedding()?;
-    let opened = runtime()?.session(&fixture.package, ModelRoute::Cpu).map(|_| "opened");
+    let opened = runtime()?.processor(&fixture.package).map(|_| "opened");
     assert_eq!(opened.map_err(|breakdown| breakdown.to_string()), Ok("opened"));
     Ok(())
 }
@@ -162,7 +162,7 @@ fn a_runtime_library_that_does_not_exist_is_refused_with_its_path() {
 #[test]
 fn rows_of_ids_become_the_vectors_the_graph_computes() -> Tested {
     let fixture = embedding()?;
-    let mut session = runtime()?.staffed(2).session(&fixture.package, ModelRoute::Cpu)?;
+    let mut session = runtime()?.staffed(2).processor(&fixture.package)?;
     assert_eq!(session.route(), ModelRoute::Cpu);
     let rows = sample_rows();
     let found = session.embed(&rows)?;
@@ -178,7 +178,7 @@ fn rows_of_ids_become_the_vectors_the_graph_computes() -> Tested {
 #[test]
 fn padding_a_row_to_the_longest_of_its_batch_changes_nothing() -> Tested {
     let fixture = embedding()?;
-    let mut session = runtime()?.session(&fixture.package, ModelRoute::Cpu)?;
+    let mut session = runtime()?.processor(&fixture.package)?;
     let alone = session.embed(&[vec![1, 2]])?;
     let beside = session.embed(&[vec![1, 2], vec![3, 4, 5, 6, 7]])?;
     let Some(first) = beside.first() else { return Err("the batch answered no vector".into()) };
@@ -192,7 +192,7 @@ fn padding_a_row_to_the_longest_of_its_batch_changes_nothing() -> Tested {
 #[test]
 fn an_empty_batch_is_answered_and_a_row_of_most_tokens_works() -> Tested {
     let fixture = embedding()?;
-    let mut session = runtime()?.session(&fixture.package, ModelRoute::Cpu)?;
+    let mut session = runtime()?.processor(&fixture.package)?;
     assert_eq!(session.embed(&[])?, Vec::<Vec<f32>>::new());
     assert_eq!(session.score(&[])?, Vec::<f32>::new());
     let row = vec![1_u32, 2, 3, 4, 5, 6, 7, 0];
@@ -210,7 +210,7 @@ fn an_empty_batch_is_answered_and_a_row_of_most_tokens_works() -> Tested {
 #[test]
 fn an_empty_row_is_refused_for_embedding_and_scoring() -> Tested {
     let fixture = embedding()?;
-    let mut session = runtime()?.session(&fixture.package, ModelRoute::Cpu)?;
+    let mut session = runtime()?.processor(&fixture.package)?;
     let refused = session.embed(&[vec![1], Vec::new()]).err().map(|error| error.to_string());
     assert_eq!(refused.as_deref(), Some("a row holds no token: every row needs at least one"));
     let scored = session.score(&[Vec::new()]).err().map(|error| error.to_string());
@@ -221,7 +221,7 @@ fn an_empty_row_is_refused_for_embedding_and_scoring() -> Tested {
 #[test]
 fn a_package_whose_reference_does_not_match_is_refused_with_the_cosine_found() -> Tested {
     let fixture = mismatched()?;
-    let said = refusal(runtime()?.session(&fixture.package, ModelRoute::Cpu))?;
+    let said = refusal(runtime()?.processor(&fixture.package))?;
     assert_eq!(said, "the reference check found cosine -1.0000, below the required 0.9900");
     Ok(())
 }
@@ -229,7 +229,7 @@ fn a_package_whose_reference_does_not_match_is_refused_with_the_cosine_found() -
 #[test]
 fn a_value_that_is_not_a_number_refuses_the_route() -> Tested {
     let fixture = poisoned()?;
-    let said = refusal(runtime()?.session(&fixture.package, ModelRoute::Cpu))?;
+    let said = refusal(runtime()?.processor(&fixture.package))?;
     assert_eq!(said, "the graph answered a value that is not a number");
     Ok(())
 }
@@ -237,7 +237,7 @@ fn a_value_that_is_not_a_number_refuses_the_route() -> Tested {
 #[test]
 fn a_ranking_graph_answers_one_score_a_row() -> Tested {
     let fixture = ranking()?;
-    let mut session = runtime()?.session(&fixture.package, ModelRoute::Cpu)?;
+    let mut session = runtime()?.processor(&fixture.package)?;
     let rows = sample_rows();
     let found = session.score(&rows)?;
     assert_eq!(found.len(), rows.len());
@@ -252,7 +252,7 @@ fn a_ranking_graph_answers_one_score_a_row() -> Tested {
 #[test]
 fn a_score_needs_a_graph_of_one_value_a_row() -> Tested {
     let fixture = embedding()?;
-    let mut session = runtime()?.session(&fixture.package, ModelRoute::Cpu)?;
+    let mut session = runtime()?.processor(&fixture.package)?;
     let refused = session.score(&sample_rows()).err().map(|error| error.to_string());
     assert_eq!(
         refused.as_deref(),
@@ -265,7 +265,7 @@ fn a_score_needs_a_graph_of_one_value_a_row() -> Tested {
 fn a_graph_missing_the_recipes_output_is_refused_with_its_name() -> Tested {
     let reference = embedding_reference(&sample_rows())?;
     let fixture = placed(&graph::pooled()?, &recipe("embedding", graph::WIDTH, "absent", 0.99), &reference)?;
-    let said = refusal(runtime()?.session(&fixture.package, ModelRoute::Cpu))?;
+    let said = refusal(runtime()?.processor(&fixture.package))?;
     assert!(said.contains("no output absent"), "{said}");
     Ok(())
 }
@@ -276,7 +276,7 @@ fn a_reference_of_another_width_is_refused() -> Tested {
     let sample = Sample { row: vec![1, 2, 3], output: vec![0.5; wide] };
     let reference = reference(u32::try_from(wide)?, vec![sample])?;
     let fixture = placed(&graph::pooled()?, &recipe("embedding", wide, "vectors", 0.99), &reference)?;
-    let said = refusal(runtime()?.session(&fixture.package, ModelRoute::Cpu))?;
+    let said = refusal(runtime()?.processor(&fixture.package))?;
     assert!(said.contains("the reference holds 5 values but the graph answered 4"), "{said}");
     Ok(())
 }
@@ -286,10 +286,10 @@ fn a_graph_of_another_shape_is_refused() -> Tested {
     let engine = runtime()?;
     let reference = embedding_reference(&sample_rows())?;
     let flat = placed(&graph::flat()?, &recipe("embedding", graph::WIDTH, "flat", 0.99), &reference)?;
-    let said = refusal(engine.session(&flat.package, ModelRoute::Cpu))?;
+    let said = refusal(engine.processor(&flat.package))?;
     assert!(said.contains("the graph answered a shape sift cannot read: ["), "{said}");
     let bent = placed(&graph::bent()?, &recipe("embedding", graph::WIDTH, "bent", 0.99), &reference)?;
-    let refused = refusal(engine.session(&bent.package, ModelRoute::Cpu))?;
+    let refused = refusal(engine.processor(&bent.package))?;
     assert!(refused.contains("the graph answered a shape sift cannot read: ["), "{refused}");
     Ok(())
 }
@@ -298,7 +298,7 @@ fn a_graph_of_another_shape_is_refused() -> Tested {
 fn a_graph_the_runtime_cannot_read_refuses_the_route() -> Tested {
     let reference = embedding_reference(&sample_rows())?;
     let fixture = placed(b"not an onnx graph", &recipe("embedding", graph::WIDTH, "vectors", 0.99), &reference)?;
-    let said = refusal(runtime()?.session(&fixture.package, ModelRoute::Cpu))?;
+    let said = refusal(runtime()?.processor(&fixture.package))?;
     assert!(said.starts_with("the runtime failed: "), "{said}");
     Ok(())
 }
@@ -306,7 +306,7 @@ fn a_graph_the_runtime_cannot_read_refuses_the_route() -> Tested {
 #[test]
 fn a_token_beyond_the_table_is_refused_by_the_runtime() -> Tested {
     let fixture = embedding()?;
-    let mut session = runtime()?.session(&fixture.package, ModelRoute::Cpu)?;
+    let mut session = runtime()?.processor(&fixture.package)?;
     let said = session.embed(&[vec![99]]).err().map(|error| error.to_string());
     let refused = said.ok_or("a token beyond the table was accepted")?;
     assert!(refused.starts_with("the runtime failed: "), "{refused}");
@@ -317,7 +317,7 @@ fn a_token_beyond_the_table_is_refused_by_the_runtime() -> Tested {
 fn a_graph_that_answers_whole_numbers_is_refused() -> Tested {
     let reference = embedding_reference(&sample_rows())?;
     let fixture = placed(&graph::whole()?, &recipe("embedding", graph::WIDTH, "whole", 0.99), &reference)?;
-    let said = refusal(runtime()?.session(&fixture.package, ModelRoute::Cpu))?;
+    let said = refusal(runtime()?.processor(&fixture.package))?;
     assert!(said.contains("the runtime failed: "), "{said}");
     Ok(())
 }

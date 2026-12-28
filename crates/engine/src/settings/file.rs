@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use sift_model::libraries::ModelRoute;
 use toml::{Table, Value};
 
-use crate::config::{Config, ModelChoice, NONE, Origin, Remote, Secret, WorkerAt, check_name};
+use crate::config::{AgentNamed, Config, ModelChoice, NONE, Origin, Remote, Secret, check_name};
 use crate::fault::Fault;
 use crate::settings::table::{NumberSlot, Put, TUNABLES, TextSlot, Tunable};
 
@@ -50,8 +50,8 @@ fn spell(config: &mut Config, worded: &TextSlot, text: String) -> Result<(), Mis
         TextSlot::Folder(slot) => *slot(config) = Some(PathBuf::from(text)),
         TextSlot::Package(slot) if text == NONE => *slot(config) = ModelChoice::Without,
         TextSlot::Package(slot) => *slot(config) = ModelChoice::Package(PathBuf::from(text)),
-        TextSlot::Worker(slot) => {
-            *slot(config) = Some(WorkerAt::parse(&text).map_err(|fault| mistaken(fault.to_string()))?);
+        TextSlot::Agent => {
+            config.agent = Some(AgentNamed::parse(&text).map_err(|fault| mistaken(fault.to_string()))?);
         }
         TextSlot::Address => config.listen = Some(text),
         TextSlot::Route => {
@@ -189,19 +189,11 @@ fn local(name: &str, origin: &Origin) -> Result<(), Fault> {
     }
 }
 
-fn check_workers(config: &Config) -> Result<(), Fault> {
-    let alone = |certificate: &Option<PathBuf>, worker: &Option<WorkerAt>| certificate.is_some() && worker.is_none();
-    let table = if alone(&config.worker_certificate, &config.worker) {
-        "model"
-    } else if alone(&config.ranker_certificate, &config.ranker_worker) {
-        "ranker"
-    } else if alone(&config.reader_certificate, &config.reader_worker) {
-        "reader"
-    } else {
+fn check_agent(config: &Config) -> Result<(), Fault> {
+    if config.agent_certificate.is_none() || config.agent.is_some() {
         return Ok(());
-    };
-    let reason = format!("stands without `{table}.worker`: it vouches for that worker, and there is none");
-    Err(refused(&format!("{table}.worker_certificate"), &reason))
+    }
+    Err(refused("agent.certificate", "stands without `agent.address`: it vouches for that agent, and there is none"))
 }
 
 fn check_door(config: &Config) -> Result<(), Fault> {
@@ -233,6 +225,6 @@ pub(crate) fn parsed(text: &str) -> Result<Config, Fault> {
         }
     }
     check_door(&config)?;
-    check_workers(&config)?;
+    check_agent(&config)?;
     Ok(config)
 }

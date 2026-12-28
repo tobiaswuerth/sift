@@ -5,11 +5,13 @@ members = [
     "crates/convert",
     "crates/core",
     "crates/encode",
+    "crates/agent",
     "crates/engine",
     "crates/fetch",
     "crates/index",
     "crates/infer",
     "crates/model",
+    "crates/plan",
     "crates/proto",
     "crates/reach",
     "crates/sched",
@@ -33,12 +35,14 @@ publish = false
 [workspace.dependencies]
 sift-core = { path = "crates/core" }
 sift-convert = { path = "crates/convert" }
+sift-agent = { path = "crates/agent" }
 sift-encode = { path = "crates/encode" }
 sift-engine = { path = "crates/engine" }
 sift-fetch = { path = "crates/fetch" }
 sift-index = { path = "crates/index" }
 sift-infer = { path = "crates/infer" }
 sift-model = { path = "crates/model" }
+sift-plan = { path = "crates/plan" }
 sift-proto = { path = "crates/proto" }
 sift-reach = { path = "crates/reach" }
 sift-sched = { path = "crates/sched" }
@@ -91,7 +95,7 @@ zune-jpeg = "=0.5.15"
 tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
 unicode-normalization = "0.1.26"
 unicode-segmentation = "1.14.0"
-windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_SystemInformation", "Win32_System_Threading"] }
 
 [workspace.lints.rust]
 # Denied, not forbidden: one block in crates/start/src/launch.rs starts processes on Windows without inherited

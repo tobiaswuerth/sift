@@ -6,7 +6,7 @@ use std::time::Duration;
 use sift_engine::access::Rights;
 use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
 use sift_engine::config::{Config, Origin, Remote, Secret};
-use sift_engine::far::Far;
+use sift_engine::far::{CallWait, Far};
 use sift_engine::fault::Fault;
 use sift_engine::reply::{Documents, Reply};
 use sift_search::answer::Answer;
@@ -35,7 +35,6 @@ pub(crate) fn searched() -> Searched {
         size: 4_000,
         compact: false,
         fields: Vec::new(),
-        deadline: None,
         timed: false,
     }
 }
@@ -51,7 +50,7 @@ pub(crate) fn through(
     call: &Call,
 ) -> Result<Result<Reply, Fault>, std::io::Error> {
     let server = Fixed::start(vec![route(path, status, body)])?;
-    Ok(far().call(&remote(&server.address, "tok"), call, PATIENCE))
+    Ok(far().call(&remote(&server.address, "tok"), call, CallWait::Within(PATIENCE)))
 }
 
 pub(crate) fn reading(shape: View) -> Call {
@@ -122,7 +121,7 @@ fn a_call_past_what_a_door_takes_is_refused_before_it_is_sent() -> Tested {
     let asked = |length: usize| {
         let pointers = vec!["a".repeat(length)];
         let call = Call::Read(Reading { pointers, size: 100, shape: View::Lines, fields: Vec::new() });
-        far().call(&remote(&server.address, "tok"), &call, PATIENCE)
+        far().call(&remote(&server.address, "tok"), &call, CallWait::Within(PATIENCE))
     };
     let around = r#"{"fields":[],"find":null,"outline":false,"pointers":[""],"size":100}"#.len();
     let most = (1_usize << 20).saturating_sub(around);
@@ -136,7 +135,7 @@ fn a_call_past_what_a_door_takes_is_refused_before_it_is_sent() -> Tested {
 #[test]
 fn a_call_is_sent_to_the_path_of_its_name_with_the_token_and_its_json() -> Tested {
     let server = Fixed::start(vec![route("/v1/search", 200, r#"{"hits": []}"#)])?;
-    let call = far().call(&remote(&server.address, "tok"), &searching(), PATIENCE);
+    let call = far().call(&remote(&server.address, "tok"), &searching(), CallWait::Within(PATIENCE));
     assert_eq!(call, Ok(Reply::Answer(Answer::default())));
     let seen = server.seen();
     let body = serde_json::from_str::<serde_json::Value>(&seen.first().map_or_default(|one| one.body.clone()))?;
@@ -148,7 +147,7 @@ fn a_call_is_sent_to_the_path_of_its_name_with_the_token_and_its_json() -> Teste
         body,
         serde_json::json!({
             "query": ["wireguard"], "where": null, "collections": ["docs"], "size": 4000, "compact": false,
-            "fields": [], "deadline_ms": null
+            "fields": []
         })
     );
     Ok(())
@@ -164,7 +163,6 @@ fn every_call_is_written_as_the_json_the_door_reads() -> Tested {
         route("/v1/search", 200, r#"{"hits": []}"#),
     ])?;
     let door = remote(&server.address, "tok");
-    let timed = Call::Search(Searched { deadline: Some(Duration::from_millis(1_500)), ..searched() });
     let calls = [
         reading(View::Find("gull".to_owned())),
         reading(View::Outline),
@@ -174,10 +172,10 @@ fn every_call_is_written_as_the_json_the_door_reads() -> Tested {
         syncing(Wait::Nothing),
         Call::Collections,
         Call::Load(Duration::from_secs(5)),
-        timed,
+        Call::Search(searched()),
     ];
     for call in calls {
-        far().call(&door, &call, PATIENCE)?;
+        far().call(&door, &call, CallWait::Within(PATIENCE))?;
     }
     let bodies: Vec<String> = server.seen().into_iter().map(|one| one.body).collect();
     assert_eq!(
@@ -191,7 +189,7 @@ fn every_call_is_written_as_the_json_the_door_reads() -> Tested {
             r#"{"collections":[],"wait":"nothing","patience_s":5}"#,
             "{}",
             r#"{"patience_s":5}"#,
-            r#"{"query":["wireguard"],"where":null,"collections":["docs"],"size":4000,"compact":false,"fields":[],"deadline_ms":1500}"#,
+            r#"{"query":["wireguard"],"where":null,"collections":["docs"],"size":4000,"compact":false,"fields":[]}"#,
         ]
     );
     Ok(())
@@ -212,13 +210,13 @@ fn a_call_is_written_with_everything_it_asks_for() -> Tested {
         Call::Sync(Syncing { collections: docs(), wait: Wait::Words, patience: PATIENCE }),
     ];
     for call in calls {
-        far().call(&remote(&server.address, "tok"), &call, PATIENCE)?;
+        far().call(&remote(&server.address, "tok"), &call, CallWait::Within(PATIENCE))?;
     }
     let bodies: Vec<String> = server.seen().into_iter().map(|one| one.body).collect();
     assert_eq!(
         bodies,
         [
-            r#"{"query":["wireguard"],"where":"year >= 2024","collections":["docs"],"size":4000,"compact":true,"fields":["year"],"deadline_ms":null,"timed":true}"#,
+            r#"{"query":["wireguard"],"where":"year >= 2024","collections":["docs"],"size":4000,"compact":true,"fields":["year"],"timed":true}"#,
             r#"{"pointers":["docs/a.md"],"size":100,"outline":false,"find":null,"fields":["year"]}"#,
             r#"{"collections":["docs"],"wait":"words","patience_s":5}"#,
         ]
@@ -227,7 +225,10 @@ fn a_call_is_written_with_everything_it_asks_for() -> Tested {
 }
 
 fn blamed(address: &str, call: &Call, patience: Duration) -> Result<Fault, String> {
-    far().call(&remote(address, "tok"), call, patience).err().ok_or_else(|| format!("{address} answered"))
+    far()
+        .call(&remote(address, "tok"), call, CallWait::Within(patience))
+        .err()
+        .ok_or_else(|| format!("{address} answered"))
 }
 
 const fn kind(fault: &Fault) -> &'static str {
@@ -313,12 +314,12 @@ fn a_home_with_a_network_door_answers_another_through_the_far() -> Tested {
     granted(&hosted.rig.home, &remote)?;
     let door =
         Remote { address: listen, token: Secret::new("net-secret"), collection: "alpha".to_owned(), certificate: None };
-    let Reply::Collections(found) = far().call(&door, &Call::Collections, PATIENCE)? else {
+    let Reply::Collections(found) = far().call(&door, &Call::Collections, CallWait::Within(PATIENCE))? else {
         return Err("no collections".into());
     };
     assert_eq!(found.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["alpha"]);
     let wrong = Remote { token: Secret::new("wrong"), ..door };
-    let refused = far().call(&wrong, &Call::Collections, PATIENCE);
+    let refused = far().call(&wrong, &Call::Collections, CallWait::Within(PATIENCE));
     assert_eq!(
         refused,
         Err(Fault::Refused("the token is missing or wrong: send Authorization: Bearer TOKEN".to_owned()))
@@ -352,7 +353,7 @@ fn a_sync_of_a_home_fails_not_over_a_collection_whose_token_may_only_search_unle
 #[test]
 fn a_token_that_cannot_be_a_header_is_reported_as_a_call_that_cannot_be_written() -> Tested {
     let server = Fixed::start(vec![route("/v1/status", 200, "{}")])?;
-    let unsent = far().call(&remote(&server.address, "two\nlines"), &Call::Status, PATIENCE);
+    let unsent = far().call(&remote(&server.address, "two\nlines"), &Call::Status, CallWait::Within(PATIENCE));
     let Err(Fault::Failed(said)) = unsent else { return Err("a token with a newline was sent".into()) };
     assert!(said.starts_with(&format!("the call to {} cannot be written: ", server.address)), "{said}");
     Ok(())

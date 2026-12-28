@@ -1,3 +1,27 @@
+crate::agent mod
+crate::agent::holding mod
+crate::agent::holding::AGENT_TOKEN const & str
+crate::agent::holding::FolderClaim enum < 'a > {Quiet, Listening { replaced : & 'a dyn Fn () }}
+crate::agent::holding::agent_listens fn agent_listens (home : & Home , folder : & Path) -> Result < bool , Fault >
+crate::agent::holding::claimed fn claimed (home : & Home , folder : & Path , claim : & FolderClaim < '_ >) -> Result < Option < Lock > , Fault >
+crate::agent::holding::ended fn ended (home : & Home , folder : & Path) -> Result < bool , Fault >
+crate::agent::holding::kept_token fn kept_token (home : & Home , folder : & Path) -> Result < String , Fault >
+crate::agent::joining mod
+crate::agent::joining::reached_or_started fn reached_or_started (home : & Home , folder : & Path , start : & dyn Fn () -> Result < () , WorkerFault > ,) -> Result < Reached , WorkerFault >
+crate::agent::shelf impl fmt :: Display for ShelfNews < '_ >
+crate::agent::shelf mod
+crate::agent::shelf::MOST_FETCHES const usize
+crate::agent::shelf::ShelfDial type = Arc < dyn Fn () -> Result < Box < dyn Transport > , Unfetched > + Send + Sync >
+crate::agent::shelf::ShelfMade struct
+crate::agent::shelf::ShelfMade.dial field ShelfDial
+crate::agent::shelf::ShelfMade.entries field & 'static [Provided]
+crate::agent::shelf::ShelfMade.folder field PathBuf
+crate::agent::shelf::ShelfMade.home field Home
+crate::agent::shelf::ShelfMade.spawn field Starter
+crate::agent::shelf::ShelfMade.told field ShelfTold
+crate::agent::shelf::ShelfNews enum < 'a > {Begun { name : & 'a str , shelf : & 'a Path }, Brought { name : & 'a str }, Unfetched { name : & 'a str , why : & 'a str }}
+crate::agent::shelf::ShelfTold type = Arc < dyn Fn (& ShelfNews < '_ >) + Send + Sync >
+crate::agent::shelf::package_places fn package_places (made : ShelfMade) -> PackageLocator
 crate::arrivals mod
 crate::arrivals::Arrivals trait : Send + Sync + 'static
 crate::arrivals::Arrivals::arrive fn arrive (& self) -> Arriving < '_ >
@@ -71,6 +95,7 @@ crate::wire::requests impl TryFrom < SyncBody > for Call type Error = Fault ;
 crate::wire::setup mod
 crate::wire::setup::ADVISED const & str
 crate::wire::setup::HOMED const & str
+crate::wire::setup::HOMELESS const & str
 crate::wire::setup::SetupState # [derive (Clone , Copy , Debug , PartialEq , Eq , Serialize)]
 crate::wire::setup::SetupState # [serde (rename_all = "lowercase")]
 crate::wire::setup::SetupState enum {Kept, Wanted, Set, Brought, Failed, Awaited, Done}

@@ -135,8 +135,17 @@ use xtask::turns::Clock;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
-const UNLISTED: Lists<'static> =
-    Lists { hazards: &[], globals: &[], unbounded: &[], unbounded_above: &[], sized: &[], excused: &[] };
+const UNLISTED: Lists<'static> = Lists {
+    hazards: &[],
+    model_hazards: &[],
+    globals: &[],
+    unbounded: &[],
+    talk_bounds: &[],
+    model_bounds: &[],
+    unbounded_above: &[],
+    sized: &[],
+    excused: &[],
+};
 
 fn source(path: &str, text: &str) -> Source {
     Source { path: path.to_owned(), lines: text.lines().map(str::to_owned).collect() }

@@ -5,20 +5,14 @@ use sift_engine::settings::table::TUNABLES;
 
 use crate::rig::{Tested, at, hinted, json, refused, sandbox, sift, text};
 
-const DEFAULTS: [(&str, &str); 26] = [
+const DEFAULTS: [(&str, &str); 20] = [
     ("model.package", "none"),
-    ("model.worker", "none"),
-    ("model.worker_certificate", "none"),
-    ("model.idle_minutes", "5"),
     ("ranker.package", "none"),
-    ("ranker.worker", "none"),
-    ("ranker.worker_certificate", "none"),
     ("reader.package", "none"),
-    ("reader.worker", "none"),
-    ("reader.worker_certificate", "none"),
+    ("agent.address", "none"),
+    ("agent.certificate", "none"),
     ("runtime.library", "none"),
     ("runtime.device", "cpu"),
-    ("runtime.threads", "none"),
     ("door.listen", "none"),
     ("door.certificate", "none"),
     ("door.key", "none"),
@@ -34,7 +28,7 @@ const DEFAULTS: [(&str, &str); 26] = [
     ("reading.memory_mib", "512"),
 ];
 
-const WRITTEN: &str = "[model]\nworker = \"topsecret@host:7000\"\n[ranker]\nworker = \"rankersecret@host:7001\"\n\
+const WRITTEN: &str = "[agent]\naddress = \"topsecret@host:7000\"\ncertificate = \"own.pem\"\n\
 [reading]\npdf = false\nseconds_a_file = 45\n[collections.notes]\nfolder = \"notes\"\n[collections.far]\n\
 remote = \"host:7461\"\ntoken = \"farsecret\"\ncollection = \"papers\"\n";
 
@@ -74,8 +68,8 @@ fn config_shows_the_values_in_force_and_never_a_token() -> Tested {
     let changed: Vec<(String, String)> =
         shown(&answered).into_iter().filter(|row| !row.2).map(|row| (row.0, row.1)).collect();
     let wanted = [
-        ("model.worker", "redacted@host:7000"),
-        ("ranker.worker", "redacted@host:7001"),
+        ("agent.address", "redacted@host:7000"),
+        ("agent.certificate", "own.pem"),
         ("reading.pdf", "false"),
         ("reading.seconds_a_file", "45"),
         ("collections.far", "host:7461/papers"),
@@ -115,5 +109,26 @@ fn a_home_with_an_earlier_configuration_is_refused_by_config_and_by_a_change() -
     }
     assert!(!kit.home.join("sift.toml").exists() && !kit.home.join("stores").exists());
     assert_eq!(fs::read_to_string(kit.home.join("sift.json"))?, "{}");
+    Ok(())
+}
+
+#[test]
+fn a_setting_of_an_earlier_sift_is_refused_with_the_settings_its_section_holds() -> Tested {
+    let kit = sandbox()?;
+    fs::create_dir_all(&kit.home)?;
+    let cases = [
+        ("[model]\nworker = \"tok@host:7000\"\n", "model.worker"),
+        ("[reader]\nworker_certificate = \"own.pem\"\n", "reader.worker_certificate"),
+        ("[model]\nidle_minutes = 5\n", "model.idle_minutes"),
+        ("[runtime]\nthreads = 2\n", "runtime.threads"),
+    ];
+    for (written, key) in cases {
+        fs::write(kit.home.join("sift.toml"), written)?;
+        let (code, said) = refused(&sift(&kit.home, &["config"])?);
+        let (section, _) = key.split_once('.').ok_or("a section")?;
+        let holds = if section == "runtime" { "library, device" } else { "package" };
+        let wanted = format!("`{key}` is no setting: `{section}` holds {holds}");
+        assert!(code == Some(1) && said.contains(&wanted), "{wanted}: {said}");
+    }
     Ok(())
 }

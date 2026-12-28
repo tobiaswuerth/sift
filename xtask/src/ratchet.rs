@@ -22,6 +22,8 @@ pub const RATCHET: &[&str] = &[
     "crates/tls",
     "crates/fetch",
     "crates/reach",
+    "crates/plan",
+    "crates/agent",
     "xtask",
 ];
 

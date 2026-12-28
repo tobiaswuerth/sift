@@ -4,8 +4,8 @@ use std::io::Read;
 use sift_core::formats::{Format, format};
 use sift_core::hash::ContentHash;
 use sift_core::num::wide;
+use sift_proto::converting::Message;
 use sift_proto::inside::{InnerPlace, ReadTerms};
-use sift_proto::message::Message;
 use sift_proto::readout::{Body, MOST_READ_NAME, Readout};
 
 use crate::archive::{Archive, ListedEntry, enclosed, outside};

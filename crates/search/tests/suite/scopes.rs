@@ -1,7 +1,5 @@
 use std::sync::Arc;
-use std::time::Duration;
 
-use sift_core::time::Deadline;
 use sift_search::answer::{Answer, LACKING, Learned, Refusal, Request, Scope};
 use sift_search::read::{Excerpt, View, read};
 use sift_search::search;
@@ -18,8 +16,7 @@ fn both(alpha: &Kit, beta: &Kit) -> Vec<Scope> {
 }
 
 fn asked(kit: &Kit, scopes: &[Scope], query: &str) -> Result<Answer, Refusal> {
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    search(&kit.pool, scopes, &Request::one(query, 100_000), deadline, &Learned::default())
+    search(&kit.pool, scopes, &Request::one(query, 100_000), &Learned::default())
 }
 
 fn places(answer: &Answer) -> Vec<&str> {
@@ -121,11 +118,10 @@ fn a_pointer_whose_lines_are_not_numbers_is_refused_as_malformed() -> Tested {
     let kit = Kit::new()?;
     kit.tree.put("same.txt", "from kit");
     kit.sync()?;
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let excerpt = Excerpt { shape: &View::Lines, size: 100, fields: &[] };
-    let refused = read(&kit.scopes(), "kit/same.txt:one-two", excerpt, deadline).err();
+    let refused = read(&kit.scopes(), "kit/same.txt:one-two", excerpt).err();
     assert_eq!(refused, Some(Refusal::Pointer("kit/same.txt:one-two".to_owned())));
-    let empty = read(&kit.scopes(), "kit/same.txt:", excerpt, deadline).err();
+    let empty = read(&kit.scopes(), "kit/same.txt:", excerpt).err();
     assert_eq!(empty, Some(Refusal::Pointer("kit/same.txt:".to_owned())));
     Ok(())
 }
@@ -138,23 +134,19 @@ fn reading_names_the_collection_and_refuses_what_it_cannot_place() -> Tested {
     alpha.sync()?;
     beta.sync()?;
     let scopes = both(&alpha, &beta);
-    let deadline = || Deadline::within(alpha.clock.as_ref(), Duration::from_secs(30));
     assert_eq!(
-        read(&scopes, "beta/same.txt:1-1", Excerpt { shape: &View::Lines, size: 100, fields: &[] }, deadline())?.text,
+        read(&scopes, "beta/same.txt:1-1", Excerpt { shape: &View::Lines, size: 100, fields: &[] })?.text,
         "from beta"
     );
     assert_eq!(
-        read(&scopes, "alpha/same.txt", Excerpt { shape: &View::Lines, size: 100, fields: &[] }, deadline())?.text,
+        read(&scopes, "alpha/same.txt", Excerpt { shape: &View::Lines, size: 100, fields: &[] })?.text,
         "from alpha"
     );
-    let unknown =
-        read(&scopes, "gamma/same.txt:1-1", Excerpt { shape: &View::Lines, size: 100, fields: &[] }, deadline()).err();
+    let unknown = read(&scopes, "gamma/same.txt:1-1", Excerpt { shape: &View::Lines, size: 100, fields: &[] }).err();
     assert_eq!(unknown, Some(Refusal::Unknown("gamma/same.txt".to_owned())));
-    let lacking =
-        read(&scopes, "same.txt:1-1", Excerpt { shape: &View::Lines, size: 100, fields: &[] }, deadline()).err();
+    let lacking = read(&scopes, "same.txt:1-1", Excerpt { shape: &View::Lines, size: 100, fields: &[] }).err();
     assert_eq!(lacking, Some(Refusal::Pointer("same.txt:1-1".to_owned())));
-    let nameless =
-        read(&scopes, "/same.txt:1-1", Excerpt { shape: &View::Lines, size: 100, fields: &[] }, deadline()).err();
+    let nameless = read(&scopes, "/same.txt:1-1", Excerpt { shape: &View::Lines, size: 100, fields: &[] }).err();
     assert_eq!(nameless, Some(Refusal::Pointer("/same.txt:1-1".to_owned())));
     Ok(())
 }

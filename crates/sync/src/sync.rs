@@ -113,7 +113,8 @@ fn attempted(errand: &Errand<'_>) -> Finish {
 fn carried_out(errand: &Errand<'_>, run: &Arc<Run>) -> Result<Report, Failure> {
     let enlisted = Enlisted::with(errand.pool, stages(run));
     let chain = Arc::clone(&enlisted.chain);
-    if run.encoding.as_ref().is_some_and(|pass| pass.arm(Duration::ZERO).is_some()) {
+    if let Some(pass) = &run.encoding {
+        pass.arm();
         feed_more(run, &chain);
     }
     ask_work(run);
@@ -194,7 +195,6 @@ impl Draining<'_> {
             if broke(self.chain, self.run) {
                 return Ok(());
             }
-            self.arm(Duration::ZERO);
             self.tend()?;
             if self.step == Phased::Waiting && self.words()? {
                 continue;
@@ -208,14 +208,6 @@ impl Draining<'_> {
             }
         }
         self.close()
-    }
-
-    fn arm(&self, patience: Duration) -> bool {
-        let armed = self.run.encoding.as_ref().is_some_and(|pass| pass.arm(patience).is_some());
-        if armed {
-            feed_more(self.run, self.chain);
-        }
-        armed
     }
 
     fn tend(&self) -> Result<(), Failure> {
@@ -276,9 +268,8 @@ impl Draining<'_> {
         if !dry(self.chain) || self.step != Phased::Reported || self.flying != Flying::Nothing {
             return false;
         }
-        let armed = self.arm(self.run.plan.every);
         let snapshot = self.run.collection.snapshot();
-        !armed && !self.run.encoding.as_ref().is_some_and(|pass| pass.waiting() || owing(pass, &snapshot))
+        self.run.encoding.as_ref().is_none_or(|pass| !owing(pass, &snapshot))
     }
 
     fn report_words(&mut self) {
@@ -339,7 +330,7 @@ fn unlisted(failed: &Failed) -> Option<&Skipped> {
 
 fn feed_more(run: &Run, chain: &Arc<Chain<Work>>) {
     let Some(pass) = &run.encoding else { return };
-    let Some(encoder) = pass.loan.held().filter(|_| !pass.stopped()) else { return };
+    let Some(encoder) = pass.encoder().filter(|_| !pass.stopped()) else { return };
     let folding = locked(&run.folding);
     let taken = |id: u64| folding.iter().any(|fold| matches!(fold, Fold::Merge(ids) if ids.contains(&id)));
     let reach = wide(run.plan.segment_rows).saturating_mul(AHEAD);

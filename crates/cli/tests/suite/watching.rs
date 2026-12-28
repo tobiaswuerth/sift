@@ -75,7 +75,7 @@ fn a_person_sees_how_long_the_gpu_takes_to_prepare_the_models_and_when_that_is_l
     let looks = ["  3 s of about 9 s", "  6 s of about 9 s", "  9 s of about 9 s", "  12 s, longer than usual"];
     let shown: String = looks.into_iter().flat_map(|look| [CLEARED, look]).collect();
     assert!(first.contains(&format!("  Preparing the models for this GPU\n{shown}{CLEARED}")), "{first}");
-    assert!(first.contains(&format!("{CLEARED}  tiny-offered runs on the processor\n")), "{first}");
+    assert!(first.contains(&format!("{CLEARED}  tiny-offered runs on GPU 0\n")), "{first}");
     let again = watched(&scene, &on(Hardware::Gpu), "3 s of about 6 s");
     assert!(again.contains(&format!("  Preparing the models for this GPU\n{CLEARED}  3 s of about 6 s{CLEARED}")));
     watched(&scene, &on(Hardware::Cpu), "3 s");

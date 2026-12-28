@@ -1,19 +1,17 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::wide;
-use sift_encode::{Encoder, Running, Submitted, Urgency, WorkerFault, vectors};
+use sift_encode::{Encoder, ModelSeam, ModelStanding, ModelTold, Submitted, TextRole, Urgency, WorkerFault, vectors};
 use sift_index::collection::{Collection, forsaken};
 use sift_index::scan::covered;
 use sift_index::vectors::{Extent, bits, code};
-use sift_proto::message::Model;
 use sift_store::failure::Failure;
 use sift_store::manifest::vector_name;
+use sift_sync::lent::Lent;
 use sift_sync::merge::{due_join, merges};
-use sift_sync::promise::{Lent, Promised};
 use sift_sync::source::{Extract, Listing, Source};
 use sift_sync::{Heard, Plan, watched};
 use sift_testkit::clock::until;
@@ -42,15 +40,19 @@ struct Paced {
     rounds: Arc<AtomicU64>,
 }
 
-impl Running for Paced {
-    fn model(&self) -> &Model {
-        self.inner.model()
+impl ModelSeam for Paced {
+    fn told(&self) -> ModelTold {
+        self.inner.told()
+    }
+
+    fn standing(&self) -> ModelStanding {
+        self.inner.standing()
     }
 }
 
 impl Encoder for Paced {
-    fn tokens(&self, text: &str, query: bool) -> Result<Vec<u32>, WorkerFault> {
-        self.inner.tokens(text, query)
+    fn tokens(&self, text: &str, role: TextRole) -> Result<Vec<u32>, WorkerFault> {
+        self.inner.tokens(text, role)
     }
 
     fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault> {
@@ -77,7 +79,8 @@ pub(crate) fn assert_vectors(kit: &Kit) -> Tested {
             assert_eq!(file.first(), next, "segment {}", part.opened.id);
             next = file.first().saturating_add(file.rows());
             let passages = part.opened.passages(io, &part.opened.rows.spans(io, file.first()..next)?)?;
-            let ids = passages.iter().map(|text| plain.tokens(text, false)).collect::<Result<Vec<_>, _>>()?;
+            let ids =
+                passages.iter().map(|text| plain.tokens(text, TextRole::Passage)).collect::<Result<Vec<_>, _>>()?;
             let own = vectors(&plain, ids, Urgency::Bulk)?.into_iter().zip(&passages);
             let own: Vec<Vec<f32>> = own
                 .map(|(vector, text)| if text.contains("void") { vec![0.0; vector.len()] } else { vector })
@@ -225,15 +228,19 @@ impl Stepwise {
     }
 }
 
-impl Running for Stepwise {
-    fn model(&self) -> &Model {
-        self.inner.model()
+impl ModelSeam for Stepwise {
+    fn told(&self) -> ModelTold {
+        self.inner.told()
+    }
+
+    fn standing(&self) -> ModelStanding {
+        self.inner.standing()
     }
 }
 
 impl Encoder for Stepwise {
-    fn tokens(&self, text: &str, query: bool) -> Result<Vec<u32>, WorkerFault> {
-        self.inner.tokens(text, query)
+    fn tokens(&self, text: &str, role: TextRole) -> Result<Vec<u32>, WorkerFault> {
+        self.inner.tokens(text, role)
     }
 
     fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault> {
@@ -257,17 +264,15 @@ struct Recalling {
     recalled: AtomicBool,
 }
 
-impl Promised<dyn Encoder> for Recalling {
-    fn lent(&self, _patience: Duration) -> Lent<dyn Encoder> {
-        Lent::Ready(Arc::clone(&self.encoder))
-    }
-
-    fn recalled(&self) -> Option<String> {
-        let begun = self.published.begun.load(Ordering::SeqCst) > 0;
-        let recalled = begun && encoded_rows(&self.collection) >= RECALLED_FROM;
-        self.recalled.fetch_or(recalled, Ordering::SeqCst);
+fn lent(recalling: &Arc<Recalling>) -> Lent<dyn Encoder> {
+    let asked = Arc::clone(recalling);
+    let recall = move || {
+        let begun = asked.published.begun.load(Ordering::SeqCst) > 0;
+        let recalled = begun && encoded_rows(&asked.collection) >= RECALLED_FROM;
+        asked.recalled.fetch_or(recalled, Ordering::SeqCst);
         recalled.then(|| RECALLED.to_owned())
-    }
+    };
+    Lent { model: Arc::clone(&recalling.encoder), recall: Arc::new(recall) }
 }
 
 #[test]
@@ -287,8 +292,7 @@ fn once_the_encoding_has_stopped_the_end_of_a_join_begins_no_further_fold() -> T
             published.stalled.store(false, Ordering::SeqCst);
         }
     };
-    let promised: Arc<dyn Promised<dyn Encoder>> = Arc::<Recalling>::clone(&recalling);
-    let planned = Plan { encoder: Some(promised), ..plan(20, EVERY) };
+    let planned = Plan { encoder: Some(lent(&recalling)), ..plan(20, EVERY) };
     let report = watched(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), planned, &hear)?;
     assert_eq!((report.added, report.meaning.as_deref()), (180, Some(RECALLED)));
     assert_eq!((published.begun.load(Ordering::SeqCst), published.overdue.load(Ordering::SeqCst)), (1, 0));
@@ -338,18 +342,30 @@ struct LateModel {
     published: Arc<Published>,
 }
 
-impl Promised<dyn Encoder> for LateModel {
-    fn lent(&self, _patience: Duration) -> Lent<dyn Encoder> {
-        if self.published.begun.load(Ordering::SeqCst) == 0 {
-            Lent::Loading
-        } else {
-            Lent::Ready(Arc::<Fake>::clone(&self.fake))
-        }
+impl ModelSeam for LateModel {
+    fn told(&self) -> ModelTold {
+        self.fake.told()
+    }
+
+    fn standing(&self) -> ModelStanding {
+        let standing = self.fake.standing();
+        let roomy = self.published.begun.load(Ordering::SeqCst) > 0;
+        ModelStanding { roomy, ..standing }
+    }
+}
+
+impl Encoder for LateModel {
+    fn tokens(&self, text: &str, role: TextRole) -> Result<Vec<u32>, WorkerFault> {
+        self.fake.tokens(text, role)
+    }
+
+    fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault> {
+        self.fake.submit(rows, urgency)
     }
 }
 
 #[test]
-fn a_model_that_comes_while_the_files_of_a_segment_are_joined_is_given_that_segment_at_once() -> Tested {
+fn a_model_that_has_room_once_the_files_of_a_segment_are_joined_is_given_that_segment_at_once() -> Tested {
     let observed = Observed::new()?;
     let Observed { kit, published } = &observed;
     craft_scattered(&kit.collection, 0)?;
@@ -360,9 +376,8 @@ fn a_model_that_comes_while_the_files_of_a_segment_are_joined_is_given_that_segm
             published.stalled.store(false, Ordering::SeqCst);
         }
     };
-    let late: Arc<dyn Promised<dyn Encoder>> =
-        Arc::new(LateModel { fake: Arc::clone(&fake), published: Arc::clone(published) });
-    let planned = Plan { encoder: Some(late), dimensions: Some(8), ..plan(16, EVERY) };
+    let late: Arc<dyn Encoder> = Arc::new(LateModel { fake: Arc::clone(&fake), published: Arc::clone(published) });
+    let planned = Plan { encoder: Some(at_hand(late)), dimensions: Some(8), ..plan(16, EVERY) };
     let report = watched(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), planned, &hear)?;
     assert_eq!((report.encoded, published.overdue.load(Ordering::SeqCst)), (12, 0));
     Ok(())

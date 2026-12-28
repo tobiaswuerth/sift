@@ -2,14 +2,10 @@ use std::path::Path;
 use std::process::Command;
 
 use sift_infer::line_reader::LinesReader;
-use sift_testkit::tiny_layout::{CellScores, PLAN_SIDE};
 
 use crate::Tested;
-use crate::binary::{hello, run};
-use crate::layout_package::layout_bench;
+use crate::engine_records::{NO_ENGINES_HERE, UNRECORDED, rung_at};
 use crate::line_package::lines_bench;
-use crate::reading_decoder::bench;
-use crate::reading_rungs::{NO_ENGINES_HERE, UNRECORDED, rung_at};
 
 const LINE_PARTS: [&str; 2] = ["detector", "recogniser"];
 const LINE_RECORD: &str = "{\"rows\":16,\"tokens\":8192}";
@@ -76,27 +72,5 @@ fn a_line_model_s_engines_are_taken_only_under_a_record_of_their_size() -> Teste
     assert_eq!(said(&other), Err(sized.to_owned()));
     let right = rung_at(&folder, "16x8192", LINE_RECORD, &LINE_PARTS)?;
     assert_eq!(said(&right), Err(NO_ENGINES_HERE.to_owned()));
-    Ok(())
-}
-
-#[test]
-fn a_reading_worker_on_the_engine_route_wants_the_line_model_s_engines_too() -> Tested {
-    let (reading, layout, lines) = (bench()?, layout_bench(PLAN_SIDE, CellScores::Varied)?, lines_bench()?);
-    let (reader, lettered) = (reading.folder(), lines.folder());
-    let given = [layout.folder(), lettered.clone()].map(|folder| folder.to_string_lossy().into_owned());
-    let [beside, letters] = given.each_ref().map(String::as_str);
-    let asked = ["--layout", beside, "--lines", letters, "--device", "tensorrt"];
-    let none = run(&reader, &asked, &[hello("")])?;
-    let engines = lettered.join("engines");
-    let nowhere = format!(
-        "sift-model: no engine lies under {}: `sift reader FOLDER` builds the engines of a reading folder, `sift-model engine` that of one package\n",
-        engines.display()
-    );
-    assert_eq!((none.code, none.errors), (Some(1), nowhere));
-    rung_at(&lettered, "16x8192", LINE_RECORD, &LINE_PARTS)?;
-    let refused = run(&reader, &asked, &[hello("")])?;
-    let every = format!("sift-model: every engine context under {} was refused: ", engines.display());
-    assert_eq!(refused.code, Some(1));
-    assert!(refused.errors.starts_with(&every) && refused.errors.contains(NO_ENGINES_HERE), "{}", refused.errors);
     Ok(())
 }

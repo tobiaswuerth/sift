@@ -4,7 +4,7 @@ use std::io;
 use sift_convert::{ConverterKind, PdfLibrary};
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::readout::Readout;
 
 use crate::office::{Tested, read_sent};

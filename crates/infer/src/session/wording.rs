@@ -55,10 +55,9 @@ fn write_request(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::
         }
         Breakdown::Unranked => shown.write_str("this model embeds and does not rank"),
         Breakdown::Unembedded => shown.write_str("this model ranks and does not embed"),
-        Breakdown::Overdue => shown.write_str(
-            "the time given to this call passed while the model worked on it: ask again, ask for less, or give it more \
-             time",
-        ),
+        Breakdown::Crowd { rows, most } => {
+            write!(shown, "{rows} rows in one call, where this model takes {most}: send fewer at once")
+        }
         Breakdown::Library { .. }
         | Breakdown::Runtime(_)
         | Breakdown::Shape(_)
@@ -106,7 +105,7 @@ fn write_answer(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::R
         | Breakdown::Roomless(_)
         | Breakdown::Unranked
         | Breakdown::Unembedded
-        | Breakdown::Overdue => Ok(()),
+        | Breakdown::Crowd { .. } => Ok(()),
     }
 }
 
@@ -134,7 +133,7 @@ fn write_load(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::Res
         | Breakdown::Picture { .. }
         | Breakdown::Unranked
         | Breakdown::Unembedded
-        | Breakdown::Overdue => Ok(()),
+        | Breakdown::Crowd { .. } => Ok(()),
     }
 }
 

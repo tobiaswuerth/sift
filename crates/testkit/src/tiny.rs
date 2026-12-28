@@ -2,9 +2,16 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
 use sift_core::num::wide;
+use sift_core::time::{Clock, Deadline};
+use sift_encode::words::RowWords;
+use sift_model::package::{PackageWords, Trust};
+use sift_store::disk::Disk;
 
+use crate::clock::Still;
 use crate::seeded::{Seeded, VOCABULARY};
 
 pub(crate) type Made = Result<(), Box<dyn Error>>;
@@ -67,6 +74,14 @@ pub fn tokenizer() -> String {
 
 pub fn packaged(to: &Path, kind: TinyModel) -> Result<PathBuf, Box<dyn Error>> {
     packaged_with(to, kind, "", "")
+}
+
+pub fn row_words(to: &Path) -> Result<RowWords, Box<dyn Error>> {
+    let path = packaged(to, TinyModel::Qwen3)?;
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(30));
+    let words = PackageWords::open(&Disk::from(clock), &path, Trust::Name, deadline)?;
+    Ok(RowWords::load(&words)?)
 }
 
 pub fn packaged_long(to: &Path, places: u32) -> Result<PathBuf, Box<dyn Error>> {

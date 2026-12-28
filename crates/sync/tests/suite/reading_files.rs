@@ -86,7 +86,7 @@ fn a_document_that_no_file_holds_any_more_is_left() -> Tested {
     rig.kit.tree.put("left.bin", "");
     rig.kit.tree.remove("a.aa");
     rig.kit.sync()?;
-    assert_eq!((rig.waiting(), rig.read()?, rig.line.started()), (0, PagesReport::default(), 0));
+    assert_eq!((rig.waiting(), rig.read()?, rig.asked()), (0, PagesReport::default(), Vec::new()));
     rig.scanned("b.aa", 1)?;
     rig.kit.sync()?;
     assert_eq!((rig.waiting(), rig.read()?), (1, PagesReport { read: 1, ..PagesReport::default() }));

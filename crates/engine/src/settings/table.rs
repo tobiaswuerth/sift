@@ -1,14 +1,12 @@
 use std::fmt;
-use std::num::NonZeroU32;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use sift_core::num::{far, thin};
 use sift_core::time::SECONDS_IN_MINUTE;
 use sift_model::libraries::ModelRoute;
 
-use crate::config::{Config, ModelChoice, NONE, Origin, WorkerAt};
+use crate::config::{AgentNamed, Config, ModelChoice, NONE, Origin};
 use crate::tuning::Readable;
 
 const MIB: u64 = 1 << 20;
@@ -16,7 +14,6 @@ const MOST_IDLE_MINUTES: u64 = 24 * 60;
 const MOST_FILE_SECONDS: u64 = 60 * 60;
 const LEAST_MEMORY_MIB: u64 = 64;
 const MOST_MEMORY_MIB: u64 = 64 << 10;
-const MOST_WORKER_THREADS: u64 = 1 << 10;
 const MASK: &str = "redacted";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,12 +34,11 @@ impl fmt::Display for Stated {
 }
 
 pub type FolderSlot = fn(&mut Config) -> &mut Option<PathBuf>;
-pub type WorkerSlot = fn(&mut Config) -> &mut Option<WorkerAt>;
 
 pub enum TextSlot {
     Folder(FolderSlot),
     Package(fn(&mut Config) -> &mut ModelChoice),
-    Worker(WorkerSlot),
+    Agent,
     Route,
     Address,
 }
@@ -51,7 +47,6 @@ pub enum NumberSlot {
     Minutes(fn(&mut Config) -> &mut Duration),
     Seconds(fn(&mut Config) -> &mut Duration),
     Mebibytes(fn(&mut Config) -> &mut u64),
-    Threads(fn(&mut Config) -> &mut Option<NonZeroU32>),
 }
 
 impl NumberSlot {
@@ -61,7 +56,6 @@ impl NumberSlot {
             Self::Minutes(_) => 1..=MOST_IDLE_MINUTES,
             Self::Seconds(_) => 1..=MOST_FILE_SECONDS,
             Self::Mebibytes(_) => LEAST_MEMORY_MIB..=MOST_MEMORY_MIB,
-            Self::Threads(_) => 1..=MOST_WORKER_THREADS,
         }
     }
 
@@ -70,7 +64,6 @@ impl NumberSlot {
             Self::Minutes(slot) => *slot(config) = Duration::from_mins(count),
             Self::Seconds(slot) => *slot(config) = Duration::from_secs(count),
             Self::Mebibytes(slot) => *slot(config) = count.saturating_mul(MIB),
-            Self::Threads(slot) => *slot(config) = NonZeroU32::new(thin(far(count))),
         }
     }
 }
@@ -83,7 +76,7 @@ pub enum Put {
 
 impl Put {
     const fn secret(&self) -> bool {
-        matches!(self, Self::Text(TextSlot::Worker(_)))
+        matches!(self, Self::Text(TextSlot::Agent))
     }
 
     const fn absent(&self) -> &'static str {
@@ -113,7 +106,7 @@ fn folder(path: &Path) -> Stated {
     Stated::Text(path.to_string_lossy().into_owned())
 }
 
-fn worker(held: &WorkerAt) -> Stated {
+fn agent(held: &AgentNamed) -> Stated {
     Stated::Text(held.written())
 }
 
@@ -125,10 +118,8 @@ const fn read(config: &Config, readable: Readable) -> Stated {
     Stated::Switch(!config.tuning.unread.holds(readable))
 }
 
-const EMBEDS: &str = "Another machine's sift-model that runs the embedding model, as token@host:port";
-const RANKS: &str = "Another machine's sift-model that runs the ranking model, as token@host:port";
-const READS: &str = "Another machine's sift-model that runs the reading model, as token@host:port";
-const VOUCHES: &str = "The certificate that vouches for that worker, a PEM file, in place of this machine's store";
+const HELPS: &str = "Another machine's `sift agent --listen` whose devices run the models too, as token@host:port";
+const VOUCHES: &str = "The certificate that vouches for that agent, a PEM file, in place of this machine's store";
 
 pub const TUNABLES: &[Tunable] = &[
     Tunable {
@@ -139,46 +130,11 @@ pub const TUNABLES: &[Tunable] = &[
         put: Put::Text(TextSlot::Package(|config| &mut config.model)),
     },
     Tunable {
-        table: "model",
-        key: "worker",
-        about: EMBEDS,
-        stated: |config| config.worker.as_ref().map(worker),
-        put: Put::Text(TextSlot::Worker(|config| &mut config.worker)),
-    },
-    Tunable {
-        table: "model",
-        key: "worker_certificate",
-        about: VOUCHES,
-        stated: |config| config.worker_certificate.as_deref().map(folder),
-        put: Put::Text(TextSlot::Folder(|config| &mut config.worker_certificate)),
-    },
-    Tunable {
-        table: "model",
-        key: "idle_minutes",
-        about: "Minutes without a call after which a loaded model leaves memory",
-        stated: |config| Some(minutes(config.tuning.model_idle)),
-        put: Put::Number(NumberSlot::Minutes(|config| &mut config.tuning.model_idle)),
-    },
-    Tunable {
         table: "ranker",
         key: "package",
         about: "The ranking model's package folder, or none; without it no model ranks what was found",
         stated: |config| config.ranker.written().map(folder),
         put: Put::Text(TextSlot::Package(|config| &mut config.ranker)),
-    },
-    Tunable {
-        table: "ranker",
-        key: "worker",
-        about: RANKS,
-        stated: |config| config.ranker_worker.as_ref().map(worker),
-        put: Put::Text(TextSlot::Worker(|config| &mut config.ranker_worker)),
-    },
-    Tunable {
-        table: "ranker",
-        key: "worker_certificate",
-        about: VOUCHES,
-        stated: |config| config.ranker_certificate.as_deref().map(folder),
-        put: Put::Text(TextSlot::Folder(|config| &mut config.ranker_certificate)),
     },
     Tunable {
         table: "reader",
@@ -188,18 +144,18 @@ pub const TUNABLES: &[Tunable] = &[
         put: Put::Text(TextSlot::Package(|config| &mut config.reader)),
     },
     Tunable {
-        table: "reader",
-        key: "worker",
-        about: READS,
-        stated: |config| config.reader_worker.as_ref().map(worker),
-        put: Put::Text(TextSlot::Worker(|config| &mut config.reader_worker)),
+        table: "agent",
+        key: "address",
+        about: HELPS,
+        stated: |config| config.agent.as_ref().map(agent),
+        put: Put::Text(TextSlot::Agent),
     },
     Tunable {
-        table: "reader",
-        key: "worker_certificate",
+        table: "agent",
+        key: "certificate",
         about: VOUCHES,
-        stated: |config| config.reader_certificate.as_deref().map(folder),
-        put: Put::Text(TextSlot::Folder(|config| &mut config.reader_certificate)),
+        stated: |config| config.agent_certificate.as_deref().map(folder),
+        put: Put::Text(TextSlot::Folder(|config| &mut config.agent_certificate)),
     },
     Tunable {
         table: "runtime",
@@ -211,16 +167,9 @@ pub const TUNABLES: &[Tunable] = &[
     Tunable {
         table: "runtime",
         key: "device",
-        about: "The route the models run on: tensorrt or rtx on an NVIDIA GPU, or cpu; `sift setup` sets it",
+        about: "The route the models take on this machine: tensorrt or rtx on an NVIDIA GPU, or cpu; `sift setup` sets it",
         stated: |config| config.route.map(|route| Stated::Text(route.word().to_owned())),
         put: Put::Text(TextSlot::Route),
-    },
-    Tunable {
-        table: "runtime",
-        key: "threads",
-        about: "The most threads each model takes on the processor, also for the pictures it prepares there for a GPU; none gives it one for each core",
-        stated: |config| config.threads.map(|threads| Stated::Number(u64::from(threads.get()))),
-        put: Put::Number(NumberSlot::Threads(|config| &mut config.threads)),
     },
     Tunable {
         table: "door",

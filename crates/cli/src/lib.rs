@@ -11,6 +11,7 @@ pub mod watching;
 pub mod engines;
 pub mod models;
 mod vacancy;
+mod agent;
 pub mod settle;
 pub mod setup;
 pub mod run;

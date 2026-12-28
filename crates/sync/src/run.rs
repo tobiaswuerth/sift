@@ -19,13 +19,13 @@ use crate::addresses::{Addresses, Owner};
 use crate::changes::Changes;
 use crate::claims::Claims;
 use crate::gaps::Gaps;
+use crate::lent::Lent;
 use crate::marks::Marks;
 use crate::merge::Fold;
 use crate::noting::{PageNotes, accounted};
 use crate::pass::Pass;
 use crate::placing::ToPlace;
 use crate::plan::{MOST_FOLDS, Plan, STEADY_FOLDS, THREADS_A_FOLD};
-use crate::promise::Promised;
 use crate::report::{Dropped, LongFile, MOST_NAMED, Shortfall, Skipped};
 use crate::resting::Resting;
 use crate::source::Source;
@@ -131,9 +131,7 @@ impl Run {
         let rederiving = before.manifest().lacking || before.parts().iter().any(|part| part.rules != RULES);
         let to_place = ToPlace::gathered(&before, collection.bulk())?;
         let rows: Vec<u64> = before.catalog().layers().iter().map(|layer| layer.rows()).collect();
-        let admitted = |promised: &Arc<dyn Promised<dyn Encoder>>| {
-            Arc::new(Pass::admit(&collection, promised, &before, plan.dimensions))
-        };
+        let admitted = |lent: &Lent<dyn Encoder>| Arc::new(Pass::admit(&collection, lent, &before, plan.dimensions));
         let encoding = plan.encoder.as_ref().map(admitted);
         Ok(Self {
             source,

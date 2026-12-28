@@ -96,7 +96,7 @@ pub(crate) fn failing_engine(rig: &Rig) -> Result<(Engine, Arc<Armed>), Box<dyn 
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&rig.clock);
     let files = Failing { inner: Disk::from(Arc::clone(&clock)), armed: Arc::clone(&armed) };
     let home = Home::new(&rig.home.folder, Arc::new(files), clock);
-    Ok((Engine::open(home, options(), Scripted::new(|_, _| Err(Fault::refused("never"))))?, armed))
+    Ok((Engine::open(home, options(rig), Scripted::new(|_, _| Err(Fault::refused("never"))))?, armed))
 }
 
 #[test]

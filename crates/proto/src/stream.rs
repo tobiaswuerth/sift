@@ -4,19 +4,19 @@ use sift_core::hash::checksum;
 use sift_core::num::wide;
 
 pub use crate::block::MOST_MESSAGE;
-use crate::message::Message;
+use crate::wired::Wired;
 
 const BYTES_IN_MIB: u64 = 1 << 20;
 
 const DAMAGED: &str = "a message arrived damaged";
 const CUT_OFF: &str = "a message was cut off";
 
-pub fn send(to: &mut dyn Write, message: &Message) -> io::Result<()> {
+pub fn send<M: Wired>(to: &mut dyn Write, message: &M) -> io::Result<()> {
     frame(to, message)?;
     to.flush()
 }
 
-pub fn frame(to: &mut dyn Write, message: &Message) -> io::Result<()> {
+pub fn frame<M: Wired>(to: &mut dyn Write, message: &M) -> io::Result<()> {
     let body = message.encode();
     if wide(body.len()) > MOST_MESSAGE {
         let said = format!("a message larger than {} cannot be sent: send it in parts", sized(MOST_MESSAGE));
@@ -27,11 +27,11 @@ pub fn frame(to: &mut dyn Write, message: &Message) -> io::Result<()> {
     to.write_all(&body)
 }
 
-pub fn receive(from: &mut dyn Read) -> io::Result<Option<Message>> {
+pub fn receive<M: Wired>(from: &mut dyn Read) -> io::Result<Option<M>> {
     receive_within(from, MOST_MESSAGE)
 }
 
-pub fn receive_within(from: &mut dyn Read, most: u64) -> io::Result<Option<Message>> {
+pub fn receive_within<M: Wired>(from: &mut dyn Read, most: u64) -> io::Result<Option<M>> {
     let mut length = [0_u8; 8];
     if !filled(from, &mut length)? {
         return Ok(None);
@@ -53,7 +53,7 @@ pub fn receive_within(from: &mut dyn Read, most: u64) -> io::Result<Option<Messa
     if checksum(&body) != u64::from_le_bytes(sum) {
         return Err(io::Error::new(io::ErrorKind::InvalidData, DAMAGED));
     }
-    Message::decode(&body)
+    M::decode(&body)
         .map(Some)
         .map_err(|cause| io::Error::new(io::ErrorKind::InvalidData, format!("{DAMAGED}: {cause}")))
 }

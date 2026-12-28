@@ -3,7 +3,6 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::help::{Stint, Unfinished};
-use sift_core::time::Deadline;
 use sift_sched::chain::{By, Chain, Emit, Spec, Step, Tally};
 use sift_sched::pool::{Job, Lost, Pool, Stuck, Task, Unended, alongside, spawned, threads};
 use sift_testkit::clock::{Still, until};
@@ -29,7 +28,7 @@ impl Living {
                 beginning.release();
                 held.closed_after(HOUR)
             });
-            asking.urgent(Deadline::never(), vec![job])
+            asking.urgent(vec![job])
         });
         began.closed_after(HOUR);
         Self { ending, asked }
@@ -190,7 +189,7 @@ fn of_two_chains_the_one_released_is_served_no_more_and_the_other_goes_on() -> T
 }
 
 #[test]
-fn a_thread_takes_the_job_with_the_nearest_deadline_first_and_of_one_request_the_first() -> Tested {
+fn a_thread_takes_the_job_of_the_request_that_came_first_and_of_one_request_the_first() -> Tested {
     let stored: Mutex<Option<Task>> = Mutex::new(None);
     let clock = Arc::new(Still::default());
     let keep = |_: String, work: Task| {
@@ -199,8 +198,8 @@ fn a_thread_takes_the_job_with_the_nearest_deadline_first_and_of_one_request_the
     };
     let pool = Arc::new(Pool::staffed(1, Arc::<Still>::clone(&clock), &keep)?);
     let (told, held) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Latch::default()));
-    let asking = |name: &'static str, span: Duration| {
-        let (pool, deadline) = (Arc::clone(&pool), Deadline::within(clock.as_ref(), span));
+    let asking = |name: &'static str| {
+        let pool = Arc::clone(&pool);
         let (blocking, waiting) = (Arc::clone(&told), Arc::clone(&held));
         let own: Job<()> = Box::new(move || {
             locked(&blocking).push(format!("{name} waits"));
@@ -211,18 +210,18 @@ fn a_thread_takes_the_job_with_the_nearest_deadline_first_and_of_one_request_the
             let job: Job<()> = Box::new(move || locked(&told).push(format!("{name} {part}")));
             job
         });
-        std::thread::spawn(move || pool.urgent(deadline, std::iter::once(own).chain(further).collect()))
+        std::thread::spawn(move || pool.urgent(std::iter::once(own).chain(further).collect()))
     };
-    let late = asking("late", HOUR * 2);
+    let first = asking("first");
     until(|| locked(&told).len() == 1);
-    let soon = asking("soon", HOUR);
+    let second = asking("second");
     until(|| locked(&told).len() == 2);
     let worker = spawned("sift-test-worker", locked(&stored).take().ok_or("a stored task")?)?;
     until(|| locked(&told).len() == 6);
     held.release();
-    assert_eq!(late.join().ok(), Some(vec![Ok(()); 3]));
-    assert_eq!(soon.join().ok(), Some(vec![Ok(()); 3]));
-    assert_eq!(*locked(&told), ["late waits", "soon waits", "soon one", "soon two", "late one", "late two"]);
+    assert_eq!(first.join().ok(), Some(vec![Ok(()); 3]));
+    assert_eq!(second.join().ok(), Some(vec![Ok(()); 3]));
+    assert_eq!(*locked(&told), ["first waits", "second waits", "first one", "first two", "second one", "second two"]);
     pool.close()?;
     worker.join().map_err(|_error| "the worker unwound")?;
     Ok(())

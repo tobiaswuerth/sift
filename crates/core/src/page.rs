@@ -9,6 +9,12 @@ const CAUSE_FIGURE: u8 = 4;
 const TASK_PAGE: u8 = 0;
 const TASK_FIGURE: u8 = 1;
 
+const DECODED_TEXT: u8 = 0;
+const DECODED_TABLE: u8 = 1;
+const DECODED_FORMULA: u8 = 2;
+const DECODED_CHART: u8 = 3;
+const DECODED_PICTURE: u8 = 4;
+
 const END_WHOLE: u8 = 0;
 const END_AT_BOUND: u8 = 1;
 const END_IN_LOOP: u8 = 2;
@@ -59,6 +65,15 @@ pub struct PageToRead {
 pub enum PageTask {
     Page,
     Figure,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DecoderTask {
+    Text,
+    Table,
+    Formula,
+    Chart,
+    Picture,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,6 +185,30 @@ impl PageTask {
 
     pub fn of(tag: u8) -> Result<Self, Damaged> {
         named(&TASKS, Self::tag, tag)
+    }
+}
+
+impl DecoderTask {
+    #[must_use]
+    pub const fn tag(self) -> u8 {
+        match self {
+            Self::Text => DECODED_TEXT,
+            Self::Table => DECODED_TABLE,
+            Self::Formula => DECODED_FORMULA,
+            Self::Chart => DECODED_CHART,
+            Self::Picture => DECODED_PICTURE,
+        }
+    }
+
+    pub const fn of(tag: u8) -> Result<Self, Damaged> {
+        match tag {
+            DECODED_TEXT => Ok(Self::Text),
+            DECODED_TABLE => Ok(Self::Table),
+            DECODED_FORMULA => Ok(Self::Formula),
+            DECODED_CHART => Ok(Self::Chart),
+            DECODED_PICTURE => Ok(Self::Picture),
+            _ => Err(Damaged),
+        }
     }
 }
 

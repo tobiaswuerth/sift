@@ -1,11 +1,9 @@
-use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::num::{far, thin};
 use sift_core::time::Clock;
-use sift_engine::config::{Config, ModelChoice, Origin, Remote, Secret, WorkerAt};
+use sift_engine::config::{AgentNamed, Config, ModelChoice, Origin, Remote, Secret};
 use sift_engine::door::{DOOR, announce, found};
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, Home};
@@ -43,6 +41,9 @@ const PIECES: &[&str] = &[
     "[collections.notes]",
     "[[collections]]",
     "package",
+    "[agent]",
+    "address",
+    "certificate",
     "worker",
     "idle_minutes",
     "memory_mib",
@@ -66,9 +67,9 @@ const PIECES: &[&str] = &[
 
 const BASES: &[&str] = &[
     "",
-    "[model]\npackage = \"m\"\nworker = \"t@h:1\"\nidle_minutes = 3\n[door]\nlisten = \"0.0.0.0:1\"\n",
+    "[model]\npackage = \"m\"\n[agent]\naddress = \"t@h:1\"\ncertificate = \"c.pem\"\n[door]\nlisten = \"0.0.0.0:1\"\n",
     "[collections.notes]\nfolder = \"data\"\n[collections.team]\nremote = \"h:1\"\ntoken = \"t\"\n",
-    "# mine\n[reading]\npdf = false\nmemory_mib = 128\n[runtime]\ndevice = \"cpu\"\n",
+    "# mine\n[reading]\npdf = false\nmemory_mib = 128\n[runtime]\nlibrary = \"lib\"\ndevice = \"cpu\"\n",
     "model = { package = \"m\" }\ncollections = { a = { folder = \"x\" } }\n",
     "reading.word = false\n[collections]\na = { folder = \"x\" }\n",
 ];
@@ -91,7 +92,6 @@ const MOST_MINUTES: u64 = 24 * 60;
 const MOST_SECONDS: u64 = 60 * 60;
 const LEAST_MIB: u64 = 64;
 const MOST_MIB: u64 = 64 << 10;
-const MOST_THREADS: u64 = 1_024;
 
 fn at(seeded: &mut Seeded, bound: usize) -> usize {
     usize::try_from(seeded.below(u64::try_from(bound).unwrap_or(1))).unwrap_or(0)
@@ -137,8 +137,8 @@ fn folder(seeded: &mut Seeded) -> Option<PathBuf> {
     chosen(seeded, |seeded| PathBuf::from(picked(seeded, TEXTS)))
 }
 
-fn worker(seeded: &mut Seeded) -> Option<WorkerAt> {
-    chosen(seeded, |seeded| WorkerAt { token: Secret::new(picked(seeded, TEXTS)), address: picked(seeded, TEXTS) })
+fn agent_named(seeded: &mut Seeded) -> Option<AgentNamed> {
+    chosen(seeded, |seeded| AgentNamed { token: Secret::new(picked(seeded, TEXTS)), address: picked(seeded, TEXTS) })
 }
 
 fn origin(seeded: &mut Seeded) -> Origin {
@@ -165,7 +165,6 @@ fn route(seeded: &mut Seeded) -> ModelRoute {
 fn tuning(seeded: &mut Seeded) -> Tuning {
     let mut tuning = Tuning::default();
     if seeded.below(2) == 0 {
-        tuning.model_idle = Duration::from_mins(seeded.below(MOST_MINUTES).saturating_add(1));
         tuning.engine_idle = Duration::from_mins(seeded.below(MOST_MINUTES).saturating_add(1));
         tuning.file_patience = Duration::from_secs(seeded.below(MOST_SECONDS).saturating_add(1));
         tuning.convert_memory =
@@ -182,17 +181,18 @@ fn tuning(seeded: &mut Seeded) -> Tuning {
 fn generated(seeded: &mut Seeded) -> Config {
     let mut config = Config {
         model: choice(seeded),
-        worker: worker(seeded),
+        agent: agent_named(seeded),
         ranker: choice(seeded),
-        ranker_worker: worker(seeded),
-        reader_worker: worker(seeded),
+        reader: choice(seeded),
         listen: chosen(seeded, |seeded| picked(seeded, TEXTS)),
         runtime: folder(seeded),
         route: chosen(seeded, route),
-        threads: chosen(seeded, |seeded| NonZeroU32::MIN.saturating_add(thin(far(seeded.below(MOST_THREADS))))),
         tuning: tuning(seeded),
         ..Config::default()
     };
+    if config.agent.is_some() {
+        config.agent_certificate = folder(seeded);
+    }
     for _ in 0..seeded.below(4) {
         let name = picked(seeded, NAMES);
         config.collections.insert(name, origin(seeded));

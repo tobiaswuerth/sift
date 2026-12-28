@@ -9,15 +9,14 @@ use sift_core::hash::ContentHash;
 use sift_core::held::{awaited, locked};
 use sift_core::time::Clock;
 use sift_core::time::Deadline;
-use sift_encode::worker::Program;
+use sift_encode::{Reached, WorkerFault};
 use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
 use sift_engine::changes;
-use sift_engine::config::WorkerAt;
-use sift_engine::config::{Config, ModelChoice, Origin};
+use sift_engine::config::{AgentNamed, Config, ModelChoice, Origin};
 use sift_engine::engine::{Engine, Options};
-use sift_engine::far::Far;
+use sift_engine::far::{CallWait, Far};
 use sift_engine::home::Home;
-use sift_engine::launcher::start_reader;
+use sift_engine::models::OwnAgent;
 use sift_engine::reply::{Described, Documents, ModelStatus, Reply, Status, Synced};
 use sift_engine::starter::{Starter, threaded};
 use sift_model::package::{Package, Trust};
@@ -25,20 +24,39 @@ use sift_sched::pool::{Naps, Task};
 use sift_search::answer::Answer;
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
-use sift_testkit::programs::{CONVERT_WORKER, MODEL_WORKER};
+use sift_testkit::encoder::FAKE_WIDTH;
+use sift_testkit::programs::CONVERT_WORKER;
 use sift_testkit::tiny::{TinyModel, packaged};
 use sift_testkit::vouched::papers_in;
+use sift_testkit::worker::Serving;
 
 pub(crate) type Tested = Result<(), Box<dyn Error>>;
 
 pub(crate) const PATIENCE: Duration = Duration::from_secs(30);
 pub(crate) const NOW: Duration = Duration::from_secs(2_000_000_000);
 
+fn widened(folder: &Path) -> Result<(), Box<dyn Error>> {
+    let recipe = folder.join("package.json");
+    let written = fs::read_to_string(&recipe)?;
+    let wide = written.replace("\"width\":16,", &format!("\"width\":{FAKE_WIDTH},"));
+    if wide == written {
+        return Err("the tiny model states a width of 16".into());
+    }
+    Ok(fs::write(recipe, wide)?)
+}
+
 pub(crate) struct Rig {
     pub(crate) dir: tempfile::TempDir,
     pub(crate) clock: Arc<Still>,
     pub(crate) home: Home,
     built: Mutex<Option<PathBuf>>,
+    plugged: Mutex<Plugged>,
+}
+
+#[derive(Default)]
+struct Plugged {
+    hosted: Option<(OwnAgent, Arc<dyn Clock>)>,
+    named: Option<Arc<dyn Clock>>,
 }
 
 impl Rig {
@@ -47,7 +65,7 @@ impl Rig {
         let clock = Arc::new(Still::default());
         let shared: Arc<dyn Clock> = Arc::<Still>::clone(&clock);
         let home = Home::new(&dir.path().join("home"), Arc::new(Disk::from(Arc::clone(&shared))), shared);
-        Ok(Self { dir, clock, home, built: Mutex::new(None) })
+        Ok(Self { dir, clock, home, built: Mutex::new(None), plugged: Mutex::default() })
     }
 
     pub(crate) fn folder(&self, name: &str, files: &[(&str, &str)]) -> Result<PathBuf, Box<dyn Error>> {
@@ -85,7 +103,9 @@ impl Rig {
         self.configure(|config| {
             config.model = ModelChoice::Package(folder.clone());
         })?;
-        self.name_of(&folder)
+        let name = self.name_of(&folder)?;
+        widened(&folder)?;
+        Ok(name)
     }
 
     pub(crate) fn name_of(&self, folder: &Path) -> Result<ContentHash, Box<dyn Error>> {
@@ -99,33 +119,68 @@ impl Rig {
             let _hash = self.model()?;
         }
         let folder = locked(&self.built).clone().ok_or("a model package was built first")?;
-        let (worker, certificate) = (WorkerAt::parse(written)?, papers_in(self.dir.path())?.certificate);
+        let (agent, certificate) = (AgentNamed::parse(written)?, papers_in(self.dir.path())?.certificate);
+        locked(&self.plugged).named = None;
         self.configure(|config| {
             config.model = ModelChoice::Package(folder);
-            (config.worker, config.worker_certificate) = (Some(worker), Some(certificate));
+            (config.agent, config.agent_certificate) = (Some(agent), Some(certificate));
         })
     }
 
     pub(crate) fn engine(&self) -> Result<Engine, Box<dyn Error>> {
-        Ok(Engine::open(self.home.clone(), options(), Arc::new(Unplugged))?)
+        self.engine_with(Arc::new(Unplugged))
     }
 
     pub(crate) fn engine_with(&self, far: Arc<dyn Far>) -> Result<Engine, Box<dyn Error>> {
-        Ok(Engine::open(self.home.clone(), options(), far)?)
+        Ok(Engine::open(self.home.clone(), options(self), far)?)
     }
 }
 
-pub(crate) fn options() -> Options {
-    let program = Program::new(PathBuf::from("a-worker-program-that-does-not-exist"));
+pub(crate) const NO_OWN_AGENT: &str = "a test gives the engine no agent of its own";
+
+fn no_agent() -> OwnAgent {
+    Arc::new(|| Err(WorkerFault::Unreachable(NO_OWN_AGENT.to_owned())))
+}
+
+fn agent_of(served: &Serving) -> OwnAgent {
+    let site = served.site("this machine");
+    Arc::new(move || -> Result<Reached, WorkerFault> { (site.join)() })
+}
+
+pub(crate) fn host(rig: &Rig, served: &Serving) {
+    locked(&rig.plugged).hosted = Some((agent_of(served), served.pulse()));
+}
+
+pub(crate) fn unhost(rig: &Rig) {
+    locked(&rig.plugged).hosted = None;
+}
+
+pub(crate) fn follow(rig: &Rig, served: &Serving) {
+    locked(&rig.plugged).named = Some(served.pulse());
+}
+
+pub(crate) fn served_by(rig: &Rig, served: &Serving) -> Result<(), Box<dyn Error>> {
+    rig.serve(&format!("tok@{}", served.address))?;
+    follow(rig, served);
+    Ok(())
+}
+
+pub(crate) fn options(rig: &Rig) -> Options {
+    let plugged = locked(&rig.plugged);
+    let still: Arc<dyn Clock> = Arc::<Still>::clone(&rig.clock);
+    let (agent, hosted) = match &plugged.hosted {
+        Some((agent, pulse)) => (Arc::clone(agent), Some(pulse)),
+        None => (no_agent(), None),
+    };
+    let pulse = hosted.or(plugged.named.as_ref()).map_or(still, Arc::clone);
     Options {
-        program,
+        agent,
         converter: PathBuf::from("a-converter-that-does-not-exist"),
-        deadline: PATIENCE,
         threads: 2,
         starter: threaded(),
-        launcher: Arc::new(start_reader),
         calendar: Arc::new(|| NOW),
         naps: Naps::default(),
+        pulse,
     }
 }
 
@@ -133,19 +188,8 @@ pub(crate) fn converter_program() -> Result<PathBuf, Box<dyn Error>> {
     Ok(CONVERT_WORKER.found()?)
 }
 
-pub(crate) fn worker_program() -> Result<Program, Box<dyn Error>> {
-    Ok(Program::new(MODEL_WORKER.found()?))
-}
-
-pub(crate) fn runtime_folder() -> Result<PathBuf, Box<dyn Error>> {
-    let Some(library) = sift_testkit::runtime::library() else {
-        return Err("ORT_DYLIB_PATH names no runtime: run `cargo xtask gate tools`".into());
-    };
-    Ok(library.parent().map_or_else(|| PathBuf::from("."), Path::to_path_buf))
-}
-
 pub(crate) fn timing_options(rig: &Rig, span: Duration) -> Options {
-    let mut chosen = options();
+    let mut chosen = options(rig);
     let clock = Arc::clone(&rig.clock);
     let standard = threaded();
     chosen.starter = Arc::new(move |name, work| {
@@ -177,8 +221,8 @@ impl Gate {
     }
 }
 
-pub(crate) fn gated_options(gate: Arc<Gate>, gated: usize) -> Options {
-    let mut chosen = options();
+pub(crate) fn gated_options(rig: &Rig, gate: Arc<Gate>, gated: usize) -> Options {
+    let mut chosen = options(rig);
     let standard = threaded();
     let count = Arc::new(AtomicUsize::new(0));
     chosen.starter = Arc::new(move |name, work| {
@@ -231,7 +275,7 @@ impl Far for Unplugged {
         &self,
         remote: &sift_engine::config::Remote,
         _call: &Call,
-        _patience: Duration,
+        _wait: CallWait,
     ) -> Result<Reply, sift_engine::fault::Fault> {
         Err(sift_engine::fault::Fault::Unreachable(format!("no engine listens at {}", remote.address)))
     }
@@ -249,7 +293,6 @@ pub(crate) fn searched(queries: &[&str], collections: &[&str], size: usize) -> S
         size,
         compact: false,
         fields: Vec::new(),
-        deadline: None,
         timed: false,
     }
 }
@@ -312,11 +355,6 @@ pub(crate) fn modelled(engine: &Engine, wanted: impl Fn(&ModelStatus) -> bool) {
 
 pub(crate) fn abandoned(engine: Arc<Engine>) {
     drop(std::thread::spawn(move || drop(engine)));
-}
-
-pub(crate) fn resting(engine: &Arc<Engine>) {
-    let engine = Arc::clone(engine);
-    drop(std::thread::spawn(move || engine.rest()));
 }
 
 pub(crate) fn refusing(prefix: &'static str) -> Starter {

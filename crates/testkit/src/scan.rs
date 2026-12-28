@@ -1,42 +1,23 @@
 use std::error::Error;
 use std::fs;
 use std::path::Path;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
-use sift_encode::worker::Program;
-use sift_encode::{PageReader, WorkerFault, WorkerPatience};
-use sift_model::reading_folder::ReadingFolder;
-use sift_proto::reading::{ReadingPlaces, SCAN_LONGEST};
 use sift_store::files::Files;
 
 use crate::reader::{ReaderFake, pictured};
 
-const SCAN_SIDE: usize = 3;
+const SCAN_SIDE: usize = 4;
 const SCAN_PIXEL_BYTES: usize = 3;
 const HEAD_BYTES: u32 = 54;
 const DESCRIBED_BYTES: u32 = 40;
 const BITMAP_ROW_STEP: usize = 4;
 const HALVED_SIDE: usize = 32;
 const PIXEL_BITS: u16 = 24;
-const ONE_PLACE: ReadingPlaces = ReadingPlaces { count: 1, longest: SCAN_LONGEST };
+const ONE_PLACE: usize = 1;
 
 #[must_use]
 pub fn one_by_one() -> ReaderFake {
     ReaderFake::with(ONE_PLACE)
-}
-
-pub fn started(
-    fake: Arc<ReaderFake>,
-    count: Arc<AtomicUsize>,
-) -> impl Fn(&Program, &ReadingFolder, &WorkerPatience) -> Result<Arc<dyn PageReader>, WorkerFault> + Send + Sync {
-    move |_, model, patience| {
-        count.fetch_add(1, Ordering::SeqCst);
-        fake.become_model(model.name());
-        let worker = fake.worker(patience).map_err(|error| WorkerFault::Ended(error.to_string()))?;
-        let reader: Arc<dyn PageReader> = Arc::new(worker);
-        Ok(reader)
-    }
 }
 
 pub fn copy_folder(files: &dyn Files, folder: &Path) -> Result<(), Box<dyn Error>> {

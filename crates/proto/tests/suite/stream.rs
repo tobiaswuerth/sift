@@ -1,8 +1,11 @@
 use std::io::{self, ErrorKind, Write};
 
 use sift_core::hash::checksum;
-use sift_proto::message::{Message, Ticket};
+use sift_proto::converting::{Message, Sent, Ticket};
+use sift_proto::inside::ReadTerms;
 use sift_proto::stream::{MOST_MESSAGE, receive, receive_within, send};
+use sift_proto::wired::Wired;
+use sift_proto::worker::WorkerOrder;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -12,7 +15,12 @@ fn framed(body: &[u8], sum: u64) -> Vec<u8> {
 }
 
 fn sample() -> Message {
-    Message::Encode { call: Ticket { id: 4, urgent: true, budget_ms: 9 }, rows: vec![vec![1, 2, 3], Vec::new()] }
+    Message::Convert {
+        call: Ticket { id: 4, urgent: true, budget_ms: 9 },
+        name: "note.log".to_owned(),
+        sent: Sent::Bytes(vec![1, 2, 3]),
+        terms: ReadTerms::default(),
+    }
 }
 
 fn sent(message: &Message) -> Result<Vec<u8>, io::Error> {
@@ -23,7 +31,7 @@ fn sent(message: &Message) -> Result<Vec<u8>, io::Error> {
 
 fn failure(wire: &[u8]) -> Result<io::Error, Box<dyn std::error::Error>> {
     let mut from = wire;
-    match receive(&mut from) {
+    match receive::<Message>(&mut from) {
         Err(error) => Ok(error),
         Ok(_) => Err("the stream was accepted".into()),
     }
@@ -54,15 +62,15 @@ fn messages_sent_over_a_stream_arrive_in_order_and_a_clean_end_gives_none() -> T
     for message in &messages {
         assert_eq!(receive(&mut from)?.as_ref(), Some(message));
     }
-    assert_eq!(receive(&mut from)?, None);
-    assert_eq!(receive(&mut from)?, None);
+    assert_eq!(receive::<Message>(&mut from)?, None);
+    assert_eq!(receive::<Message>(&mut from)?, None);
     Ok(())
 }
 
 #[test]
 fn an_empty_stream_ends_cleanly() -> Tested {
     let mut from: &[u8] = &[];
-    assert_eq!(receive(&mut from)?, None);
+    assert_eq!(receive::<Message>(&mut from)?, None);
     Ok(())
 }
 
@@ -152,7 +160,7 @@ impl io::Read for Lying {
 
 #[test]
 fn a_reader_claiming_more_bytes_than_it_was_given_is_refused() {
-    let error = receive(&mut Lying).err().map(|error| (error.kind(), error.to_string()));
+    let error = receive::<Message>(&mut Lying).err().map(|error| (error.kind(), error.to_string()));
     assert_eq!(error, Some((ErrorKind::InvalidData, "a reader reported more bytes than it was given".to_owned())));
 }
 
@@ -230,7 +238,7 @@ impl io::Read for FailsOnce<'_> {
 fn a_read_that_fails_for_a_reason_other_than_an_interruption_is_not_retried() -> Tested {
     let wire = sent(&sample())?;
     let mut from = FailsOnce { failed: false, rest: &wire };
-    let error = receive(&mut from).err().ok_or("the failure was swallowed")?;
+    let error = receive::<Message>(&mut from).err().ok_or("the failure was swallowed")?;
     assert_eq!(error.kind(), ErrorKind::ConnectionReset);
     Ok(())
 }
@@ -241,11 +249,26 @@ fn a_frame_longer_than_the_callers_own_limit_is_refused_before_its_body_is_read(
     let body = u64::try_from(wire.len())? - 16;
     assert_eq!(receive_within(&mut wire.as_slice(), body)?, Some(sample()));
     let mut from = wire.as_slice();
-    let refused = receive_within(&mut from, body - 1).err().ok_or("the frame was accepted")?;
+    let refused = receive_within::<Message>(&mut from, body - 1).err().ok_or("the frame was accepted")?;
     assert_eq!(refused.kind(), ErrorKind::InvalidData);
     assert_eq!(from.len(), wire.len() - 16);
     let announced = [5000_u64.to_le_bytes(), [0; 8]].concat();
-    let small = receive_within(&mut announced.as_slice(), 4 << 10).err().ok_or("the frame was accepted")?;
+    let small = receive_within::<Message>(&mut announced.as_slice(), 4 << 10).err().ok_or("the frame was accepted")?;
     assert_eq!(small.to_string(), "a message larger than 4 KiB was announced");
+    Ok(())
+}
+
+#[test]
+fn an_order_to_a_worker_crosses_a_stream_as_it_was_sent() -> Tested {
+    let orders = [WorkerOrder::Hello { version: 12 }, WorkerOrder::Turn { model: 3 }, WorkerOrder::Bye];
+    let mut wire = Vec::new();
+    for order in &orders {
+        send(&mut wire, order)?;
+    }
+    let mut from = wire.as_slice();
+    for order in &orders {
+        assert_eq!(receive::<WorkerOrder>(&mut from)?.as_ref(), Some(order));
+    }
+    assert_eq!(receive::<WorkerOrder>(&mut from)?, None);
     Ok(())
 }

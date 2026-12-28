@@ -19,7 +19,7 @@ fn a_home_with_an_earlier_configuration_is_refused_with_the_advice_and_nothing_i
          again under its old name and source with `sift add NAME FOLDER`; no store has been erased",
         rig.home.folder.display()
     ));
-    let opened = Engine::open(rig.home.clone(), options(), Arc::new(Unplugged));
+    let opened = Engine::open(rig.home.clone(), options(&rig), Arc::new(Unplugged));
     assert_eq!(opened.err(), Some(advice.clone()));
     assert_eq!(change(&rig.home, |_| Ok(())), Err(advice.clone()));
     assert_eq!(rig.home.read(), Err(advice.clone()));

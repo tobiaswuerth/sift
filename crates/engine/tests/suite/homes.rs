@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_core::time::{Clock, Moment};
 use sift_engine::call::Wait;
 use sift_engine::changes::change;
-use sift_engine::config::{Config, ModelChoice, Origin, Remote, Secret, WorkerAt};
+use sift_engine::config::{AgentNamed, Config, ModelChoice, Origin, Remote, Secret};
 use sift_engine::door::confide;
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, Home, stored_source};
@@ -23,14 +23,10 @@ use crate::settings::placed;
 fn full() -> Result<Config, Fault> {
     let mut config = Config {
         model: ModelChoice::Package(PathBuf::from("models/small")),
-        worker: Some(WorkerAt::parse("tok@127.0.0.1:4000")?),
-        worker_certificate: Some(PathBuf::from("papers/model.pem")),
+        agent: Some(AgentNamed::parse("tok@127.0.0.1:4000")?),
+        agent_certificate: Some(PathBuf::from("papers/agent.pem")),
         ranker: ModelChoice::Package(PathBuf::from("models/ranker")),
-        ranker_worker: Some(WorkerAt::parse("rank-tok@127.0.0.1:4001")?),
-        ranker_certificate: Some(PathBuf::from("papers/ranker.pem")),
         reader: ModelChoice::Package(PathBuf::from("models/reader")),
-        reader_worker: Some(WorkerAt::parse("read-tok@127.0.0.1:4002")?),
-        reader_certificate: Some(PathBuf::from("papers/reader.pem")),
         listen: Some("0.0.0.0:7000".to_owned()),
         runtime: Some(PathBuf::from("runtime")),
         route: Some(sift_model::libraries::ModelRoute::Cpu),
@@ -311,13 +307,17 @@ fn retargeting_a_missing_remote_or_badly_named_collection_is_refused() -> Tested
 }
 
 #[test]
-fn a_configuration_without_a_ranker_worker_reads_as_none_and_one_with_it_reads_it() -> Tested {
+fn a_configuration_without_an_agent_reads_as_none_and_one_with_it_reads_it_and_its_certificate() -> Tested {
     let rig = Rig::new()?;
     placed(&rig, "[ranker]\npackage = \"r\"\n")?;
-    assert_eq!(rig.home.read()?.ranker_worker, None);
-    placed(&rig, "[ranker]\npackage = \"r\"\nworker = \"t@h:1\"\n")?;
-    assert_eq!(rig.home.read()?.ranker_worker, Some(WorkerAt::parse("t@h:1")?));
-    assert_refused(&[(b"[ranker]\npackage = \"r\"\nworker = \"\"\n", "`ranker.worker` must not be empty")])
+    let plain = rig.home.read()?;
+    assert_eq!((plain.agent, plain.agent_certificate), (None, None));
+    placed(&rig, "[agent]\naddress = \"t@h:1\"\n")?;
+    let named = rig.home.read()?;
+    assert_eq!((named.agent, named.agent_certificate), (Some(AgentNamed::parse("t@h:1")?), None));
+    placed(&rig, "[agent]\naddress = \"t@h:1\"\ncertificate = \"agent.pem\"\n")?;
+    assert_eq!(rig.home.read()?.agent_certificate, Some(PathBuf::from("agent.pem")));
+    Ok(())
 }
 
 #[test]

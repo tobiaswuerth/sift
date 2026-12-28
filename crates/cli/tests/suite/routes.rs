@@ -226,18 +226,18 @@ fn libraries_that_were_brought_are_used_also_where_an_older_folder_cannot_be_era
 fn a_model_that_runs_on_a_slower_route_than_the_one_set_is_told_with_the_reason_and_not_called_ready() -> Tested {
     let mut scene = with(SMALL)?;
     scene.loading = |_| {
-        let note = Some("set to rtx, runs on cpu: the library is damaged".to_owned());
-        let model = ModelStatus::Ready { device: "cpu".to_owned(), note };
+        let note = Some("Harbour RTX could not load it: the library is damaged".to_owned());
+        let model = ModelStatus::Ready { device: "the processor".to_owned(), note };
         Ok(Reply::Loaded(Models { model, ranker: ModelStatus::Unset }))
     };
     let seen = scene.run(&on(Hardware::Gpu), Some("\n"));
-    let why = "set to rtx, runs on cpu: the library is damaged";
-    let start = json!({"step": "start", "package": "tiny-offered", "device": "cpu", "state": "done",
+    let why = "Harbour RTX could not load it: the library is damaged";
+    let start = json!({"step": "start", "package": "tiny-offered", "device": "the processor", "state": "done",
         "elapsed_ms": 0, "why": why});
     assert_eq!(at_step(&seen.told, "start")?, start);
     assert_eq!(last(&seen.told)?, json!({"step": "ready", "ready": false, "missing": ["rtx"], "next": null}));
-    let advice = "  tiny-offered runs on the processor: set to rtx, runs on cpu: the library is damaged\n\n\
-                  5 of 5  sift is not whole yet\n  It is set to rtx and runs on cpu, as the line above says why. Mend \
+    let advice = "  tiny-offered runs on the processor: Harbour RTX could not load it: the library is damaged\n\n\
+                  5 of 5  sift is not whole yet\n  It is set to rtx and runs on the processor, as the line above says why. Mend \
                   that and run `sift setup --verify` again, or stay with what runs: `sift setup --device cpu`\n";
     assert!(seen.said.ends_with(advice), "{}", seen.said);
     let verified = scene.run(&verifying(on(Hardware::Gpu)), Some("\n"));

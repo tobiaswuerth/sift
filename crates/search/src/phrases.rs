@@ -14,15 +14,11 @@ pub(crate) fn barred_outside(
     part: &Part,
     phrases: &[Vec<String>],
     barred: &mut RowSet,
-    late: &mut dyn FnMut() -> bool,
-) -> Result<Option<u32>, Failure> {
+) -> Result<u32, Failure> {
     let opened = &part.opened;
     let words: BTreeSet<&String> = phrases.iter().flatten().collect();
     let mut allowed: Option<Vec<u32>> = None;
     for word in words {
-        if allowed.is_some() && late() {
-            return Ok(None);
-        }
         let rows: Vec<u32> = opened.words.list(io, word)?.iter().flat_map(List::rows).collect();
         allowed = Some(match allowed {
             None => rows.into_iter().filter(|row| !barred.contains(*row)).collect(),
@@ -36,7 +32,7 @@ pub(crate) fn barred_outside(
             barred.insert(row);
         }
     }
-    Ok(Some(u32::try_from(allowed.len()).unwrap_or(u32::MAX)))
+    Ok(u32::try_from(allowed.len()).unwrap_or(u32::MAX))
 }
 
 pub(crate) struct Quotes<'a> {
@@ -46,36 +42,17 @@ pub(crate) struct Quotes<'a> {
     pub(crate) most: usize,
 }
 
-pub(crate) struct Checked {
-    pub(crate) found: Vec<Found>,
-    pub(crate) whole: bool,
-}
-
-pub(crate) fn checked(
-    quotes: &Quotes<'_>,
-    found: Vec<Found>,
-    late: &mut dyn FnMut() -> bool,
-) -> Result<Checked, Failure> {
-    let mut checked = Checked { found: Vec::new(), whole: true };
+pub(crate) fn checked(quotes: &Quotes<'_>, found: Vec<Found>) -> Result<Vec<Found>, Failure> {
+    let mut kept = Vec::new();
     for row in found {
-        if checked.found.len() >= quotes.most {
+        if kept.len() >= quotes.most {
             break;
         }
-        if late() {
-            checked.whole = false;
-            break;
-        }
-        match held(quotes, row.row) {
-            Ok(true) => checked.found.push(row),
-            Ok(false) => {}
-            Err(Failure::Late(_)) => {
-                checked.whole = false;
-                break;
-            }
-            Err(failure) => return Err(failure),
+        if held(quotes, row.row)? {
+            kept.push(row);
         }
     }
-    Ok(checked)
+    Ok(kept)
 }
 
 fn all_held(spellings: &[Vec<String>], phrases: &[Vec<String>]) -> bool {

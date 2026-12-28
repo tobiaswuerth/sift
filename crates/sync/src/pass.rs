@@ -1,20 +1,24 @@
 use std::collections::BTreeMap;
 use std::fmt;
-use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+
 use std::time::Duration;
 
+use sift_core::hash::checksum;
 use sift_core::held::locked;
-use sift_encode::{Encoder, WorkerFault};
+use sift_core::num::real;
+use sift_core::time::Moment;
+use sift_encode::{Encoder, WorkOwed, WorkerFault};
 use sift_index::blanks::blank;
 use sift_index::collection::Collection;
 use sift_index::snapshot::Snapshot;
 use sift_index::vectors::code;
 use sift_store::failure::Failure;
 
+use crate::lent::Lent;
 use crate::naming::VectorlessNotes;
 use crate::numberless::{MOST_NUMBERLESS, Numberless};
-use crate::promise::{Lent, Loan, Promised};
 
 const ANOTHER_MODEL: &str = "its vectors come from another model: set that model again, or build the collection anew with `sift stop`, `sift remove` and `sift add`";
 
@@ -25,9 +29,57 @@ pub(crate) fn directed(vector: &[f32], width: usize) -> Option<Vec<u8>> {
 
 pub(crate) type Encoded = BTreeMap<u64, BTreeMap<u32, Vec<u8>>>;
 
+#[derive(Default)]
+struct RowsQueued {
+    rows: u64,
+    tokens: u64,
+    since: Option<Moment>,
+}
+
+pub(crate) struct WorkTally {
+    waiting: Mutex<RowsQueued>,
+    by: u64,
+}
+
+impl WorkTally {
+    pub(crate) fn queue(&self, tokens: u64, now: Moment) {
+        let mut waiting = locked(&self.waiting);
+        waiting.rows = waiting.rows.saturating_add(1);
+        waiting.tokens = waiting.tokens.saturating_add(tokens);
+        waiting.since.get_or_insert(now);
+    }
+
+    pub(crate) fn lease(&self, rows: u64, tokens: u64) {
+        let mut waiting = locked(&self.waiting);
+        waiting.rows = waiting.rows.saturating_sub(rows);
+        waiting.tokens = waiting.tokens.saturating_sub(tokens);
+        if waiting.rows == 0 {
+            waiting.since = None;
+        }
+    }
+
+    pub(crate) fn owed(&self, now: Moment) -> WorkOwed {
+        let waiting = locked(&self.waiting);
+        let worth = real(waiting.rows);
+        WorkOwed {
+            units: waiting.tokens,
+            worth,
+            head: if waiting.tokens == 0 { 0.0 } else { worth / real(waiting.tokens) },
+            waited: waiting.since.map_or(Duration::ZERO, |since| now.since(since)),
+            by: self.by,
+        }
+    }
+
+    pub(crate) fn settled(&self) -> WorkOwed {
+        WorkOwed { by: self.by, ..WorkOwed::default() }
+    }
+}
+
 pub(crate) struct Pass {
     pub(crate) collection: Arc<Collection>,
-    pub(crate) loan: Loan<dyn Encoder>,
+    lent: Lent<dyn Encoder>,
+    armed: AtomicBool,
+    pub(crate) tally: WorkTally,
     pub(crate) donors: Arc<Snapshot>,
     pub(crate) done: Mutex<Encoded>,
     pub(crate) numberless: Mutex<Numberless>,
@@ -74,7 +126,6 @@ pub enum Stopped {
     Store(Failure),
     Broken(String),
     Tried { fault: WorkerFault, tries: u32 },
-    Restless { fault: WorkerFault, ends: u64, batches: u64 },
     Numberless,
 }
 
@@ -95,26 +146,30 @@ impl fmt::Display for Stopped {
                 "the model failed on the same batch {tries} times, though it was started anew in between: what is encoded is \
                  kept and the next sync goes on from there ({fault})"
             ),
-            Self::Restless { fault, ends, batches } => write!(
-                shown,
-                "the model ended {ends} times within {batches} batches, though none of them failed for good: something is \
-                 wrong with the model or with what it runs on; what is encoded is kept and the next sync goes on from \
-                 there ({fault})"
-            ),
         }
     }
+}
+
+pub(crate) fn kept_width(dimensions: Option<u32>, encoder: &dyn Encoder) -> u32 {
+    let model = encoder.told().width;
+    dimensions.map_or(model, |asked| asked.min(model))
 }
 
 impl Pass {
     pub(crate) fn admit(
         collection: &Arc<Collection>,
-        promised: &Arc<dyn Promised<dyn Encoder>>,
+        lent: &Lent<dyn Encoder>,
         donors: &Arc<Snapshot>,
         dimensions: Option<u32>,
     ) -> Self {
         Self {
             collection: Arc::clone(collection),
-            loan: Loan::of(promised),
+            lent: lent.clone(),
+            armed: AtomicBool::new(false),
+            tally: WorkTally {
+                waiting: Mutex::default(),
+                by: checksum(collection.folder().as_os_str().as_encoded_bytes()),
+            },
             donors: Arc::clone(donors),
             done: Mutex::default(),
             numberless: Mutex::default(),
@@ -128,35 +183,21 @@ impl Pass {
         }
     }
 
-    pub(crate) fn arm(&self, patience: Duration) -> Option<Arc<dyn Encoder>> {
-        if !self.waiting() {
-            return None;
-        }
-        let lent = match self.loan.asked(patience) {
-            Lent::Ready(encoder) => self.fits(&encoder).map(|()| encoder).map_err(Stopped::Store),
-            Lent::Failed(reason) => Err(Stopped::Unready(reason)),
-            Lent::Loading => return None,
-        };
-        match lent {
-            Ok(encoder) => {
-                self.loan.keep(&encoder);
-                Some(encoder)
-            }
-            Err(why) => {
-                self.fail(why);
-                None
-            }
+    pub(crate) fn arm(&self) {
+        match self.fits(&self.lent.model) {
+            Ok(()) => self.armed.store(true, Ordering::SeqCst),
+            Err(why) => self.fail(Stopped::Store(why)),
         }
     }
 
-    pub(crate) fn waiting(&self) -> bool {
-        !self.stopped() && self.loan.held().is_none()
+    pub(crate) fn encoder(&self) -> Option<Arc<dyn Encoder>> {
+        self.armed.load(Ordering::SeqCst).then(|| Arc::clone(&self.lent.model))
     }
 
     pub(crate) fn fits(&self, encoder: &Arc<dyn Encoder>) -> Result<(), Failure> {
         let refused = |reason: String| Failure::Refused { path: self.collection.folder().to_owned(), reason };
-        let model = encoder.model();
-        if self.donors.manifest().encoder.is_some_and(|held| held != model.weights) {
+        let model = encoder.told();
+        if self.donors.manifest().encoder.is_some_and(|held| held != model.package) {
             return Err(refused(ANOTHER_MODEL.to_owned()));
         }
         if let Some(asked) = self.dimensions.filter(|asked| !(1..=model.width).contains(asked)) {
@@ -166,7 +207,7 @@ impl Pass {
                  between 1 and {most}"
             )));
         }
-        let width = self.width(encoder.as_ref());
+        let width = kept_width(self.dimensions, encoder.as_ref());
         let files = self.donors.parts().iter().flat_map(|part| part.vectors.iter());
         let other = files.map(|vectors| vectors.width()).find(|held| *held != width);
         other.map_or(Ok(()), |held| {
@@ -175,11 +216,6 @@ impl Pass {
                  with the dimensions it shall keep"
             )))
         })
-    }
-
-    pub(crate) fn width(&self, encoder: &dyn Encoder) -> u32 {
-        let model = encoder.model().width;
-        self.dimensions.map_or(model, |asked| asked.min(model))
     }
 
     pub(crate) fn fail(&self, why: Stopped) {
@@ -221,7 +257,7 @@ pub(crate) const fn ending(pass: &Pass) -> Ending<'_> {
 }
 
 pub(crate) fn heed_recall(pass: &Pass) {
-    if let Some(why) = pass.loan.recalled().filter(|_| !pass.stopped()) {
+    if let Some(why) = pass.lent.recalled().filter(|_| !pass.stopped()) {
         pass.fail(Stopped::Unready(why));
     }
 }

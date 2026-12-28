@@ -71,7 +71,6 @@ pub const PATH_ASKERS: &[&str] = &[
     "crates/infer/src/place.rs",
     "crates/infer/src/session/providers.rs",
     "crates/infer/src/session/routing.rs",
-    "crates/infer/src/session/scanning.rs",
     "crates/start/src/launch.rs",
     "crates/store/src/disk.rs",
     "crates/sync/src/folder.rs",
@@ -85,7 +84,6 @@ pub const ANY_ERROR_ENDS: &[&str] = &[
     "crates/cli/src/stop.rs",
     "crates/infer/src/engines.rs",
     "crates/infer/src/main.rs",
-    "crates/infer/src/page_door.rs",
     "crates/infer/src/program.rs",
 ];
 
@@ -94,12 +92,9 @@ pub const REAL_CLOCK_TESTS: &[&str] = &[
     "crates/cli/tests/suite/graphics.rs",
     "crates/cli/tests/suite/hanging.rs",
     "crates/cli/tests/suite/reading.rs",
-    "crates/encode/tests/suite/reading_programs.rs",
     "crates/infer/tests/suite/engine.rs",
     "crates/infer/tests/suite/engine_kept.rs",
-    "crates/infer/tests/suite/engine_sizes.rs",
     "crates/infer/tests/suite/rig.rs",
-    "crates/infer/tests/suite/room.rs",
     "crates/infer/tests/suite/staged.rs",
     "crates/sched/tests/suite/pool.rs",
     "crates/start/tests/suite/consulting.rs",

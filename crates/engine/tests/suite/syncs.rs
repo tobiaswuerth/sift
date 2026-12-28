@@ -139,7 +139,7 @@ fn a_background_sync_after_a_finished_one_shows_the_new_round_not_the_old_answer
     let rig = Rig::new()?;
     notes(&rig)?;
     let gate = Gate::closed();
-    let engine = Engine::open(rig.home, gated_options(Arc::clone(&gate), 2), Arc::new(Unplugged))?;
+    let engine = Engine::open(rig.home.clone(), gated_options(&rig, Arc::clone(&gate), 2), Arc::new(Unplugged))?;
     sync(&engine, &[], Wait::Words)?;
     settled(&engine);
     let started = sync(&engine, &[], Wait::Nothing)?;
@@ -154,7 +154,7 @@ fn a_background_sync_asked_for_while_another_runs_is_answered_at_once_and_follow
     let rig = Rig::new()?;
     notes(&rig)?;
     let gate = Gate::closed();
-    let engine = Engine::open(rig.home, gated_options(Arc::clone(&gate), 1), Arc::new(Unplugged))?;
+    let engine = Engine::open(rig.home.clone(), gated_options(&rig, Arc::clone(&gate), 1), Arc::new(Unplugged))?;
     let phases = |told: &[Synced]| told.iter().map(|one| (one.phase, one.added)).collect::<Vec<_>>();
     for _ in 0..2 {
         assert_eq!(phases(&sync(&engine, &[], Wait::Nothing)?), [(SyncPhase::Words, 0)]);
@@ -210,7 +210,7 @@ fn a_converted_file_is_found_and_read_with_the_real_converter_and_rests_when_idl
     let rig = Rig::new()?;
     let folder = rig.folder("logs", &[("app.log", "granite ferry\nsecond line\n")])?;
     rig.add("logs", &folder)?;
-    let mut chosen = options();
+    let mut chosen = options(&rig);
     chosen.converter = converter_program()?;
     let engine = Engine::open(rig.home.clone(), chosen, Arc::new(Unplugged))?;
     let synced = sync(&engine, &[], Wait::Words)?;

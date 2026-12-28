@@ -1,17 +1,16 @@
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::Duration;
 
-use sift_encode::{Encoder, Running, Submitted, Urgency, WorkerFault};
-use sift_proto::message::Model;
-use sift_sync::control::{CONTROL, Judged, accompanied, vouched};
+use sift_encode::Encoder;
+use sift_sync::control::CONTROL;
 use sift_sync::numberless::MOST_NUMBERLESS;
-use sift_sync::promise::Promised;
 use sift_sync::report::Skipped;
 use sift_sync::{Plan, Report};
 use sift_testkit::encoder::{Fake, Manner, at_hand, times};
 use sift_testkit::kit::Kit;
 
-use crate::renewing::{Line, fake, synced as renewed};
+use crate::faltering::{Falter, Faltering, Judging, ended};
+use crate::retrials::{fake, synced as retried};
 use crate::support::{plan, put, run, tag, vectors};
 use crate::withheld::leaked;
 
@@ -106,6 +105,7 @@ fn a_passage_without_a_vector_once_is_run_again_beside_a_control_and_gets_its_ve
         assert_eq!(times(&fake, &format!("void {} cargo", tag(number)))?, 2);
     }
     assert_ne!(times(&fake, CONTROL)?, 0);
+    assert_eq!(fake.retired(), 0);
     Ok(())
 }
 
@@ -114,8 +114,8 @@ fn a_passage_without_a_vector_in_the_first_run_after_a_restart_is_run_again_too(
     let kit = Kit::new()?;
     put(&kit, 0, 3);
     put_void(&kit, 1);
-    let ending = fake(Manner { ending_at: Some(0), ..Manner::default() });
-    let report = renewed(&kit, &Line::of(vec![Ok(ending), Ok(fake(passing()))]))?;
+    let judging: Judging = Box::new(|call, _| if call == 0 { Falter::Unanswered(ended()) } else { Falter::Sound });
+    let report = retried(&kit, &Faltering::over(fake(passing()), judging))?;
     assert_eq!((report.meaning, report.restarts, report.numberless), (None, 1, 0));
     assert_eq!((vectors(&kit), blank_rows(&kit)?), (4, 0));
     Ok(())
@@ -184,64 +184,29 @@ fn a_model_that_gives_no_vector_for_the_control_either_stops_the_encoding_and_ma
     Ok(())
 }
 
-struct Retiring {
-    inner: Fake,
-    reason: OnceLock<String>,
-}
-
-impl Running for Retiring {
-    fn model(&self) -> &Model {
-        self.inner.model()
-    }
-
-    fn broken(&self) -> Option<WorkerFault> {
-        self.reason.get().cloned().map(WorkerFault::Ended)
-    }
-}
-
-impl Encoder for Retiring {
-    fn tokens(&self, text: &str, query: bool) -> Result<Vec<u32>, WorkerFault> {
-        self.inner.tokens(text, query)
-    }
-
-    fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault> {
-        self.inner.submit(rows, urgency)
-    }
-
-    fn retire(&self, reason: &str) {
-        self.reason.get_or_init(|| reason.to_owned());
-    }
-}
-
 #[test]
-fn a_model_that_gives_no_vector_for_the_control_is_let_go_and_the_next_sync_encodes_on_a_fresh_one() -> Tested {
+fn a_model_that_gives_no_vector_for_the_control_is_retired_once_and_the_next_sync_encodes_anew() -> Tested {
     let kit = Kit::new()?;
     let word = CONTROL.split(' ').next().ok_or("a word")?;
     kit.tree.put("a.txt", &format!("{word} amber"));
     kit.tree.put("b.txt", &format!("{word} cedar"));
-    let broken = Fake::with("m", Manner { numberless: Some(word.to_lowercase()), ..Manner::default() });
-    let held = Arc::new(Retiring { inner: broken, reason: OnceLock::new() });
-    let lent: Arc<dyn Encoder> = Arc::<Retiring>::clone(&held);
-    let report = run(&kit, Plan { encoder: Some(at_hand(lent)), ..plan(1_000, EVERY) })?;
-    assert_eq!(report.meaning.as_deref(), Some(UNWHOLE));
-    assert_eq!(held.broken(), Some(WorkerFault::Ended(UNWHOLE.to_owned())));
-    let next = synced(&kit, Manner::default(), None)?.report;
-    assert_eq!((next.meaning, next.encoded, next.numberless, next.restarts), (None, 2, 0, 0));
+    let broken = Manner { numberless: Some(word.to_lowercase()), ..Manner::default() };
+    let Synced { report, fake } = synced(&kit, broken, None)?;
+    assert_eq!((report.meaning.as_deref(), fake.retired(), vectors(&kit)), (Some(UNWHOLE), 1, 0));
+    let next = synced(&kit, Manner::default(), None)?;
+    assert_eq!((next.report.meaning, next.report.encoded, next.report.restarts), (None, 2, 0));
+    assert_eq!(next.fake.retired(), 0);
     Ok(())
-}
-
-fn once_started() -> Arc<Line> {
-    Line::of(vec![Ok(fake(numberless()))])
 }
 
 #[test]
 fn a_passage_without_a_vector_that_is_alone_in_its_batch_does_not_stop_the_sync() -> Tested {
     let kit = Kit::new()?;
     put_void(&kit, 1);
-    let report = renewed(&kit, &once_started())?;
+    let report = synced(&kit, numberless(), None)?.report;
     assert_eq!((report.meaning, report.numberless, report.restarts), (None, 1, 0));
     assert_eq!((report.numberless_files, vectors(&kit)), (named(&["void/v000.txt"]), 1));
-    let again = renewed(&kit, &once_started())?;
+    let again = synced(&kit, numberless(), None)?.report;
     assert_eq!((again.meaning, again.encoded, again.restarts), (None, 0, 0));
     Ok(())
 }
@@ -250,8 +215,8 @@ fn a_passage_without_a_vector_that_is_alone_in_its_batch_does_not_stop_the_sync(
 fn a_batch_as_large_as_the_model_takes_without_one_sound_row_does_not_stop_the_sync() -> Tested {
     let kit = Kit::new()?;
     put_void(&kit, MOST_NUMBERLESS);
-    let line: Arc<dyn Promised<dyn Encoder>> = once_started();
-    let report = run(&kit, Plan { encoder: Some(line), ..plan(1_000, Duration::from_secs(60)) })?;
+    let line: Arc<dyn Encoder> = fake(numberless());
+    let report = run(&kit, Plan { encoder: Some(at_hand(line)), ..plan(1_000, Duration::from_secs(60)) })?;
     assert_eq!((report.meaning, report.numberless, report.restarts, vectors(&kit)), (None, 100, 0, 100));
     Ok(())
 }
@@ -264,22 +229,5 @@ fn a_model_without_a_direction_in_the_kept_dimensions_leaves_no_passage_out() ->
     let flat = Manner { hollow: Some("model".to_owned()), ..Manner::default() };
     let report = synced(&kit, flat, Some(KEPT))?.report;
     assert_eq!((report.meaning.as_deref(), report.numberless, vectors(&kit)), (Some(UNWHOLE), 0, 0));
-    Ok(())
-}
-
-#[test]
-fn every_call_that_judges_rows_holds_a_control_whatever_their_number() -> Tested {
-    let fake = Fake::new("m");
-    let most = usize::try_from(fake.model().most_rows)?;
-    let control = fake.tokens(CONTROL, false)?;
-    for count in [0, 1, 62, 63, 64, 126, 127, 200] {
-        let rows: Vec<Vec<u32>> = (1..=count).map(|row| vec![row]).collect();
-        let sent = accompanied(&fake, &rows)?;
-        assert!(sent.chunks(most).all(|call| call.last() == Some(&control)), "{count} rows");
-        let judged: Vec<Judged> = sent.iter().map(|ids| (*ids == control).then(|| vec![1.0])).collect();
-        assert_eq!(vouched(&fake, &judged, 1), Some(vec![None; rows.len()]), "{count} rows");
-        let unsound: Vec<Judged> = sent.iter().map(|ids| (*ids != control).then(|| vec![1.0])).collect();
-        assert_eq!(vouched(&fake, &unsound, 1).is_some(), count == 0, "{count} rows");
-    }
     Ok(())
 }

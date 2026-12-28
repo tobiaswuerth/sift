@@ -7,7 +7,4 @@ pub mod detected;
 pub mod strips;
 pub mod letters;
 pub mod region_texts;
-mod formulas;
-mod reader_tables;
-pub mod described;
-pub mod page_text;
+pub mod standing;
