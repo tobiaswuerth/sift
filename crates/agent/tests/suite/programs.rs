@@ -3,7 +3,9 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use sift_agent::known::MOST_MODELS;
 use sift_agent::workers::{ProgramStarter, WorkerLeave, WorkerStarter, WorkerWires};
+use sift_model::checks::MOST_CHECK_RECORDS;
 use sift_plan::hosting::DevicePlace;
 use sift_proto::worker::ModelKind;
 use sift_testkit::clock::Counting;
@@ -44,7 +46,8 @@ fn written(folder: &Path, script: [&str; 2]) -> io::Result<PathBuf> {
 }
 
 fn starter(program: PathBuf) -> ProgramStarter {
-    ProgramStarter { program, runtime: None, libraries: None, searched: None, clock: Arc::new(Counting::default()) }
+    let clock = Arc::new(Counting::default());
+    ProgramStarter { program, runtime: None, libraries: None, checks: None, searched: None, clock }
 }
 
 fn said(mut wires: WorkerWires) -> io::Result<Vec<String>> {
@@ -60,10 +63,11 @@ fn a_worker_program_is_told_its_folders_and_sees_only_the_card_it_is_for() -> io
     let told = ProgramStarter {
         runtime: Some(PathBuf::from("the-runtime")),
         libraries: Some(PathBuf::from("the-libraries")),
+        checks: Some(PathBuf::from("the-checks")),
         ..starter(written(folder.path(), TELLS)?)
     };
     let lines = said(told.start(worker(ModelKind::Reading, THIRD_CARD))?)?;
-    assert_eq!(lines, ["[--runtime the-runtime --libraries the-libraries]", "3"]);
+    assert_eq!(lines, ["[--runtime the-runtime --libraries the-libraries --checks the-checks]", "3"]);
     Ok(())
 }
 
@@ -86,4 +90,9 @@ fn a_worker_program_that_is_ended_at_once_is_gone_though_it_still_waits_for_an_o
     assert_eq!(output, "");
     drop(to);
     Ok(())
+}
+
+#[test]
+fn a_record_of_a_check_is_kept_for_as_many_packages_as_the_agent_knows_models() {
+    assert_eq!(MOST_CHECK_RECORDS, MOST_MODELS);
 }

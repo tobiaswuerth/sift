@@ -1,6 +1,28 @@
 eabd73b95b95c4db0ba99b96d11741b0 golden/context-onnx.txt
 6d43f10e9856f93182266959dccd63ea golden/onnx-relu.txt
 eddaff1f591208edd386eb2d3dacd1c2 golden/provided-entry.txt
+9f728f722b4789888688d0f6753a5c11 tests/suite/check_records.rs::a_damaged_record_is_not_believed_and_is_written_anew
+18c8cf3075c20866819f51eb645b0c48 tests/suite/check_records.rs::a_kill_at_any_change_leaves_the_record_that_stood_or_the_new_one_whole
+9fc566f613520d5629c489bb78e57a17 tests/suite/check_records.rs::a_neighbour_that_cannot_be_read_or_is_gone_by_then_keeps_no_record_from_being_written
+5f833238da6e25eecea01a2429b00de8 tests/suite/check_records.rs::a_new_record_takes_with_it_those_whose_folder_is_gone_or_untold_and_touches_no_other_file
+c88e6cb5c64c62d79a0c0722fa4c1524 tests/suite/check_records.rs::a_record_that_cannot_be_written_is_told_with_its_package_and_one_that_cannot_be_read_is_replaced_unsaid
+dc61b2a5338272b3f88e8b69300e4fb0 tests/suite/check_records.rs::a_record_that_stands_although_writing_it_failed_is_no_failure
+3c34c39508feba17915f95a8443f3885 tests/suite/check_records.rs::assert_reads_the_record_alone_of
+055a8f252f10c26bd8ebecbdcf2415fa tests/suite/check_records.rs::at_most_sixty_four_records_are_kept_and_the_one_written_longest_ago_goes_first
+b26d1093836efbda57b8c87fdeecf0ae tests/suite/check_records.rs::hostile_check_records_are_never_believed
+dc6c9d462551c5a1151767e12e09b603 tests/suite/check_records.rs::the_record_of_another_package_or_of_another_folder_is_not_believed
+fe94568f28fab3d4332530ad0d08e113 tests/suite/checks.rs::a_damaged_file_of_another_time_or_length_is_refused_as_without_a_record_and_the_record_can_be_forgotten
+8c893b6d2ecd7428735b3d89543b9e24 tests/suite/checks.rs::a_file_is_held_against_the_time_the_check_began_however_long_the_reading_took
+1d66be2e7d04ece3c958c7b9d8cea853 tests/suite/checks.rs::a_file_not_clearly_older_than_the_check_gets_no_record_until_it_is
+15d86c3d1dc444277292010afdca2cf0 tests/suite/checks.rs::a_file_of_another_time_has_the_package_read_whole_again_and_recorded_anew
+1c41b2955f2b0eac26aeaae2dcb4c1ce tests/suite/checks.rs::a_file_replaced_by_one_of_the_same_length_and_time_is_not_noticed_until_the_record_goes
+80c13080e59f52080859dc08a97bebcd tests/suite/checks.rs::a_file_that_changes_while_the_package_is_read_gets_no_record
+b52c41ac3932f20ccf8087da8d09c490 tests/suite/checks.rs::a_file_whose_time_is_nought_has_none_and_gets_no_record
+aa0f2e9e2998c9f2a5eb277cc07b02f8 tests/suite/checks.rs::a_package_checked_once_is_opened_again_without_a_byte_of_it_read_for_the_check
+76e608074d9d6f085d2ada74ace90ab3 tests/suite/checks.rs::a_package_whose_listed_file_goes_while_it_is_opened_is_refused_by_its_path
+8d541076f24e01f8efebd9884dc09067 tests/suite/checks.rs::files_that_tell_no_time_are_read_whole_each_time
+2956713a4a93528cf229be6c3ca6d237 tests/suite/checks.rs::whatever_happens_to_the_files_a_check_with_records_says_what_one_without_says
+19aa0ae1c10f1b9890d74d5981e12808 tests/suite/checks.rs::without_a_folder_for_records_or_with_a_part_of_a_path_every_open_reads_the_package_whole
 3cc174632912487fdc35f34d43b19271 tests/suite/compared.rs::a_model_that_compares_its_vectors_otherwise_than_by_their_angle_is_refused
 bdc24d375e9232ca3e92a1d6e9f5f52d tests/suite/compared.rs::a_model_that_keeps_the_end_of_a_long_text_is_refused
 728bd85195b8758bbbeccfb5199e6ca8 tests/suite/compared.rs::const BARE
@@ -23,7 +45,7 @@ c336063cbe3abd903608989cf18c0455 tests/suite/context.rs::hex
 cfa2cdf24a4fa46b27aafc4a0a61b2b2 tests/suite/context.rs::the_context_model_bytes_equal_the_binding_reference_golden
 81ae751d60cb7ea476ab223259e925dd tests/suite/describing_package.rs::DescriberShelf::holding
 f7165f03ae2dd8bd3e7978efd2f4e124 tests/suite/describing_package.rs::DescriberShelf::new
-e767968d2803fb3dfcc00fe7b27250c7 tests/suite/describing_package.rs::DescriberShelf::opened
+7d178410b455ffdf3cc70d211c6fa00e tests/suite/describing_package.rs::DescriberShelf::opened
 5a0aad6ddfb963b7386c0bec8288d245 tests/suite/describing_package.rs::a_describing_package_opens_under_the_name_of_its_contents_and_names_its_files
 b6b00d89da7399301d61ae59123df065 tests/suite/describing_package.rs::a_describing_package_that_was_altered_or_lacks_a_part_is_refused
 2b1570988659cd60264eb2e03db9ccb0 tests/suite/describing_package.rs::a_describing_recipe_is_written_and_read_back_as_it_was
@@ -162,7 +184,7 @@ caa3a0d51d899dd0667067dc1f49d3d6 tests/suite/libraries.rs::the_documentation_lis
 73d5a3db0460591142bf0171b1123f71 tests/suite/libraries.rs::unlisted
 cfa323cf9a8d414306a12eb690254d8b tests/suite/lines_package.rs::LinesShelf::holding
 f7165f03ae2dd8bd3e7978efd2f4e124 tests/suite/lines_package.rs::LinesShelf::new
-08724fac6be0c547f0d9fe447c59b61a tests/suite/lines_package.rs::LinesShelf::opened
+daec2d7784e84e0d765689533abc4f68 tests/suite/lines_package.rs::LinesShelf::opened
 9c8d72cf50c2e36a05cdea6dbe47586d tests/suite/lines_package.rs::a_package_of_a_line_model_opens_with_its_letters_and_names_its_graphs
 c103f37dca8c8ee614d923ff0871c7a8 tests/suite/lines_package.rs::a_package_of_a_line_model_that_was_altered_or_whose_letters_do_not_fit_is_refused
 bb891d37598012d5f01351ae435622b6 tests/suite/lines_package.rs::a_recipe_of_a_line_model_is_written_and_read_back_as_it_was
@@ -178,6 +200,8 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/lines_package.rs::impl LinesShelf
 350f277994f5a531aef7b68e7f5f745e tests/suite/lines_package.rs::the_page_that_proves_a_line_model_shows_one_word_in_block_letters
 32a9708052f6a68aedef36509e28248f tests/suite/lines_package.rs::the_picture_that_proves_a_describer_shows_fifteen_words_in_six_lines
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/lines_package.rs::type Tested
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod check_records
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod checks
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod compared
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod context
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod describing_package
@@ -206,11 +230,13 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod reading_package
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod reference
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod refused
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rung
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod shelf
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod stated
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod tokens
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod turning
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod unlisted
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod weights
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod writers
 d3486b9d378f084c8a93f2921ea51f38 tests/suite/offered.rs::a_malformed_file_list_is_refused
 37efa8cc89672fc93e0d57a133f210f1 tests/suite/offered.rs::a_malformed_identity_field_is_refused
 1ee2bd2905abe46bd9f9d0bb51ae7570 tests/suite/offered.rs::a_name_not_in_the_list_is_refused_listing_the_names_of_its_kind
@@ -475,7 +501,7 @@ c330a3fdab649685b716149ac7d93850 tests/suite/reading_folder.rs::Lying::length
 1ea4ccb0716ba8146a129a7e95a73df0 tests/suite/reading_folder.rs::Lying::link
 2c8cc8d285828a6cabd8e2a52c1083ec tests/suite/reading_folder.rs::Lying::list
 5a4ec38c309e56b5dc6f23ca0435e707 tests/suite/reading_folder.rs::Lying::new
-effd4b68848233439be42a75d7caa2d0 tests/suite/reading_folder.rs::Lying::opened
+8069a8e6ae31284ae71a2651963d7f4b tests/suite/reading_folder.rs::Lying::opened
 263f6632ee254c161cab85b68da72a5d tests/suite/reading_folder.rs::Lying::read
 79733d529f67e86138345b7afa5812fa tests/suite/reading_folder.rs::Lying::remove
 ab6270d530de2721df60e23fd89def36 tests/suite/reading_folder.rs::Lying::rename
@@ -567,6 +593,42 @@ a4e3603e9f4d5c85e44e805fe00e109a tests/suite/rung.rs::a_rung_is_written_and_read
 3ffc9d9f4f07328c123d382bbfe502fa tests/suite/rung.rs::the_record_is_read_from_beside_the_context_and_a_missing_or_overlong_one_is_refused
 583706cb7c67651e95f39506d4feb106 tests/suite/rung.rs::the_usual_size_has_the_first_turn_then_the_smaller_ones_and_a_larger_one_only_after_them
 5c546ebcb25673d2095baa3fd961ff37 tests/suite/rung.rs::what_an_engine_needs_is_what_was_measured_of_it_and_half_a_gigabyte_for_its_worker
+cf5a6d9677c9e15b5c5ba8613cce58f9 tests/suite/shelf.rs::Kneading::changed
+43292e797391de0391477e6dd4ec6e14 tests/suite/shelf.rs::Kneading::create
+80eb7bad6d58bff954e1dfdb6116fd5b tests/suite/shelf.rs::Kneading::length
+1ea4ccb0716ba8146a129a7e95a73df0 tests/suite/shelf.rs::Kneading::link
+2c8cc8d285828a6cabd8e2a52c1083ec tests/suite/shelf.rs::Kneading::list
+0b06af37eb931f3428d7923d67b452f2 tests/suite/shelf.rs::Kneading::on_read
+841652ec7153ef682ec1d0073943ba5a tests/suite/shelf.rs::Kneading::read
+79733d529f67e86138345b7afa5812fa tests/suite/shelf.rs::Kneading::remove
+ab6270d530de2721df60e23fd89def36 tests/suite/shelf.rs::Kneading::rename
+5ae4ab70d7b9e90c8c4dc683055ee3c5 tests/suite/shelf.rs::Kneading::settle
+83f5c486b8fab5b7260c2e81b5ce5e45 tests/suite/shelf.rs::Shelf::check
+42b93b0dbf1aedf11924a7bcc03d39a1 tests/suite/shelf.rs::Shelf::check_in
+85a9576422bd60ff1b07656cc1882e9f tests/suite/shelf.rs::Shelf::date
+6f6df20b3d75b6df43a0d54196b41ab9 tests/suite/shelf.rs::Shelf::holding
+d59c6b9063d73f80cf31373dfe459b8a tests/suite/shelf.rs::Shelf::new
+abde1196147269a9a760a60f84154846 tests/suite/shelf.rs::Shelf::put
+3b2fea58b933b83cace2943691428ba2 tests/suite/shelf.rs::Shelf::read_by
+9d9fde5ed1a565d794ff2a23e7825c31 tests/suite/shelf.rs::Shelf::unchecked
+7cf666a5e7a2ea20a5a3fb6d4c2cfdb1 tests/suite/shelf.rs::assert_reads_the_record_alone
+f80b77ba4fa67a26575e8584c4f83aac tests/suite/shelf.rs::assert_reads_whole
+c46ca03ff6ae067efffba732abb006e9 tests/suite/shelf.rs::const LONG_AGO
+6e7a71118fb3a7e50f7be3c9c407551f tests/suite/shelf.rs::const NOW
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/shelf.rs::impl Files for Kneading < '_ >
+386b020323198c1478555f5501dcc42d tests/suite/shelf.rs::impl Kneading < 'a >
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/shelf.rs::impl Shelf
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/shelf.rs::impl Space for Kneading < '_ >
+69b143dda9d3ead7d0f3d54f6e4d73b4 tests/suite/shelf.rs::listed_bytes
+184100fc18d7b37819ab9577d7193ee6 tests/suite/shelf.rs::names_kept
+5e6e3b3b3e5cf625bab8c011a6666daf tests/suite/shelf.rs::only_record
+daaa27bc558824d02041d20436d45a9c tests/suite/shelf.rs::place_of
+118453c01a62bd7014ff7d1777055909 tests/suite/shelf.rs::struct Kneading
+cf2c390ecbd0ec1931ee6eea78286c65 tests/suite/shelf.rs::struct Shelf
+b4b2a99758030e3a06c2a52446838a43 tests/suite/shelf.rs::struct Unkept
+af0b286264c0ebe67b2b55bac0935e9d tests/suite/shelf.rs::text_of
+3ec8b94acac5274094a85f64574a8982 tests/suite/shelf.rs::type Met
+6394dc06245b8860881a29ea911747af tests/suite/shelf.rs::type Told
 4b9f9b5c85f399a75125561a2536f849 tests/suite/stated.rs::a_bias_set_to_zero_is_off
 4bec116e16083db3328ca71cf2a08353 tests/suite/stated.rs::a_file_of_a_model_longer_than_its_bound_is_refused_before_it_is_read
 9224ee0a5b6f449a8b05be3ceadc9f86 tests/suite/stated.rs::a_model_that_pools_without_its_prompt_is_refused_only_where_a_prompt_is_set
@@ -643,3 +705,52 @@ c6766db4a5ea7244d9c41317e2843bec tests/suite/weights.rs::hostile_weights_headers
 4a9065dfbb02460652084c5e78e6038b tests/suite/weights.rs::tensors_that_overlap_are_refused_but_neighbours_are_not
 d1c70139dfaf813374cce6aa49c07b9c tests/suite/weights.rs::values_of_a_file_that_shrank_are_refused_as_damaged
 7ea26af3b4755f8828fb653165436108 tests/suite/weights.rs::values_of_a_tensor_range_that_runs_backwards_or_past_the_file_are_refused
+cbbdc3a998e52b69a46f0d8aa0a748b9 tests/suite/writers.rs::Midway::changed
+edcab640779b85acf940cfa137bea45b tests/suite/writers.rs::Midway::create
+80eb7bad6d58bff954e1dfdb6116fd5b tests/suite/writers.rs::Midway::length
+1ea4ccb0716ba8146a129a7e95a73df0 tests/suite/writers.rs::Midway::link
+2c8cc8d285828a6cabd8e2a52c1083ec tests/suite/writers.rs::Midway::list
+263f6632ee254c161cab85b68da72a5d tests/suite/writers.rs::Midway::read
+79733d529f67e86138345b7afa5812fa tests/suite/writers.rs::Midway::remove
+ab6270d530de2721df60e23fd89def36 tests/suite/writers.rs::Midway::rename
+5ae4ab70d7b9e90c8c4dc683055ee3c5 tests/suite/writers.rs::Midway::settle
+cbbdc3a998e52b69a46f0d8aa0a748b9 tests/suite/writers.rs::Taken::changed
+43292e797391de0391477e6dd4ec6e14 tests/suite/writers.rs::Taken::create
+80eb7bad6d58bff954e1dfdb6116fd5b tests/suite/writers.rs::Taken::length
+1ea4ccb0716ba8146a129a7e95a73df0 tests/suite/writers.rs::Taken::link
+2c8cc8d285828a6cabd8e2a52c1083ec tests/suite/writers.rs::Taken::list
+263f6632ee254c161cab85b68da72a5d tests/suite/writers.rs::Taken::read
+09dc8fca773020d8f4e4253b9abf1e42 tests/suite/writers.rs::Taken::remove
+832c7e5ce3f6289b4d3e850dd9cfd8f4 tests/suite/writers.rs::Taken::rename
+5ae4ab70d7b9e90c8c4dc683055ee3c5 tests/suite/writers.rs::Taken::settle
+cbbdc3a998e52b69a46f0d8aa0a748b9 tests/suite/writers.rs::Turned::changed
+43292e797391de0391477e6dd4ec6e14 tests/suite/writers.rs::Turned::create
+80eb7bad6d58bff954e1dfdb6116fd5b tests/suite/writers.rs::Turned::length
+1ea4ccb0716ba8146a129a7e95a73df0 tests/suite/writers.rs::Turned::link
+385413403805f0bb74966e13b0447202 tests/suite/writers.rs::Turned::list
+263f6632ee254c161cab85b68da72a5d tests/suite/writers.rs::Turned::read
+79733d529f67e86138345b7afa5812fa tests/suite/writers.rs::Turned::remove
+f8d891fb8b06dc92f62a2b6e27b5a21b tests/suite/writers.rs::Turned::rename
+e1d0cb11fed5c88b9ce5d5fbed4bc261 tests/suite/writers.rs::Turned::settle
+c027c0f89a7152d615c8bca742660cd1 tests/suite/writers.rs::Turned::write
+1dc07b55c3523512467b98f1874cced5 tests/suite/writers.rs::Turns::ready
+f3cbb2ab63849f335d9e4e6541331a38 tests/suite/writers.rs::Turns::step
+a2fd9b4310f46e0293864b120b696ca3 tests/suite/writers.rs::a_draft_that_another_worker_has_not_yet_written_into_outlives_a_tidying_and_becomes_its_record
+33194507db3daee1b60e146f438dd1de tests/suite/writers.rs::await_turn
+0532ee8e2c92b2e8d137cbfc4a5b1e01 tests/suite/writers.rs::const HANG
+236a45841454a97f5f7e3531531f548c tests/suite/writers.rs::const TURNS
+aa3d109647a34e53f00cdab813c14fec tests/suite/writers.rs::enum DraftsLeft
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/writers.rs::impl Files for Midway < '_ >
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/writers.rs::impl Files for Taken < '_ >
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/writers.rs::impl Files for Turned < '_ >
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/writers.rs::impl Space for Midway < '_ >
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/writers.rs::impl Space for Taken < '_ >
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/writers.rs::impl Space for Turned < '_ >
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/writers.rs::impl Turns
+8c102937cd31ba39ba5a72bd02a5ebd2 tests/suite/writers.rs::step_in
+a7e4fa9a927d1410b39fba2cdbaf8ac6 tests/suite/writers.rs::struct Midway
+9d6b56aa798f428b101f40476b37c3e3 tests/suite/writers.rs::struct Taken
+ecadd37a50955e971bcfdc93177c9225 tests/suite/writers.rs::struct Turned
+1f0658711e740478cd74e9306c710648 tests/suite/writers.rs::struct Turns
+b8e46ed85f40d6d08f76503e3bc84d40 tests/suite/writers.rs::turned
+8a017c2bd276f71a00576977b972f7e0 tests/suite/writers.rs::two_writers_of_one_package_leave_its_record_and_say_nothing_in_whatever_order_they_step

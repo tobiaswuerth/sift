@@ -8,6 +8,43 @@ fc62a406604230c566b1d8d1f5117d14 tests/suite/breakdowns.rs::engines_refused_for_
 00b6cf3ff32d213ec184268cfe9bbe52 tests/suite/breakdowns.rs::refusal
 fcaa4b7d6d0016a6d9178c6306ec1d1b tests/suite/breakdowns.rs::roomless
 7908bd75b26bfe79508e9e90f9099e5c tests/suite/breakdowns.rs::said
+ccd2123f10e0fbc5f6c6a2a2ad60a744 tests/suite/checked.rs::Serving::asked
+e8ede9f57a3237294387871c7eb0b9b3 tests/suite/checked.rs::Serving::begun
+17dc8ee181a4877870f1bb78895b84ef tests/suite/checked.rs::Serving::ended
+c3e736f6b46fc73b2450c0b07f8a491d tests/suite/checked.rs::Serving::loaded
+cbbdc3a998e52b69a46f0d8aa0a748b9 tests/suite/checked.rs::Tallied::changed
+43292e797391de0391477e6dd4ec6e14 tests/suite/checked.rs::Tallied::create
+f6bfb5b206d0e421882ce7ff38a2ca31 tests/suite/checked.rs::Tallied::default
+80eb7bad6d58bff954e1dfdb6116fd5b tests/suite/checked.rs::Tallied::length
+1ea4ccb0716ba8146a129a7e95a73df0 tests/suite/checked.rs::Tallied::link
+2c8cc8d285828a6cabd8e2a52c1083ec tests/suite/checked.rs::Tallied::list
+7c842abe8b108c5bfe374d4c4d65d969 tests/suite/checked.rs::Tallied::read
+418868f7f261b284c1b1cb9e5c190581 tests/suite/checked.rs::Tallied::remove
+ab6270d530de2721df60e23fd89def36 tests/suite/checked.rs::Tallied::rename
+5ae4ab70d7b9e90c8c4dc683055ee3c5 tests/suite/checked.rs::Tallied::settle
+5742af6ba2506dc2c48f224af242ddc9 tests/suite/checked.rs::a_check_that_cannot_be_recorded_is_said_once_on_standard_error_and_the_model_loads
+81ea9c987e5174be01bddddc71d5169a tests/suite/checked.rs::a_describing_model_is_read_whole_at_its_first_load_alone
+f4325a8a1e2ae81673cb3f7dd310ddc0 tests/suite/checked.rs::a_layout_model_is_read_whole_at_its_first_load_alone
+4133df8a29738827acc56bb9700cdbe0 tests/suite/checked.rs::a_load_that_fails_though_its_record_vouched_has_the_next_one_say_that_the_package_is_altered
+1d2ca1fd806ce6141d9822e9efc474f3 tests/suite/checked.rs::a_model_of_lines_is_read_whole_at_its_first_load_alone
+47068bf4f82e8062c8cce4352c25a218 tests/suite/checked.rs::a_model_that_embeds_is_read_whole_at_its_first_load_alone
+befc59712227f30070f548dc23360dc1 tests/suite/checked.rs::a_reading_model_is_read_whole_at_its_first_load_alone
+c213f298d5adae8704b5077c473183e9 tests/suite/checked.rs::assert_read_whole_once
+05dbf4cccdd2a2b691e911d896809687 tests/suite/checked.rs::const FAR_LATER
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/checked.rs::impl Default for Tallied
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/checked.rs::impl Files for Tallied
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/checked.rs::impl Serving
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/checked.rs::impl Space for Tallied
+4ab7b15a28a2e1b781ae8c1b166486e3 tests/suite/checked.rs::keep_time
+d6fbee2c4f6d2b5fdfc69c467bbaee4a tests/suite/checked.rs::names
+f1913285f1833b6703f988b063ff1e98 tests/suite/checked.rs::recording
+8b8b4a3b26c4c90c6c5afdb52ffa541c tests/suite/checked.rs::spoil
+9cd94b711d3add4cf12b3ee1cf77c143 tests/suite/checked.rs::struct Serving
+16bf9e82ae9926a3b07e57981f6465a0 tests/suite/checked.rs::struct Tallied
+a958ca3fa08fdd9c5959fec418dfe540 tests/suite/checked.rs::the_program_records_a_check_in_the_folder_it_is_given_and_a_later_program_believes_it
+e285cc60657c238797ba7c24a4ca70ef tests/suite/checked.rs::total
+f474b9fff154466f9edfbc7405a44347 tests/suite/checked.rs::unchecked
+d2a3d18eac63c5145bdff3a87d45380f tests/suite/checked.rs::whole_length
 92da80af7dd3d2f960878e2e6bc86591 tests/suite/commands.rs::a_command_that_fails_says_nothing_on_standard_output
 2ba655d630fc4ca0fbfbb8695913af83 tests/suite/commands.rs::a_reading_error_becomes_a_runtime_breakdown
 f8d0553055f39f1e71a60e3e0e757470 tests/suite/commands.rs::a_worker_refuses_the_libraries_of_a_folder_that_the_system_does_not_search
@@ -342,7 +379,7 @@ ab4f17f2f07ef166ca319983f808215c tests/suite/hostile_orders.rs::framed
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/hostile_orders.rs::impl TalkMessage for Raw
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/hostile_orders.rs::impl Write for Kept
 e4e26fe10b0826b68d059324c5373a7c tests/suite/hostile_orders.rs::long_path
-96449eb93bc4cf23a9a4d2f71d77269a tests/suite/hostile_orders.rs::served
+81607d80cc661e10c087caae67b2063f tests/suite/hostile_orders.rs::served
 fdb3f9ea839614bf60e15f28da1a9329 tests/suite/hostile_orders.rs::sound
 4f54489dc2960cc5aa2b23224a4d6753 tests/suite/hostile_orders.rs::struct Kept
 0ed5bfa9e4b4aaf9e3aa965e122035c8 tests/suite/hostile_orders.rs::struct Raw
@@ -440,7 +477,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/line_package.rs::impl LinesBench
 0d1072ceead922f5acfc20ed77945241 tests/suite/line_package.rs::lines_are_read_in_runs_of_at_most_sixteen_whose_widths_together_fit_the_engine
 8fa0a2712ae7e5bbc47cdb3c7b9772f6 tests/suite/line_package.rs::lines_bench
 2d0803a7c65883a1f3ce7ffce4e3d8ae tests/suite/line_package.rs::lines_bench_of
-935ca36343cc94c37dd86541731ae418 tests/suite/line_package.rs::opened_lines
+0a269765d05bfa88a4ab5497510673bc tests/suite/line_package.rs::opened_lines
 0e3f414a7c5abd5b36563ae89d560cda tests/suite/line_package.rs::region
 015c153eb19b4fd17c97d2854228b6f3 tests/suite/line_package.rs::struct GraphHeld
 f4b1fc155cbd118841fa689b8cf4af6a tests/suite/line_package.rs::struct LinesBench
@@ -519,6 +556,7 @@ efe95ec1812810102c35f35a2f7f83df tests/suite/loads.rs::read_of
 c87dcc829382b5d6833b2542ee9b93a0 tests/suite/loads.rs::trapped_rows
 c87b9d83a9dc9492b015dfbf38c6edf3 tests/suite/loads.rs::turned_until_a_sign
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod breakdowns
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod checked
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod commands
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod converted
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod decoder
@@ -843,7 +881,7 @@ ac3d83b99ed010c73179903b7ee446d4 tests/suite/rig.rs::load
 02b7d26ad9b5f9526bc268dafbf76e97 tests/suite/rig.rs::model_folder
 af901f6f89a11182a4a57233fd4721f3 tests/suite/rig.rs::muted
 23bb509a4ad98fa5602397cb1d9840a6 tests/suite/rig.rs::opened
-4459901ea1554a0608885863ae599fde tests/suite/rig.rs::opened_with
+ea0d7511ff4d1efe050d44d5b5a2a650 tests/suite/rig.rs::opened_with
 b3db9cf7a2cbbced4ae227f527bd328e tests/suite/rig.rs::packed
 4453f203920998e6f65e5a3329bc9cf3 tests/suite/rig.rs::packed_by_name
 8239d8dc10ad677dbeb967792eb7a0bd tests/suite/rig.rs::packed_open
@@ -928,7 +966,7 @@ a8d9a9d0b4ef7485e9d951aef1ae06ba tests/suite/shaped.rs::epsilons
 70683b531abd3edbb841eabd518b310b tests/suite/shaped.rs::every_norm_adds_the_epsilon_the_published_model_states
 5b9802e4291942b2292c04ba368be66c tests/suite/shaped.rs::struct Normed
 3b896ba7d86654682205801090b87e7c tests/suite/shaped.rs::widen_heads
-676b9340574c56f1909754b9da7ae898 tests/suite/signs.rs::Paced0::begun
+e5ba7299b3ceadb4e35dfedce2d77b9a tests/suite/signs.rs::Paced0::begun
 7475039a28265fe34edd244c405f71f3 tests/suite/signs.rs::Paced0::ended
 b167def70dc352802ae5221236426d5c tests/suite/signs.rs::Paced0::hear
 48328f692a2809e18a41a3db9c4f4001 tests/suite/signs.rs::Paced0::hold
@@ -944,7 +982,7 @@ cd941a01fea1e6543a289d289c841262 tests/suite/signs.rs::a_sign_lists_what_loads_a
 d87f4524a138b85cc30c062c5fe70551 tests/suite/signs.rs::const WORKER_THREAD
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/signs.rs::impl Clock for Paced
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/signs.rs::impl Paced0
-298b435dd0f611ef49f6d73df992bf09 tests/suite/signs.rs::news_that_cannot_be_written_ends_the_worker_with_the_error
+7e025057bb2ed10c24847d468008ae1d tests/suite/signs.rs::news_that_cannot_be_written_ends_the_worker_with_the_error
 92995826e5d2801e1c46dcdb8f684027 tests/suite/signs.rs::still
 4493381dab211f2d9502f0a7264f914a tests/suite/signs.rs::struct Armed
 7a6ffa88eb5918fe6ffd7ed95692cd41 tests/suite/signs.rs::struct Paced

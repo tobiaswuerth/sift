@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
 use sift_store::failure::Failure;
-use sift_store::files::{Files, Io};
+use sift_store::files::{Files, Io, clear, replace};
 use sift_store::lock::Lock;
 use sift_store::publish::{newest, of_a_store};
 use sift_sync::folder::Folder;
@@ -23,7 +23,6 @@ pub const PACKAGES: &str = "packages";
 pub const RUNTIMES: &str = "runtimes";
 pub const NOTE: &str = "home.txt";
 pub const DOORLESS: &str = "unstarted.txt";
-const DRAFT: &str = ".new";
 const STORES: &str = "stores";
 pub(crate) const HOME_LOCK: &str = "LOCK";
 const CHANGING: &str = "sift.toml.lock";
@@ -155,18 +154,11 @@ impl Home {
     }
 
     pub fn put(&self, name: &str, bytes: &[u8]) -> Result<(), Fault> {
-        let (draft, path) = (self.folder.join(format!("{name}{DRAFT}")), self.folder.join(name));
-        self.remove(&format!("{name}{DRAFT}"))?;
-        self.files.write(&draft, bytes)?;
-        self.files.rename(&draft, &path)?;
-        Ok(self.files.settle(&self.folder)?)
+        Ok(replace(self.files.as_ref(), &self.folder.join(name), bytes)?)
     }
 
     pub fn remove(&self, name: &str) -> Result<(), Fault> {
-        match self.files.remove(&self.folder.join(name)) {
-            Ok(()) | Err(Failure::Missing(_)) => Ok(()),
-            Err(failure) => Err(failure.into()),
-        }
+        Ok(clear(self.files.as_ref(), &self.folder.join(name))?)
     }
 
     #[must_use]

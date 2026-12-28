@@ -2,10 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::num::{far, wide};
-use sift_core::time::{Clock, Deadline};
+use sift_core::time::{Clock, Deadline, Moment};
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 
@@ -35,6 +36,7 @@ struct Withholding {
 struct MemoryState {
     files: BTreeMap<PathBuf, Vec<u8>>,
     settled: BTreeMap<PathBuf, Vec<u8>>,
+    changed: BTreeMap<PathBuf, u64>,
     lossy: bool,
     changes: u64,
     crash_at: Option<u64>,
@@ -49,7 +51,13 @@ struct MemoryState {
     keeping: Option<Withholding>,
     stalling: Option<Stalling>,
 }
+
 impl MemoryState {
+    fn place(&mut self, path: &Path, bytes: Vec<u8>) {
+        self.files.insert(path.to_owned(), bytes);
+        self.changed.insert(path.to_owned(), self.changes);
+    }
+
     fn settle(&mut self, folder: &Path) {
         if let Some(bytes) = self.files.get(folder).cloned() {
             self.settled.insert(folder.to_owned(), bytes);
@@ -97,6 +105,15 @@ pub fn bytes_read(faults: &Faults) -> u64 {
 #[must_use]
 pub fn largest_write(faults: &Faults) -> u64 {
     locked(&faults.state).largest
+}
+
+pub fn date(faults: &Faults, file: &Path, at: Duration) {
+    locked(&faults.state).changed.insert(file.to_owned(), Moment::default().after(at).nanos());
+}
+
+#[must_use]
+pub fn room(faults: &Faults) -> u64 {
+    faults.free.load(Ordering::Relaxed)
 }
 
 pub fn set_free(faults: &Faults, bytes: u64) {
@@ -175,7 +192,8 @@ impl Faults {
     pub fn restarted(&self) -> Memory {
         let old = locked(&self.state);
         let files = if old.lossy { old.settled.clone() } else { old.files.clone() };
-        let fresh = MemoryState { settled: files.clone(), files, lossy: old.lossy, ..MemoryState::default() };
+        let (settled, changed) = (files.clone(), old.changed.clone());
+        let fresh = MemoryState { settled, files, changed, lossy: old.lossy, ..MemoryState::default() };
         drop(old);
         let state = Arc::new(Mutex::new(fresh));
         let free = AtomicU64::new(self.free.load(Ordering::Relaxed));
@@ -231,6 +249,8 @@ impl Draft for Appended {
         let mut state = change(&self.state, &self.path)?;
         state.largest = state.largest.max(wide(bytes.len()));
         state.files.entry(self.path.clone()).or_default().extend_from_slice(bytes);
+        let now = state.changes;
+        state.changed.insert(self.path.clone(), now);
         Ok(())
     }
 
@@ -243,53 +263,11 @@ fn crashed(path: &Path) -> Failure {
     Failure::Refused { path: path.to_owned(), reason: "the process crashed".to_owned() }
 }
 
-pub struct Spaced {
-    pub inner: Arc<Memory>,
-}
-
-impl Space for Memory {}
-
-impl Space for Spaced {
-    fn free(&self, _folder: &Path) -> Result<u64, Failure> {
-        Ok(self.inner.faults.free.load(Ordering::Relaxed))
-    }
-}
-
-impl Files for Spaced {
-    fn length(&self, path: &Path) -> Result<u64, Failure> {
-        self.inner.length(path)
-    }
-
-    fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure> {
-        self.inner.create(path)
-    }
-
-    fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
-        self.inner.read(path, from, length, deadline)
-    }
-
-    fn rename(&self, from: &Path, to: &Path) -> Result<(), Failure> {
-        self.inner.rename(from, to)
-    }
-
-    fn link(&self, from: &Path, to: &Path) -> Result<(), Failure> {
-        self.inner.link(from, to)
-    }
-
-    fn remove(&self, path: &Path) -> Result<(), Failure> {
-        self.inner.remove(path)
-    }
-
-    fn list(&self, folder: &Path) -> Result<Vec<String>, Failure> {
-        self.inner.list(folder)
-    }
-
-    fn settle(&self, folder: &Path) -> Result<(), Failure> {
-        self.inner.settle(folder)
-    }
-
-    fn erase(&self, folder: &Path) -> Result<(), Failure> {
-        self.inner.erase(folder)
+impl Space for Memory {
+    fn changed(&self, file: &Path) -> Result<u64, Failure> {
+        let state = alive(&self.faults.state, file)?;
+        let known = state.files.contains_key(file).then(|| state.changed.get(file).copied().unwrap_or_default());
+        known.ok_or_else(|| Failure::Missing(file.to_owned()))
     }
 }
 
@@ -328,7 +306,7 @@ impl Files for Memory {
         if state.files.contains_key(path) {
             return Err(Failure::Exists(path.to_owned()));
         }
-        state.files.insert(path.to_owned(), Vec::new());
+        state.place(path, Vec::new());
         Ok(Box::new(Appended { state: Arc::clone(&self.faults.state), path: path.to_owned() }))
     }
 
@@ -345,7 +323,7 @@ impl Files for Memory {
             return Err(Failure::Exists(path.to_owned()));
         }
         state.largest = state.largest.max(wide(bytes.len()));
-        state.files.insert(path.to_owned(), bytes.to_vec());
+        state.place(path, bytes.to_vec());
         Ok(())
     }
 
@@ -353,6 +331,8 @@ impl Files for Memory {
         let mut state = change(&self.faults.state, from)?;
         let bytes = state.files.remove(from).ok_or_else(|| Failure::Missing(from.to_owned()))?;
         state.files.insert(to.to_owned(), bytes);
+        let changed = state.changed.remove(from).unwrap_or_default();
+        state.changed.insert(to.to_owned(), changed);
         Ok(())
     }
 
@@ -363,6 +343,8 @@ impl Files for Memory {
         }
         let bytes = state.files.get(from).cloned().ok_or_else(|| Failure::Missing(from.to_owned()))?;
         state.files.insert(to.to_owned(), bytes);
+        let changed = state.changed.get(from).copied().unwrap_or_default();
+        state.changed.insert(to.to_owned(), changed);
         Ok(())
     }
 
@@ -371,7 +353,10 @@ impl Files for Memory {
         if let Some(kept) = state.keeping.take_if(|kept| path.to_string_lossy().contains(kept.name.as_str())) {
             return Err(kept.why);
         }
-        state.files.remove(path).map(|_| ()).ok_or_else(|| Failure::Missing(path.to_owned()))
+        let before = state.files.len();
+        state.files.retain(|held, _| !held.starts_with(path));
+        state.changed.retain(|held, _| !held.starts_with(path));
+        if state.files.len() < before { Ok(()) } else { Err(Failure::Missing(path.to_owned())) }
     }
 
     fn list(&self, folder: &Path) -> Result<Vec<String>, Failure> {
@@ -387,12 +372,6 @@ impl Files for Memory {
     fn settle(&self, folder: &Path) -> Result<(), Failure> {
         let mut state = change(&self.faults.state, folder)?;
         state.settle(folder);
-        Ok(())
-    }
-
-    fn erase(&self, folder: &Path) -> Result<(), Failure> {
-        let mut state = change(&self.faults.state, folder)?;
-        state.files.retain(|path, _| !path.starts_with(folder));
         Ok(())
     }
 }

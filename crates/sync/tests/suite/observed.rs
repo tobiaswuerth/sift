@@ -19,7 +19,8 @@ use sift_sync::{Heard, Plan, Report, watched};
 use sift_testkit::clock::until;
 use sift_testkit::encoder::at_hand;
 use sift_testkit::kit::Kit;
-use sift_testkit::memory::{Memory, Spaced};
+use sift_testkit::memory::Memory;
+use sift_testkit::spaced::Spaced;
 use sift_testkit::tree::Tree;
 
 use crate::support::plan;

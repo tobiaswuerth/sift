@@ -61,6 +61,7 @@ fn served(wire: Vec<u8>) -> Result<(Option<io::ErrorKind>, Vec<WorkerNews>), Box
         providers: PathBuf::from("providers"),
         files: Arc::new(Disk::from(Arc::clone(&clock))),
         clock,
+        checks: None,
         out: Arc::new(NewsOut::new(Box::new(kept.clone()))),
     };
     let ended = serve(Cursor::new(wire), means).err().map(|error| error.kind());

@@ -6,6 +6,8 @@ use sift_core::time::Deadline;
 use crate::cache::Cache;
 use crate::failure::Failure;
 
+pub const DRAFT: &str = "new";
+
 pub trait Draft: Send {
     fn append(&mut self, bytes: &[u8]) -> Result<(), Failure>;
     fn seal(self: Box<Self>) -> Result<(), Failure>;
@@ -19,11 +21,16 @@ pub trait Space {
     fn kept(&self) -> Option<&dyn OpenFiles> {
         None
     }
+
+    fn changed(&self, file: &Path) -> Result<u64, Failure> {
+        self.kept().map_or(Ok(u64::MAX), |kept| kept.changed(file))
+    }
 }
 
 pub trait OpenFiles {
     fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure>;
     fn remove_now(&self, path: &Path) -> Result<(), Failure>;
+    fn changed(&self, path: &Path) -> Result<u64, Failure>;
 }
 
 pub trait Files: Space + Send + Sync {
@@ -38,10 +45,7 @@ pub trait Files: Space + Send + Sync {
 
     fn erase(&self, folder: &Path) -> Result<(), Failure> {
         self.list(folder)?;
-        match self.remove(folder) {
-            Err(Failure::Missing(_)) => Ok(()),
-            erased => erased,
-        }
+        allow_missing(self.remove(folder))
     }
 
     fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
@@ -49,6 +53,29 @@ pub trait Files: Space + Send + Sync {
         draft.append(bytes)?;
         draft.seal()
     }
+}
+
+fn allow_missing(removed: Result<(), Failure>) -> Result<(), Failure> {
+    match removed {
+        Err(Failure::Missing(_)) => Ok(()),
+        removed => removed,
+    }
+}
+
+pub fn clear(files: &dyn Files, path: &Path) -> Result<(), Failure> {
+    allow_missing(files.remove(path))
+}
+
+pub fn promote(files: &dyn Files, draft: &Path, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
+    files.write(draft, bytes)?;
+    files.rename(draft, path)?;
+    files.settle(path.parent().unwrap_or(path))
+}
+
+pub fn replace(files: &dyn Files, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
+    let draft = path.with_added_extension(DRAFT);
+    clear(files, &draft)?;
+    promote(files, &draft, path, bytes)
 }
 
 #[derive(Clone, Copy)]

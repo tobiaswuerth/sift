@@ -16,7 +16,8 @@ use sift_sync::source::Source;
 use sift_sync::{Heard, Plan, watched};
 use sift_testkit::gated::Gated;
 use sift_testkit::kit::Kit;
-use sift_testkit::memory::{Memory, Spaced};
+use sift_testkit::memory::Memory;
+use sift_testkit::spaced::Spaced;
 use sift_testkit::tree::Tree;
 
 use crate::observed::{EVERY, Observed};

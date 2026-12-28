@@ -7,10 +7,10 @@ use sift_core::help::Helpers;
 use sift_core::time::{Clock, Moment};
 use sift_index::collection::note_doubts;
 use sift_sched::pool::{Naps, Pool};
+use sift_store::clock::Calendar;
 use sift_store::lock::Lock;
 
 use crate::access::Granted;
-use crate::calendar::Calendar;
 use crate::call::Call;
 use crate::config::Config;
 use crate::far::Far;

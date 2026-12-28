@@ -31,6 +31,7 @@ pub struct ProgramStarter {
     pub program: PathBuf,
     pub runtime: Option<PathBuf>,
     pub libraries: Option<PathBuf>,
+    pub checks: Option<PathBuf>,
     pub searched: Option<OsString>,
     pub clock: Arc<dyn Clock>,
 }
@@ -38,7 +39,8 @@ pub struct ProgramStarter {
 impl WorkerStarter for ProgramStarter {
     fn start(&self, worker: WorkerKey) -> io::Result<WorkerWires> {
         let mut arguments: Vec<OsString> = Vec::new();
-        for (flag, folder) in [("--runtime", &self.runtime), ("--libraries", &self.libraries)] {
+        let folders = [("--runtime", &self.runtime), ("--libraries", &self.libraries), ("--checks", &self.checks)];
+        for (flag, folder) in folders {
             if let Some(folder) = folder {
                 arguments.extend([OsString::from(flag), folder.clone().into_os_string()]);
             }

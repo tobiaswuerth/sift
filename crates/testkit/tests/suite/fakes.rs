@@ -7,10 +7,11 @@ use sift_core::time::{Clock, Deadline};
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
 use sift_store::failure::Failure;
-use sift_store::files::Files;
+use sift_store::files::{Files, Space};
 use sift_sync::source::Source;
 use sift_testkit::latch::Latch;
-use sift_testkit::memory::{Memory, Spaced, largest_write};
+use sift_testkit::memory::{Memory, date, largest_write};
+use sift_testkit::spaced::Spaced;
 use sift_testkit::tree::Tree;
 use sift_testkit::withheld::Withheld;
 
@@ -44,6 +45,32 @@ fn moved(files: &dyn Files, root: &Path, one: &Path, two: &Path) -> Result<(), F
     files.remove(one)?;
     assert_eq!(files.list(&root.join("a"))?, ["two"]);
     Ok(())
+}
+
+fn dated(files: &dyn Files, root: &Path, date: &dyn Fn(&Path)) -> Result<(), Failure> {
+    let (one, two) = (root.join("d/one"), root.join("d/two"));
+    assert_eq!(files.changed(&one), Err(Failure::Missing(one.clone())));
+    files.write(&one, b"0123456789")?;
+    let new = files.changed(&one)?;
+    date(&one);
+    assert_ne!(new, 5_000_000_000);
+    assert_eq!(files.changed(&one)?, 5_000_000_000);
+    files.rename(&one, &two)?;
+    assert_eq!(files.changed(&two)?, 5_000_000_000);
+    files.write(&one, b"0123456789")?;
+    assert_ne!(files.changed(&one)?, 5_000_000_000);
+    let linked = root.join("d/linked");
+    files.link(&two, &linked)?;
+    assert_eq!(files.changed(&linked)?, 5_000_000_000);
+    let drafted = root.join("d/drafted");
+    let mut draft = files.create(&drafted)?;
+    date(&drafted);
+    draft.append(b"more")?;
+    draft.seal()?;
+    assert_ne!(files.changed(&drafted)?, 5_000_000_000);
+    files.remove(&linked)?;
+    assert_eq!(files.changed(&linked), Err(Failure::Missing(linked)));
+    files.erase(&root.join("d"))
 }
 
 fn erases(files: &dyn Files, root: &Path) -> Result<(), Failure> {
@@ -82,6 +109,29 @@ fn the_files_in_memory_behave_like_the_files_on_disk() -> Tested {
         memory.link(Path::new("root/absent"), Path::new("root/new")),
         Err(Failure::Missing("root/absent".into()))
     );
+    Ok(())
+}
+
+#[test]
+fn a_file_has_the_time_it_was_written_at_until_it_is_given_another_and_keeps_it_when_moved() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let (folder, at) = (tempfile::tempdir()?, Duration::from_secs(5));
+    let on_disk = |file: &Path| {
+        let opened = std::fs::File::options().write(true).open(file);
+        let set = opened.and_then(|opened| opened.set_modified(std::time::UNIX_EPOCH + at));
+        assert_eq!(set.map_err(|error| error.kind()), Ok(()));
+    };
+    dated(&Disk::from(Arc::clone(&clock)), folder.path(), &on_disk)?;
+    let memory = Arc::new(Memory::from(clock));
+    let faked = |file: &Path| date(&memory.faults, file, at);
+    dated(memory.as_ref(), Path::new("root"), &faked)?;
+    dated(&Spaced { inner: Arc::clone(&memory) }, Path::new("root"), &faked)?;
+    let withheld =
+        Withheld { inner: Arc::clone(&memory), name: "kept", waiting: AtomicUsize::default(), given: Latch::default() };
+    dated(&withheld, Path::new("root"), &faked)?;
+    memory.write(Path::new("root/last"), b"kept")?;
+    faked(Path::new("root/last"));
+    assert_eq!(memory.faults.restarted().changed(Path::new("root/last"))?, 5_000_000_000);
     Ok(())
 }
 

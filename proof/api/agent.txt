@@ -26,7 +26,6 @@ crate::door::AgentDoor.token field String
 crate::door::EndTold # [derive (Clone , Debug , PartialEq , Eq)]
 crate::door::EndTold enum {Refused (String), Ended (Option < AgentHeld >)}
 crate::door::announce fn announce (files : & dyn Files , folder : & Path , door : & AgentDoor) -> Result < () , Failure >
-crate::door::clear fn clear (files : & dyn Files , path : & Path) -> Result < () , Failure >
 crate::door::end fn end (to : & mut dyn Write , from : & mut dyn Read , token : & str) -> io :: Result < EndTold >
 crate::door::found fn found (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Option < AgentDoor > , Failure >
 crate::door::withdraw fn withdraw (files : & dyn Files , folder : & Path) -> Result < () , Failure >
@@ -134,6 +133,7 @@ crate::telling mod
 crate::workers impl WorkerStarter for ProgramStarter
 crate::workers mod
 crate::workers::ProgramStarter struct
+crate::workers::ProgramStarter.checks field Option < PathBuf >
 crate::workers::ProgramStarter.clock field Arc < dyn Clock >
 crate::workers::ProgramStarter.libraries field Option < PathBuf >
 crate::workers::ProgramStarter.program field PathBuf

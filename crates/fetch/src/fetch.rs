@@ -34,7 +34,7 @@ pub struct Fetching<'a> {
     pub checking: Duration,
 }
 
-fn misfit(files: &dyn Files, place: &Path, trust: Trust, deadline: Deadline) -> Result<Option<Unfit>, Unfetched> {
+fn misfit(files: &dyn Files, place: &Path, trust: Trust<'_>, deadline: Deadline) -> Result<Option<Unfit>, Unfetched> {
     match Package::open(files, place, trust, deadline) {
         Ok(_package) => Ok(None),
         Err(Unfit::Unreadable(failure)) if !matches!(failure, Failure::Missing(_) | Failure::Damaged(_)) => {
@@ -44,7 +44,7 @@ fn misfit(files: &dyn Files, place: &Path, trust: Trust, deadline: Deadline) -> 
     }
 }
 
-pub fn present(files: &dyn Files, place: &Path, trust: Trust, deadline: Deadline) -> Result<bool, Unfetched> {
+pub fn present(files: &dyn Files, place: &Path, trust: Trust<'_>, deadline: Deadline) -> Result<bool, Unfetched> {
     Ok(misfit(files, place, trust, deadline)?.is_none())
 }
 

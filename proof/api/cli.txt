@@ -64,7 +64,7 @@ crate::named::Packages # [derive (Clone , Copy)]
 crate::named::Packages struct < 'a >
 crate::named::Packages.entries field & 'a [Provided]
 crate::named::Packages.home field & 'a Home
-crate::named::Packages.trust field Trust
+crate::named::Packages.trust field Trust < 'a >
 crate::named::Packages::whereabouts fn whereabouts (& self , written : & Path , kind : Purpose) -> Result < Whereabouts < 'a > , Fault >
 crate::named::Parcel # [derive (Clone , Debug , PartialEq , Eq)]
 crate::named::Parcel struct < 'a >

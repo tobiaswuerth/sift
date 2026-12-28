@@ -25,7 +25,7 @@ pub(crate) struct DescriberMaking<'a> {
 }
 
 impl DescriberMaking<'_> {
-    fn opened(&self, folder: &Path, trust: Trust) -> Result<DescribingPackage, PackFault> {
+    fn opened(&self, folder: &Path, trust: Trust<'_>) -> Result<DescribingPackage, PackFault> {
         Ok(DescribingPackage::open(self.source.files, folder, trust, self.source.deadline)?)
     }
 }

@@ -5,6 +5,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
+use sift_model::checks::CheckRecords;
 use sift_model::describing_package::DescribingPackage;
 use sift_model::layout_package::LayoutPackage;
 use sift_model::libraries::ModelRoute;
@@ -30,6 +31,7 @@ const LOAD_STEPS: u32 = 3;
 const PACKAGE_OPENING: Duration = Duration::from_mins(5);
 const LEAST_AREA: u64 = 1 << 10;
 const LAYOUT_SIZES: [u64; 4] = [1, 2, 4, 8];
+const RECORD_STAYS: &str = "the record of the package's check could not be removed, so a load may believe it again";
 const NO_PREPARED: &str = "only a model that embeds or ranks runs on the RTX provider";
 
 #[derive(Debug)]
@@ -104,6 +106,7 @@ pub struct ModelOpening<'a> {
     pub providers: &'a Path,
     pub files: &'a dyn Files,
     pub clock: &'a dyn Clock,
+    pub checks: Option<&'a CheckRecords>,
     pub signs: &'a WorkSigns,
 }
 
@@ -122,8 +125,12 @@ impl ModelOpening<'_> {
         self.signs.step(LoadAt { model, step, steps: LOAD_STEPS });
     }
 
+    fn trust(&self) -> Trust<'_> {
+        self.checks.map_or(Trust::Contents, Trust::Recorded)
+    }
+
     fn rows(&self, load: &ModelLoad) -> Result<ModelOpened, WorkFault> {
-        let package = Package::open(self.files, Path::new(&load.package), Trust::Contents, self.deadline())?;
+        let package = Package::open(self.files, Path::new(&load.package), self.trust(), self.deadline())?;
         self.step(load.model, 2);
         let session = match &load.form {
             ModelForm::Engine { folder } => self.runtime.engine(&package, Path::new(folder)),
@@ -146,7 +153,7 @@ impl ModelOpening<'_> {
     }
 
     fn layout(&self, load: &ModelLoad) -> Result<ModelOpened, WorkFault> {
-        let package = LayoutPackage::open(self.files, Path::new(&load.package), Trust::Contents, self.deadline())?;
+        let package = LayoutPackage::open(self.files, Path::new(&load.package), self.trust(), self.deadline())?;
         self.step(load.model, 2);
         let outliner = match &load.form {
             ModelForm::Engine { folder } => PageOutliner::on_engine(self.runtime, &package, Path::new(folder)),
@@ -162,7 +169,7 @@ impl ModelOpening<'_> {
     }
 
     fn lines(&self, load: &ModelLoad) -> Result<ModelOpened, WorkFault> {
-        let package = LinesPackage::open(self.files, Path::new(&load.package), Trust::Contents, self.deadline())?;
+        let package = LinesPackage::open(self.files, Path::new(&load.package), self.trust(), self.deadline())?;
         self.step(load.model, 2);
         let reader = match &load.form {
             ModelForm::Engine { folder } => LinesReader::on_engines(self.runtime, &package, Path::new(folder)),
@@ -174,7 +181,7 @@ impl ModelOpening<'_> {
     }
 
     fn reading(&self, load: &ModelLoad) -> Result<ModelOpened, WorkFault> {
-        let package = ReadingPackage::open(self.files, Path::new(&load.package), Trust::Contents, self.deadline())?;
+        let package = ReadingPackage::open(self.files, Path::new(&load.package), self.trust(), self.deadline())?;
         self.step(load.model, 2);
         let reader = match &load.form {
             ModelForm::Engine { folder } => RegionReader::on_engines(self.runtime, &package, Path::new(folder)),
@@ -190,7 +197,7 @@ impl ModelOpening<'_> {
     }
 
     fn describing(&self, load: &ModelLoad) -> Result<ModelOpened, WorkFault> {
-        let package = DescribingPackage::open(self.files, Path::new(&load.package), Trust::Contents, self.deadline())?;
+        let package = DescribingPackage::open(self.files, Path::new(&load.package), self.trust(), self.deadline())?;
         self.step(load.model, 2);
         let reader = match &load.form {
             ModelForm::Engine { folder } => describing_on_engines(self.runtime, &package, Path::new(folder)),
@@ -203,26 +210,39 @@ impl ModelOpening<'_> {
         Ok(seated(reader.checked(package.reference())?, load, package.name()))
     }
 
-    fn require_provider(&self, form: &ModelForm) -> Result<(), Breakdown> {
-        let route = match form {
-            ModelForm::Engine { .. } => ModelRoute::TensorRt,
-            ModelForm::Prepared => ModelRoute::Rtx,
-            ModelForm::Graph { .. } => ModelRoute::Cpu,
-        };
-        check_provider(route, self.providers)
-    }
-
-    pub fn opened(&self, load: &ModelLoad) -> Result<ModelOpened, WorkFault> {
-        self.step(load.model, 1);
-        let opened = self.require_provider(&load.form).map_err(WorkFault::Broke).and_then(|()| match load.kind {
+    fn of_its_kind(&self, load: &ModelLoad) -> Result<ModelOpened, WorkFault> {
+        match load.kind {
             ModelKind::Embedding | ModelKind::Ranking => self.rows(load),
             ModelKind::Layout => self.layout(load),
             ModelKind::Lines => self.lines(load),
             ModelKind::Reading => self.reading(load),
             ModelKind::Describing => self.describing(load),
-        });
+        }
+    }
+
+    pub fn opened(&self, load: &ModelLoad) -> Result<ModelOpened, WorkFault> {
+        self.step(load.model, 1);
+        let provided = require_provider(&load.form, self.providers).map_err(WorkFault::Broke);
+        let opened = provided.and_then(|()| self.of_its_kind(load).map_err(|fault| distrusted(self, load, fault)));
         self.signs.settle(load.model);
         opened
+    }
+}
+
+fn require_provider(form: &ModelForm, providers: &Path) -> Result<(), Breakdown> {
+    let route = match form {
+        ModelForm::Engine { .. } => ModelRoute::TensorRt,
+        ModelForm::Prepared => ModelRoute::Rtx,
+        ModelForm::Graph { .. } => ModelRoute::Cpu,
+    };
+    check_provider(route, providers)
+}
+
+fn distrusted(opening: &ModelOpening<'_>, load: &ModelLoad, fault: WorkFault) -> WorkFault {
+    let forget = |checks: &CheckRecords| checks.forget(opening.files, Path::new(&load.package));
+    match opening.checks.map_or(Ok(()), forget) {
+        Ok(()) => fault,
+        Err(failure) => WorkFault::Odd(format!("{fault}; {RECORD_STAYS}: {failure}")),
     }
 }
 

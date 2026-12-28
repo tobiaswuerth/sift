@@ -2,9 +2,11 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use sift_testkit::clock::until;
+use sift_testkit::dated::age;
 use sift_testkit::vouched::papers_in;
 
 use crate::agent::Running;
@@ -77,6 +79,23 @@ fn an_agent_with_the_package_under_its_hash_loads_it_from_there_and_not_from_the
     assert_eq!(at(&report, "/synced/0/encoded"), at(&report, "/synced/0/passages"), "{report}");
     let status = json(&sift(&machine.kit.home, &["status"])?)?;
     assert!(at(&status, "/model").as_str().is_some_and(|said| said.starts_with("ready on ")), "{status}");
+    Ok(())
+}
+
+#[test]
+fn an_agent_keeps_in_its_folder_the_record_of_a_package_that_a_worker_checked() -> Tested {
+    let machine = far_machine()?;
+    age(&machine.packages, Duration::from_hours(1))?;
+    let agent = started(&machine, Some(&machine.packages))?;
+    let report = synced(&machine)?;
+    assert_eq!(at(&report, "/synced/0/fault"), Value::Null, "{report}");
+    drop(agent);
+    let mut told = Vec::new();
+    for held in fs::read_dir(agent_of(&machine.kit.home).join("checks"))? {
+        told.push(fs::read_to_string(held?.path())?.lines().next().map(str::to_owned));
+    }
+    let hash = machine.named.file_name().ok_or("a hash")?;
+    assert_eq!(told, [Some(text(&machine.packages.join(hash)))]);
     Ok(())
 }
 

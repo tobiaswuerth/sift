@@ -1,11 +1,10 @@
 use std::fs::{self, DirEntry, File, FileType, Metadata};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
 use sift_core::num::far;
 use sift_store::catalog::Stamp;
-use sift_store::disk::checked_read;
+use sift_store::disk::{checked_read, last_changed};
 use sift_store::failure::Failure;
 
 use crate::source::{Extract, Listed, Listing, Source};
@@ -107,8 +106,5 @@ fn sort(listing: &mut Listing, entry: &DirEntry, kind: FileType, path: &Path) ->
 }
 
 fn stamp(found: &Metadata, path: &Path) -> Result<Stamp, Failure> {
-    let time = checked_read(found.modified(), path)?;
-    let changed =
-        time.duration_since(UNIX_EPOCH).map_or(0, |since| u64::try_from(since.as_nanos()).unwrap_or(u64::MAX));
-    Ok(Stamp { size: found.len(), changed })
+    Ok(Stamp { size: found.len(), changed: last_changed(found, path)? })
 }

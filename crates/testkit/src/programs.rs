@@ -115,6 +115,7 @@ impl WorkerTalk {
             program: program.to_path_buf(),
             runtime: runtime.map(Path::to_path_buf),
             libraries: None,
+            checks: None,
             searched: None,
             clock: Arc::new(SystemClock::default()),
         };

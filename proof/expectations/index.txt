@@ -94,6 +94,7 @@ e618d3821673afd58f3d55376461a974 tests/suite/caching.rs::const LINE
 b64544401c73695d83bc93b56b45f1b9 tests/suite/caching.rs::frames_that_fill_the_kept_bytes_exactly_all_stay
 e3029a9e2e7aa0c9c4ab2dc8d6a2dcf6 tests/suite/caching.rs::reads_of
 78b49bf0f4f784061527ea626fea59c5 tests/suite/caching.rs::what_a_read_fetched_is_kept_for_the_next_read_in_the_normal_and_in_the_bulk_cache
+66d0e837b2e9ed6decd7597bab783dce tests/suite/clearing.rs::Guarded::changed
 7b3ecf470902dd771935bc48f072cc27 tests/suite/clearing.rs::Guarded::delete
 121bf8e67158c8e102a867d8b359dfae tests/suite/clearing.rs::Guarded::read
 3adb4419365be6a32b0fb1f21f28b1f9 tests/suite/clearing.rs::Guarded::remove_now

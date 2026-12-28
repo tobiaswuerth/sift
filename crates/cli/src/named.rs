@@ -55,7 +55,7 @@ pub enum Whereabouts<'a> {
 pub struct Packages<'a> {
     pub home: &'a Home,
     pub entries: &'a [Provided],
-    pub trust: Trust,
+    pub trust: Trust<'a>,
 }
 
 fn unlisted(unfit: &Unfit) -> Fault {
@@ -82,7 +82,7 @@ impl<'a> Packages<'a> {
 
     pub(crate) fn offered(&self, entry: &'a Provided) -> Result<Whereabouts<'a>, Fault> {
         let place = place(self.home, entry);
-        let patience = if self.trust == Trust::Contents { CHECK_PATIENCE } else { MODEL_LOADING };
+        let patience = if matches!(self.trust, Trust::Contents) { CHECK_PATIENCE } else { MODEL_LOADING };
         let deadline = Deadline::within(self.home.clock.as_ref(), patience);
         let here = present(self.home.files.as_ref(), &place, self.trust, deadline).map_err(Fault::failed)?;
         Ok(Whereabouts::Offered(Parcel { entry, place, here }))

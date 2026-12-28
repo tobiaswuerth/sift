@@ -9,6 +9,7 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::page::DecoderTask;
 use sift_core::time::Clock;
+use sift_model::checks::CheckRecords;
 use sift_proto::calls::{AnswerWork, CallHead, CallWork, CropAsked, ModelAnswer, ModelCall};
 use sift_proto::page::Picture;
 use sift_proto::stream::{receive, send};
@@ -64,6 +65,7 @@ pub struct WorkerMeans {
     pub providers: PathBuf,
     pub files: Arc<dyn Files>,
     pub clock: Arc<dyn Clock>,
+    pub checks: Option<Arc<CheckRecords>>,
     pub out: Arc<NewsOut>,
 }
 
@@ -154,6 +156,7 @@ fn load_on(means: &WorkerMeans, signs: &WorkSigns, loads: &Receiver<ModelLoad>, 
             providers: &means.providers,
             files: means.files.as_ref(),
             clock: means.clock.as_ref(),
+            checks: means.checks.as_deref(),
             signs,
         };
         let opened = opening.opened(&load);
@@ -337,6 +340,7 @@ pub fn serve(input: impl Read + Send + 'static, means: WorkerMeans) -> io::Resul
         providers: means.providers.clone(),
         files: Arc::clone(&means.files),
         clock: Arc::clone(&means.clock),
+        checks: means.checks.clone(),
         out: Arc::clone(&means.out),
     };
     let (load_signs, sign_signs) = (Arc::clone(&signs), Arc::clone(&signs));

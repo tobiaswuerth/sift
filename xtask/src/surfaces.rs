@@ -64,6 +64,11 @@ pub const SURFACES: &[Surface] = &[
     Surface { package: "crates/model", test: "hostile_recipes_are_refused", reads: "package recipes" },
     Surface { package: "crates/model", test: "hostile_weights_headers_are_refused", reads: "headers of weights files" },
     Surface { package: "crates/model", test: "hostile_references_are_refused", reads: "reference files of packages" },
+    Surface {
+        package: "crates/model",
+        test: "hostile_check_records_are_never_believed",
+        reads: "records of checked packages",
+    },
     Surface { package: "crates/infer", test: "hostile_token_batches_are_refused", reads: "batches of token ids" },
     Surface { package: "crates/sync", test: "hostile_records_are_read_or_named", reads: "records and file names" },
     Surface {

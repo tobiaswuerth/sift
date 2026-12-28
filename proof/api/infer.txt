@@ -553,6 +553,7 @@ crate::work::held::ModelOpened struct
 crate::work::held::ModelOpened.facts field ModelFacts
 crate::work::held::ModelOpened.held field HeldModel
 crate::work::held::ModelOpening struct < 'a >
+crate::work::held::ModelOpening.checks field Option < & 'a CheckRecords >
 crate::work::held::ModelOpening.clock field & 'a dyn Clock
 crate::work::held::ModelOpening.files field & 'a dyn Files
 crate::work::held::ModelOpening.providers field & 'a Path
@@ -578,6 +579,7 @@ crate::work::serving::NewsOut::new fn new (to : Box < dyn Write + Send >) -> Sel
 crate::work::serving::NewsOut::tell fn tell (& self , news : & WorkerNews) -> io :: Result < () >
 crate::work::serving::ORDERS_AHEAD const usize
 crate::work::serving::WorkerMeans struct
+crate::work::serving::WorkerMeans.checks field Option < Arc < CheckRecords > >
 crate::work::serving::WorkerMeans.clock field Arc < dyn Clock >
 crate::work::serving::WorkerMeans.files field Arc < dyn Files >
 crate::work::serving::WorkerMeans.out field Arc < NewsOut >

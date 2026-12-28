@@ -65,7 +65,7 @@ impl Lying {
         Self { inner: Memory::from(clock), odd: None }
     }
 
-    fn opened(&self, folder: &Path, trust: Trust) -> Result<ReadingFolder, Unfit> {
+    fn opened(&self, folder: &Path, trust: Trust<'_>) -> Result<ReadingFolder, Unfit> {
         ReadingFolder::open(self, folder, trust, Deadline::within(&Still::default(), Duration::from_secs(60)))
     }
 }

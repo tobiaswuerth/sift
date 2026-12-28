@@ -32,7 +32,9 @@ crate::catalog::Position.row field u64
 crate::clock impl Clock for SystemClock
 crate::clock impl Default for SystemClock
 crate::clock mod
+crate::clock::Calendar type = Arc < dyn Fn () -> Duration + Send + Sync >
 crate::clock::SystemClock struct
+crate::clock::machine_calendar fn machine_calendar () -> Calendar
 crate::container mod
 crate::container use crate :: section :: { BLOCK , FINE , Grain }
 crate::container::Container struct
@@ -73,6 +75,7 @@ crate::disk mod
 crate::disk::Disk struct
 crate::disk::checked fn checked < T > (result : io :: Result < T > , path : & Path) -> Result < T , Failure >
 crate::disk::checked_read fn checked_read < T > (result : io :: Result < T > , path : & Path) -> Result < T , Failure >
+crate::disk::last_changed fn last_changed (found : & Metadata , path : & Path) -> Result < u64 , Failure >
 crate::disk::whole fn whole < T > (read : io :: Result < T > , path : & Path) -> Result < T , Failure >
 crate::entries::Entry # [derive (Clone , Debug , PartialEq , Eq)]
 crate::entries::Entry struct
@@ -99,6 +102,7 @@ crate::failure::Failure # [derive (Clone , Debug , PartialEq , Eq)]
 crate::failure::Failure enum {Missing (PathBuf), Exists (PathBuf), Owned (PathBuf), Late (PathBuf), Damaged (PathBuf), Denied (PathBuf), Barred { path : PathBuf , tries : u32 }, Refused { path : PathBuf , reason : String }}
 crate::failure::Failure::unusable fn unusable (& self) -> Option < & Path >
 crate::files mod
+crate::files::DRAFT const & str
 crate::files::Draft trait : Send
 crate::files::Draft::append fn append (& mut self , bytes : & [u8]) -> Result < () , Failure >
 crate::files::Draft::seal fn seal (self : Box < Self >) -> Result < () , Failure >
@@ -124,13 +128,19 @@ crate::files::Io::exact fn exact (& self , path : & Path , from : u64 , length :
 crate::files::Io::lasting fn lasting (& self , path : & Path , from : u64 , length : u64) -> Result < Vec < u8 > , Failure >
 crate::files::Io::whole fn whole (& self , path : & Path) -> Result < Vec < u8 > , Failure >
 crate::files::OpenFiles trait
+crate::files::OpenFiles::changed fn changed (& self , path : & Path) -> Result < u64 , Failure >
 crate::files::OpenFiles::read fn read (& self , path : & Path , from : u64 , length : u64 , deadline : Deadline) -> Result < Vec < u8 > , Failure >
 crate::files::OpenFiles::remove_now fn remove_now (& self , path : & Path) -> Result < () , Failure >
 crate::files::Space trait
+crate::files::Space::changed default
+crate::files::Space::changed fn changed (& self , file : & Path) -> Result < u64 , Failure >
 crate::files::Space::free default
 crate::files::Space::free fn free (& self , _folder : & Path) -> Result < u64 , Failure >
 crate::files::Space::kept default
 crate::files::Space::kept fn kept (& self) -> Option < & dyn OpenFiles >
+crate::files::clear fn clear (files : & dyn Files , path : & Path) -> Result < () , Failure >
+crate::files::promote fn promote (files : & dyn Files , draft : & Path , path : & Path , bytes : & [u8]) -> Result < () , Failure >
+crate::files::replace fn replace (files : & dyn Files , path : & Path , bytes : & [u8]) -> Result < () , Failure >
 crate::handles mod
 crate::handles::Handles struct < T >
 crate::handles::Handles::closed fn closed < R > (& self , paths : & [& Path] , act : impl FnOnce () -> R) -> R

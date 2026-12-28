@@ -5,13 +5,12 @@ use sift_core::num::at;
 use sift_core::time::Deadline;
 use sift_store::files::Files;
 
+use crate::checks::require_trust;
 use crate::drawn_line::{ReferencePage, WordsPlace};
 use crate::formula::{fault, listing, object, quoted, texts};
 use crate::json;
 use crate::lines_recipe::{LINES_KIND, LinesRecipe};
-use crate::package::{
-    Trust, bounded, named_as, named_by_recipe, of_file, of_kind, refuse_empty_files, require_same_name, stated,
-};
+use crate::package::{Trust, bounded, named_as, named_by_recipe, of_file, of_kind, refuse_empty_files, stated};
 use crate::unfit::Unfit;
 
 pub const CLASSES_BESIDE_SIGNS: u32 = 2;
@@ -73,7 +72,7 @@ fn letters_of(bytes: &[u8]) -> Result<Vec<String>, Unfit> {
 }
 
 impl LinesPackage {
-    pub fn open(files: &dyn Files, folder: &Path, trust: Trust, deadline: Deadline) -> Result<Self, Unfit> {
+    pub fn open(files: &dyn Files, folder: &Path, trust: Trust<'_>, deadline: Deadline) -> Result<Self, Unfit> {
         let name = named_as(files, folder)?;
         let recipe = LinesRecipe::read(&stated(files, folder, deadline)?)?;
         refuse_empty_files(files, folder, &recipe.listed())?;
@@ -87,9 +86,7 @@ impl LinesPackage {
             let what = format!("holds {} letters, where the recipe's `classes` need {needed}", letters.len());
             return Err(Unfit::part(&named.letters, what));
         }
-        if trust == Trust::Contents {
-            require_same_name(name, Self::identity(files, folder, deadline)?)?;
-        }
+        require_trust(trust, files, folder, &recipe.listed(), deadline)?;
         Ok(Self { folder: folder.to_owned(), name, recipe, reference, letters })
     }
 

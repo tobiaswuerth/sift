@@ -101,7 +101,7 @@ pub fn choose(home: &Home, chosen: Chosen, entries: &[Provided]) -> Result<Strin
     })
 }
 
-pub(crate) fn fitting(home: &Home, folder: PathBuf, kind: Purpose, trust: Trust) -> Result<Fitting, Fault> {
+pub(crate) fn fitting(home: &Home, folder: PathBuf, kind: Purpose, trust: Trust<'_>) -> Result<Fitting, Fault> {
     let deadline = Deadline::within(home.clock.as_ref(), MODEL_LOADING);
     let package = Package::open(home.files.as_ref(), &folder, trust, deadline)
         .map_err(|unfit| sent_to_reader(home, &folder, deadline).unwrap_or_else(|| unfit.into()))?;

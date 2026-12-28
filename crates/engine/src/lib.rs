@@ -10,7 +10,6 @@ pub mod settings;
 pub mod access;
 pub mod json;
 pub mod home;
-pub mod calendar;
 pub mod certificate;
 pub mod door;
 pub mod tokens;

@@ -1,14 +1,16 @@
 use std::path::{Path, PathBuf};
 
-use sift_core::hash::{ContentHash, Hashing};
+use sift_core::hash::ContentHash;
 use sift_core::num::at;
 use sift_core::time::Deadline;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
+pub use crate::checks::Trust;
+use crate::checks::{named, named_by_contents, require_trust};
 use crate::formula::{Formula, Pair, Purpose, RECIPE_FILE, fault};
 use crate::json;
-use crate::reading::{hashed, within};
+use crate::reading::within;
 use crate::reference::{MOST_REFERENCE_BYTES, Reference};
 use crate::tokens::{MOST_TOKENIZER, Tokens};
 use crate::unfit::Unfit;
@@ -20,12 +22,6 @@ const MOST_RECIPE: u64 = 64 << 10;
 pub enum Device {
     Gpu,
     Cpu,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Trust {
-    Name,
-    Contents,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,11 +38,11 @@ pub struct PackageWords {
 }
 
 impl PackageWords {
-    pub fn open(files: &dyn Files, folder: &Path, trust: Trust, deadline: Deadline) -> Result<Self, Unfit> {
+    pub fn open(files: &dyn Files, folder: &Path, trust: Trust<'_>, deadline: Deadline) -> Result<Self, Unfit> {
         let words = Self::read(files, folder, deadline)?;
         words.check()?;
-        if trust == Trust::Contents && !alone(files, folder, &words.formula)? {
-            require_same_name(words.name, Package::identity(files, folder, deadline)?)?;
+        if !matches!(trust, Trust::Name) && !alone(files, folder, &words.formula)? {
+            require_trust(trust, files, folder, &listed(&words.formula), deadline)?;
         }
         Ok(words)
     }
@@ -112,7 +108,7 @@ pub struct Package {
 }
 
 impl Package {
-    pub fn open(files: &dyn Files, folder: &Path, trust: Trust, deadline: Deadline) -> Result<Self, Unfit> {
+    pub fn open(files: &dyn Files, folder: &Path, trust: Trust<'_>, deadline: Deadline) -> Result<Self, Unfit> {
         let words = PackageWords::read(files, folder, deadline)?;
         let formula = &words.formula;
         refuse_empty_files(files, folder, &listed(formula))?;
@@ -120,9 +116,7 @@ impl Package {
         words.check()?;
         let gpu = Layout::read(files, &folder.join(&formula.files.gpu.weights), deadline)?;
         let cpu = Layout::read(files, &folder.join(&formula.files.cpu.weights), deadline)?;
-        if trust == Trust::Contents {
-            require_same_name(words.name, Self::identity(files, folder, deadline)?)?;
-        }
+        require_trust(trust, files, folder, &listed(formula), deadline)?;
         Ok(Self { folder: folder.to_owned(), words, reference, gpu, cpu })
     }
 
@@ -174,20 +168,6 @@ pub(crate) fn listed(formula: &Formula) -> [&str; 6] {
     [&files.tokenizer, &files.reference, &files.gpu.graph, &files.gpu.weights, &files.cpu.graph, &files.cpu.weights]
 }
 
-pub(crate) fn named_by_contents(
-    files: &dyn Files,
-    folder: &Path,
-    listed: &[&str],
-    deadline: Deadline,
-) -> Result<ContentHash, Unfit> {
-    let mut hashing = Hashing::default();
-    hashing.add(hashed(files, &folder.join(RECIPE_FILE), deadline)?.bytes());
-    for file in listed {
-        hashing.add(hashed(files, &folder.join(file), deadline)?.bytes());
-    }
-    Ok(hashing.done())
-}
-
 pub(crate) fn named_by_recipe(
     files: &dyn Files,
     folder: &Path,
@@ -200,11 +180,6 @@ pub(crate) fn named_by_recipe(
 
 pub(crate) fn of_file(file: &str, unfit: Unfit) -> Unfit {
     if let Unfit::Part { what, .. } = &unfit { Unfit::part(file, what) } else { unfit }
-}
-
-pub(crate) fn named(folder: &Path) -> Result<ContentHash, Unfit> {
-    let text = folder.file_name().map_or_default(|name| name.to_string_lossy().into_owned());
-    ContentHash::parsed(&text).ok_or(Unfit::Name(text))
 }
 
 pub(crate) fn unpacked(files: &dyn Files, folder: &Path) -> Option<Unfit> {
@@ -223,13 +198,6 @@ pub(crate) fn refuse_empty_files(files: &dyn Files, folder: &Path, listed: &[&st
         }
     }
     Ok(())
-}
-
-pub(crate) fn require_same_name(name: ContentHash, found: ContentHash) -> Result<(), Unfit> {
-    if found == name {
-        return Ok(());
-    }
-    Err(Unfit::Altered { named: name.to_string(), found: found.to_string() })
 }
 
 pub(crate) fn stated(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Vec<u8>, Unfit> {

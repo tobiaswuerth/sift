@@ -3,14 +3,14 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_agent::door::{AGENT_DOOR, AgentDoor, EndTold, announce, clear, end, found, withdraw};
+use sift_agent::door::{AGENT_DOOR, AgentDoor, EndTold, announce, end, found, withdraw};
 use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_proto::agent::{AgentHeld, AgentTold, CloseAnswer, DeviceFacts, HostingStands, HostingTold, MachineState};
 use sift_proto::asks::EngineAsk;
 use sift_proto::stream::{receive, send};
 use sift_store::failure::Failure;
-use sift_store::files::Files;
+use sift_store::files::{Files, clear};
 use sift_testkit::clock::Still;
 use sift_testkit::memory::{Memory, fail_a_read, refuse_a_read, refuse_a_removal};
 
