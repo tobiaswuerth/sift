@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use sift_core::held::locked;
 use sift_core::time::{Clock, Moment};
 use sift_plan::hung::silent;
-use sift_proto::agent::AgentTold;
+use sift_proto::agent::{AgentTold, CloseAnswer};
 use sift_proto::stream::receive;
 use sift_proto::worker::{SIGN_EVERY, VERSION, WorkerNews, WorkerOrder};
 
@@ -19,6 +19,7 @@ use crate::greeting::{
 };
 use crate::known::{Pricer, WorkerKey};
 use crate::machine::{AgentEffect, AgentEvent, Machine};
+use crate::telling::held;
 use crate::workers::{WorkerLeave, WorkerStarter, WorkerWires};
 
 pub const EVENTS_AHEAD: usize = 1 << 10;
@@ -250,6 +251,7 @@ impl Shell {
                 locked(&self.engines).held.remove(&engine);
                 self.take(AgentEvent::Left { engine });
             }
+            AgentHeard::Ending { out } => drop(out.try_send(CloseAnswer::Held(held(&self.machine, self.clock.now())))),
             AgentHeard::Close => self.stop.store(true, Ordering::SeqCst),
         }
     }

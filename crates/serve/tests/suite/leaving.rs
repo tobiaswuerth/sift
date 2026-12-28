@@ -31,7 +31,7 @@ fn a_stop_takes_the_door_back_before_it_is_answered_though_another_call_is_still
     let engines = Engines::new();
     let host = Host::open(&stuck.engine)?;
     let open = asked(&stuck, &engines)?;
-    assert_eq!(caller(&stuck.rig.home, &engines).reach(&Call::Stop)?, Some(Reply::Stopping));
+    assert_eq!(caller(&stuck.rig.home, &engines).reach(&Call::Stop)?, Some(Reply::Stopping { note: None }));
     assert_eq!((found(&stuck.rig.home), stuck.rig.home.get(DOOR)?), (None, None));
     stuck.released.release();
     let Reply::Documents(read) = open.join().map_err(|_panicked| "the caller panicked")?? else {
@@ -52,7 +52,7 @@ fn a_call_still_open_when_the_doors_have_waited_is_told_of_the_stop_and_starts_n
     let waits = DoorWaits { drain: Duration::from_millis(50), ..DoorWaits::default() };
     let mut host = Host::open_given(&stuck.engine, Given { waits, ..Given::loopback()? })?;
     let open = asked(&stuck, &engines)?;
-    assert_eq!(caller(&stuck.rig.home, &engines).reach(&Call::Stop)?, Some(Reply::Stopping));
+    assert_eq!(caller(&stuck.rig.home, &engines).reach(&Call::Stop)?, Some(Reply::Stopping { note: None }));
     let mut seen = Vec::new();
     host.serve_until(&mut |doors| {
         seen.push(doors);

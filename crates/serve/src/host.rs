@@ -215,7 +215,7 @@ fn handler(engine: &Arc<Engine>, door: Door) -> Handler {
         };
         let answered = requests::decoded(name, &asked.body).and_then(|call| {
             let reply = call_with(engine.as_ref(), &call, &asked.reach)?;
-            if reply == Reply::Stopping {
+            if matches!(reply, Reply::Stopping { .. }) {
                 door::withdraw(engine.home(), &door)?;
             }
             Ok(reply)

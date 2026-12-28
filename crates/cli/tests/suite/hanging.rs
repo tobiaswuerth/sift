@@ -1,11 +1,17 @@
 use std::fs;
 use std::io::Read;
+use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, Stdio};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use sift_core::hash::ContentHash;
 use sift_core::time::Clock;
+use sift_proto::asks::{EngineAsk, PackageAt};
+use sift_proto::calls::{CallHead, CallWork, ModelCall};
+use sift_proto::stream::{receive, send};
+use sift_proto::worker::{ModelKind, VERSION};
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
 use sift_store::lock::Lock;
@@ -14,10 +20,10 @@ use sift_testkit::reader::PageLot;
 use sift_testkit::reading_models::lay_stubs;
 use sift_testkit::scan::{half_black, one_by_one};
 use sift_testkit::scripted::WorkerScript;
-use sift_testkit::worker::Serving as AgentElsewhere;
+use sift_testkit::worker::{Serving as AgentElsewhere, has_ended};
 
 use crate::meaning::modelled;
-use crate::rig::{Sandbox, Tested, at, command, json, led, sandbox, sift, text, waited};
+use crate::rig::{Sandbox, Tested, at, command, end_agent, json, led, sandbox, sift, text, waited};
 
 const TOKEN: &str = "tok";
 
@@ -87,18 +93,23 @@ fn reading(kit: &Sandbox, agent: &AgentElsewhere) -> Result<Serving, Box<dyn std
     Ok(serving)
 }
 
-fn assert_stopped_with(kit: &Sandbox, serving: Serving, note: &str) -> Tested {
+fn assert_stopped_with(kit: &Sandbox, serving: Serving, note: impl Fn(&str) -> String) -> Tested {
     let Serving { mut engine, .. } = serving;
-    json(&sift(&kit.home, &["stop"])?)?;
+    let stopping = sift(&kit.home, &["stop"])?;
+    assert_eq!(json(&stopping)?, json!({ "stopping": true, "note": note("sift") }));
+    assert_eq!(stopping.status.code(), Some(0));
     let mut told = String::new();
     engine.0.stdout.take().ok_or("the output")?.read_to_string(&mut told)?;
-    assert_eq!(serde_json::from_str::<Value>(&told)?, json!({ "stopped": text(&kit.home), "note": note }));
+    assert_eq!(
+        serde_json::from_str::<Value>(&told)?,
+        json!({ "stopped": text(&kit.home), "note": note(&led(&kit.home)) })
+    );
     assert_eq!(engine.0.wait()?.code(), Some(0));
     Ok(())
 }
 
 #[test]
-fn a_stop_that_cuts_off_a_page_ends_serve_with_success_and_names_the_sync_that_goes_on() -> Tested {
+fn a_stop_that_cuts_off_a_page_says_so_and_ends_serve_with_success_and_names_the_sync_that_goes_on() -> Tested {
     let kit = sandbox()?;
     add_a_scan(&kit)?;
     let folder = kit.root.join("reader");
@@ -109,12 +120,12 @@ fn a_stop_that_cuts_off_a_page_ends_serve_with_success_and_names_the_sync_that_g
     let mut script = WorkerScript::new(Fake::new("m"));
     script.reader = Some(fake);
     let agent = AgentElsewhere::local(TOKEN, script)?;
-    let note = format!("pages were still being read: `{} sync` goes on with them", led(&kit.home));
-    assert_stopped_with(&kit, reading(&kit, &agent)?, &note)
+    let note = |invoked: &str| format!("pages were still being read: `{invoked} sync` goes on with them");
+    assert_stopped_with(&kit, reading(&kit, &agent)?, note)
 }
 
 #[test]
-fn a_stop_that_cuts_off_a_sync_ends_serve_with_success_and_names_the_sync_that_finishes_it() -> Tested {
+fn a_stop_that_cuts_off_a_sync_says_so_and_ends_serve_with_success_and_names_the_sync_that_finishes_it() -> Tested {
     let (kit, model) = modelled()?;
     json(&sift(&kit.home, &["model", &model])?)?;
     let silent = Fake::with("silent", Manner { pausing_at: Some(0), ..Manner::default() });
@@ -122,8 +133,68 @@ fn a_stop_that_cuts_off_a_sync_ends_serve_with_success_and_names_the_sync_that_f
     let serving = Serving::begin(&kit, &agent)?;
     json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
     waited(|| !agent.asked().is_empty());
-    let note = format!("a sync was still running: `{} sync` finishes it", led(&kit.home));
-    assert_stopped_with(&kit, serving, &note)?;
+    let note = |invoked: &str| format!("a sync of `notes` was still running: `{invoked} sync` finishes it");
+    assert_stopped_with(&kit, serving, note)?;
     agent.resume();
+    Ok(())
+}
+
+fn calling(agent: &AgentElsewhere, package: ContentHash) -> std::io::Result<TcpStream> {
+    let mut engine = TcpStream::connect(&agent.address)?;
+    let package = PackageAt { hash: package, kind: ModelKind::Embedding, folder: "model".to_owned() };
+    let call = ModelCall {
+        head: CallHead { id: 1, model: 1, search: false },
+        work: CallWork::Encode { rows: vec![vec![1, 2]] },
+    };
+    for ask in [
+        EngineAsk::Join { version: VERSION, token: TOKEN.to_owned(), engine: "by hand".to_owned() },
+        EngineAsk::Uses { model: 1, package, beside: None },
+        EngineAsk::Call(call),
+    ] {
+        send(&mut engine, &ask)?;
+    }
+    waited(|| !agent.asked().is_empty());
+    Ok(engine)
+}
+
+#[test]
+fn an_agent_that_is_ended_with_a_call_in_hand_says_which_model_it_held_where_and_that_the_call_was_cut_off() -> Tested {
+    let kit = sandbox()?;
+    let silent = Fake::with("silent", Manner { pausing_at: Some(0), ..Manner::default() });
+    let agent = AgentElsewhere::local(TOKEN, WorkerScript::new(silent))?;
+    let folder = agent_here(&kit, &agent)?;
+    let held = Lock::hold(&folder)?;
+    let package = ContentHash::of(b"a model");
+    let _engine = calling(&agent, package)?;
+    let ending = std::thread::spawn(move || end_agent(&folder).map_err(|error| error.to_string()));
+    waited(|| has_ended(&agent));
+    drop(held);
+    let output = ending.join().map_err(|_panicked| "the end panicked")??;
+    agent.resume();
+    let said = format!(
+        "the agent ended: it held the model {package} on the processor; 2 engines were joined and a call was cut off"
+    );
+    assert_eq!((String::from_utf8_lossy(&output.stdout).trim(), output.status.code()), (said.as_str(), Some(0)));
+    Ok(())
+}
+
+#[test]
+fn an_agent_that_ends_without_a_word_is_told_only_as_ended() -> Tested {
+    let kit = sandbox()?;
+    let folder = kit.root.join("agent-of-the-test");
+    fs::create_dir_all(&folder)?;
+    let held = Lock::hold(&folder)?;
+    let mute = TcpListener::bind("127.0.0.1:0")?;
+    fs::write(folder.join("agent.door"), format!("{}\n{TOKEN}\n", mute.local_addr()?))?;
+    let leaving = std::thread::spawn(move || -> std::io::Result<Option<EngineAsk>> {
+        let (mut stream, _) = mute.accept()?;
+        let asked = receive::<EngineAsk>(&mut stream)?;
+        drop(held);
+        Ok(asked)
+    });
+    let output = end_agent(&folder)?;
+    assert_eq!((String::from_utf8_lossy(&output.stdout).trim(), output.status.code()), ("the agent ended", Some(0)));
+    let asked = leaving.join().map_err(|_panicked| "the mute agent panicked")??;
+    assert_eq!(asked, Some(EngineAsk::Close { token: TOKEN.to_owned() }));
     Ok(())
 }

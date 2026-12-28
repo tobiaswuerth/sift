@@ -3,7 +3,9 @@ use std::fmt::Debug;
 use sift_core::hash::ContentHash;
 use sift_core::page::PageEnd;
 use sift_core::wire::Damaged;
-use sift_proto::agent::{AgentSign, AgentTold, DeviceFacts, HostingStands, HostingTold, MachineState, ModelLoading};
+use sift_proto::agent::{
+    AgentHeld, AgentSign, AgentTold, CloseAnswer, DeviceFacts, HostingStands, HostingTold, MachineState, ModelLoading,
+};
 use sift_proto::asks::{EngineAsk, PackageAt, WorkWaits};
 use sift_proto::calls::{AnswerWork, CallHead, CallWork, ModelAnswer, ModelCall, OutlinedRegion};
 use sift_proto::wired::Wired;
@@ -192,6 +194,17 @@ fn a_state_tells_at_most_64_devices_and_1024_hostings_with_names_up_to_1024_byte
     assert_taken(&AgentTold::Joined { version: 1, devices: vec![device(1); 64] });
     assert_refused(&AgentTold::Joined { version: 1, devices: vec![device(1); 65] });
     Ok(())
+}
+
+#[test]
+fn an_answer_to_a_close_holds_a_state_within_the_bounds_of_a_state() {
+    let closing = |devices: usize, hostings: usize| {
+        let state = MachineState { devices: vec![device(1); devices], hostings: vec![hosting(1); hostings] };
+        CloseAnswer::Held(AgentHeld { state, engines: u64::MAX, calls: u64::MAX })
+    };
+    assert_taken(&closing(64, 1_024));
+    assert_refused(&closing(65, 0));
+    assert_refused(&closing(0, 1_025));
 }
 
 fn news_of(reason: &str) -> [WorkerNews; 2] {

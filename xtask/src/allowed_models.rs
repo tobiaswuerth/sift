@@ -58,19 +58,25 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "let Ok else",
-        hash: "632b6a734d10aa307dc7b3f46ea1b5cc",
+        hash: "2382af66ebc2078e50264643853416fa",
         reason: "a caller whose greeting fails, as one that does not finish the TLS greeting within ENGINE_GREETING, is let go and the door goes on: its own side of the greeting fails and says why to its person",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "drop",
-        hash: "b86cf8f0d9042e418d3c76698dcc0cc6",
+        hash: "16ee4de6be8a77d03dcfe04079fbc1b5",
         reason: "the send fails only where the loop of serve() has ended, which is what the caller asked for",
+    },
+    Allowed {
+        place: "crates/agent/src/serving.rs Shell::hear",
+        kind: "drop",
+        hash: "30314f1aaa4a2ec0f12cd1d60ac1eff8",
+        reason: "the channel holds one answer and this is the only one sent to it: the send fails only where the thread of the caller that asked for the end is gone, and then nobody is left to hear what the agent held",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "send",
-        hash: "b86cf8f0d9042e418d3c76698dcc0cc6",
+        hash: "16ee4de6be8a77d03dcfe04079fbc1b5",
         reason: "the thread of a caller waits with its arrival, or with its asking to close, while EVENTS_AHEAD events lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
     },
     Allowed {
@@ -184,8 +190,8 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/door.rs end",
         kind: "Err(_)",
-        hash: "26198bfb3b20b69c1b896939ba10d940",
-        reason: "the agent answers a close only to refuse it: any other end of the link says nothing, and ended() watches the door file and says so where the agent stays",
+        hash: "26712b2155390e79b0a142240881dabe",
+        reason: "the agent answers a close with what it held or with a refusal: any other end of the link, an older agent that hangs up without a word among them, leaves that untold, and ended() watches the door file and the lock and says so where the agent stays",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs refuse",

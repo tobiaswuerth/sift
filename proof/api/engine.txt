@@ -272,8 +272,9 @@ crate::reply::Documents.left_out field Vec < String >
 crate::reply::Documents.read field Vec < Lines >
 crate::reply::HostedState # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::reply::HostedState enum {Out, Loading, Loaded, Leaving}
-crate::reply::LeftUndone # [derive (Clone , Copy , Debug , PartialEq , Eq)]
-crate::reply::LeftUndone enum {Nothing, Pages, Sync}
+crate::reply::LeftUndone # [derive (Clone , Debug , PartialEq , Eq)]
+crate::reply::LeftUndone enum {Nothing, Pages, Sync { collections : Vec < String > }, SyncAndPages { collections : Vec < String > }}
+crate::reply::LeftUndone::told fn told (& self , invoked : & str) -> Option < String >
 crate::reply::MOST_DOCUMENTS_NAMED const usize
 crate::reply::MOST_FIELDS_LISTED const usize
 crate::reply::MOST_WITHOUT_VECTOR_NAMED const usize
@@ -328,7 +329,7 @@ crate::reply::PagesWaiting.documents field u64
 crate::reply::PagesWaiting.pages field u64
 crate::reply::PagesWaiting.reading field PagesReading
 crate::reply::Reply # [derive (Clone , Debug , PartialEq , Eq)]
-crate::reply::Reply enum {Answer (Answer), Documents (Documents), Collections (Vec < Described >), Synced (Vec < Synced >), Loaded (Models), Status (Box < Status >), Stopping}
+crate::reply::Reply enum {Answer (Answer), Documents (Documents), Collections (Vec < Described >), Synced (Vec < Synced >), Loaded (Models), Status (Box < Status >), Stopping { note : Option < String > }}
 crate::reply::Reply::faulted fn faulted (& self) -> bool
 crate::reply::Status # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::Status struct
@@ -394,6 +395,7 @@ crate::reply::WithoutVector # [derive (Clone , Debug , Default , PartialEq , Eq)
 crate::reply::WithoutVector struct
 crate::reply::WithoutVector.fault field Option < String >
 crate::reply::WithoutVector.named field Vec < Skipped >
+crate::reply::device_word fn device_word (card : Option < u32 >) -> String
 crate::runtimes mod
 crate::runtimes::WorkerFolders # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::runtimes::WorkerFolders struct
@@ -465,3 +467,5 @@ crate::tuning::Tuning.engine_idle field Duration
 crate::tuning::Tuning.file_patience field Duration
 crate::tuning::Tuning.unread field LeftOut
 crate::tuning::Tuning::unread_kinds fn unread_kinds (& self) -> BTreeSet < & 'static str >
+crate::wording mod
+crate::wording::first_few fn first_few (names : & [String]) -> String

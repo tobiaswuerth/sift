@@ -288,7 +288,7 @@ fn stop_answers_that_the_engine_is_stopping_before_serve_ends() -> Tested {
     for _ in 0..3 {
         let serving = serve(&kit.home)?;
         let said = json(&sift(&kit.home, &["stop"])?)?;
-        assert_eq!(at(&said, "/stopping"), json!(true), "{said}");
+        assert_eq!(said, json!({ "stopping": true }));
         drop(serving);
     }
     Ok(())

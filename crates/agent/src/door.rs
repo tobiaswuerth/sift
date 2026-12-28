@@ -2,7 +2,7 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 
 use sift_core::time::Deadline;
-use sift_proto::agent::AgentTold;
+use sift_proto::agent::{AgentHeld, AgentTold, CloseAnswer};
 use sift_proto::asks::EngineAsk;
 use sift_proto::stream::{receive_within, send};
 use sift_store::failure::Failure;
@@ -11,13 +11,19 @@ use sift_store::files::Files;
 pub const AGENT_DOOR: &str = "agent.door";
 const DOOR_DRAFT: &str = "agent.door.new";
 const MOST_DOOR: u64 = 4 << 10;
-const MOST_END_REPLY: u64 = 64 << 10;
+const MOST_END_REPLY: u64 = 2 << 20;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentDoor {
     pub address: String,
     pub token: String,
     pub listens: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EndTold {
+    Refused(String),
+    Ended(Option<AgentHeld>),
 }
 
 pub fn announce(files: &dyn Files, folder: &Path, door: &AgentDoor) -> Result<(), Failure> {
@@ -59,10 +65,11 @@ pub fn withdraw(files: &dyn Files, folder: &Path) -> Result<(), Failure> {
     clear(files, &folder.join(AGENT_DOOR))
 }
 
-pub fn end(to: &mut dyn Write, from: &mut dyn Read, token: &str) -> io::Result<Option<String>> {
+pub fn end(to: &mut dyn Write, from: &mut dyn Read, token: &str) -> io::Result<EndTold> {
     send(to, &EngineAsk::Close { token: token.to_owned() })?;
-    match receive_within::<AgentTold>(from, MOST_END_REPLY) {
-        Ok(Some(AgentTold::Refused { reason, .. })) => Ok(Some(reason)),
-        Ok(Some(_) | None) | Err(_) => Ok(None),
-    }
+    Ok(match receive_within::<CloseAnswer>(from, MOST_END_REPLY) {
+        Ok(Some(CloseAnswer::Held(held))) => EndTold::Ended(Some(held)),
+        Ok(Some(CloseAnswer::Told(AgentTold::Refused { reason, .. }))) => EndTold::Refused(reason),
+        Ok(Some(CloseAnswer::Told(_)) | None) | Err(_) => EndTold::Ended(None),
+    })
 }

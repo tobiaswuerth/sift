@@ -45,7 +45,7 @@ fn a_model_that_does_not_start_leaves_sift_unready_and_its_step_says_why() -> Te
             |_| Err(Fault::Unreachable("the engine did not open its door".to_owned())),
             "the engine did not open its door",
         ),
-        (|_| Ok(Reply::Stopping), "the engine answered a load with Stopping"),
+        (|_| Ok(Reply::Stopping { note: None }), "the engine answered a load with Stopping { note: None }"),
     ];
     let first = Scene::begin()?;
     for (loading, why) in failing {

@@ -1,14 +1,17 @@
 use std::collections::BTreeSet;
 
+use sift_core::num::wide;
 use sift_core::time::{Moment, millis};
 use sift_plan::hosting::{DeviceId, DevicePlace, Hosting, ModelId};
 use sift_plan::planner::Reason;
 use sift_plan::situation::Situation;
 use sift_proto::agent::{
-    AgentSign, AgentTold, DeviceFacts, HostingStands, HostingTold, MOST_HOSTINGS_TOLD, MachineState, ModelLoading,
+    AgentHeld, AgentSign, AgentTold, DeviceFacts, HostingStands, HostingTold, MOST_HOSTINGS_TOLD, MachineState,
+    ModelLoading,
 };
 use sift_proto::worker::{CallAt, LoadAt, MOST_SIGNED};
 
+use crate::calls::unanswered;
 use crate::known::{ModelKnown, SEATS_AHEAD, decodes};
 use crate::machine::{AgentEffect, HostedAt, Machine, Stands};
 
@@ -187,4 +190,9 @@ pub(crate) fn state(machine: &Machine, now: Moment) -> MachineState {
     }
     hostings.truncate(usize::try_from(MOST_HOSTINGS_TOLD).unwrap_or(usize::MAX));
     MachineState { devices: devices_told(machine), hostings }
+}
+
+pub(crate) fn held(machine: &Machine, now: Moment) -> AgentHeld {
+    let (engines, calls) = (wide(machine.engines.len()), wide(unanswered(&machine.calls)));
+    AgentHeld { state: state(machine, now), engines, calls }
 }

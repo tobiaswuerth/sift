@@ -8,7 +8,7 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline};
-use sift_proto::agent::AgentTold;
+use sift_proto::agent::{AgentTold, CloseAnswer};
 use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::stream::{receive, receive_within, send};
 use sift_proto::wired::Wired;
@@ -125,6 +125,7 @@ pub(crate) enum AgentHeard {
     Event(AgentEvent),
     Worker { worker: WorkerKey, life: u64, event: AgentEvent },
     Gone { engine: u32, why: Option<String> },
+    Ending { out: SyncSender<CloseAnswer> },
     Close,
 }
 
@@ -204,6 +205,9 @@ impl Greeter {
         match self.greeted(&mut from) {
             Greeted::Engine => {}
             Greeted::Ender => {
+                let (out, waiting) = sync_channel::<CloseAnswer>(1);
+                drop(self.events.send(AgentHeard::Ending { out }));
+                write_on(to, &waiting);
                 drop(self.events.send(AgentHeard::Close));
                 return hang_up();
             }

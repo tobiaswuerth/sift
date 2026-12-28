@@ -10,8 +10,8 @@ use sift_testkit::clock::until;
 use crate::agent::{Running, agent_in, assert_says_where_it_listens, listening, papers, run_agent};
 use crate::rig::{Sandbox, Tested, agent_of, command, refused, sandbox, text};
 
-const REPLACED: &str = "sift: the agent that ran for this folder did not listen for other machines: it was ended with \
-                        every model it held, and this one takes its place";
+const REPLACED: &str =
+    "sift: this agent takes the place of one that did not listen for other machines, and that one ended";
 
 fn runs(named: &str) -> String {
     format!("sift: an agent already runs for this folder: end it with `sift agent{named} --end`, then start this one")
@@ -73,7 +73,7 @@ fn an_agent_told_to_listen_ends_the_one_that_listens_to_nobody_and_takes_its_pla
     let kit = sandbox()?;
     let mut old = quiet_agent(&kit)?;
     let mut new = listening(&kit, "127.0.0.1:0")?;
-    assert_eq!(new.said.next().ok_or("a line")??, REPLACED);
+    assert_eq!(new.said.next().ok_or("a line")??, format!("{REPLACED}: it held no model and no engine was joined"));
     let address = assert_says_where_it_listens(&kit, &mut new)?;
     until(|| agent_in(&kit).join("agent.door").is_file());
     let door = fs::read_to_string(agent_in(&kit).join("agent.door"))?;

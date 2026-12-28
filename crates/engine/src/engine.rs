@@ -18,7 +18,7 @@ use crate::fault::Fault;
 use crate::halt::Halt;
 use crate::handle::Handling;
 use crate::home::{Home, Standing, standing, stood};
-use crate::jobs::Jobs;
+use crate::jobs::{Jobs, running};
 use crate::models::{Outfit, OwnAgent};
 use crate::orders::Orders;
 use crate::reading::{Readings, given_up};
@@ -29,6 +29,7 @@ use crate::veil::told;
 
 const READING_END: Duration = Duration::from_millis(500);
 const REOPEN_AFTER: Duration = Duration::from_secs(30);
+const COMMAND: &str = "sift";
 const ONLY_AGENT: &str = "this token reaches search, read, collections and sync only, not ";
 
 #[derive(Clone)]
@@ -104,17 +105,18 @@ impl Engine {
     }
 
     pub fn close(&self) -> Result<LeftUndone, Fault> {
-        let syncing = !self.jobs.quiet(Duration::ZERO);
+        let collections = running(&self.jobs);
         let read_out = self.readings.stop(READING_END) && !given_up(&self.readings);
         let closed = self.orders.pool.close();
         let setup = Arc::clone(&locked(&self.orders.live));
         let noted = setup.local.values().flatten().map(|held| note_doubts(&held.collection)).fold(Ok(()), Result::and);
         noted?;
-        match (syncing, closed) {
-            (true, _) => Ok(LeftUndone::Sync),
-            (false, Err(stuck)) => Err(Fault::failed(stuck)),
-            (false, Ok(())) if read_out => Ok(LeftUndone::Nothing),
-            (false, Ok(())) => Ok(LeftUndone::Pages),
+        match (collections.is_empty(), closed) {
+            (false, _) if read_out => Ok(LeftUndone::Sync { collections }),
+            (false, _) => Ok(LeftUndone::SyncAndPages { collections }),
+            (true, Err(stuck)) => Err(Fault::failed(stuck)),
+            (true, Ok(())) if read_out => Ok(LeftUndone::Nothing),
+            (true, Ok(())) => Ok(LeftUndone::Pages),
         }
     }
 
@@ -208,6 +210,16 @@ pub fn call_with(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply,
     told(reach, answered(engine, call, reach))
 }
 
+fn underway(engine: &Engine) -> LeftUndone {
+    let collections = running(&engine.jobs);
+    match (collections.is_empty(), given_up(&engine.readings)) {
+        (true, false) => LeftUndone::Nothing,
+        (true, true) => LeftUndone::Pages,
+        (false, false) => LeftUndone::Sync { collections },
+        (false, true) => LeftUndone::SyncAndPages { collections },
+    }
+}
+
 fn answered(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply, Fault> {
     match call {
         Call::Search(searched) => engine.handling().search(searched, reach).map(Reply::Answer),
@@ -219,7 +231,7 @@ fn answered(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply, Faul
         Call::Stop => {
             engine.readings.stop(Duration::ZERO);
             engine.halt.ask();
-            Ok(Reply::Stopping)
+            Ok(Reply::Stopping { note: underway(engine).told(COMMAND) })
         }
     }
 }

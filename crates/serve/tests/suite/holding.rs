@@ -9,10 +9,11 @@ use sift_core::held::locked;
 use sift_core::time::{Clock, Moment};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
-use sift_proto::agent::AgentTold;
+use sift_proto::agent::{AgentHeld, AgentTold, CloseAnswer};
 use sift_proto::asks::EngineAsk;
 use sift_proto::stream::{receive, send};
 use sift_serve::agent::holding::{AGENT_TOKEN, FolderClaim, agent_listens, claimed, ended, kept_token};
+use sift_serve::agent::parting::Parting;
 use sift_store::failure::Failure;
 use sift_store::lock::Lock;
 use sift_testkit::clock::{Eventful, Still};
@@ -53,7 +54,7 @@ struct Claimed {
 
 fn listening(home: &Home) -> Result<Claimed, Fault> {
     let (began, told) = (home.clock.now(), Cell::new(0_u32));
-    let replaced = || told.set(told.get().saturating_add(1));
+    let replaced = |_: &Parting| told.set(told.get().saturating_add(1));
     let lock = claimed(home, &home.folder, &FolderClaim::Listening { replaced: &replaced })?;
     Ok(Claimed { held: lock.is_some(), replaced: told.get(), took: home.clock.now().since(began) })
 }
@@ -114,6 +115,25 @@ fn an_agent_that_listens_to_nobody_is_ended_by_one_that_listens_and_kept_by_one_
     Ok(())
 }
 
+#[test]
+fn an_agent_that_takes_the_place_of_another_is_told_what_that_one_held() -> Tested {
+    let Rig { home, dir: _dir, .. } = Rig::new()?;
+    let (held, leaving) = (Mutex::new(Some(Lock::hold(&home.folder)?)), home.clone());
+    let holding = AgentHeld { engines: 2, calls: 3, ..AgentHeld::default() };
+    let answer = CloseAnswer::Held(holding.clone());
+    let old = agent(move |stream| {
+        drop(send(stream, &answer));
+        withdraw(leaving.files.as_ref(), &leaving.folder).ok();
+        locked(&held).take();
+    })?;
+    opened(&home, &old.door.address, None)?;
+    let told = Mutex::new(Vec::new());
+    let replaced = |parting: &Parting| locked(&told).push(parting.clone());
+    let lock = claimed(&home, &home.folder, &FolderClaim::Listening { replaced: &replaced })?;
+    assert_eq!((lock.is_some(), locked(&told).as_slice()), (true, [Parting::Held(holding)].as_slice()));
+    Ok(())
+}
+
 struct Leaving {
     still: Still,
     looks: AtomicU64,
@@ -140,7 +160,7 @@ fn an_agent_that_is_gone_before_it_could_be_ended_leaves_the_folder_and_none_is_
     let held = Mutex::new(Some(Lock::hold(&home.folder)?));
     let clock = Arc::new(Leaving { still: Still::default(), looks: AtomicU64::new(0), held });
     let mut replaced = Cell::new(false);
-    let told = || replaced.set(true);
+    let told = |_: &Parting| replaced.set(true);
     let leaving = Home { clock, ..home.clone() };
     let lock = claimed(&leaving, &home.folder, &FolderClaim::Listening { replaced: &told })?;
     assert_eq!(Lock::hold(&home.folder).err(), Some(Failure::Owned(home.folder.clone())));
@@ -154,9 +174,9 @@ fn an_agent_that_is_gone_before_it_could_be_ended_leaves_the_folder_and_none_is_
 #[test]
 fn with_no_door_or_the_door_of_a_dead_agent_there_is_none_to_end() -> Tested {
     let Rig { home, dir: _dir, .. } = Rig::new()?;
-    assert_eq!(ended(&home, &home.folder), Ok(false));
+    assert_eq!(ended(&home, &home.folder), Ok(Parting::Unneeded));
     opened(&home, "nowhere", None)?;
-    assert_eq!(ended(&home, &home.folder), Ok(false));
+    assert_eq!(ended(&home, &home.folder), Ok(Parting::Unneeded));
     let door = home.folder.join(AGENT_DOOR);
     assert_eq!(home.files.length(&door), Err(Failure::Missing(door)));
     Ok(())
@@ -170,7 +190,78 @@ fn an_agent_whose_door_another_one_took_before_the_next_look_has_ended() -> Test
     let old = agent(move |_| drop(opened(&successor, "127.0.0.1:1", None)))?;
     opened(&home, &old.door.address, None)?;
     let began = home.clock.now();
-    assert_eq!((ended(&home, &home.folder), home.clock.now().since(began)), (Ok(true), Duration::ZERO));
+    assert_eq!((ended(&home, &home.folder), home.clock.now().since(began)), (Ok(Parting::Untold), Duration::ZERO));
+    Ok(())
+}
+
+#[test]
+fn an_agent_that_tells_what_it_held_before_it_ends_is_told_of_with_that() -> Tested {
+    let Rig { home, dir: _dir, .. } = Rig::new()?;
+    let _held = Lock::hold(&home.folder)?;
+    let (leaving, told) = (home.clone(), AgentHeld { engines: 2, calls: 3, ..AgentHeld::default() });
+    let answer = CloseAnswer::Held(told.clone());
+    let old = agent(move |stream| {
+        drop(send(stream, &answer));
+        withdraw(leaving.files.as_ref(), &leaving.folder).ok();
+    })?;
+    opened(&home, &old.door.address, None)?;
+    assert_eq!(ended(&home, &home.folder), Ok(Parting::Held(told)));
+    Ok(())
+}
+
+#[test]
+fn an_agent_killed_after_it_was_asked_to_end_has_ended_and_its_door_is_taken_away() -> Tested {
+    let Rig { home, dir: _dir, .. } = Rig::new()?;
+    let held = Mutex::new(Some(Lock::hold(&home.folder)?));
+    let killed = agent(move |_| drop(locked(&held).take()))?;
+    opened(&home, &killed.door.address, None)?;
+    assert_eq!(ended(&home, &home.folder), Ok(Parting::Untold));
+    let door = home.folder.join(AGENT_DOOR);
+    assert_eq!(home.files.length(&door), Err(Failure::Missing(door)));
+    Ok(())
+}
+
+struct GoneSoon {
+    still: Still,
+    leaves: Mutex<Option<Lock>>,
+    rests: AtomicU64,
+}
+
+impl Clock for GoneSoon {
+    fn now(&self) -> Moment {
+        self.still.now()
+    }
+
+    fn rest(&self, span: Duration) {
+        if self.rests.fetch_add(1, Ordering::SeqCst) > 0 {
+            locked(&self.leaves).take();
+        }
+        self.still.rest(span);
+    }
+}
+
+#[test]
+fn an_agent_that_is_gone_before_it_can_be_asked_to_end_has_ended() -> Tested {
+    let Rig { home, dir: _dir, .. } = Rig::new()?;
+    opened(&home, "nowhere", None)?;
+    let leaves = Mutex::new(Some(Lock::hold(&home.folder)?));
+    let clock = Arc::new(GoneSoon { still: Still::default(), leaves, rests: AtomicU64::new(0) });
+    let began = clock.now();
+    let leaving = Home { clock: Arc::<GoneSoon>::clone(&clock), ..home.clone() };
+    assert_eq!(ended(&leaving, &home.folder), Ok(Parting::Untold));
+    assert_eq!(clock.now().since(began), ONE_LOOK.saturating_mul(2));
+    Ok(())
+}
+
+#[test]
+fn an_agent_that_stays_and_cannot_be_asked_to_end_fails_the_ending_with_the_reason_after_ten_seconds() -> Tested {
+    let Rig { home, dir: _dir, .. } = Rig::new()?;
+    let _held = Lock::hold(&home.folder)?;
+    opened(&home, "nowhere", None)?;
+    let began = home.clock.now();
+    let why = "invalid socket address".to_owned();
+    assert_eq!(ended(&home, &home.folder), Err(Fault::Failed(why)));
+    assert_eq!(home.clock.now().since(began), TEN_SECONDS);
     Ok(())
 }
 

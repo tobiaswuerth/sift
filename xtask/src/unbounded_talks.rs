@@ -58,14 +58,14 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/agent.rs MachineState",
         kind: "devices",
-        hash: "faeab7acf0168d30d2f4de20e794d2fc",
-        reason: "read_told() refuses more than MOST_DEVICES_TOLD devices",
+        hash: "4fde728f80f28d4e6c84abada2210201",
+        reason: "read_state() refuses more than MOST_DEVICES_TOLD devices",
     },
     Allowed {
         place: "crates/proto/src/agent.rs MachineState",
         kind: "hostings",
-        hash: "e82ee0008aa811106b3e9925ed647ed5",
-        reason: "read_told() refuses more than MOST_HOSTINGS_TOLD hostings",
+        hash: "9acffaab06d024db159ebb38de67c0e2",
+        reason: "read_state() refuses more than MOST_HOSTINGS_TOLD hostings",
     },
     Allowed {
         place: "crates/proto/src/calls.rs CallWork",
@@ -148,7 +148,7 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/agent.rs AgentSign",
         kind: "calls",
-        hash: "2450bf9f3c5423141c203d3e00f15305",
+        hash: "587ac93a71fc0173bcd651aaa5d5b3c3",
         reason: "read_agent_sign() refuses more than MOST_SIGNED",
     },
     Allowed {
@@ -160,7 +160,7 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/agent.rs AgentTold",
         kind: "Joined.devices",
-        hash: "2530ca5d23d746b9e65fc144cd212e3d",
+        hash: "c7e0e94bb71c89ba91d9b82eeb956407",
         reason: "read_told() refuses more than MOST_DEVICES_TOLD devices",
     },
 ];

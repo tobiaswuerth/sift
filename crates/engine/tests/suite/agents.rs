@@ -206,7 +206,7 @@ fn a_stop_ends_a_wait_for_the_models_and_says_that_the_engine_was_stopped() -> T
         (stopping, waiting.join().ok())
     });
     let said = "the engine was stopped while it started the models: run `sift setup` again to see that they run";
-    assert_eq!(ended, (Ok(Reply::Stopping), Some(Err(Fault::Failed(said.to_owned())))));
+    assert_eq!(ended, (Ok(Reply::Stopping { note: None }), Some(Err(Fault::Failed(said.to_owned())))));
     Ok(())
 }
 

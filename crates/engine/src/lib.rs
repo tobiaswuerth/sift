@@ -1,6 +1,7 @@
 pub mod fault;
 pub mod secret;
 pub mod call;
+pub mod wording;
 pub mod reply;
 pub mod halt;
 pub mod tuning;

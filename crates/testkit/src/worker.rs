@@ -277,6 +277,11 @@ impl Serving {
     }
 }
 
+#[must_use]
+pub fn has_ended(agent: &Serving) -> bool {
+    agent.stop.load(Ordering::SeqCst)
+}
+
 fn raised(raising: AgentRaising, token: &str, script: WorkerScript) -> io::Result<Serving> {
     let AgentRaising { listener, over, answers } = raising;
     let address = listener.local_addr()?.to_string();

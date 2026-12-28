@@ -1,6 +1,8 @@
 use std::error::Error;
 use std::fs;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::channel;
 use std::time::Duration;
 
 use sift_core::time::Clock;
@@ -13,15 +15,18 @@ use sift_engine::reply::{LeftUndone, PagesByModel, PagesReading, PagesWaiting, R
 use sift_sched::pool::Task;
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, Ticking, until};
+use sift_testkit::latch::Latch;
 use sift_testkit::memory::stalled_write;
 use sift_testkit::reader::PageLot;
 use sift_testkit::scan::scanned;
+use sift_testkit::withheld::Withheld;
 
 use crate::rig::{Gate, Tested, Unplugged, gated, options, sync, syncing, unhost};
 use crate::scans::{A_SECOND, Remembered, Scans, detail, only, read_out, readers_loaded, remembered, waits};
 
 const THREE_SCANS: [&str; 3] = ["a.bmp", "b.bmp", "c.bmp"];
 const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";
+const PAGES_CUT: &str = "pages were still being read: `sift sync` goes on with them";
 
 struct Waiting {
     scans: Scans,
@@ -159,6 +164,7 @@ fn read_three() -> Result<Scans, Box<dyn Error>> {
     let engine = scans.engine()?;
     assert_eq!(only(&engine, "scans", Wait::Pages)?.pages.pages, 0);
     read_out(&scans);
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping { note: None });
     assert_eq!(engine.close(), Ok(LeftUndone::Nothing));
     Ok(scans)
 }
@@ -217,7 +223,7 @@ fn a_page_still_at_the_model_at_a_stop_is_let_go_and_counts_as_left() -> Tested 
     sync(&engine, &[], Wait::Meaning)?;
     assert_eq!(scans.fake.asked(1), ["a.bmp page 1"]);
     assert_eq!(detail(&engine, "texts")?.pages.waiting, PagesWaiting::default());
-    engine.call(&Call::Stop)?;
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping { note: Some(PAGES_CUT.to_owned()) });
     read_out(&scans);
     assert_eq!(engine.close(), Ok(LeftUndone::Pages));
     let waiting = detail(&engine, "scans")?.pages.waiting;
@@ -236,7 +242,7 @@ fn a_stop_between_the_last_page_and_its_placing_counts_the_page_as_left() -> Tes
     let keeping = stalled_write(&files.faults, "pages-");
     scans.fake.let_go("a.bmp", 1);
     until(|| keeping.met());
-    engine.call(&Call::Stop)?;
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping { note: Some(PAGES_CUT.to_owned()) });
     keeping.end();
     read_out(&scans);
     let waiting = detail(&engine, "scans")?.pages.waiting;
@@ -246,7 +252,39 @@ fn a_stop_between_the_last_page_and_its_placing_counts_the_page_as_left() -> Tes
 }
 
 #[test]
-fn a_close_that_cuts_off_a_sync_and_a_page_tells_of_the_sync() -> Tested {
+fn a_stop_is_answered_with_its_note_while_another_call_still_opens_a_collection() -> Tested {
+    let Remembered { mut scans, files } = remembered()?;
+    let withheld = Arc::new(Withheld {
+        inner: files,
+        name: "notes/DOUBTED",
+        waiting: AtomicUsize::new(0),
+        given: Latch::default(),
+    });
+    let Home { folder, clock, .. } = scans.rig.home.clone();
+    scans.rig.home = Home::new(&folder, Arc::<Withheld>::clone(&withheld), clock);
+    scans.collection("scans", &["a.bmp"])?;
+    scans.hold("a.bmp")?;
+    let engine = Arc::new(scans.engine()?);
+    only(&engine, "scans", Wait::Meaning)?;
+    assert_eq!(scans.fake.asked(1), ["a.bmp page 1"]);
+    scans.collection("notes", &[])?;
+    let (reloading, stopping) = (Arc::clone(&engine), Arc::clone(&engine));
+    let reload = std::thread::spawn(move || reloading.call(&Call::Collections).map(drop));
+    until(|| withheld.waiting.load(Ordering::SeqCst) > 0);
+    let (answered, answer) = channel();
+    let stop = std::thread::spawn(move || answered.send(stopping.call(&Call::Stop)).is_ok());
+    let told = answer.recv_timeout(Duration::from_secs(3));
+    withheld.given.release();
+    reload.join().map_err(|_panicked| "the reload panicked")??;
+    assert!(stop.join().map_err(|_panicked| "the stop panicked")?);
+    assert_eq!(told, Ok(Ok(Reply::Stopping { note: Some(PAGES_CUT.to_owned()) })));
+    scans.fake.let_go("a.bmp", 1);
+    read_out(&scans);
+    Ok(())
+}
+
+#[test]
+fn a_stop_and_a_close_that_cut_off_a_sync_and_a_page_tell_of_both() -> Tested {
     let scans = Scans::new()?;
     scans.collection("scans", &["a.bmp"])?;
     scans.hold("a.bmp")?;
@@ -260,7 +298,9 @@ fn a_close_that_cuts_off_a_sync_and_a_page_tells_of_the_sync() -> Tested {
     assert_eq!(scans.fake.asked(1), ["a.bmp page 1"]);
     scans.collection("notes", &[])?;
     only(&engine, "notes", Wait::Nothing)?;
-    assert_eq!(engine.close(), Ok(LeftUndone::Sync));
+    let told = "a sync of `notes` was still running and pages were still to be read: `sift sync` goes on with both";
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping { note: Some(told.to_owned()) });
+    assert_eq!(engine.close(), Ok(LeftUndone::SyncAndPages { collections: vec!["notes".to_owned()] }));
     scans.fake.let_go("a.bmp", 1);
     Ok(())
 }

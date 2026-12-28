@@ -1,14 +1,16 @@
 use std::fmt::Debug;
 
 use sift_core::wire::Damaged;
-use sift_proto::agent::{AgentTold, HostingStands, HostingTold, MachineState};
+use sift_proto::agent::{AgentHeld, AgentTold, CloseAnswer, HostingStands, HostingTold, MachineState};
 use sift_proto::asks::EngineAsk;
 use sift_proto::calls::{AnswerWork, CallHead, CallWork, ModelAnswer, ModelCall};
 use sift_proto::wired::Wired;
 use sift_proto::worker::{ModelForm, ModelKind, ModelLoad, WorkerNews, WorkerOrder};
 use sift_testkit::seeded::Seeded;
 
-use crate::drawn::{ANSWERS, ASKS, NEWS, ORDERS, TELLINGS, WORKS, answered, ask, news, order, telling, work};
+use crate::drawn::{
+    ANSWERS, ASKS, CLOSINGS, NEWS, ORDERS, TELLINGS, WORKS, answered, ask, close_answer, news, order, telling, work,
+};
 use crate::frames::assert_keeps_bytes;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -55,6 +57,21 @@ fn every_telling_of_an_agent_crosses_and_is_refused_cut_short_or_with_a_byte_mor
     for round in 0..ROUNDS {
         assert_crosses_and_refuses_damage(&telling(&mut seeded, round % TELLINGS));
     }
+}
+
+#[test]
+fn every_answer_to_a_close_crosses_and_is_refused_cut_short_or_with_a_byte_more() {
+    let mut seeded = Seeded::new(131);
+    for round in 0..ROUNDS {
+        assert_crosses_and_refuses_damage(&close_answer(&mut seeded, round % CLOSINGS));
+    }
+}
+
+#[test]
+fn an_answer_to_a_close_reads_what_an_agent_tells_an_engine_and_an_engine_reads_no_answer_to_a_close() {
+    let refused = AgentTold::Refused { call: 0, reason: "not yours".to_owned() };
+    assert_eq!(CloseAnswer::decode(&refused.encode()), Ok(CloseAnswer::Told(refused)));
+    assert_eq!(AgentTold::decode(&CloseAnswer::Held(AgentHeld::default()).encode()), Err(Damaged));
 }
 
 #[test]
@@ -123,7 +140,7 @@ fn reports() -> Vec<(&'static str, WorkerNews)> {
     ]
 }
 
-fn state() -> AgentTold {
+fn state() -> MachineState {
     let hosting = HostingTold {
         package: sift_core::hash::ContentHash::of(b"reader"),
         card: Some(0),
@@ -132,7 +149,7 @@ fn state() -> AgentTold {
         bytes: 300,
         why: "no".to_owned(),
     };
-    AgentTold::State(MachineState { devices: Vec::new(), hostings: vec![hosting] })
+    MachineState { devices: Vec::new(), hostings: vec![hosting] }
 }
 
 #[test]
@@ -146,7 +163,7 @@ fn each_conversation_keeps_its_bytes() -> Tested {
         ("close", EngineAsk::Close { token: "made-up".to_owned() }),
     ];
     let told = vec![
-        ("state", state()),
+        ("state", AgentTold::State(state())),
         ("refused", AgentTold::Refused { call: 9, reason: "no".to_owned() }),
         ("crowded", AgentTold::Crowded { call: 9 }),
         ("unable", AgentTold::Unable { call: 9, model: 1, reason: "no".to_owned() }),
@@ -155,6 +172,8 @@ fn each_conversation_keeps_its_bytes() -> Tested {
     assert_keeps_bytes(&reports(), "news.txt")?;
     assert_keeps_bytes(&asks, "asks.txt")?;
     assert_keeps_bytes(&told, "told.txt")?;
+    let closing = vec![("held", CloseAnswer::Held(AgentHeld { state: state(), engines: 2, calls: 300 }))];
+    assert_keeps_bytes(&closing, "closing.txt")?;
     Ok(())
 }
 
@@ -186,7 +205,9 @@ fn hostile_bodies_of_every_conversation_are_read_or_refused_and_what_is_read_enc
         read += u64::from(assert_read_or_refused_and_stable::<EngineAsk>(&altered(&mut seeded, asked)));
         let told = telling(&mut seeded, round % TELLINGS).encode();
         read += u64::from(assert_read_or_refused_and_stable::<AgentTold>(&altered(&mut seeded, told)));
+        let closing = close_answer(&mut seeded, round % CLOSINGS).encode();
+        read += u64::from(assert_read_or_refused_and_stable::<CloseAnswer>(&altered(&mut seeded, closing)));
     }
-    let bodies = ROUNDS * 20 * 4;
+    let bodies = ROUNDS * 20 * 5;
     assert!((bodies / 10..bodies).contains(&read), "{read} of {bodies} were read");
 }

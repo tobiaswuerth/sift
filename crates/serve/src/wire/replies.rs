@@ -309,7 +309,7 @@ fn bodied(reply: &Reply) -> Value {
             ranker_note: ranker.note().map(str::to_owned),
         }),
         Reply::Status(status) => json!(stated(status)),
-        Reply::Stopping => json!(StoppingBody { stopping: true }),
+        Reply::Stopping { note } => json!(StoppingBody { stopping: true, note: note.clone() }),
     }
 }
 
@@ -359,6 +359,11 @@ fn wordless(code: u16) -> String {
     format!("the remote engine answered status {code} with no reason")
 }
 
+fn stopping(body: &[u8]) -> Reply {
+    let note = parsed::<StoppingBody>(body).map_or_default(|told| told.note);
+    Reply::Stopping { note: note.map(|note| brief(&note, MOST_REASON)) }
+}
+
 pub(crate) fn settled(call: &Call, code: u16, body: &[u8]) -> Result<Reply, Fault> {
     if code != 200 {
         return Err(fault(code, body));
@@ -378,6 +383,6 @@ pub(crate) fn settled(call: &Call, code: u16, body: &[u8]) -> Result<Reply, Faul
             })
         }
         Call::Status => Reply::Status(Box::new(status(parsed(body)?))),
-        Call::Stop => Reply::Stopping,
+        Call::Stop => stopping(body),
     })
 }

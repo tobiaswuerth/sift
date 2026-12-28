@@ -31,7 +31,7 @@ pub(crate) fn joined_engine(served: &Served) -> io::Result<Engine> {
     Ok(engine)
 }
 
-fn answered_state(engine: &mut Engine) {
+pub(crate) fn answered_state(engine: &mut Engine) {
     engine.ask(&EngineAsk::Status);
     assert!(std::iter::from_fn(|| engine.told()).any(|told| matches!(told, AgentTold::State(_))));
 }

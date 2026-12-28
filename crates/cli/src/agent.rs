@@ -23,6 +23,7 @@ use sift_model::provided::PROVIDED;
 use sift_sched::pool::cores;
 use sift_serve::agent::holding::{AGENT_TOKEN, FolderClaim, agent_listens, claimed, ended, kept_token};
 use sift_serve::agent::joining::reached_or_started;
+use sift_serve::agent::parting::Parting;
 use sift_serve::agent::shelf::{ShelfMade, package_places};
 use sift_start::SEARCH_PATH;
 use sift_store::lock::Lock;
@@ -39,15 +40,13 @@ const AGENT_LOOPBACK: &str = "127.0.0.1:0";
 const MODELS_FOLDER: &str = "packages";
 const PARTIAL_AGENT_FOLDER: &str = "name the agent's folder by its whole path, from the root";
 const NO_AGENT_FOLDER: &str = "no folder for sift's agent is known: set SIFT4_AGENT";
-const NO_AGENT_RUNS: &str = "no agent runs for this folder";
 const FOLDERS_UNKNOWN: &str = "where this machine's home keeps the runtime could not be read, so the model workers look beside the \
      program: name the folders with --runtime and --libraries";
 const NO_RUNTIME: &str = "no folder of ONNX Runtime is known on this machine: the model workers look for it beside the program, and \
      where it is not there no model loads; `sift setup` on this machine fetches it: end this agent with `sift agent --end` after it and \
      start it again, or name the folder with --runtime";
-const AGENT_REPLACED: &str = "the agent that ran for this folder did not listen for other machines: it was ended with every model it held, \
-     and this one takes its place";
-const AGENT_ENDED: &str = "the agent ended, and with it every model it held";
+const AGENT_REPLACED: &str =
+    "this agent takes the place of one that did not listen for other machines, and that one ended";
 
 pub(crate) fn agent_folder() -> Result<PathBuf, Fault> {
     let named = std::env::var_os("SIFT4_AGENT").filter(|value| !value.is_empty()).map(PathBuf::from);
@@ -109,11 +108,6 @@ fn listening_door(arguments: &AgentArguments, home: &Home, folder: &Path) -> Res
     Ok(Some(ListeningDoor { door, address: bound }))
 }
 
-fn end_agent(home: &Home, folder: &Path) -> Result<Outcome, Fault> {
-    let said = if ended(home, folder)? { AGENT_ENDED } else { NO_AGENT_RUNS };
-    Ok(Outcome::whole(said.to_owned()))
-}
-
 fn runs(arguments: &AgentArguments) -> Fault {
     let named = arguments.folder.as_ref().map_or_else(String::new, |folder| format!(" --folder {}", quoted(folder)));
     Fault::refused(format!(
@@ -122,7 +116,7 @@ fn runs(arguments: &AgentArguments) -> Fault {
 }
 
 fn folder_lock(arguments: &AgentArguments, home: &Home, folder: &Path) -> Result<Lock, Fault> {
-    let replaced = || say(AGENT_REPLACED);
+    let replaced = |parting: &Parting| say(&parting.told_after(AGENT_REPLACED));
     let claim =
         if arguments.listen.is_some() { FolderClaim::Listening { replaced: &replaced } } else { FolderClaim::Quiet };
     claimed(home, folder, &claim)?.ok_or_else(|| runs(arguments))
@@ -207,7 +201,7 @@ pub(crate) fn serve_agent(arguments: &AgentArguments, given: Option<PathBuf>) ->
     let folder = arguments.folder.clone().map_or_else(agent_folder, Ok)?;
     let home = housed(&folder);
     if arguments.end {
-        return end_agent(&home, &folder);
+        return Ok(Outcome::whole(ended(&home, &folder)?.said()));
     }
     let listening = listening_door(arguments, &home, &folder)?;
     let _lock = folder_lock(arguments, &home, &folder)?;

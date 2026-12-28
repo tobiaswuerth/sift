@@ -11,7 +11,6 @@ use sift_engine::door::{confide, vacated, withheld};
 use sift_engine::engine::{Engine, Options};
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, Home, standing};
-use sift_engine::reply::LeftUndone;
 use sift_engine::starter::threaded;
 use sift_model::formula::Purpose;
 use sift_model::provided::PROVIDED;
@@ -317,14 +316,6 @@ fn unopened(home: &Home, engine: Arc<Engine>, called: Option<Duration>, fault: F
     fault
 }
 
-fn unfinished(left: LeftUndone, invoked: &str) -> Option<String> {
-    match left {
-        LeftUndone::Nothing => None,
-        LeftUndone::Pages => Some(format!("pages were still being read: `{invoked} sync` goes on with them")),
-        LeftUndone::Sync => Some(format!("a sync was still running: `{invoked} sync` finishes it")),
-    }
-}
-
 pub(crate) fn serve(home: &Home, invoked: &str, idle: Option<Duration>) -> Result<Outcome, Box<dyn Error>> {
     let far = Arc::new(HttpFar::new(home));
     if let Some(fault) = &standing(home)?.fault {
@@ -346,7 +337,7 @@ pub(crate) fn serve(home: &Home, invoked: &str, idle: Option<Duration>) -> Resul
     let shut = host.close();
     let closed = engine.close();
     let left = served.and(shut).and(closed)?;
-    let note = unfinished(left, invoked);
+    let note = left.told(invoked);
     let notice = Notice::new().with("stopped", Some(&folder.to_string())).with("note", note.as_deref());
     Ok(Outcome::whole(notice.shown()))
 }

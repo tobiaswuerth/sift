@@ -21,9 +21,11 @@ crate::door::AgentDoor struct
 crate::door::AgentDoor.address field String
 crate::door::AgentDoor.listens field Option < String >
 crate::door::AgentDoor.token field String
+crate::door::EndTold # [derive (Clone , Debug , PartialEq , Eq)]
+crate::door::EndTold enum {Refused (String), Ended (Option < AgentHeld >)}
 crate::door::announce fn announce (files : & dyn Files , folder : & Path , door : & AgentDoor) -> Result < () , Failure >
 crate::door::clear fn clear (files : & dyn Files , path : & Path) -> Result < () , Failure >
-crate::door::end fn end (to : & mut dyn Write , from : & mut dyn Read , token : & str) -> io :: Result < Option < String > >
+crate::door::end fn end (to : & mut dyn Write , from : & mut dyn Read , token : & str) -> io :: Result < EndTold >
 crate::door::found fn found (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Option < AgentDoor > , Failure >
 crate::door::withdraw fn withdraw (files : & dyn Files , folder : & Path) -> Result < () , Failure >
 crate::driving mod

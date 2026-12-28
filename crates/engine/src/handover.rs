@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use sift_sched::chain::StageReport;
 use sift_sync::numberless::MOST_NUMBERLESS;
 
 use crate::reply::Synced;
@@ -52,6 +53,12 @@ impl RoundEnds {
             synced.fault = Some(further(synced.fault.take(), fault));
         }
     }
+}
+
+#[derive(Default)]
+pub(crate) struct Progress {
+    pub(crate) stages: Vec<StageReport>,
+    pub(crate) last: Option<Synced>,
 }
 
 pub(crate) fn further(told: Option<String>, more: String) -> String {

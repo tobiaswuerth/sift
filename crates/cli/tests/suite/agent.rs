@@ -5,7 +5,7 @@ use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Child, ChildStderr, Command, Stdio};
 
-use serde_json::json;
+use serde_json::{Value, json};
 use sift_testkit::clock::until;
 use sift_testkit::vouched::papers_in;
 
@@ -255,7 +255,10 @@ fn an_agent_that_runs_is_ended_with_its_door_and_then_none_runs() -> Tested {
     until(|| folder.join("agent.door").is_file());
     let output = end_agent(&folder)?;
     let said = String::from_utf8_lossy(&output.stdout).into_owned();
-    assert_eq!((output.status.code(), said.trim()), (Some(0), "the agent ended, and with it every model it held"));
+    assert_eq!(
+        (output.status.code(), said.trim()),
+        (Some(0), "the agent ended: it held no model and no engine was joined")
+    );
     assert!(!folder.join("agent.door").exists());
     until(|| matches!(running.borrow_mut().0.try_wait(), Ok(Some(_))));
     assert_eq!(running.borrow_mut().0.wait()?.code(), Some(0));
@@ -295,9 +298,16 @@ fn an_agent_that_holds_a_model_is_ended_together_with_its_worker() -> Tested {
     let status = json(&sift(&kit.home, &["status"])?)?;
     let devices = at(&status, "/agents/0/devices").as_array().cloned().unwrap_or_default();
     let hosted = devices.iter().flat_map(|device| at(device, "/models").as_array().cloned().unwrap_or_default());
-    assert_eq!(hosted.map(|one| at(&one, "/state")).collect::<Vec<_>>(), [json!("loaded")], "{status}");
+    let hosted: Vec<_> = hosted.collect();
+    let [one] = hosted.as_slice() else { return Err(format!("not one model lies loaded: {status}").into()) };
+    assert_eq!(at(one, "/state"), json!("loaded"), "{status}");
+    let holds = |device: &&Value| at(device, "/models/0/state") == json!("loaded");
+    let device = devices.iter().find(holds).map(|device| at(device, "/device")).ok_or("the device that holds it")?;
+    let words = |value: Value| value.as_str().map(str::to_owned).ok_or("a text");
+    let (package, device) = (words(at(one, "/model"))?, words(device)?);
     let ended = end_agent(&agent_of(&kit.home))?;
-    assert_eq!(String::from_utf8_lossy(&ended.stdout).trim(), "the agent ended, and with it every model it held");
+    let told = format!("the agent ended: it held the model {package} on {device}; an engine was joined");
+    assert_eq!((String::from_utf8_lossy(&ended.stdout).trim(), ended.status.code()), (told.as_str(), Some(0)));
     let mut said = String::new();
     running.0.stderr.take().ok_or("the errors")?.read_to_string(&mut said)?;
     assert_eq!(running.0.wait()?.code(), Some(0), "{said}");

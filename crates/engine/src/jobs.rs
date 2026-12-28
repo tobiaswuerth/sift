@@ -18,7 +18,7 @@ use sift_sync::{Heard, Plan, ROOMS, Report, SEGMENT_BYTES, watched};
 
 use crate::call::Wait;
 use crate::fault::Fault;
-use crate::handover::{RoundEnd, RoundEnds, completed, further};
+use crate::handover::{Progress, RoundEnd, RoundEnds, completed, further};
 use crate::lending::{Borrower, Lender, YIELDED, lent};
 use crate::local::Local;
 use crate::reply::{STOPPED_SYNC, SyncPhase, Synced};
@@ -154,12 +154,6 @@ impl Follower<'_> {
     }
 }
 
-#[derive(Default)]
-pub(crate) struct Progress {
-    pub(crate) stages: Vec<StageReport>,
-    pub(crate) last: Option<Synced>,
-}
-
 pub(crate) struct Jobs {
     held: Mutex<BTreeMap<String, SyncJob>>,
     changed: Condvar,
@@ -253,6 +247,10 @@ impl Jobs {
         locked(&self.held).get_mut(name).map_or_default(change);
         self.changed.notify_all();
     }
+}
+
+pub(crate) fn running(jobs: &Jobs) -> Vec<String> {
+    locked(&jobs.held).iter().filter(|(_, job)| job.runs()).map(|(name, _)| name.clone()).collect()
 }
 
 fn run_rounds(jobs: &Arc<Jobs>, first: Order) {
