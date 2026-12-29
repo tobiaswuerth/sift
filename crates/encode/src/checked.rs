@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use sift_core::held::Asker;
 use sift_core::num::unit;
 
 use crate::fault::WorkerFault;
@@ -17,6 +18,7 @@ pub struct Encoding {
     urgency: Urgency,
     asked: usize,
     width: usize,
+    asker: Asker,
 }
 
 impl Encoding {
@@ -32,7 +34,7 @@ impl Encoding {
     pub fn judged(self) -> Result<Vec<Option<Vec<f32>>>, WorkerFault> {
         let mut vectors = Vec::new();
         for part in self.parts {
-            vectors.extend(part.timely(self.urgency)?);
+            vectors.extend(part.timely(self.urgency, &self.asker)?);
         }
         if vectors.len() != self.asked || vectors.iter().any(|vector| vector.len() != self.width) {
             return Err(unwhole());
@@ -74,29 +76,40 @@ pub fn encoding(encoder: &dyn Encoder, rows: Vec<Vec<u32>>, urgency: Urgency) ->
     let (asked, width) = (rows.len(), usize::try_from(told.width).unwrap_or(usize::MAX));
     let parts = parted(rows, encoder.standing().shape, told.longest)?;
     let parts = parts.into_iter().map(|part| encoder.submit(part, urgency)).collect::<Result<_, _>>()?;
-    Ok(Encoding { parts, urgency, asked, width })
+    Ok(Encoding { parts, urgency, asked, width, asker: Asker::default() })
 }
 
 pub fn undivided(encoder: &dyn Encoder, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Encoding, WorkerFault> {
     let told = encoder.told();
     fit(&rows, told.longest)?;
     let (asked, width) = (rows.len(), usize::try_from(told.width).unwrap_or(usize::MAX));
-    Ok(Encoding { parts: vec![encoder.submit(rows, urgency)?], urgency, asked, width })
+    Ok(Encoding { parts: vec![encoder.submit(rows, urgency)?], urgency, asked, width, asker: Asker::default() })
 }
 
-pub fn vectors(encoder: &dyn Encoder, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<Vec<f32>>, WorkerFault> {
-    encoding(encoder, rows, urgency)?.finish()
+pub fn vectors(
+    encoder: &dyn Encoder,
+    rows: Vec<Vec<u32>>,
+    urgency: Urgency,
+    asker: &Asker,
+) -> Result<Vec<Vec<f32>>, WorkerFault> {
+    let sent = encoding(encoder, rows, urgency)?;
+    Encoding { asker: asker.clone(), ..sent }.finish()
 }
 
-pub fn scores(ranker: &dyn Ranker, pairs: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<f32>, WorkerFault> {
-    let asked = pairs.len();
+pub fn scores(
+    ranker: &dyn Ranker,
+    pairs: Vec<Vec<u32>>,
+    urgency: Urgency,
+    asker: &Asker,
+) -> Result<Vec<f32>, WorkerFault> {
+    let wanted = pairs.len();
     let parts = parted(pairs, ranker.standing().shape, ranker.told().longest)?;
     let sent = parts.into_iter().map(|part| ranker.rank(part, urgency)).collect::<Result<Vec<_>, _>>()?;
-    let mut scores = Vec::with_capacity(asked);
+    let mut scores = Vec::with_capacity(wanted);
     for part in sent {
-        scores.extend(part.timely(urgency)?);
+        scores.extend(part.timely(urgency, asker)?);
     }
-    if scores.len() == asked && scores.iter().all(|score| score.is_finite()) {
+    if scores.len() == wanted && scores.iter().all(|score| score.is_finite()) {
         Ok(scores)
     } else {
         Err(WorkerFault::Refused(UNWHOLE_SCORES.to_owned()))

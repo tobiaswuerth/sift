@@ -62,8 +62,7 @@ impl Jobs {
             return Ok(Started { name, round: 0, begun: false });
         }
         if let Some(running) = held.get_mut(&name).filter(|job| job.runs()) {
-            let waiting = running.again.as_ref().map_or(order.left_out, |waiting| waiting.left_out);
-            running.again = Some(Order { left_out: order.left_out.max(waiting), ..order });
+            running.again = Some(order);
             return Ok(Started { name, round: running.round.saturating_add(1), begun: true });
         }
         let now = self.clock.now();
@@ -229,7 +228,6 @@ impl SyncRound<'_> {
             converter: Some(Arc::clone(&order.converter)),
             encoder,
             dimensions: order.dimensions,
-            left_out: order.left_out,
             readers: order.readers.as_ref().and_then(|readers| page_readers(readers, wanted_back)),
         }
     }

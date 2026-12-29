@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use sift_core::fields::HeldFields;
+use sift_core::held::Asker;
 use sift_sched::pool::{Lost, alongside};
 use sift_search::answer::{Answer, Form, Hit, Lines, VersionShown};
 use sift_search::cut::cut_noted;
@@ -23,7 +24,7 @@ pub enum CallWait {
 }
 
 pub trait Far: Send + Sync {
-    fn call(&self, remote: &Remote, call: &Call, wait: CallWait) -> Result<Reply, Fault>;
+    fn call(&self, remote: &Remote, call: &Call, wait: CallWait, asker: &Asker) -> Result<Reply, Fault>;
 }
 
 pub(crate) type Called = Result<Result<Reply, Fault>, Lost>;
@@ -89,7 +90,7 @@ impl Distant {
         let (shape, fields) = (wanted.shape.clone(), wanted.fields.to_vec());
         let call = Call::Read(Reading { pointers: vec![asked], size, shape, fields });
         let reply = far
-            .call(&self.remote, &call, CallWait::WhileAlive)
+            .call(&self.remote, &call, CallWait::WhileAlive, &Asker::default())
             .map_err(|fault| Fault::Unreachable(clipped(&fault.to_string())))?;
         let Reply::Documents(documents) = reply else { return Err(other()) };
         if let Some(missed) = documents.failed.into_iter().next() {
@@ -165,8 +166,10 @@ fn left_out(name: &str, why: &str) -> Answer {
 }
 
 pub(crate) fn described(far: &dyn Far, distant: &[Distant], wait: CallWait) -> Vec<Described> {
-    let calls: Vec<_> =
-        distant.iter().map(|distant| move || far.call(&distant.remote, &Call::Collections, wait)).collect();
+    let calls: Vec<_> = distant
+        .iter()
+        .map(|distant| move || far.call(&distant.remote, &Call::Collections, wait, &Asker::default()))
+        .collect();
     let called = alongside(CALLER, calls, |_refused| ()).jobs;
     distant.iter().zip(called).map(|(distant, called)| distant.described(called)).collect()
 }

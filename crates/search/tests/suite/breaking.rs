@@ -113,7 +113,7 @@ fn a_meaning_search_keeps_its_hits_when_the_words_job_breaks() -> Tested {
         Arc::new(Collection::open(storage, Arc::clone(&kit.clock), &PathBuf::from("store"), Arc::new(Alone))?);
     *locked(&files.lex_reads) = 2;
     let scopes = vec![Scope { name: "kit".to_owned(), collection }];
-    let learned = Learned { meaning: Offer::Ready(Arc::clone(&encoder)), ranking: Offer::Off };
+    let learned = Learned { meaning: Offer::Ready(Arc::clone(&encoder)), ranking: Offer::Off, ..Learned::default() };
     let answer = search(&kit.pool, &scopes, &Request::one("ferry", 100_000), &learned)?;
     assert_eq!(answer.partial.as_deref(), Some(IN_PART));
     assert_eq!(answer.hits.len(), 1);

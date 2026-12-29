@@ -6,6 +6,7 @@ use sift_core::filter::{Filter, filter};
 use sift_core::num::{far, wide};
 use sift_core::query::{Query, parsed};
 use sift_core::time::Moment;
+use sift_encode::ASKER_LEFT;
 use sift_index::collection::retried;
 use sift_index::words::Surveyed;
 use sift_sched::pool::Pool;
@@ -151,7 +152,8 @@ fn opened<'a>(question: &SearchCall<'a>) -> Result<Preparation<'a>, Refusal> {
     let first = scopes.first().ok_or_else(|| Refusal::Request("there is no collection to search".to_owned()))?;
     let clock = first.collection.clock();
     let started = clock.now();
-    let within = AskedWithin { phrase_checks: request.phrase_checks, reasons: request.reasons };
+    let asker = question.learned.asker.clone();
+    let within = AskedWithin { phrase_checks: request.phrase_checks, reasons: request.reasons, asker };
     Ok(Preparation { asked: Asked::new(pool, scopes, clock, &within, restriction), phrasings, started })
 }
 
@@ -179,11 +181,14 @@ fn answered(
     let words = worded(asked, &queries);
     missing.extend(unquoted(asked, &queries, &words, &missing));
     let worded_at = clock.now();
+    require_asker(asked)?;
     let meaning = meant(asked, &learned.meaning, &queries, &words);
     let gathered_at = clock.now();
+    require_asker(asked)?;
     let both = words.found.iter().zip(&meaning.found).map(|(by_words, by_meaning)| by_both(by_words, by_meaning));
     let ranking = ranked(asked, &learned.ranking, &queries, both.collect());
     let ranked_at = clock.now();
+    require_asker(asked)?;
     let order = ordered(asked, &ranking.lists);
     notes.extend(both_left_out(meaning.note, ranking.note));
     let absent = fitted(missing, request.size.div_euclid(2), &mut notes);
@@ -193,6 +198,10 @@ fn answered(
     answer.steps = timed(&marks);
     let ran = LegsRun { meaning: meaning.ran, ranking: ranking.ran };
     Ok(Attempt { answer, survey: asked.survey.surveyed(), whole: asked.unread().is_empty(), ran })
+}
+
+fn require_asker(asked: &Asked<'_>) -> Result<(), Refusal> {
+    if asked.asker.left() { Err(Refusal::Request(ASKER_LEFT.to_owned())) } else { Ok(()) }
 }
 
 struct Rounding {

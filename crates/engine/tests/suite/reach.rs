@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use sift_core::held::Asker;
 use sift_engine::access::{Granted, Rights};
 use sift_engine::call::{Call, Wait};
 use sift_engine::engine::call_with;
@@ -19,16 +20,18 @@ fn a_scoped_reach_searches_reads_lists_and_syncs_only_its_collections() -> Teste
     let engine = rig.engine()?;
     sync(&engine, &[], Wait::Words)?;
     let reach = granted(&rig, "reader", &["alpha"], Rights::default())?;
-    let only = call_with(&engine, &searching(&["wireguard"], &[], 4_000), &reach)?;
+    let only = call_with(&engine, &searching(&["wireguard"], &[], 4_000), &reach, &Asker::default())?;
     let Reply::Answer(answer) = only else { return Err("no answer".into()) };
     assert_eq!(places(&answer), ["alpha/a.md:1-1"]);
-    let refused = call_with(&engine, &searching(&["wireguard"], &["beta"], 4_000), &reach);
+    let refused = call_with(&engine, &searching(&["wireguard"], &["beta"], 4_000), &reach, &Asker::default());
     assert_eq!(refused, Err(Fault::Misasked("there is no collection `beta`: the collections are alpha".to_owned())));
-    let Reply::Collections(found) = call_with(&engine, &Call::Collections, &reach)? else {
+    let Reply::Collections(found) = call_with(&engine, &Call::Collections, &reach, &Asker::default())? else {
         return Err("no collections".into());
     };
     assert_eq!(found.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["alpha"]);
-    let Reply::Documents(documents) = call_with(&engine, &reading(&["alpha/a.md", "beta/b.md"], 100), &reach)? else {
+    let Reply::Documents(documents) =
+        call_with(&engine, &reading(&["alpha/a.md", "beta/b.md"], 100), &reach, &Asker::default())?
+    else {
         return Err("no read".into());
     };
     assert_eq!(documents.read.iter().map(|document| document.at.as_str()).collect::<Vec<_>>(), ["alpha/a.md:1-1"]);
@@ -37,21 +40,23 @@ fn a_scoped_reach_searches_reads_lists_and_syncs_only_its_collections() -> Teste
         collections: vec!["beta".to_owned()],
         wait: Wait::Words,
         patience: crate::rig::PATIENCE,
-        left_out: sift_engine::call::LeftOutPassages::Stay,
     });
     let syncing = granted(&rig, "syncer", &["alpha"], Rights { sync: true })?;
     assert_eq!(
-        call_with(&engine, &scoped, &syncing),
+        call_with(&engine, &scoped, &syncing, &Asker::default()),
         Err(Fault::Misasked("there is no collection `beta`: the collections are alpha".to_owned()))
     );
     for call in [Call::Load(Duration::ZERO), Call::Status, Call::Stop] {
         let said = format!("this token reaches search, read, collections and sync only, not {}", call.name());
         for scope in [&reach, &syncing] {
-            assert_eq!(call_with(&engine, &call, scope), Err(Fault::Misasked(said.clone())));
+            assert_eq!(call_with(&engine, &call, scope, &Asker::default()), Err(Fault::Misasked(said.clone())));
         }
     }
     assert!(!engine.halt().asked(Duration::ZERO));
-    assert_eq!(call_with(&engine, &Call::Stop, &Granted::Everything), Ok(Reply::Stopping { note: None }));
+    assert_eq!(
+        call_with(&engine, &Call::Stop, &Granted::Everything, &Asker::default()),
+        Ok(Reply::Stopping { note: None })
+    );
     assert!(engine.halt().asked(Duration::ZERO));
     Ok(())
 }
@@ -74,7 +79,7 @@ fn the_times_of_a_search_are_told_to_the_whole_reach_that_asks_and_to_no_token()
             timed,
         })
     };
-    let steps = |call: &Call, reach: &Granted| match call_with(&engine, call, reach) {
+    let steps = |call: &Call, reach: &Granted| match call_with(&engine, call, reach, &Asker::default()) {
         Ok(Reply::Answer(answer)) => Ok(answer.steps.iter().map(|timed| timed.step).collect::<Vec<_>>()),
         other => Err(format!("no answer: {other:?}")),
     };
@@ -103,9 +108,9 @@ fn a_token_with_the_sync_right_syncs_only_the_collections_it_names() -> Tested {
             collections: Vec::new(),
             wait: Wait::Words,
             patience: crate::rig::PATIENCE,
-            left_out: sift_engine::call::LeftOutPassages::Stay,
         }),
         &reach,
+        &Asker::default(),
     )?
     else {
         return Err("no sync".into());
@@ -118,9 +123,9 @@ fn a_token_with_the_sync_right_syncs_only_the_collections_it_names() -> Tested {
             collections: Vec::new(),
             wait: Wait::Words,
             patience: crate::rig::PATIENCE,
-            left_out: sift_engine::call::LeftOutPassages::Stay,
         }),
         &no_right,
+        &Asker::default(),
     );
     assert_eq!(
         refused,
@@ -149,6 +154,7 @@ fn a_scoped_read_of_a_collection_it_does_not_name_is_as_if_it_did_not_exist() ->
             fields: Vec::new(),
         }),
         &reach,
+        &Asker::default(),
     )?
     else {
         return Err("no read".into());

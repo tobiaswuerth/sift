@@ -116,13 +116,17 @@ fn staged(cell: Cell) -> Stage {
         Stage { cell, world, totals: BTreeMap::new(), grades: BTreeMap::new(), seeded, gaps: BTreeMap::new() };
     let absent = match cell.rig.churn {
         Churn::Comes { card: number, .. } => Some(card(number)),
-        Churn::Steady | Churn::Held { .. } | Churn::Taken { .. } | Churn::Goes { .. } => None,
+        Churn::Steady | Churn::Held { .. } | Churn::Filled { .. } | Churn::Taken { .. } | Churn::Goes { .. } => None,
     };
     for (device, total) in cards(cell.rig).filter(|(device, _)| Some(*device) != absent) {
         arrive(&mut stage, device, total);
     }
     if let Churn::Held { card: number, thirds } = cell.rig.churn {
         act(&mut stage, Act::Take { card: number, thirds });
+    }
+    if let Churn::Filled { card: number, spare } = cell.rig.churn {
+        let total = stage.totals.get(&card(number)).copied().unwrap_or(0);
+        stage.world.others(card(number), total.saturating_sub(gigabytes(spare)));
     }
     stage
 }
@@ -137,7 +141,7 @@ fn script(cell: Cell) -> Vec<(u64, Act)> {
     }
     script.extend(cell.workload.searches.iter().map(|at| (*at, Act::Search)));
     match cell.rig.churn {
-        Churn::Steady | Churn::Held { .. } => {}
+        Churn::Steady | Churn::Held { .. } | Churn::Filled { .. } => {}
         Churn::Taken { card, thirds, at, back } => {
             script.push((at, Act::Take { card, thirds }));
             script.push((back, Act::Take { card, thirds: 0 }));

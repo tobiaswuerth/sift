@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::held::Asker;
 use sift_proto::asks::EngineAsk;
 use sift_proto::calls::{AnswerWork, CallWork, CropAsked, OutlinedRegion};
 use sift_proto::page::Picture;
@@ -12,8 +13,8 @@ use crate::link::{AgentLink, CallAsked, Receipt, UnableHeard, lost_afar};
 use crate::linked::{CallFault, FIRST_SHAPE};
 use crate::reasons::{MarksRead, Prospect, named, outlook, untaken};
 use crate::role::{
-    Bell, CallShape, Decoder, Encoder, Forthcoming, LOAD_LOOK, ModelSeam, ModelStanding, ModelTold, Outliner, Ranker,
-    Submitted, TextRole, Urgency, WorkOwed,
+    ASKER_LEFT, Bell, CallShape, Decoder, Encoder, Forthcoming, LOAD_LOOK, ModelSeam, ModelStanding, ModelTold,
+    Outliner, Ranker, Submitted, TextRole, Urgency, WorkOwed,
 };
 use crate::sharing::{LinkOffer, Uptake, bulk_taker, search_taker};
 use crate::words::RowWords;
@@ -45,12 +46,6 @@ pub struct LinkedModel<Doing> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Waiting {
-    WhateverItTakes,
-    WhileInTime,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
 enum Dispatched {
     Sent,
     Unsent,
@@ -74,21 +69,21 @@ impl<Answer: 'static> Forthcoming<Answer> for Outstanding<Answer> {
     }
 
     fn finish(self: Box<Self>) -> Result<Answer, WorkerFault> {
-        self.waited_out(Waiting::WhateverItTakes)
+        self.waited_out(None)
     }
 
-    fn timely(self: Box<Self>) -> Result<Answer, WorkerFault> {
-        self.waited_out(Waiting::WhileInTime)
+    fn timely(self: Box<Self>, asker: &Asker) -> Result<Answer, WorkerFault> {
+        self.waited_out(Some(asker))
     }
 }
 
 impl<Answer: 'static> Outstanding<Answer> {
-    fn waited_out(self, waiting: Waiting) -> Result<Answer, WorkerFault> {
+    fn waited_out(self, timely_for: Option<&Asker>) -> Result<Answer, WorkerFault> {
         let Self { receipt, read, count, at, again } = self;
         let (mut asked, mut tried, mut put_off) = (receipt, Vec::new(), None);
         loop {
-            while waiting == Waiting::WhileInTime && !asked.arrived(LOAD_LOOK) {
-                asked.in_time()?;
+            if let Some(asker) = timely_for {
+                await_in_time(&asked, asker)?;
             }
             let link = asked.asked();
             let lost = match asked.answer() {
@@ -108,6 +103,16 @@ impl<Answer: 'static> Outstanding<Answer> {
             asked = next.map_err(|told| put_off.clone().unwrap_or(told))?;
         }
     }
+}
+
+fn await_in_time(receipt: &Receipt, asker: &Asker) -> Result<(), WorkerFault> {
+    while !receipt.arrived(LOAD_LOOK) {
+        receipt.in_time()?;
+        if asker.left() {
+            return Err(WorkerFault::NotNow(ASKER_LEFT.to_owned()));
+        }
+    }
+    Ok(())
 }
 
 fn asked_before(tried: &[Arc<AgentLink>], link: &Arc<AgentLink>) -> bool {

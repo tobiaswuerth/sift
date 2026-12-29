@@ -152,8 +152,11 @@ fn what_meaning_and_ranking_were_both_left_out_for_is_said_once_and_two_reasons_
     let kit = store(&trio())?;
     let request = Request::one("ferry", 100_000);
     let left_out = |meaning: &str, ranking: &str| {
-        let unready =
-            Learned { meaning: Offer::Unready(meaning.to_owned()), ranking: Offer::Unready(ranking.to_owned()) };
+        let unready = Learned {
+            meaning: Offer::Unready(meaning.to_owned()),
+            ranking: Offer::Unready(ranking.to_owned()),
+            ..Learned::default()
+        };
         search(&kit.pool, &kit.scopes(), &request, &unready).map(|answer| answer.partial)
     };
     let once = "meaning and ranking were left out: the agent does not answer";
@@ -167,7 +170,7 @@ fn what_meaning_and_ranking_were_both_left_out_for_is_said_once_and_two_reasons_
 fn a_ranker_that_is_put_off_is_told_to_a_token_without_the_reason() -> Tested {
     let kit = store(&trio())?;
     let (_, ranker) = pair(FakeRanker::new("rank").faulty(WorkerFault::NotNow("GPU 0 is full".to_owned())));
-    let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
+    let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker), ..Learned::default() };
     let request = Request { reasons: Reasons::Withheld, ..Request::one("ferry", 100_000) };
     let told = search(&kit.pool, &kit.scopes(), &request, &learned)?.partial;
     let veiled = "the hits were not ranked by the model, as it cannot run just now: search again later";
@@ -196,7 +199,11 @@ fn a_ranking_that_is_off_unready_or_has_nothing_to_read_changes_nothing_but_the_
     let request = Request::one("ferry", 100_000);
     let off = search(&kit.pool, &kit.scopes(), &request, &Learned::default())?;
     assert_eq!((places(&off), off.partial), (["a", "b", "c"].map(String::from).to_vec(), None));
-    let unready = Learned { meaning: Offer::Off, ranking: Offer::Unready("the model folder is missing".to_owned()) };
+    let unready = Learned {
+        meaning: Offer::Off,
+        ranking: Offer::Unready("the model folder is missing".to_owned()),
+        ..Learned::default()
+    };
     let left = search(&kit.pool, &kit.scopes(), &request, &unready)?;
     assert_eq!(places(&left), ["a", "b", "c"]);
     assert_eq!(left.partial.as_deref(), Some("ranking was left out: the model folder is missing"));
@@ -214,7 +221,7 @@ fn what_meaning_alone_finds_is_ranked_as_well() -> Tested {
     let encoder: Arc<dyn Encoder> = Arc::new(Fake::with("model", Manner::aliased(&[["boat", "ferry"]])));
     encode(&kit, &encoder, Duration::from_secs(60))?;
     let (fake, ranker) = pair(FakeRanker::with("rank", Taste { liked: Some("gamma".to_owned()), ..Taste::default() }));
-    let learned = Learned { meaning: Offer::Ready(encoder), ranking: Offer::Ready(ranker) };
+    let learned = Learned { meaning: Offer::Ready(encoder), ranking: Offer::Ready(ranker), ..Learned::default() };
     let answer = search(&kit.pool, &kit.scopes(), &Request::one("boat", 100_000), &learned)?;
     assert_eq!((places(&answer).first().map(String::as_str), answer.partial), (Some("c"), None));
     assert_eq!(fake.asked().first().map(|asked| asked.query.clone()).as_deref(), Some("boat"));
@@ -235,7 +242,7 @@ ferry ferry"
         )],
     )?;
     let (fake, ranker) = pair(FakeRanker::new("rank"));
-    let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
+    let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker), ..Learned::default() };
     let request = Request { filter: Some("type = nothing".to_owned()), ..Request::one("ferry", 100_000) };
     let answer = search(&kit.pool, &kit.scopes(), &request, &learned)?;
     assert_eq!((answer.hits.len(), answer.partial, fake.asked().len()), (0, None, 0));
@@ -287,7 +294,7 @@ fn a_text_damaged_at_any_byte_costs_its_segment_and_never_only_the_ranking() -> 
         let scopes = [Scope { name: NAME.to_owned(), collection: Arc::new(store) }];
         files.faults.damage(&path, place);
         let (_, ranker) = pair(FakeRanker::new("rank"));
-        let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
+        let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker), ..Learned::default() };
         let answer = search(&kit.pool, &scopes, &request, &learned)?;
         let found = places(&answer);
         let whole = answer.partial.is_none() && found == ["a", "b", "c"];
@@ -336,7 +343,7 @@ fn two_passages_that_the_fusion_and_the_ranker_order_apart_stand_in_the_fused_or
 fn a_ranking_is_asked_for_with_the_urgency_of_a_search() -> Tested {
     let kit = store(&trio())?;
     let (fake, ranker) = pair(FakeRanker::new("rank"));
-    let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
+    let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker), ..Learned::default() };
     search(&kit.pool, &kit.scopes(), &Request::one("ferry", 100_000), &learned)?;
     assert_eq!(fake.urged(), [Urgency::Search]);
     Ok(())

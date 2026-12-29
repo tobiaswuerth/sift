@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
+use sift_core::held::Asker;
 use sift_core::help::Alone;
 use sift_core::num::at;
 use sift_core::rows::RowSet;
@@ -110,7 +111,8 @@ fn named(passage: &str) -> Option<&str> {
 
 fn one_job_a_step(field: &Field, asked: &str) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let ids = vec![field.encoder.tokens(asked, TextRole::Query)?];
-    let query = vectors(field.encoder.as_ref(), ids, Urgency::Bulk)?.pop().ok_or("the question's vector")?;
+    let staying = Asker::default();
+    let query = vectors(field.encoder.as_ref(), ids, Urgency::Bulk, &staying)?.pop().ok_or("the question's vector")?;
     let (snapshot, io) = (field.kit.collection.snapshot(), field.kit.collection.bulk());
     let part = snapshot.parts().first().ok_or("a segment")?;
     let file = part.vectors.first().ok_or("its vectors")?;

@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::held::Asker;
 use sift_encode::{Encoder, TextRole, Urgency, vectors};
 use sift_index::vectors::code;
 use sift_sync::Plan;
@@ -39,7 +40,7 @@ fn cut(encoder: &Arc<dyn Encoder>, kept: usize) -> Result<BTreeSet<Vec<u8>>, Box
     let mut expected = BTreeSet::new();
     for number in 0..DOCUMENTS {
         let ids = encoder.tokens(&format!("ferry {} cargo", tag(number)), TextRole::Passage)?;
-        let whole = vectors(encoder.as_ref(), vec![ids], Urgency::Bulk)?.pop().ok_or("a vector")?;
+        let whole = vectors(encoder.as_ref(), vec![ids], Urgency::Bulk, &Asker::default())?.pop().ok_or("a vector")?;
         let prefix = whole.get(..kept).ok_or("a prefix")?;
         expected.insert(code(prefix).into_iter().map(i8::cast_unsigned).collect());
     }

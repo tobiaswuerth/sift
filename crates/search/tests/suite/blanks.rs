@@ -65,11 +65,6 @@ fn places(answer: &Answer) -> Vec<&str> {
     answer.hits.iter().map(|hit| hit.at.as_str()).collect()
 }
 
-fn vector_files(kit: &Kit) -> Vec<u64> {
-    let snapshot = kit.collection.snapshot();
-    snapshot.parts().iter().flat_map(|part| part.vectors.iter().map(|file| file.id())).collect()
-}
-
 #[test]
 fn a_passage_whose_vector_is_a_row_of_zeros_is_found_by_its_words_and_never_by_meaning() -> Tested {
     for write in [plain, by_cluster] {
@@ -86,9 +81,6 @@ fn a_passage_whose_vector_is_a_row_of_zeros_is_found_by_its_words_and_never_by_m
         encode(&kit, &encoder, EVERY)?;
         assert!(places(&meant(&kit, "automobile", SIZE, Some(&encoder))?).contains(&UNMEANT));
         blanked(&kit, write)?;
-        let files = vector_files(&kit);
-        encode(&kit, &encoder, EVERY)?;
-        assert_eq!(vector_files(&kit), files, "a row of zeros is done and is not encoded again");
         let by_meaning = meant(&kit, "automobile", SIZE, Some(&encoder))?;
         assert_eq!(places(&by_meaning).first().copied(), Some(MEANT));
         assert!(!places(&by_meaning).contains(&UNMEANT));

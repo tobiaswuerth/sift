@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::held::Asker;
 use sift_core::num::far as index;
 use sift_engine::access::Rights;
 use sift_engine::call::Call;
@@ -97,7 +98,12 @@ fn named(reply: Result<Reply, Fault>) -> Result<Vec<String>, Fault> {
 impl Secured {
     pub(crate) fn called(&self, certificate: Option<&Path>) -> Result<Vec<String>, Fault> {
         let far = HttpFar::new(&self.hosted.rig.home);
-        named(far.call(&door(&self.listen, certificate), &Call::Collections, CallWait::Within(PATIENCE)))
+        named(far.call(
+            &door(&self.listen, certificate),
+            &Call::Collections,
+            CallWait::Within(PATIENCE),
+            &Asker::default(),
+        ))
     }
 
     fn ungreeted(&self, cause: &str) -> Fault {
@@ -178,7 +184,8 @@ fn a_caller_that_expects_tls_from_a_plain_door_is_told_that_it_speaks_none() -> 
     let listen = hosted.network()?;
     let trusted = laid(&hosted.rig, "far.pem", &papers(1, HOST).certificate)?;
     let far = HttpFar::new(&hosted.rig.home);
-    let refused = far.call(&door(&listen, Some(&trusted)), &Call::Collections, CallWait::Within(PATIENCE));
+    let refused =
+        far.call(&door(&listen, Some(&trusted)), &Call::Collections, CallWait::Within(PATIENCE), &Asker::default());
     let cause = "it does not speak TLS: its operator gives a sift door a certificate and a key with `sift door`, and \
                  an agent with `sift agent --listen`, `--certificate` and `--key`";
     assert_eq!(refused, Err(Fault::Unreachable(format!("{listen} was not greeted over TLS: {cause}"))));
@@ -208,6 +215,7 @@ fn a_far_door_that_closes_during_the_greeting_is_told_as_closed_not_as_plain() -
         &door(&closing.address, Some(&trusted)),
         &Call::Collections,
         CallWait::Within(PATIENCE),
+        &Asker::default(),
     );
     let cause = "it closed the connection during the TLS greeting: try again";
     assert_eq!(refused, Err(Fault::Unreachable(format!("{} was not greeted over TLS: {cause}", closing.address))));
@@ -247,6 +255,7 @@ fn a_far_door_without_tls_1_3_is_told_as_out_of_date() -> Tested {
         &door(&outdated.address, Some(&trusted)),
         &Call::Collections,
         CallWait::Within(PATIENCE),
+        &Asker::default(),
     );
     let cause = "it has no TLS 1.3: its operator brings it up to date";
     let said = format!("{} was not greeted over TLS: {cause}", outdated.address);
@@ -267,6 +276,7 @@ fn a_far_door_that_breaks_the_greeting_off_another_way_is_told_with_what_it_said
         &door(&breaking.address, Some(&trusted)),
         &Call::Collections,
         CallWait::Within(PATIENCE),
+        &Asker::default(),
     );
     let cause = "the TLS greeting failed: received fatal alert: HandshakeFailure";
     assert_eq!(refused, Err(Fault::Unreachable(format!("{} was not greeted over TLS: {cause}", breaking.address))));
@@ -299,7 +309,12 @@ fn a_far_door_that_never_answers_the_greeting_ends_the_call_at_its_deadline() ->
         (&stream).read_to_end(&mut unread).unwrap_or_default();
     })?;
     let far = HttpFar::reaching(&rig.home, IpAddr::is_loopback, BRIEF, PULSE_EVERY);
-    let refused = far.call(&door(&silent.address, Some(&trusted)), &Call::Collections, CallWait::Within(BRIEF * 60));
+    let refused = far.call(
+        &door(&silent.address, Some(&trusted)),
+        &Call::Collections,
+        CallWait::Within(BRIEF * 60),
+        &Asker::default(),
+    );
     let said = format!("{} did not finish the TLS greeting within 400 ms: try again", silent.address);
     assert_eq!(refused, Err(Fault::Unreachable(said)));
     Ok(())
@@ -311,7 +326,12 @@ fn a_door_on_another_machine_without_a_named_certificate_is_checked_against_this
     let far = HttpFar::reaching(&door.hosted.rig.home, |_peer| false, PATIENCE, PULSE_EVERY);
     let refused = door.ungreeted(&format!("{UNVOUCHED} (UnknownIssuer): {NAME_IT}"));
     for _again in 0..2 {
-        let called = named(far.call(&self::door(&door.listen, None), &Call::Collections, CallWait::Within(PATIENCE)));
+        let called = named(far.call(
+            &self::door(&door.listen, None),
+            &Call::Collections,
+            CallWait::Within(PATIENCE),
+            &Asker::default(),
+        ));
         assert_eq!(called, Err(refused.clone()));
     }
     Ok(())
@@ -328,8 +348,9 @@ fn a_named_certificate_that_is_missing_or_holds_none_is_refused_before_any_call(
         "{role}: {} holds no certificate in PEM: give the certificate that vouches for the other side's",
         empty.display()
     );
-    let called =
-        |file: &Path| far.call(&door("127.0.0.1:1", Some(file)), &Call::Collections, CallWait::Within(PATIENCE));
+    let called = |file: &Path| {
+        far.call(&door("127.0.0.1:1", Some(file)), &Call::Collections, CallWait::Within(PATIENCE), &Asker::default())
+    };
     assert_eq!(called(&absent), Err(Fault::Refused(missing)));
     assert_eq!(called(&empty), Err(Fault::Refused(hollow)));
     Ok(())

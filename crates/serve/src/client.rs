@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use sift_core::held::locked;
+use sift_core::held::{Asker, locked};
 use sift_core::time::Clock;
 use sift_engine::call::Call;
 use sift_engine::door::{self, Door};
@@ -86,6 +86,30 @@ pub(crate) fn starting_engine(caller: &Caller) -> bool {
     caller.opening.load(Ordering::SeqCst)
 }
 
+pub(crate) fn call_for(caller: &Caller, call: &Call, asker: &Asker) -> Result<Reply, Fault> {
+    let mut seen = caller.starts.load(Ordering::SeqCst);
+    let mut tried = caller.tried(call, asker)?;
+    if let Tried::Answered(reply) = tried {
+        return Ok(reply);
+    }
+    standing(&caller.home)?;
+    loop {
+        let left = match caller.awaited(call, tried, asker)? {
+            Awaited::Answered(reply) => return Ok(reply),
+            Awaited::Vacant(left) => left,
+        };
+        let opened = caller.opened(seen, left.as_ref())?;
+        seen = caller.starts.load(Ordering::SeqCst);
+        tried = caller.tried(call, asker)?;
+        if opened == OpenedBy::This {
+            return match caller.awaited(call, tried, asker)? {
+                Awaited::Answered(reply) => Ok(reply),
+                Awaited::Vacant(_) => Err(caller.unanswered("ended before it answered")),
+            };
+        }
+    }
+}
+
 impl Caller {
     #[must_use]
     pub fn new(home: Home, start: EngineStart) -> Self {
@@ -100,37 +124,18 @@ impl Caller {
     }
 
     pub fn call(&self, call: &Call) -> Result<Reply, Fault> {
-        let mut seen = self.starts.load(Ordering::SeqCst);
-        let mut tried = self.tried(call)?;
-        if let Tried::Answered(reply) = tried {
-            return Ok(reply);
-        }
-        standing(&self.home)?;
-        loop {
-            let left = match self.awaited(call, tried)? {
-                Awaited::Answered(reply) => return Ok(reply),
-                Awaited::Vacant(left) => left,
-            };
-            let opened = self.opened(seen, left.as_ref())?;
-            seen = self.starts.load(Ordering::SeqCst);
-            tried = self.tried(call)?;
-            if opened == OpenedBy::This {
-                return match self.awaited(call, tried)? {
-                    Awaited::Answered(reply) => Ok(reply),
-                    Awaited::Vacant(_) => Err(self.unanswered("ended before it answered")),
-                };
-            }
-        }
+        call_for(self, call, &Asker::default())
     }
 
     pub fn reach(&self, call: &Call) -> Result<Option<Reply>, Fault> {
-        Ok(match self.awaited(call, self.tried(call)?)? {
+        let asker = Asker::default();
+        Ok(match self.awaited(call, self.tried(call, &asker)?, &asker)? {
             Awaited::Answered(reply) => Some(reply),
             Awaited::Vacant(_) => None,
         })
     }
 
-    fn tried(&self, call: &Call) -> Result<Tried, Fault> {
+    fn tried(&self, call: &Call, asker: &Asker) -> Result<Tried, Fault> {
         let Some(door) = door::found(&self.home) else { return Ok(Tried::Doorless) };
         match whose(&self.dialer, &door, self.marking) {
             Whose::Own => {}
@@ -139,7 +144,7 @@ impl Caller {
         }
         let token = door.token.as_str();
         let (address, trust) = (&door.address, Assurance::Signed);
-        let request = Post { address, token, call, trust, greeting: GREETING, pulse: PULSE_EVERY };
+        let request = Post { address, token, call, trust, greeting: GREETING, pulse: PULSE_EVERY, asker };
         match post(&self.dialer, &request, CallWait::WhileAlive) {
             Ok(reply) => Ok(Tried::Answered(reply)),
             Err(Posted::Settled(fault)) => Err(fault),
@@ -149,7 +154,7 @@ impl Caller {
         }
     }
 
-    fn awaited(&self, call: &Call, mut tried: Tried) -> Result<Awaited, Fault> {
+    fn awaited(&self, call: &Call, mut tried: Tried, asker: &Asker) -> Result<Awaited, Fault> {
         let begun = self.home.clock.now();
         let mut late = false;
         loop {
@@ -164,7 +169,7 @@ impl Caller {
             }
             self.home.clock.rest(DOOR_POLL);
             late = self.home.clock.now().since(begun) >= DOOR_REACH;
-            tried = self.tried(call)?;
+            tried = self.tried(call, asker)?;
         }
     }
 

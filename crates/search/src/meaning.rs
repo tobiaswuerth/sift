@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use sift_core::hash::ContentHash;
+use sift_core::held::Asker;
 use sift_core::num::{at, thin};
 use sift_core::query::Query;
 use sift_core::rows::RowSet;
@@ -59,7 +60,7 @@ pub(crate) fn meant(
     if !asked.held.iter().any(|held| held.snapshot.manifest().encoder == Some(key)) {
         return nothing(Some(Note::LeftOut(OTHER.to_owned())));
     }
-    match encoded(encoder.as_ref(), asked_for) {
+    match encoded(encoder.as_ref(), asked_for, &asked.asker) {
         Ok(queries) => {
             let turned = asked.clock.now();
             let found = swept(asked, &shelved(asked, key, &queries, asked_for, &words.barred), &words.found);
@@ -69,12 +70,12 @@ pub(crate) fn meant(
     }
 }
 
-fn encoded(encoder: &dyn Encoder, asked_for: &[Arc<Query>]) -> Result<Vec<Arc<Vec<f32>>>, Unserved> {
+fn encoded(encoder: &dyn Encoder, asked_for: &[Arc<Query>], asker: &Asker) -> Result<Vec<Arc<Vec<f32>>>, Unserved> {
     let mut tokens = Vec::with_capacity(asked_for.len());
     for query in asked_for {
         tokens.push(encoder.tokens(&query.plain, TextRole::Query)?);
     }
-    let queries = vectors(encoder, tokens, Urgency::Search)?;
+    let queries = vectors(encoder, tokens, Urgency::Search, asker)?;
     Ok(queries.into_iter().map(Arc::new).collect())
 }
 

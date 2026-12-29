@@ -2,13 +2,13 @@ use std::io::{self, BufRead, Read, Write};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use sift_core::held::locked;
+use sift_core::held::{Asker, locked};
 use sift_core::time::spanned;
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_sched::pool::spawned;
 
-use crate::client::{Caller, clocked, starting_engine};
+use crate::client::{Caller, call_for, clocked, starting_engine};
 use crate::flight::{AT_WORK, Admission, CallCard, ENGINE_STARTS, Flight, work};
 use crate::wire::rpc::{Id, Incoming, ProgressToken, answer, incoming, tool_answer};
 
@@ -81,7 +81,8 @@ impl McpSession {
     fn take(&self, calling: Calling) -> io::Result<()> {
         let Calling { id, call, token } = calling;
         let work = call.as_ref().map_or(AT_WORK, work);
-        let card = CallCard { id: id.clone(), token, work };
+        let asker = Asker::default();
+        let card = CallCard { id: id.clone(), token, work, asker: asker.clone() };
         let ticket = match self.flight.admitted(card) {
             Admission::Admitted(ticket) => ticket,
             Admission::Full => return self.refuse(&id, TOO_MANY_CALLS),
@@ -90,7 +91,7 @@ impl McpSession {
         let landing = Landing { flight: Arc::clone(&self.flight), ticket };
         let session = self.clone();
         spawned("sift-mcp-call", move || {
-            let answered = call.and_then(|call| session.caller.call(&call));
+            let answered = call.and_then(|call| call_for(&session.caller, &call, &asker));
             if session.flight.answering(landing.ticket)
                 && let Err(error) = write(&session.output, &tool_answer(&id, &answered))
             {

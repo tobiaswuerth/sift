@@ -20,7 +20,6 @@ fn one_segment(kit: &Kit) -> Result<(), Box<dyn std::error::Error>> {
         encoder: None,
         dimensions: None,
         readers: None,
-        left_out: sift_sync::LeftOutPassages::Stay,
     };
     sync(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), plan)?;
     Ok(())

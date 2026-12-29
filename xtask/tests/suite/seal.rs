@@ -89,6 +89,20 @@ fn a_sealed_file_that_changed_was_added_or_is_gone_is_named() -> Tested {
 }
 
 #[test]
+fn the_app_s_own_lock_is_no_file_of_the_gate_and_another_file_beside_it_is() -> Tested {
+    let folder = tempdir()?;
+    crate::repository(folder.path())?;
+    gate_files(folder.path())?;
+    put(folder.path(), ".gitignore", &fs::read_to_string(crate::real_root().join(".gitignore"))?)?;
+    seal::seal(folder.path())?;
+    put(folder.path(), ".claude/scheduled_tasks.lock", "held")?;
+    assert_eq!(seal::faults(folder.path()), Vec::<String>::new());
+    put(folder.path(), ".claude/settings.json", "{}")?;
+    assert_eq!(seal::faults(folder.path()), [format!(".claude/settings.json differs from what was sealed: {ADVICE}")]);
+    Ok(())
+}
+
+#[test]
 fn line_endings_and_a_seal_written_with_them_change_nothing() -> Tested {
     let folder = tempdir()?;
     crate::repository(folder.path())?;

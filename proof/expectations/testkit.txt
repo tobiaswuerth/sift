@@ -232,7 +232,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 src/kit.rs::impl Drop for Kit
 af1349b9f5f9a1a6a0404dea36dcc949 src/kit.rs::impl Kit
 a20225b665ffe92d211da79184ec8037 src/kit.rs::named
 3554dfb75b969afb305e4f53d879490a src/kit.rs::nameless
-0b2ccedf2c00c7bf5875371326240e86 src/kit.rs::plan_of
+6a9878a73e4475c2b72699ca6db8f536 src/kit.rs::plan_of
 eca39bafb416ed8bc6b4c791f2ad4f9b src/kit.rs::struct Kit
 c0740766c7561f95bd6e8c7fcdb1aead src/kit.rs::synced_from
 a7be31de0f651a73aad74b0cbce95db8 src/kit.rs::synced_in_order
@@ -445,8 +445,8 @@ af1349b9f5f9a1a6a0404dea36dcc949 src/machine.rs::impl FakeDevices
 af1349b9f5f9a1a6a0404dea36dcc949 src/machine.rs::impl Pricer for FakePricer
 75e17bc73ad7c0fcbf5f671b67bebd0b src/machine.rs::struct FakeDevices
 8254308daf8467395f086ca6a07ff3fc src/machine.rs::struct FakePricer
-c7fa98f6e2cfa20a6ea555efb63d7d2a src/meaning.rs::meant
-532ae73aa5c53c50ec35006c288e9662 src/meaning.rs::ranked
+6911a332df181ae45a843693b6aa8bad src/meaning.rs::meant
+233ddcab54031c081ed950647de9c980 src/meaning.rs::ranked
 549f4f7024774e897fb7994e612db0fc src/memory.rs::Appended::append
 a32a119196c4554e8a405082940aba17 src/memory.rs::Appended::seal
 3c71ef2f7715075105073287dc7358a5 src/memory.rs::Faults::changes

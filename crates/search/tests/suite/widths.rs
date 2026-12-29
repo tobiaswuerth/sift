@@ -83,7 +83,7 @@ pub(crate) fn held(kit: Kit, filing: impl Fn(&[u8]) -> Filing) -> Result<Kit, Bo
 fn both(crowded: &Kit, best: &Kit) -> Result<Answer, Box<dyn std::error::Error>> {
     let scopes = [("crowded", crowded), ("best", best)]
         .map(|(name, kit)| Scope { name: name.to_owned(), collection: Arc::clone(&kit.collection) });
-    let learned = Learned { meaning: Offer::Ready(aliasing()), ranking: Offer::Off };
+    let learned = Learned { meaning: Offer::Ready(aliasing()), ranking: Offer::Off, ..Learned::default() };
     Ok(search(&best.pool, &scopes, &Request::one("automobile", 2_000), &learned)?)
 }
 

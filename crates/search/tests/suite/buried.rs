@@ -35,7 +35,6 @@ pub(crate) fn one_segment_of(kit: &Kit, segment_rows: usize) -> Tested {
         encoder: None,
         dimensions: None,
         readers: None,
-        left_out: sift_sync::LeftOutPassages::Stay,
     };
     sync(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), plan)?;
     Ok(())

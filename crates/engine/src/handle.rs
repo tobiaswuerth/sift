@@ -2,12 +2,13 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::held::Asker;
 use sift_core::num::wide;
 use sift_core::time::Deadline;
 use sift_index::scan::covered;
 use sift_index::snapshot::{Part, Snapshot, vectorless};
 use sift_sched::pool::{Alongside, alongside};
-use sift_search::answer::{Answer, Form, LACKING, Lines, PHRASE_CHECKS, Reasons, Request, Scope};
+use sift_search::answer::{Answer, Form, LACKING, Learned, Lines, PHRASE_CHECKS, Reasons, Request, Scope};
 use sift_search::fields::fields;
 use sift_search::read::{Excerpt, read};
 use sift_search::refusal::shown_pointer;
@@ -25,7 +26,7 @@ use crate::fault::Fault;
 use crate::halt::Halt;
 use crate::handover::further;
 use crate::home::Home;
-use crate::job::{Order, Started};
+use crate::job::Started;
 use crate::jobs::{Jobs, losses_now};
 use crate::models::{ModelsShown, agent_away, pages_hindered};
 use crate::orders::Orders;
@@ -67,10 +68,10 @@ fn requested(searched: &Searched, reach: &Granted) -> Request {
 }
 
 impl Handling<'_> {
-    pub(crate) fn search(&self, searched: &Searched, reach: &Granted) -> Result<Answer, Fault> {
+    pub(crate) fn search(&self, searched: &Searched, reach: &Granted, asker: &Asker) -> Result<Answer, Fault> {
         self.setup.sound()?;
         let Scoped { scopes, distant, broken, .. } = self.setup.scoped(&searched.collections, reach)?.filled()?;
-        let learned = self.setup.learned(&scopes, reach);
+        let learned = Learned { asker: asker.clone(), ..self.setup.learned(&scopes, reach) };
         let request = requested(searched, reach);
         if scopes.is_empty() {
             vet(&request)?;
@@ -84,7 +85,7 @@ impl Handling<'_> {
                     timed: false,
                     ..searched.clone()
                 });
-                move || far.call(&distant.remote, &call, CallWait::WhileAlive)
+                move || far.call(&distant.remote, &call, CallWait::WhileAlive, asker)
             })
             .collect();
         let asking = if distant.is_empty() && broken.is_empty() { search } else { search_beside };
@@ -171,8 +172,7 @@ impl Handling<'_> {
             return Err(Fault::Misasked(NO_SYNC.to_owned()));
         }
         let Scoped { scopes, held, distant, broken } = self.setup.scoped(&syncing.collections, reach)?;
-        let left_out = syncing.left_out;
-        let asked = |name: &str, local| Order { left_out, ..self.orders.order(&self.setup, name, local) };
+        let asked = |name: &str, local| self.orders.order(&self.setup, name, local);
         let ordered = scopes.iter().zip(&held).map(|(scope, local)| asked(&scope.name, local));
         let started: Vec<Result<_, Fault>> = ordered.map(|order| self.jobs.start(order)).collect();
         if let Some(agents) = self.setup.models.agents.as_ref().filter(|_| started.iter().any(Result::is_ok)) {
@@ -185,7 +185,7 @@ impl Handling<'_> {
             .map(|distant| {
                 let collections = vec![distant.remote.collection.clone()];
                 let call = Call::Sync(Syncing { collections, ..syncing.clone() });
-                move || far.call(&distant.remote, &call, CallWait::WhileAlive)
+                move || far.call(&distant.remote, &call, CallWait::WhileAlive, &Asker::default())
             })
             .collect();
         let Alongside { jobs: called, main: mut synced } =

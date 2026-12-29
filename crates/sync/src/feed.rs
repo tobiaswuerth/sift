@@ -8,6 +8,7 @@ use sift_index::scan::covered;
 use sift_index::snapshot::{Part, Snapshot};
 use sift_sched::chain::Chain;
 
+use crate::asked_again::Asks;
 use crate::pass::{Encoded, Pass, feeding};
 use crate::plan::WORD_COUNT;
 use crate::work::{Chunk, Work};
@@ -20,10 +21,14 @@ pub(crate) struct Due<'a> {
     pub(crate) encoder: &'a Arc<dyn Encoder>,
     pub(crate) taken: &'a dyn Fn(u64) -> bool,
     pub(crate) reach: u64,
+    pub(crate) left_out: Asks,
 }
 
 pub(crate) fn feed_due(pass: &Pass, chain: &Arc<Chain<Work>>, due: &Due<'_>) {
     let wanting: Vec<&Part> = due.snapshot.parts().iter().filter(|part| owed(pass, part) > 0).collect();
+    if due.left_out == Asks::Again && wanting.is_empty() {
+        ask_again(pass, chain, due);
+    }
     let held = |part: &Part| feeding(pass, part.opened.id);
     let flown =
         wanting.iter().filter(|part| held(part)).fold(0_u64, |rows, part| rows.saturating_add(owed(pass, part)));
@@ -42,8 +47,22 @@ pub(crate) fn feed_due(pass: &Pass, chain: &Arc<Chain<Work>>, due: &Due<'_>) {
     feeds(chain, due.encoder, chosen);
 }
 
+fn ask_again(pass: &Pass, chain: &Arc<Chain<Work>>, due: &Due<'_>) {
+    let mut asked = locked(&pass.asked);
+    let free = due.snapshot.parts().iter().filter(|part| !(due.taken)(part.opened.id));
+    let begun: Vec<(&Part, Vec<u32>)> = free.map(|part| (part, asked.begin(part.opened.id))).collect();
+    drop(asked);
+    for (part, rows) in begun {
+        for first in rows {
+            let alone = FedRows { first, count: 1, asks: Asks::Again };
+            chain.feed(WORD_COUNT, Work::Chunk(chunk(part, due.encoder, &alone)), 1);
+        }
+    }
+}
+
 pub(crate) fn owing(pass: &Pass, snapshot: &Snapshot) -> bool {
-    !pass.stopped() && snapshot.parts().iter().any(|part| owed(pass, part) > 0)
+    let asked = || locked(&pass.asked).pending();
+    !pass.stopped() && (asked() || snapshot.parts().iter().any(|part| owed(pass, part) > 0))
 }
 
 fn owed(pass: &Pass, part: &Part) -> u64 {
@@ -63,11 +82,20 @@ fn feeds(chain: &Arc<Chain<Work>>, lent: &Arc<dyn Encoder>, parts: Vec<&Part>) {
     for part in parts {
         let rows = part.opened.rows.count();
         for first in (covered(&part.vectors)..rows).step_by(at(UNIT_ROWS)) {
-            let segment = Arc::clone(&part.opened);
-            let count = UNIT_ROWS.min(rows.saturating_sub(first));
-            let encoder = Arc::clone(lent);
-            let chunk = Chunk { segment, first, count, rows: Vec::new(), texts: Vec::new(), ids: Vec::new(), encoder };
-            chain.feed(WORD_COUNT, Work::Chunk(chunk), 1);
+            let unit = FedRows { first, count: UNIT_ROWS.min(rows.saturating_sub(first)), asks: Asks::First };
+            chain.feed(WORD_COUNT, Work::Chunk(chunk(part, lent, &unit)), 1);
         }
     }
+}
+
+struct FedRows {
+    first: u32,
+    count: u32,
+    asks: Asks,
+}
+
+fn chunk(part: &Part, lent: &Arc<dyn Encoder>, rows: &FedRows) -> Chunk {
+    let FedRows { first, count, asks } = *rows;
+    let (segment, encoder) = (Arc::clone(&part.opened), Arc::clone(lent));
+    Chunk { segment, first, count, rows: Vec::new(), texts: Vec::new(), ids: Vec::new(), encoder, asks }
 }

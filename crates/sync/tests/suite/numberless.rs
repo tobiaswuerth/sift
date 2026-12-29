@@ -78,7 +78,8 @@ fn a_passage_whose_vector_is_no_number_is_reported_and_the_rest_of_the_sync_goes
     assert_eq!((vectors(&kit), blank_rows(&kit)?), (21, 1));
     assert_eq!(kit.found("void")?.len(), 1);
     let again = synced(&kit, numberless(), None)?;
-    assert_eq!((again.report.encoded, again.report.numberless, again.fake.encoded().rows), (0, 0, 0));
+    assert_eq!((again.report.encoded, again.report.numberless, again.fake.encoded().rows), (0, 1, 2));
+    assert_eq!((again.report.numberless_files, blank_rows(&kit)?), (named(&["void/v000.txt"]), 1));
     kit.tree.put("void/v000.txt", "a sound text now");
     let mended = synced(&kit, numberless(), None)?.report;
     assert_eq!((mended.encoded, mended.numberless), (1, 0));

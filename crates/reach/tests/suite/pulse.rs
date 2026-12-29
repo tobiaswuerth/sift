@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use sift_core::held::Asker;
 use sift_reach::dial::Dialer;
 use sift_reach::exchange::{Awaiting, Outgoing, Patience, Pulse, Responded, awaited};
 use sift_reach::unanswered::Unanswered;
@@ -54,10 +55,14 @@ impl Beating {
     }
 
     fn pulsed(&self, address: &str, pulse: Pulse<'_>) -> Result<Responded, Unanswered> {
+        self.asked_for(address, pulse, None)
+    }
+
+    fn asked_for(&self, address: &str, pulse: Pulse<'_>, asker: Option<&Asker>) -> Result<Responded, Unanswered> {
         let patience = Patience { reach: AMPLE, greeting: AMPLE, answer: AMPLE };
         let asking = Outgoing { address, host: "example.org", path: "/a", headers: &[], posted: None };
         let dialer = Dialer::timed(Arc::<Still>::clone(&self.clock));
-        awaited(&dialer, &asking, &Awaiting { patience, pulse: Some(pulse) }, &|_peer| Ok(None))
+        awaited(&dialer, &asking, &Awaiting { patience, pulse: Some(pulse), asker }, &|_peer| Ok(None))
     }
 
     fn outcome(&self, address: &str, silent: Duration, alive: &dyn Fn() -> bool) -> Option<String> {
@@ -139,5 +144,53 @@ fn a_pulsed_body_of_several_frames_that_holds_one_byte_more_than_the_bound_is_re
     let pulse = Pulse { every: AMPLE, silent: SILENT, alive: &alive };
     let refused = read(beating.pulsed(&server.address, pulse), 7);
     assert_eq!(refused, Err("Overlong(\"length limit exceeded\")".to_owned()));
+    Ok(())
+}
+
+fn hung_on(ended: &Arc<Latch>) -> std::io::Result<Acceptor> {
+    let ended = Arc::clone(ended);
+    Acceptor::start(move |mut stream: TcpStream| {
+        let mut heard = [0_u8; 4096];
+        stream.read(&mut heard).unwrap_or_default();
+        stream.read_to_end(&mut Vec::new()).unwrap_or_default();
+        ended.release();
+    })
+}
+
+#[test]
+fn a_pulsed_wait_whose_asker_leaves_ends_as_withdrawn_at_the_next_span_and_drops_the_connection() -> Pulsed {
+    for (leaving_at, pulses) in [(0, 0), (2, 2)] {
+        let ended = Arc::new(Latch::default());
+        let (server, beating, asker) = (hung_on(&ended)?, Beating::new(), Asker::default());
+        if leaving_at == 0 {
+            asker.leave();
+        }
+        let alive = || {
+            if beating.beat() == leaving_at {
+                asker.leave();
+            }
+            true
+        };
+        let pulse = Pulse { every: SPAN, silent: SILENT, alive: &alive };
+        let given_up = beating.asked_for(&server.address, pulse, Some(&asker)).err();
+        assert_eq!(given_up.map(|unanswered| format!("{unanswered:?}")), Some("Withdrawn".to_owned()));
+        assert_eq!(beating.asked(), pulses);
+        assert!(!ended.closed_after(AMPLE), "the other side never read the end of the connection");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_pulsed_wait_whose_asker_stays_is_answered() -> Pulsed {
+    let released = Arc::new(Latch::default());
+    let (server, beating, asker) = (serving(FRAMES, Some(Arc::clone(&released)))?, Beating::new(), Asker::default());
+    let alive = || {
+        if beating.beat() == 3 {
+            released.release();
+        }
+        true
+    };
+    let pulse = Pulse { every: SPAN, silent: SILENT, alive: &alive };
+    assert_eq!(read(beating.asked_for(&server.address, pulse, Some(&asker)), 8)?, b"abcdefgh");
     Ok(())
 }

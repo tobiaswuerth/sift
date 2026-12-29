@@ -13,6 +13,7 @@ use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response};
 use hyper_util::rt::{TokioIo, TokioTimer};
+use sift_core::held::Asker;
 use sift_core::num::wide;
 use sift_engine::access::Granted;
 use sift_tls::identity::Presented;
@@ -22,7 +23,8 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use tokio::time::{Sleep, sleep};
 
 use crate::http::exchange::{
-    Answered, DOOR_SIGN, Handler, HttpStatus, Inbound, JSON, MOST_BODY, STOP_PATH, Verifier, refused,
+    Answered, CALL_HEADER, DOOR_SIGN, DoorCalls, Handler, HttpStatus, Inbound, JSON, MOST_BODY, STOP_PATH, Verifier,
+    WITHDRAW_PATH, refused,
 };
 use crate::http::secured::{GREETING, Welcomed, welcomed};
 use crate::http::taking::Taking;
@@ -80,6 +82,7 @@ pub(crate) struct Connection {
     pub(crate) reception: Reception,
     pub(crate) admittance: Admittance,
     pub(crate) calls: Arc<Semaphore>,
+    pub(crate) open: Arc<DoorCalls>,
     pub(crate) waits: DoorWaits,
     pub(crate) leaving: watch::Receiver<bool>,
 }
@@ -131,6 +134,11 @@ async fn unless<Work: Future, Ending: Future>(work: Work, ending: Ending) -> Opt
     .await
 }
 
+fn call_id(request: &Request<Incoming>) -> Option<String> {
+    let given = request.headers().get(CALL_HEADER)?;
+    Some(String::from_utf8_lossy(given.as_bytes()).into_owned())
+}
+
 impl Connection {
     fn shown(&self, request: &Request<Incoming>) -> Option<Answered> {
         let got = |path: &str| request.method() == Method::GET && request.uri().path() == path;
@@ -157,22 +165,30 @@ impl Connection {
         answered.unwrap_or_else(|refusal| refusal)
     }
 
+    fn place(&self, path: &str, reach: &Granted) -> Result<Option<OwnedSemaphorePermit>, Answered> {
+        if path == STOP_PATH && matches!(reach, Granted::Everything) {
+            return Ok(None);
+        }
+        let taken = Arc::clone(&self.calls).try_acquire_owned();
+        taken.map(Some).map_err(|_full| refused(HttpStatus::Unavailable, BUSY))
+    }
+
     async fn called(&self, request: &mut Request<Incoming>, asking: Pin<&mut Sleep>) -> Result<Answered, Answered> {
         let (given, guard) = (token(request)?, Arc::clone(&self.reception.guard));
         let reach = aside(move || guard(&given)).await??;
-        let stopping = request.uri().path() == STOP_PATH && matches!(reach, Granted::Everything);
-        let place = if stopping {
-            None
-        } else {
-            let taken = Arc::clone(&self.calls).try_acquire_owned();
-            Some(taken.map_err(|_full| refused(HttpStatus::Unavailable, BUSY))?)
-        };
+        let (path, id) = (request.uri().path().to_owned(), call_id(request));
+        if path == WITHDRAW_PATH {
+            return Ok(self.open.withdrawn(id.as_deref()));
+        }
+        let place = self.place(&path, &reach)?;
         let body = read(request.body_mut(), asking).await?;
-        let asked = Inbound { path: request.uri().path().to_owned(), body, reach };
+        let asker = Asker::default();
+        let _open = self.open.open(id.filter(|_| place.is_some()), &asker);
+        let inbound = Inbound { path, body, reach, asker };
         let handler = Arc::clone(&self.reception.handler);
         let mut leaving = self.leaving.clone();
         let working = aside(move || {
-            let answered = handler(&asked);
+            let answered = handler(&inbound);
             drop(place);
             answered
         });

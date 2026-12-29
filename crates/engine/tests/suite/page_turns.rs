@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
+use sift_core::held::Asker;
 use sift_core::time::Deadline;
 use sift_engine::access::Rights;
 use sift_engine::call::{Call, Wait};
@@ -179,7 +180,8 @@ fn a_reading_that_waits_for_room_for_its_model_says_so() -> Tested {
     let asked = only(&engine, "scans", Wait::Meaning)?;
     assert_eq!(asked.pages, PagesTold { taken_up: true, ..wanted });
     let reach = scoped(&["scans"], Rights { sync: true });
-    let Reply::Synced(told) = call_with(&engine, &syncing(&["scans"], Wait::Meaning), &reach)? else {
+    let Reply::Synced(told) = call_with(&engine, &syncing(&["scans"], Wait::Meaning), &reach, &Asker::default())?
+    else {
         return Err("a sync is answered with its report".into());
     };
     let told: Vec<PagesReading> = told.into_iter().map(|one| one.pages.reading).collect();

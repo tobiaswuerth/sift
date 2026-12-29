@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use sift_core::filter::Filter;
-use sift_core::held::locked;
+use sift_core::held::{Asker, locked};
 use sift_core::num::at;
 use sift_core::time::Clock;
 use sift_index::collection::Collection;
@@ -93,6 +93,7 @@ impl Pinned {
 pub(crate) struct AskedWithin {
     pub(crate) phrase_checks: u32,
     pub(crate) reasons: Reasons,
+    pub(crate) asker: Asker,
 }
 
 pub(crate) struct Asked<'a> {
@@ -103,6 +104,7 @@ pub(crate) struct Asked<'a> {
     pub(crate) survey: Arc<Survey>,
     pub(crate) phrase_checks: u32,
     pub(crate) reasons: Reasons,
+    pub(crate) asker: Asker,
     pub(crate) lacking: bool,
     wounds: Mutex<BTreeMap<PathBuf, Failure>>,
     unread: Mutex<BTreeMap<u32, UnreadCause>>,
@@ -125,6 +127,7 @@ impl<'a> Asked<'a> {
             clock,
             phrase_checks: within.phrase_checks,
             reasons: within.reasons,
+            asker: within.asker.clone(),
             filter: filter.map(Arc::new),
             survey: Arc::default(),
             wounds: Mutex::default(),

@@ -4,6 +4,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::held::Asker;
 use sift_core::time::Clock;
 use sift_engine::access::Granted;
 use sift_engine::call::{Call, Syncing, Wait};
@@ -172,12 +173,7 @@ fn a_page_whose_agent_elsewhere_is_lost_again_and_again_is_counted_from_the_firs
         until(|| served.asked().len() == LAYOUT + losses + 1);
         until(|| detail(&engine, "scans").is_ok_and(|seen| seen.described.note == *note));
     }
-    let asked_meanwhile = Syncing {
-        collections: Vec::new(),
-        wait: Wait::Pages,
-        patience: Duration::ZERO,
-        left_out: sift_engine::call::LeftOutPassages::Stay,
-    };
+    let asked_meanwhile = Syncing { collections: Vec::new(), wait: Wait::Pages, patience: Duration::ZERO };
     let Reply::Synced(meanwhile) = engine.call(&Call::Sync(asked_meanwhile))? else { return Err("a sync".into()) };
     assert_eq!(meanwhile.into_iter().map(|one| one.note).collect::<Vec<_>>(), [said[1].clone()]);
     scans.answer_all(&["a.bmp"])?;
@@ -220,7 +216,8 @@ fn pages_that_wait_for_any_model_of_the_reading_say_which_agent_elsewhere_they_w
         let begins = format!("the agent at {} does not answer and is tried again 10 s after each try: ", relay.address);
         assert!(note.starts_with(&begins) && note.ends_with(&format!("this machine: {OWN_WHY}")), "{kind:?}: {note}");
         let reach = Granted::Scoped { collections: ["scans".to_owned()].into(), sync: true };
-        let Reply::Synced(afar) = call_with(&engine, &syncing(&["scans"], Wait::Words), &reach)? else {
+        let Reply::Synced(afar) = call_with(&engine, &syncing(&["scans"], Wait::Words), &reach, &Asker::default())?
+        else {
             return Err("a sync is answered with its report".into());
         };
         let shown = format!("{afar:?}");

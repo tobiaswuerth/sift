@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use sift_core::held::locked;
+use sift_core::held::{Asker, locked};
 use sift_core::help::Helpers;
 use sift_core::time::{Clock, Moment};
 use sift_encode::{probe_links, rejoin};
@@ -91,7 +91,7 @@ impl Engine {
     }
 
     pub fn call(&self, call: &Call) -> Result<Reply, Fault> {
-        call_with(self, call, &Granted::Everything)
+        call_with(self, call, &Granted::Everything, &Asker::default())
     }
 
     pub fn rest(&self) {
@@ -200,21 +200,21 @@ impl Drop for Using<'_> {
     }
 }
 
-pub fn call_with(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply, Fault> {
+pub fn call_with(engine: &Engine, call: &Call, reach: &Granted, asker: &Asker) -> Result<Reply, Fault> {
     let _using = Using::begin(engine);
     if !matches!(reach, Granted::Everything) && matches!(call, Call::Load(_) | Call::Status | Call::Stop) {
         return Err(Fault::Misasked(format!("{ONLY_AGENT}{}", call.name())));
     }
-    told(reach, answered(engine, call, reach))
+    told(reach, answered(engine, call, reach, asker))
 }
 
 fn await_syncs(engine: &Engine) {
     engine.syncs_ended.get_or_init(|| wait_out(&engine.jobs, engine.options.naps.patience));
 }
 
-fn answered(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply, Fault> {
+fn answered(engine: &Engine, call: &Call, reach: &Granted, asker: &Asker) -> Result<Reply, Fault> {
     match call {
-        Call::Search(searched) => engine.handling().search(searched, reach).map(Reply::Answer),
+        Call::Search(searched) => engine.handling().search(searched, reach, asker).map(Reply::Answer),
         Call::Read(reading) => engine.handling().read(reading, reach).map(Reply::Documents),
         Call::Collections => engine.handling().collections(reach).map(Reply::Collections),
         Call::Sync(syncing) => engine.handling().sync(syncing, reach).map(Reply::Synced),

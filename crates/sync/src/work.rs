@@ -13,6 +13,7 @@ use sift_store::catalog::{Entry, Stamp, State};
 use sift_store::failure::Failure;
 use sift_store::holds::ListedPage;
 
+use crate::asked_again::Asks;
 use crate::attempts::LongRead;
 use crate::convert::{Format, content_as, native_content};
 use crate::merge::Fold;
@@ -116,6 +117,7 @@ pub(crate) struct Chunk {
     pub(crate) texts: Vec<String>,
     pub(crate) ids: Vec<u32>,
     pub(crate) encoder: Arc<dyn Encoder>,
+    pub(crate) asks: Asks,
 }
 
 pub(crate) enum Work {

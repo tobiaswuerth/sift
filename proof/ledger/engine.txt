@@ -64,8 +64,6 @@ f72119a3d10f2df1dad0ca176aae4b93 f72119a3d10f2df1dad0ca176aae4b93 src/jobs.rs Jo
 5352d42763bfe70052f3ed4579d4176d 5352d42763bfe70052f3ed4579d4176d src/jobs.rs Jobs::start
 42cb15eecf2cf9cdf3e77514e26effc2 42cb15eecf2cf9cdf3e77514e26effc2 src/jobs.rs Jobs::synced
 3c4e7464f9e5c091b7a84cb7fedc3fa0 3c4e7464f9e5c091b7a84cb7fedc3fa0 src/jobs.rs Jobs::update
-3874d92d8d74483e73751b890421b3c3 3874d92d8d74483e73751b890421b3c3 src/jobs.rs SyncJob::behind
-dac523f8ea8e416d54898aa1f475d2c9 dac523f8ea8e416d54898aa1f475d2c9 src/jobs.rs count
 af831873d86e1dfc89f7da14a3af0583 af831873d86e1dfc89f7da14a3af0583 src/json/door.rs door_parsed
 aa7501c684cf7f400854e8e47126d9fa aa7501c684cf7f400854e8e47126d9fa src/json/door.rs door_printed
 e5f0cab1900223c1e04005f0c6d972c1 e5f0cab1900223c1e04005f0c6d972c1 src/reply.rs Reply::faulted

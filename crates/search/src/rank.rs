@@ -101,7 +101,7 @@ fn scored(
     for paired in asked.pool.urgent(pairing) {
         pairs.push(paired.map_err(Unranked::from)??);
     }
-    let mut scores = scores(ranker.as_ref(), pairs, Urgency::Search)?.into_iter();
+    let mut scores = scores(ranker.as_ref(), pairs, Urgency::Search, &asked.asker)?.into_iter();
     Ok(lists.iter().map(|list| scores.by_ref().take(list.len().min(depth)).collect()).collect())
 }
 

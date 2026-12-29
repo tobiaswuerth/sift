@@ -1,3 +1,4 @@
+use sift_core::held::Asker;
 use sift_engine::access::Granted;
 use sift_engine::call::{Call, Wait};
 use sift_engine::engine::{Engine, call_with};
@@ -30,7 +31,7 @@ type Shown = Vec<(Option<String>, Option<String>)>;
 
 fn shown_to_a_token(engine: &Engine) -> Result<Shown, Box<dyn std::error::Error>> {
     let reach = Granted::Scoped { collections: ["team".to_owned()].into(), sync: true };
-    let Reply::Synced(shown) = call_with(engine, &syncing(&[], Wait::Words), &reach)? else {
+    let Reply::Synced(shown) = call_with(engine, &syncing(&[], Wait::Words), &reach, &Asker::default())? else {
         return Err("a sync is answered with its report".into());
     };
     Ok(shown.into_iter().map(|one| (one.fault, one.note)).collect())

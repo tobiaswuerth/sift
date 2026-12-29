@@ -16,7 +16,6 @@ use sift_store::failure::Failure;
 use sift_store::holds::HeldPath;
 
 use crate::addresses::{Addresses, Owner};
-use crate::asked_again::give_back;
 use crate::changes::Changes;
 use crate::claims::Claims;
 use crate::disk_ledger::DiskLedger;
@@ -126,7 +125,7 @@ impl Run {
         let writing = collection.files().writing();
         let turn = collection.turn();
         let (before, losses) = (turn.snapshot(), turn.losses());
-        give_back(turn, &plan)?;
+        drop(turn);
         let rederiving = before.manifest().lacking || before.parts().iter().any(|part| part.rules != RULES);
         let owed = OwedPages::to(&before, collection.bulk(), plan.readers.as_ref())?;
         let rows: Vec<u64> = before.catalog().layers().iter().map(|layer| layer.rows()).collect();

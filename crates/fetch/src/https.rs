@@ -45,7 +45,7 @@ impl Hosted<'_> {
             Unanswered::Ungreeted(mistrust) => self.stopped(Hurdle::Greeting, mistrust),
             Unanswered::Unreached(error) => self.stopped(Hurdle::Network, &format_args!("{NO_CONNECTION}: {error}")),
             Unanswered::Hushed => self.stopped(Hurdle::Greeting, &NO_ANSWER),
-            Unanswered::Late | Unanswered::Silent => self.stopped(Hurdle::Answer, &NO_ANSWER),
+            Unanswered::Late | Unanswered::Silent | Unanswered::Withdrawn => self.stopped(Hurdle::Answer, &NO_ANSWER),
             Unanswered::Unwritten(said)
             | Unanswered::Gone(said)
             | Unanswered::Foreign(said)

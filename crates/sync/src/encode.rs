@@ -9,6 +9,7 @@ use sift_encode::{Encoder, Encoding, LinkLost, Urgency, WorkerFault, undivided, 
 use sift_sched::chain::{By, Chain, Lease, Spec, Unit};
 use sift_sched::pool::unbroken;
 
+use crate::asked_again::Asks;
 use crate::control::{CallCut, Judged, Unasked, control, vouched};
 use crate::deposit::{JudgedRows, deposit, leave_out};
 use crate::losses::{MOST_RUNS, WorkRuns, several};
@@ -208,7 +209,11 @@ impl Flights<'_> {
             return None;
         }
         if self.suspects.is_empty() {
-            return self.again.pop_front().or_else(|| self.leased());
+            let batch = self.again.pop_front().or_else(|| self.leased())?;
+            if !batch.suspected() {
+                return Some(batch);
+            }
+            self.suspects.push_back(batch);
         }
         self.suspects.pop_front_if(|_| self.flight.is_empty())
     }
@@ -217,11 +222,21 @@ impl Flights<'_> {
         let shape = self.encoder.standing().shape;
         let fits = |taken: &[Unit<Work>], next: &Unit<Work>| {
             let longest = taken.iter().map(|unit| unit.weight).max().unwrap_or(0).max(next.weight);
-            shape.admits(taken.len().saturating_add(1), far(longest))
+            let alone = asks_again(next) || taken.first().is_some_and(asks_again);
+            !alone && shape.admits(taken.len().saturating_add(1), far(longest))
         };
         let lease = self.chain.lease(ENCODE, LEASE_PATIENCE, &fits)?;
         let tokens = lease.units().iter().map(|unit| unit.weight).fold(0, u64::saturating_add);
         self.run.tally.lease(wide(lease.units().len()), tokens);
+        if lease.units().first().is_some_and(asks_again) {
+            return Some(Batch {
+                lease,
+                runs: WorkRuns::last_run(),
+                doubted: vec![0],
+                narrowed: Vec::new(),
+                alone: true,
+            });
+        }
         Some(Batch { lease, runs: WorkRuns::default(), doubted: Vec::new(), narrowed: Vec::new(), alone: false })
     }
 
@@ -290,6 +305,10 @@ impl Flights<'_> {
         let waiting = if batch.suspected() { &mut self.suspects } else { &mut self.again };
         waiting.push_front(batch);
     }
+}
+
+fn asks_again(unit: &Unit<Work>) -> bool {
+    matches!(&unit.item, Work::Chunk(chunk) if chunk.asks == Asks::Again)
 }
 
 fn lose(flights: &mut Flights<'_>, batch: Batch, link: LinkLost) {

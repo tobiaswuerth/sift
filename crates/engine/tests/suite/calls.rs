@@ -31,12 +31,7 @@ fn a_sync_and_a_load_wait_for_their_patience_and_a_search_and_the_others_for_not
         fields: Vec::new(),
         timed: false,
     });
-    let sync = Call::Sync(Syncing {
-        collections: Vec::new(),
-        wait: Wait::Nothing,
-        patience: Duration::from_secs(7),
-        left_out: sift_engine::call::LeftOutPassages::Stay,
-    });
+    let sync = Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Nothing, patience: Duration::from_secs(7) });
     let read = Call::Read(Reading { pointers: Vec::new(), size: 1, shape: View::Lines, fields: Vec::new() });
     assert_eq!(sync.patience(), Duration::from_secs(7));
     assert_eq!(Call::Load(Duration::from_secs(9)).patience(), Duration::from_secs(9));

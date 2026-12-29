@@ -1,6 +1,7 @@
 use std::ffi::OsStr;
 use std::fs;
 
+use sift_core::held::Asker;
 use sift_engine::access::{Granted, Rights};
 use sift_engine::call::{Call, Syncing, Wait};
 use sift_engine::config::ModelChoice;
@@ -37,12 +38,7 @@ fn served() -> Result<Served, Box<dyn std::error::Error>> {
 }
 
 const fn syncing() -> Call {
-    Call::Sync(Syncing {
-        collections: Vec::new(),
-        wait: Wait::Words,
-        patience: PATIENCE,
-        left_out: sift_engine::call::LeftOutPassages::Stay,
-    })
+    Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Words, patience: PATIENCE })
 }
 
 fn unplaced(served: &Served, reply: &Reply) -> bool {
@@ -54,7 +50,7 @@ fn unplaced(served: &Served, reply: &Reply) -> bool {
 fn a_named_token_is_told_of_a_collection_its_name_and_counts_and_of_a_broken_one_only_that_it_does_not_work() -> Tested
 {
     let served = served()?;
-    let synced = call_with(&served.engine, &syncing(), &served.reach)?;
+    let synced = call_with(&served.engine, &syncing(), &served.reach, &Asker::default())?;
     let Reply::Synced(reports) = &synced else { return Err("no sync".into()) };
     let wanted = [
         Synced { name: "notes".to_owned(), added: 1, skipped: 1, passages: 2, ..done(reports, "notes") },
@@ -63,7 +59,7 @@ fn a_named_token_is_told_of_a_collection_its_name_and_counts_and_of_a_broken_one
     assert_eq!(*reports, wanted);
     assert!(unplaced(&served, &synced));
     settled(&served.engine);
-    let listed = call_with(&served.engine, &Call::Collections, &served.reach)?;
+    let listed = call_with(&served.engine, &Call::Collections, &served.reach, &Asker::default())?;
     let Reply::Collections(found) = &listed else { return Err("no collections".into()) };
     let told: Vec<Described> = found.iter().map(|one| Described { fields: Vec::new(), ..one.clone() }).collect();
     let described = [
@@ -83,14 +79,19 @@ fn done(reports: &[Synced], name: &str) -> Synced {
 #[test]
 fn a_named_token_reads_and_searches_past_a_broken_collection_without_its_reason() -> Tested {
     let served = served()?;
-    call_with(&served.engine, &syncing(), &served.reach)?;
+    call_with(&served.engine, &syncing(), &served.reach, &Asker::default())?;
     settled(&served.engine);
-    let answered = call_with(&served.engine, &searching(&["wireguard"], &[], 4_000), &served.reach)?;
+    let answered = call_with(&served.engine, &searching(&["wireguard"], &[], 4_000), &served.reach, &Asker::default())?;
     let Reply::Answer(answer) = &answered else { return Err("no answer".into()) };
     assert_eq!(answer.hits.iter().map(|hit| hit.at.as_str()).collect::<Vec<_>>(), ["notes/vpn.md:1-7"]);
     assert_eq!(answer.partial, Some(format!("locked was left out: {UNTOLD}")));
     assert!(unplaced(&served, &answered));
-    let read = call_with(&served.engine, &reading(&["locked/vpn.md", "notes/ghost.md"], 1_000), &served.reach)?;
+    let read = call_with(
+        &served.engine,
+        &reading(&["locked/vpn.md", "notes/ghost.md"], 1_000),
+        &served.reach,
+        &Asker::default(),
+    )?;
     let Reply::Documents(documents) = &read else { return Err("no read".into()) };
     let reasons: Vec<&str> = documents.failed.iter().map(|missed| missed.reason.as_str()).collect();
     assert_eq!(reasons, [UNTOLD, "no document `notes/ghost.md` is held: take the pointer from a search hit"]);
@@ -105,11 +106,11 @@ fn a_named_token_is_not_told_why_a_model_did_not_start() -> Tested {
     served.rig.configure(|config| config.ranker = ModelChoice::Package(ranker.clone()))?;
     let Reply::Loaded(models) = served.engine.call(&Call::Load(PATIENCE))? else { return Err("no models".into()) };
     assert!(matches!(models.ranker, ModelStatus::Failed(_)), "{models:?}");
-    call_with(&served.engine, &syncing(), &Granted::Everything)?;
+    call_with(&served.engine, &syncing(), &Granted::Everything, &Asker::default())?;
     settled(&served.engine);
     let query = searching(&["wireguard"], &["notes"], 4_000);
     let partial = |reach: &Granted| -> Result<String, Box<dyn std::error::Error>> {
-        let reply = call_with(&served.engine, &query, reach)?;
+        let reply = call_with(&served.engine, &query, reach, &Asker::default())?;
         let Reply::Answer(answer) = reply else { return Err("no answer".into()) };
         Ok(answer.partial.unwrap_or_default())
     };
@@ -124,11 +125,14 @@ fn a_call_that_fails_where_it_is_served_tells_a_named_token_only_that_and_the_lo
     let served = served()?;
     served.rig.home.put(CONFIG, b"not toml")?;
     for call in [searching(&["wireguard"], &[], 4_000), Call::Collections, syncing(), reading(&["notes/vpn.md"], 100)] {
-        assert_eq!(call_with(&served.engine, &call, &served.reach), Err(Fault::Failed(UNTOLD.to_owned())));
-        let local = call_with(&served.engine, &call, &Granted::Everything).err().ok_or("a fault")?;
+        assert_eq!(
+            call_with(&served.engine, &call, &served.reach, &Asker::default()),
+            Err(Fault::Failed(UNTOLD.to_owned()))
+        );
+        let local = call_with(&served.engine, &call, &Granted::Everything, &Asker::default()).err().ok_or("a fault")?;
         assert!(local.to_string().contains("sift.toml"), "{local}");
     }
-    let refused = call_with(&served.engine, &Call::Status, &served.reach);
+    let refused = call_with(&served.engine, &Call::Status, &served.reach, &Asker::default());
     assert_eq!(
         refused,
         Err(Fault::Misasked("this token reaches search, read, collections and sync only, not status".to_owned()))
@@ -139,7 +143,7 @@ fn a_call_that_fails_where_it_is_served_tells_a_named_token_only_that_and_the_lo
 #[test]
 fn an_answer_says_that_a_collection_is_searched_in_part_and_only_the_listing_names_the_store_file() -> Tested {
     let served = served()?;
-    call_with(&served.engine, &syncing(), &served.reach)?;
+    call_with(&served.engine, &syncing(), &served.reach, &Asker::default())?;
     settled(&served.engine);
     let seg = served.rig.home.store("notes").join("seg");
     let held = fs::read_dir(&seg)?.filter_map(Result::ok).map(|entry| entry.path());
@@ -150,20 +154,24 @@ fn an_answer_says_that_a_collection_is_searched_in_part_and_only_the_listing_nam
     fs::write(&text, bytes)?;
     let in_part = format!("locked was left out: {UNTOLD}; notes {LACKING}");
     for reach in [&served.reach, &Granted::Everything] {
-        let answered = call_with(&served.engine, &searching(&["wireguard"], &["notes"], 4_000), reach)?;
+        let answered =
+            call_with(&served.engine, &searching(&["wireguard"], &["notes"], 4_000), reach, &Asker::default())?;
         let Reply::Answer(answer) = &answered else { return Err("no answer".into()) };
         assert_eq!(answer.partial, Some(format!("notes {LACKING}")));
         assert!(unplaced(&served, &answered));
-        let read = call_with(&served.engine, &reading(&["notes/vpn.md"], 1_000), reach)?;
+        let read = call_with(&served.engine, &reading(&["notes/vpn.md"], 1_000), reach, &Asker::default())?;
         let Reply::Documents(documents) = &read else { return Err("no read".into()) };
         let reasons: Vec<&str> = documents.failed.iter().map(|missed| missed.reason.as_str()).collect();
         assert_eq!(reasons, [format!("`notes/vpn.md` cannot be read now: its collection {LACKING}")]);
         assert!(unplaced(&served, &read));
     }
-    let everywhere = call_with(&served.engine, &searching(&["wireguard"], &[], 4_000), &served.reach)?;
+    let everywhere =
+        call_with(&served.engine, &searching(&["wireguard"], &[], 4_000), &served.reach, &Asker::default())?;
     let Reply::Answer(answer) = &everywhere else { return Err("no answer".into()) };
     assert_eq!(answer.partial, Some(in_part));
-    let Reply::Collections(listed) = call_with(&served.engine, &Call::Collections, &Granted::Everything)? else {
+    let Reply::Collections(listed) =
+        call_with(&served.engine, &Call::Collections, &Granted::Everything, &Asker::default())?
+    else {
         return Err("no collections".into());
     };
     let named = listed.iter().find(|one| one.name == "notes").and_then(|one| one.fault.clone());

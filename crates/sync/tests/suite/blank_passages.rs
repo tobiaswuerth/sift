@@ -46,9 +46,9 @@ fn a_file_that_takes_over_a_passage_without_a_vector_is_named_by_its_own_sync() 
     assert_eq!(synced(&kit, numberless(), None)?.report.numberless, 1);
     put_copies(&kit, 1);
     let Synced { report, fake } = synced(&kit, numberless(), None)?;
-    assert_eq!((report.meaning, report.encoded, report.numberless), (None, 1, 1));
-    assert_eq!(report.numberless_files, named(&["copy/c000.txt"]));
-    assert_eq!((fake.encoded().rows, vectors(&kit), blank_rows(&kit)?), (0, 22, 2));
+    assert_eq!((report.meaning, report.encoded, report.numberless), (None, 1, 2));
+    assert_eq!(report.numberless_files, named(&["copy/c000.txt", "void/v000.txt"]));
+    assert_eq!((fake.encoded().rows, vectors(&kit), blank_rows(&kit)?), (2, 22, 2));
     Ok(())
 }
 
@@ -91,7 +91,7 @@ fn a_passage_taken_over_without_a_vector_is_not_named_when_only_passages_before_
     assert_eq!((rows(&kit), vectors(&kit), blank_rows(&kit)?), (53, 4, 1));
     assert_eq!((report.numberless, report.numberless_files), (0, Vec::new()));
     let again = synced(&kit, numberless(), None)?.report;
-    assert_eq!((again.meaning, again.numberless_files), (None, named(&["long.md"])));
+    assert_eq!((again.meaning, again.numberless_files), (None, named(&["hold.md", "long.md"])));
     assert_eq!((vectors(&kit), blank_rows(&kit)?), (rows(&kit), 2));
     Ok(())
 }
@@ -105,7 +105,7 @@ fn passages_taken_over_without_a_vector_leave_the_limit_to_the_ones_the_model_ju
     put_copies(&kit, MOST_NUMBERLESS);
     kit.tree.put("void/new.txt", "void and new");
     let report = synced(&kit, numberless(), None)?.report;
-    assert_reported(&report, 101, MOST_NAMED_FILES);
+    assert_reported(&report, 201, MOST_NAMED_FILES);
     assert_eq!((report.encoded, blank_rows(&kit)?), (101, 201));
     Ok(())
 }
@@ -138,8 +138,8 @@ fn a_passage_taken_over_for_a_file_that_has_gone_is_neither_counted_nor_named() 
     kit.tree.remove("copy/c000.txt");
     assert_eq!(words(&kit)?.removed, 1);
     let Synced { report, fake } = synced(&kit, numberless(), None)?;
-    assert_reported(&report, 0, 0);
-    assert_eq!((report.encoded, fake.encoded().rows, blank_rows(&kit)?), (41, 40, 2));
+    assert_eq!((report.meaning, report.numberless_files), (None, named(&["void/v000.txt"])));
+    assert_eq!((report.encoded, fake.encoded().rows, blank_rows(&kit)?), (41, 42, 2));
     Ok(())
 }
 

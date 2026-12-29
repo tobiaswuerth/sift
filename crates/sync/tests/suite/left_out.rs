@@ -1,21 +1,17 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 
-use sift_encode::Encoder;
-use sift_store::failure::Failure;
+use sift_sync::naming::WORKER_ENDED;
 use sift_sync::numberless::MOST_NUMBERLESS;
 use sift_sync::pass::Stopped;
-use sift_sync::{LeftOutPassages, Plan, Report, watched};
-use sift_testkit::encoder::{Manner, at_hand, times};
+use sift_testkit::encoder::{Manner, times};
 use sift_testkit::kit::Kit;
 use sift_testkit::seeded::Seeded;
-use sift_testkit::tree::Tree;
 
 use crate::faltering::{Falter, Faltering, Judging, ended, word};
 use crate::numberless::blank_rows;
 use crate::retrials::{fake, synced};
-use crate::support::{plan, put, rows, tag, vectors};
+use crate::support::{put, rows, tag, vectors};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -40,8 +36,12 @@ fn put_ending(kit: &Kit, count: usize, drawn: &mut Seeded) {
 }
 
 fn ending_on_poison() -> Result<EndingModel, Box<dyn std::error::Error>> {
+    ending_on("poison")
+}
+
+fn ending_on(marked: &str) -> Result<EndingModel, Box<dyn std::error::Error>> {
     let whole = fake(Manner::default());
-    let poison = word(&whole, "poison")?;
+    let poison = word(&whole, marked)?;
     let ends = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&ends);
     let judging: Judging = Box::new(move |_, sent| {
@@ -76,7 +76,13 @@ fn whatever_the_folder_each_passage_that_ends_the_worker_is_left_out_and_every_o
         }
         let before = ends.load(Ordering::SeqCst);
         let again = synced(&kit, &model)?;
-        assert_eq!((again.meaning, again.restarts, ends.load(Ordering::SeqCst)), (None, 0, before), "seed {seed}");
+        let asked = ends.load(Ordering::SeqCst).saturating_sub(before);
+        assert_eq!((again.meaning, again.restarts, again.numberless), (None, left_out, left_out), "seed {seed}");
+        assert_eq!((asked, vectors(&kit)), (ending_ones, rows(&kit)), "seed {seed}: each is asked once more, alone");
+        for number in 0..SOUND {
+            let text = format!("ferry {} cargo", tag(number));
+            assert_eq!(times(&model.inner, &text)?, 1, "seed {seed}: {text} after the second sync");
+        }
     }
     Ok(())
 }
@@ -91,26 +97,63 @@ fn more_passages_that_end_the_worker_than_a_sync_may_leave_out_end_the_sync() ->
     Ok(())
 }
 
-fn asked_again(kit: &Kit, model: &Arc<Faltering>) -> Result<Report, Failure> {
-    let encoder: Arc<dyn Encoder> = Arc::<Faltering>::clone(model);
-    let planned =
-        Plan { encoder: Some(at_hand(encoder)), left_out: LeftOutPassages::AskedAgain, ..plan(3, Duration::ZERO) };
-    watched(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), planned, &|_| {})
+fn held_files(kit: &Kit) -> Vec<String> {
+    kit.collection.snapshot().manifest().names()
 }
 
 #[test]
-fn a_passage_left_out_is_sent_again_on_a_persons_word_alone_and_nothing_else_is_encoded_again() -> Tested {
+fn a_passage_left_out_is_sent_again_by_the_next_sync_alone_and_nothing_else_is_encoded_again() -> Tested {
     let kit = Kit::new()?;
     put(&kit, 0, SOUND);
     put_ending(&kit, 1, &mut Seeded::new(3));
     assert_eq!(synced(&kit, &ending_on_poison()?.model)?.numberless, 1);
     let mended = Faltering::over(fake(Manner::default()), Box::new(|_, _| Falter::Sound));
-    assert_eq!((synced(&kit, &mended)?.encoded, mended.log.sent().len()), (0, 0));
-    let again = asked_again(&kit, &mended)?;
+    let again = synced(&kit, &mended)?;
     assert_eq!((again.meaning, again.numberless), (None, 0));
     assert_eq!((times(&mended.inner, &ending(0))?, mended.log.sent().len()), (1, 1));
     assert_eq!((vectors(&kit), blank_rows(&kit)?), (rows(&kit), 0));
-    let settled = asked_again(&kit, &mended)?;
-    assert_eq!((settled.meaning, mended.log.sent().len()), (None, 1));
+    let settled = synced(&kit, &mended)?;
+    assert_eq!((settled.meaning, settled.encoded, mended.log.sent().len()), (None, 0, 1));
+    Ok(())
+}
+
+#[test]
+fn a_passage_that_fails_again_is_told_with_its_reason_and_no_file_of_the_store_changes() -> Tested {
+    let kit = Kit::new()?;
+    put(&kit, 0, SOUND);
+    put_ending(&kit, 1, &mut Seeded::new(3));
+    let EndingModel { model, ends } = ending_on_poison()?;
+    assert_eq!(synced(&kit, &model)?.numberless, 1);
+    let (files, before) = (held_files(&kit), ends.load(Ordering::SeqCst));
+    let again = synced(&kit, &model)?;
+    let named: Vec<&str> = again.numberless_files.iter().map(|file| file.reason.as_str()).collect();
+    assert_eq!((again.meaning, again.numberless, named), (None, 1, vec![WORKER_ENDED]));
+    assert_eq!((again.encoded, again.restarts, ends.load(Ordering::SeqCst).saturating_sub(before)), (0, 1, 1));
+    assert_eq!((held_files(&kit), blank_rows(&kit)?), (files, 1));
+    Ok(())
+}
+
+#[test]
+fn of_two_passages_left_out_in_one_segment_the_one_the_model_now_takes_gets_its_vector_and_the_other_is_named_once()
+-> Tested {
+    let kit = Kit::new()?;
+    put(&kit, 0, SOUND);
+    kit.tree.put("docs/venom.txt", "venom harbour amber");
+    put_ending(&kit, 1, &mut Seeded::new(3));
+    let whole = fake(Manner::default());
+    let marked = [word(&whole, "poison")?, word(&whole, "venom")?];
+    let both = Faltering::over(
+        whole,
+        Box::new(move |_, sent| {
+            let ends = sent.iter().any(|row| marked.iter().any(|id| row.contains(id)));
+            if ends { Falter::Unanswered(ended()) } else { Falter::Sound }
+        }),
+    );
+    assert_eq!(synced(&kit, &both)?.numberless, 2);
+    let EndingModel { model, .. } = ending_on_poison()?;
+    let again = synced(&kit, &model)?;
+    assert_eq!((again.meaning, again.numberless, again.numberless_files.len()), (None, 1, 1));
+    assert_eq!((vectors(&kit), blank_rows(&kit)?), (rows(&kit), 1));
+    assert_eq!(times(&model.inner, "venom harbour amber")?, 1);
     Ok(())
 }

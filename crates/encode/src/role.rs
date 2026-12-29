@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
+use sift_core::held::Asker;
 use sift_proto::calls::{CropAsked, OutlinedRegion};
 use sift_proto::page::Picture;
 use sift_proto::reading::PageText;
@@ -55,6 +56,7 @@ pub type Bell = Arc<dyn Fn() + Send + Sync>;
 
 pub(crate) const LOAD_LOOK: Duration = Duration::from_millis(100);
 pub const LOADS_LONG: &str = "its model is still loading, so search again in a moment";
+pub const ASKER_LEFT: &str = "whoever asked no longer waits for the answer";
 
 pub(crate) trait Forthcoming<Answer>: Send {
     fn ring(&self, bell: &Bell);
@@ -63,7 +65,7 @@ pub(crate) trait Forthcoming<Answer>: Send {
 
     fn finish(self: Box<Self>) -> Result<Answer, WorkerFault>;
 
-    fn timely(self: Box<Self>) -> Result<Answer, WorkerFault>;
+    fn timely(self: Box<Self>, asker: &Asker) -> Result<Answer, WorkerFault>;
 }
 
 struct Immediate<F> {
@@ -83,7 +85,7 @@ impl<Answer, F: FnOnce() -> Result<Answer, WorkerFault> + Send> Forthcoming<Answ
         (self.answer)()
     }
 
-    fn timely(self: Box<Self>) -> Result<Answer, WorkerFault> {
+    fn timely(self: Box<Self>, _asker: &Asker) -> Result<Answer, WorkerFault> {
         self.finish()
     }
 }
@@ -110,8 +112,8 @@ impl<Answer> Submitted<Answer> {
         self.answer.arrived(patience)
     }
 
-    pub fn timely(self, urgency: Urgency) -> Result<Answer, WorkerFault> {
-        if urgency == Urgency::Search { self.answer.timely() } else { self.answer.finish() }
+    pub fn timely(self, urgency: Urgency, asker: &Asker) -> Result<Answer, WorkerFault> {
+        if urgency == Urgency::Search { self.answer.timely(asker) } else { self.answer.finish() }
     }
 
     pub fn finish(self) -> Result<Answer, WorkerFault> {

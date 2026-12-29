@@ -8,6 +8,7 @@ use sift_core::num::wide;
 use sift_sched::chain::{Chain, dry};
 use sift_store::failure::Failure;
 
+use crate::asked_again::Asks;
 use crate::attach::{attach, forget_withheld, name_withheld};
 use crate::changes::Round;
 use crate::feed::{AHEAD, Due, feed_due, owing};
@@ -115,7 +116,7 @@ impl<'a> Draining<'a> {
             forget_withheld(pass)?;
             let_unattached_go(self.run, pass);
         }
-        feed_more(self.run, self.chain);
+        feed_more(self.run, self.chain, if self.step == Phased::Settled { Asks::Again } else { Asks::First });
         Ok(())
     }
 
@@ -141,7 +142,7 @@ impl<'a> Draining<'a> {
     fn publish(&self, round: Round) -> Result<(), Failure> {
         let read_out = self.run.reading.as_ref().is_some_and(|reading| reading.mailbox.closed());
         publish(self.run, round)?;
-        feed_more(self.run, self.chain);
+        feed_more(self.run, self.chain, Asks::First);
         if read_out {
             self.telling.hear(Heard::Readings(ReadingsSoFar::InTheStore));
         }
@@ -222,13 +223,14 @@ pub(crate) fn unlisted(failed: &Failed) -> Option<&Skipped> {
     failed.kept.iter().find(|skipped| skipped.path.is_empty())
 }
 
-pub(crate) fn feed_more(run: &Run, chain: &Arc<Chain<Work>>) {
+pub(crate) fn feed_more(run: &Run, chain: &Arc<Chain<Work>>, left_out: Asks) {
     let Some(pass) = &run.encoding else { return };
     let Some(encoder) = pass.encoder().filter(|_| !pass.stopped()) else { return };
     let folding = locked(&run.folding);
     let taken = |id: u64| folding.iter().any(|fold| matches!(fold, Fold::Merge(ids) if ids.contains(&id)));
     let reach = wide(run.plan.segment_rows).saturating_mul(AHEAD);
-    feed_due(pass, chain, &Due { snapshot: &run.collection.snapshot(), encoder: &encoder, taken: &taken, reach });
+    let snapshot = run.collection.snapshot();
+    feed_due(pass, chain, &Due { snapshot: &snapshot, encoder: &encoder, taken: &taken, reach, left_out });
 }
 
 fn feed_rest(chain: &Arc<Chain<Work>>, run: &Run) -> bool {

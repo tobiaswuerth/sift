@@ -25,6 +25,6 @@ pub use link::{AgentPlace, MOST_PENDING, MOST_USED, ModelUsed, Wires};
 pub use linked::FIRST_SHAPE;
 pub use reasons::awaited_for;
 pub use role::{
-    Bell, CallShape, Decoder, Encoder, LOADS_LONG, ModelSeam, ModelStanding, ModelTold, Outliner, Ranker, Submitted,
-    TextRole, Urgency, WorkOwed,
+    ASKER_LEFT, Bell, CallShape, Decoder, Encoder, LOADS_LONG, ModelSeam, ModelStanding, ModelTold, Outliner, Ranker,
+    Submitted, TextRole, Urgency, WorkOwed,
 };
