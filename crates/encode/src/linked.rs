@@ -1,10 +1,11 @@
 use std::collections::{BTreeMap, HashMap};
+use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::time::{Moment, spanned};
-use sift_plan::hung::{WORKER_SILENT, silent};
+use sift_plan::hung::{LoadSeen, WORKER_SILENT, runs_long, silent};
 use sift_plan::measure::Clocked;
-use sift_proto::agent::{AgentTold, HostingStands, MachineState};
+use sift_proto::agent::{AgentSign, AgentTold, HostingStands, MachineState};
 use sift_proto::calls::AnswerWork;
 use sift_proto::worker::ModelFacts;
 
@@ -21,6 +22,7 @@ pub(crate) fn no_sign() -> WorkerFault {
 
 pub(crate) struct CallSlot {
     pub(crate) model: u32,
+    pub(crate) sent: Moment,
     pub(crate) bulk: bool,
     pub(crate) units: u64,
     pub(crate) answer: Option<Result<AnswerWork, WorkerFault>>,
@@ -38,6 +40,19 @@ pub(crate) struct ModelHeard {
     pub(crate) since: Moment,
     pub(crate) owed: Option<WorkOwed>,
     pub(crate) unable: Option<UnableSince>,
+    pub(crate) load: Option<LoadSeen>,
+}
+
+fn see_loads(models: &mut BTreeMap<u32, ModelHeard>, told: &AgentTold) {
+    let AgentTold::Sign(sign) = told else { return };
+    for (model, heard) in models {
+        heard.see(load_seen(sign, *model));
+    }
+}
+
+fn load_seen(sign: &AgentSign, model: u32) -> Option<LoadSeen> {
+    let told = sign.loading.iter().find(|one| one.model == model)?;
+    Some(LoadSeen { spent: Duration::from_millis(told.spent_ms), usual: Duration::from_millis(told.usual_ms) })
 }
 
 pub(crate) struct UnableSince {
@@ -46,6 +61,11 @@ pub(crate) struct UnableSince {
 }
 
 impl ModelHeard {
+    const fn see(&mut self, load: Option<LoadSeen>) {
+        self.stands &= load.is_none();
+        self.load = load;
+    }
+
     fn look(&mut self, state: &MachineState) {
         let lies = |package: ContentHash, stands| package == self.package && stands == HostingStands::In;
         self.stands = state.hostings.iter().any(|hosting| lies(hosting.package, hosting.stands));
@@ -63,6 +83,7 @@ impl ModelHeard {
             since: now,
             owed: None,
             unable: None,
+            load: None,
         }
     }
 
@@ -130,6 +151,12 @@ pub(crate) fn call_fault(broken: &WorkerFault) -> WorkerFault {
         | WorkerFault::NotNow(_)
         | WorkerFault::Lost(_) => broken.clone(),
     }
+}
+
+pub(crate) fn loads_long(held: &LinkHeld, id: u64, now: Moment) -> bool {
+    let Some(slot) = held.asked.get(&id).filter(|slot| slot.answer.is_none()) else { return false };
+    let Some(heard) = held.models.get(&slot.model).filter(|heard| !heard.stands) else { return false };
+    runs_long(heard.load, now.since(slot.sent))
 }
 
 impl LinkHeld {
@@ -222,11 +249,11 @@ impl LinkHeld {
                 }
                 self.settle(call, Err(WorkerFault::Unreachable(reason)), now);
             }
-            AgentTold::Sign(_)
+            rest @ (AgentTold::Sign(_)
             | AgentTold::Facts { .. }
             | AgentTold::Answer(_)
             | AgentTold::Refused { .. }
-            | AgentTold::Failed { .. } => {}
+            | AgentTold::Failed { .. }) => see_loads(&mut self.models, &rest),
         }
     }
 

@@ -58,7 +58,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "let Ok else",
-        hash: "eb62da8dd2cc585bd2d99aeec3505654",
+        hash: "e8d94b19a8ed4cc0b7440bea59d5454d",
         reason: "a caller whose greeting fails, as one that does not finish the TLS greeting within ENGINE_GREETING, is let go and the door goes on: its own side of the greeting fails and says why to its person",
     },
     Allowed {
@@ -154,7 +154,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/models.rs ModelAt::standing",
         kind: "ok",
-        hash: "6a23655cb7bc7d20140d14f8e080ddf4",
+        hash: "fae0a43122b9ad15dfce2be175a4bff9",
         reason: "a link that did not join offers nothing: where none can ever take the model the call is let through and ask() returns the fault, and where one may yet come the caller holds its work back",
     },
     Allowed {
@@ -184,7 +184,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/door.rs end",
         kind: "Err(_)",
-        hash: "7dc7c776c0793f175b82b533ee343686",
+        hash: "4d9d51f51819adbf89512a28e6db656f",
         reason: "the agent answers a close with what it held or with a refusal: any other end of the link, an older agent that hangs up without a word among them, leaves that untold, and ended() watches the door file and the lock and says so where the agent stays",
     },
     Allowed {

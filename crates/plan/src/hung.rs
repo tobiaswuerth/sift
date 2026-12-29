@@ -4,6 +4,8 @@ use sift_core::time::Moment;
 
 pub const WORKER_SILENT: Duration = Duration::from_secs(10);
 pub const PIECE_RUNS: u32 = 3;
+pub const LONG_AT_USUAL_TIMES: u32 = 2;
+pub const LONGEST_WAIT_FOR_LOAD: Duration = Duration::from_secs(45);
 pub const PAUSE_AT_FIRST: Duration = Duration::from_secs(10);
 pub const LONGEST_PAUSE: Duration = Duration::from_mins(5);
 const PAUSE_GROWS: u32 = 2;
@@ -39,6 +41,18 @@ impl OpaqueStep {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoadSeen {
+    pub spent: Duration,
+    pub usual: Duration,
+}
+
+#[must_use]
+pub fn runs_long(load: Option<LoadSeen>, waited: Duration) -> bool {
+    let overdue = |seen: LoadSeen| !seen.usual.is_zero() && seen.spent > seen.usual.saturating_mul(LONG_AT_USUAL_TIMES);
+    load.is_some_and(overdue) || waited >= LONGEST_WAIT_FOR_LOAD
+}
+
 #[must_use]
 pub fn pause(failures: u32) -> Duration {
     let doubled = PAUSE_GROWS.saturating_pow(failures.saturating_sub(1));
@@ -62,15 +76,4 @@ pub struct LoadTurn {
     pub unbegun: bool,
     pub since: Moment,
     pub place: u32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Retrial {
-    Alone,
-    Refused,
-}
-
-#[must_use]
-pub const fn judged(runs: u32) -> Retrial {
-    if runs >= PIECE_RUNS { Retrial::Refused } else { Retrial::Alone }
 }

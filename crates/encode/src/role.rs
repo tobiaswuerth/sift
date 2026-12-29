@@ -53,12 +53,17 @@ pub struct WorkOwed {
 
 pub type Bell = Arc<dyn Fn() + Send + Sync>;
 
+pub(crate) const LOAD_LOOK: Duration = Duration::from_millis(100);
+pub const LOADS_LONG: &str = "its model is still loading, so search again in a moment";
+
 pub(crate) trait Forthcoming<Answer>: Send {
     fn ring(&self, bell: &Bell);
 
     fn arrived(&self, patience: Duration) -> bool;
 
     fn finish(self: Box<Self>) -> Result<Answer, WorkerFault>;
+
+    fn timely(self: Box<Self>) -> Result<Answer, WorkerFault>;
 }
 
 struct Immediate<F> {
@@ -76,6 +81,10 @@ impl<Answer, F: FnOnce() -> Result<Answer, WorkerFault> + Send> Forthcoming<Answ
 
     fn finish(self: Box<Self>) -> Result<Answer, WorkerFault> {
         (self.answer)()
+    }
+
+    fn timely(self: Box<Self>) -> Result<Answer, WorkerFault> {
+        self.finish()
     }
 }
 
@@ -99,6 +108,10 @@ impl<Answer> Submitted<Answer> {
     #[must_use]
     pub fn arrived(&self, patience: Duration) -> bool {
         self.answer.arrived(patience)
+    }
+
+    pub fn timely(self, urgency: Urgency) -> Result<Answer, WorkerFault> {
+        if urgency == Urgency::Search { self.answer.timely() } else { self.answer.finish() }
     }
 
     pub fn finish(self) -> Result<Answer, WorkerFault> {

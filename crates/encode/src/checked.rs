@@ -14,6 +14,7 @@ const UNWHOLE_SCORES: &str =
 
 pub struct Encoding {
     parts: Vec<Submitted>,
+    urgency: Urgency,
     asked: usize,
     width: usize,
 }
@@ -31,7 +32,7 @@ impl Encoding {
     pub fn judged(self) -> Result<Vec<Option<Vec<f32>>>, WorkerFault> {
         let mut vectors = Vec::new();
         for part in self.parts {
-            vectors.extend(part.finish()?);
+            vectors.extend(part.timely(self.urgency)?);
         }
         if vectors.len() != self.asked || vectors.iter().any(|vector| vector.len() != self.width) {
             return Err(unwhole());
@@ -73,14 +74,14 @@ pub fn encoding(encoder: &dyn Encoder, rows: Vec<Vec<u32>>, urgency: Urgency) ->
     let (asked, width) = (rows.len(), usize::try_from(told.width).unwrap_or(usize::MAX));
     let parts = parted(rows, encoder.standing().shape, told.longest)?;
     let parts = parts.into_iter().map(|part| encoder.submit(part, urgency)).collect::<Result<_, _>>()?;
-    Ok(Encoding { parts, asked, width })
+    Ok(Encoding { parts, urgency, asked, width })
 }
 
 pub fn undivided(encoder: &dyn Encoder, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Encoding, WorkerFault> {
     let told = encoder.told();
     fit(&rows, told.longest)?;
     let (asked, width) = (rows.len(), usize::try_from(told.width).unwrap_or(usize::MAX));
-    Ok(Encoding { parts: vec![encoder.submit(rows, urgency)?], asked, width })
+    Ok(Encoding { parts: vec![encoder.submit(rows, urgency)?], urgency, asked, width })
 }
 
 pub fn vectors(encoder: &dyn Encoder, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<Vec<f32>>, WorkerFault> {
@@ -93,7 +94,7 @@ pub fn scores(ranker: &dyn Ranker, pairs: Vec<Vec<u32>>, urgency: Urgency) -> Re
     let sent = parts.into_iter().map(|part| ranker.rank(part, urgency)).collect::<Result<Vec<_>, _>>()?;
     let mut scores = Vec::with_capacity(asked);
     for part in sent {
-        scores.extend(part.finish()?);
+        scores.extend(part.timely(urgency)?);
     }
     if scores.len() == asked && scores.iter().all(|score| score.is_finite()) {
         Ok(scores)

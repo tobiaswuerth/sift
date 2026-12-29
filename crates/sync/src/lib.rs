@@ -24,6 +24,7 @@ mod attach;
 mod feed;
 pub mod control;
 mod deposit;
+mod unencoded;
 pub mod encode;
 mod gaps;
 mod changes;

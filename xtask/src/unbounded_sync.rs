@@ -46,7 +46,7 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/done.rs Done",
         kind: "doubted",
-        hash: "3dd1f0142e267f6941e551e0427a47c2",
+        hash: "bccee13664fbc0064545ee8d5307f898",
         reason: "at most one name for each file of one sync that holds others, where a file inside could not be had for a passing reason: call life",
     },
     Allowed {
@@ -244,7 +244,7 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "lost",
-        hash: "855d0b6c5015debeace672edd3720098",
+        hash: "88f845f06744b6ba2737fbfe1b1e3c87",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {

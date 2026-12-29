@@ -5,22 +5,16 @@ use std::time::Duration;
 
 use sift_core::held::{locked, nap};
 use sift_core::num::{at, far, wide};
-use sift_encode::{Encoder, Encoding, LinkLost, TextRole, Urgency, WorkerFault, undivided, unwhole};
-use sift_index::blanks::blank;
-use sift_index::snapshot::Snapshot;
-use sift_index::vectors::Vectors;
-use sift_plan::hung::{Retrial, judged};
-use sift_sched::chain::{By, Chain, Emit, Lease, Spec, Unit};
+use sift_encode::{Encoder, Encoding, LinkLost, Urgency, WorkerFault, undivided, unwhole};
+use sift_sched::chain::{By, Chain, Lease, Spec, Unit};
 use sift_sched::pool::unbroken;
-use sift_store::failure::Failure;
-use sift_store::files::Io;
 
 use crate::control::{CallCut, Judged, Unasked, control, vouched};
-use crate::deposit::{JudgedRows, deposit, leave_out, take_over};
-use crate::losses::several;
-use crate::pass::{Pass, Stopped, count_restart, donors, finished, heed_recall, kept_width};
+use crate::deposit::{JudgedRows, deposit, leave_out};
+use crate::losses::{MOST_RUNS, WorkRuns, several};
+use crate::pass::{Pass, Stopped, count_restart, finished, heed_recall, kept_width};
 use crate::plan::WORD_COUNT;
-use crate::report::AgentLosses;
+use crate::unencoded::{cut, read};
 use crate::work::{Chunk, Work};
 
 pub const MEANING_STAGES: [&str; 3] = ["passages", "tokenize", "encode"];
@@ -55,76 +49,6 @@ pub(crate) fn specs(run: &Arc<Pass>) -> Vec<Spec<Work>> {
     ]
 }
 
-fn read(run: &Pass, mut work: Chunk, emit: &mut Emit<Work>) {
-    match unencoded(run, &work) {
-        Ok(Unencoded { rows, texts }) => (work.rows, work.texts) = (rows, texts),
-        Err(failure) => return run.fail(Stopped::Store(failure)),
-    }
-    let weight = wide(work.texts.iter().map(String::len).sum());
-    emit.on(Work::Chunk(work), weight);
-}
-
-struct Unencoded {
-    rows: Vec<u32>,
-    texts: Vec<String>,
-}
-
-fn unencoded(run: &Pass, work: &Chunk) -> Result<Unencoded, Failure> {
-    let (io, donors) = (run.collection.bulk(), donors(run));
-    let (mut rows, mut places) = (Vec::new(), Vec::new());
-    let end = work.first.saturating_add(work.count);
-    for (row, keyed) in (work.first..).zip(work.segment.rows.keyed(io, work.first..end)?) {
-        if let Some(codes) = kept(&Donated { donors: &donors, io }, &keyed.key)? {
-            if blank(&codes) {
-                take_over(run, &work.segment, row)?;
-            }
-            locked(&run.done).entry(work.segment.id).or_default().insert(row, codes);
-        } else {
-            rows.push(row);
-            places.push(keyed.span);
-        }
-    }
-    Ok(Unencoded { rows, texts: work.segment.passages(io, &places)? })
-}
-
-struct Donated<'a> {
-    donors: &'a Snapshot,
-    io: Io<'a>,
-}
-
-fn kept(donated: &Donated<'_>, key: &[u8; 16]) -> Result<Option<Vec<u8>>, Failure> {
-    let io = donated.io;
-    for part in donated.donors.parts().iter().filter(|part| !part.vectors.is_empty()) {
-        let Some(row) = part.opened.rows.keys().find(io, key)? else { continue };
-        let holding =
-            |vectors: &&Arc<Vectors>| row.checked_sub(vectors.first()).is_some_and(|local| local < vectors.rows());
-        if let Some(vectors) = part.vectors.iter().find(holding) {
-            let local = row.saturating_sub(vectors.first());
-            let one = local..local.saturating_add(1);
-            return vectors.codes(io, one).map(Some);
-        }
-    }
-    Ok(None)
-}
-
-fn cut(run: &Pass, work: &Chunk, emit: &mut Emit<Work>) {
-    let mut cut = Vec::with_capacity(work.texts.len());
-    for (row, text) in work.rows.iter().zip(&work.texts) {
-        match work.encoder.tokens(text, TextRole::Passage) {
-            Ok(ids) => cut.push((*row, ids)),
-            Err(fault) => return run.fail(Stopped::Model(fault)),
-        }
-    }
-    cut.sort_by_key(|(_, ids)| ids.len());
-    for (first, ids) in cut {
-        let weight = wide(ids.len());
-        run.tally.queue(weight, run.collection.clock().now());
-        let (segment, encoder) = (Arc::clone(&work.segment), Arc::clone(&work.encoder));
-        let chunk = Chunk { segment, first, count: 1, rows: Vec::new(), texts: Vec::new(), ids, encoder };
-        emit.on(Work::Chunk(chunk), weight);
-    }
-}
-
 struct Partway {
     batch: Batch,
     unasked: Unasked,
@@ -139,14 +63,19 @@ struct InFlight {
 
 struct Batch {
     lease: Lease<Work>,
-    tries: u32,
-    lost: u32,
+    runs: WorkRuns,
     doubted: Vec<usize>,
+    narrowed: Vec<Vec<usize>>,
+    alone: bool,
 }
 
 impl Batch {
     const fn suspected(&self) -> bool {
-        self.tries > 0
+        self.runs.ended() > 0 || self.alone
+    }
+
+    fn part(self, places: Vec<usize>, narrowed: Vec<Vec<usize>>) -> Self {
+        Self { runs: self.runs.with_one_left(), doubted: places, narrowed, alone: true, ..self }
     }
 
     const fn accompanied(&self) -> bool {
@@ -292,7 +221,7 @@ impl Flights<'_> {
         let lease = self.chain.lease(ENCODE, LEASE_PATIENCE, &fits)?;
         let tokens = lease.units().iter().map(|unit| unit.weight).fold(0, u64::saturating_add);
         self.run.tally.lease(wide(lease.units().len()), tokens);
-        Some(Batch { lease, tries: 0, lost: 0, doubted: Vec::new() })
+        Some(Batch { lease, runs: WorkRuns::default(), doubted: Vec::new(), narrowed: Vec::new(), alone: false })
     }
 
     fn settle(&mut self, one: InFlight) {
@@ -312,7 +241,8 @@ impl Flights<'_> {
 
     fn finish(&mut self, partway: Partway) {
         let Partway { mut batch, judged, .. } = partway;
-        if std::mem::take(&mut batch.lost) > 0 {
+        if batch.runs.lost() > 0 {
+            batch.runs = batch.runs.found_again();
             tell_losses(self);
         }
         let encoder = Arc::clone(&self.encoder);
@@ -326,27 +256,28 @@ impl Flights<'_> {
         self.run.retaken.fetch_add(wide(mended), Ordering::SeqCst);
         let mut left_out = without.iter().filter_map(|place| batch.chunk(*place));
         match left_out.try_for_each(|chunk| leave_out(self.run, encoder.as_ref(), chunk)) {
-            Ok(()) => batch.lease.finish(Vec::new()),
+            Ok(()) => go_on(self, batch),
             Err(why) => self.run.fail(why),
         }
     }
 
     fn retry(&mut self, unsent: Unsent) {
         let Unsent { batch, fault } = unsent;
-        let tries = batch.tries.saturating_add(1);
+        let runs = batch.runs.after(&fault);
         match fault {
             WorkerFault::Crowded | WorkerFault::NotNow(_) => self.put_back(batch),
-            WorkerFault::Lost(link) => lose(self, batch, link),
+            WorkerFault::Lost(link) => lose(self, Batch { runs, ..batch }, link),
             WorkerFault::Refused(_) => self.run.fail(Stopped::Model(fault)),
             WorkerFault::Unreachable(reason) => self.run.fail(Stopped::Unready(reason)),
-            WorkerFault::Ended(_) if judged(tries) == Retrial::Refused => {
-                self.run.fail(Stopped::Tried { fault, tries });
+            WorkerFault::Ended(_) if runs.left() == 0 => {
+                count_restart(self.run);
+                give_up(self, Batch { runs, ..batch });
             }
             WorkerFault::Ended(_) => {
                 if batch.suspected() || self.suspects.is_empty() {
                     count_restart(self.run);
                 }
-                self.suspects.push_back(Batch { tries, ..batch });
+                self.suspects.push_back(Batch { runs, ..batch });
             }
         }
     }
@@ -364,18 +295,41 @@ fn lose(flights: &mut Flights<'_>, batch: Batch, link: LinkLost) {
     if flights.lost_with.as_ref() != Some(&link) {
         count_restart(flights.run);
     }
-    let losses = AgentLosses { agent: link.agent.clone(), times: batch.lost.saturating_add(1) };
     flights.lost_with = Some(link);
-    if judged(losses.times) == Retrial::Refused {
-        return flights.run.fail(Stopped::Lost(losses));
+    if batch.runs.left() == 0 {
+        return give_up(flights, batch);
     }
-    flights.put_back(Batch { lost: losses.times, ..batch });
+    flights.put_back(batch);
     tell_losses(flights);
+}
+
+fn give_up(flights: &mut Flights<'_>, mut batch: Batch) {
+    let mut places = batch.places();
+    let flew_alone = batch.alone || batch.runs.ended() >= MOST_RUNS;
+    if places.len() > 1 || !flew_alone {
+        let later = places.split_off(places.len().div_ceil(2));
+        let mut narrowed = std::mem::take(&mut batch.narrowed);
+        narrowed.extend(Some(later).filter(|later| !later.is_empty()));
+        return flights.suspects.push_back(batch.part(places, narrowed));
+    }
+    let left = places.first().and_then(|place| batch.chunk(*place));
+    match left.map_or(Ok(()), |chunk| leave_out(flights.run, flights.encoder.as_ref(), chunk)) {
+        Ok(()) => go_on(flights, batch),
+        Err(why) => flights.run.fail(why),
+    }
+}
+
+fn go_on(flights: &mut Flights<'_>, mut batch: Batch) {
+    let mut narrowed = std::mem::take(&mut batch.narrowed);
+    match narrowed.pop() {
+        Some(next) => flights.suspects.push_back(batch.part(next, narrowed)),
+        None => batch.lease.finish(Vec::new()),
+    }
 }
 
 fn tell_losses(flights: &Flights<'_>) {
     let partway = flights.flight.iter().map(|one| &one.partway).chain(&flights.halted).map(|one| &one.batch);
-    let held = partway.chain(&flights.again).chain(&flights.suspects).map(|batch| batch.lost).max();
+    let held = partway.chain(&flights.again).chain(&flights.suspects).map(|batch| batch.runs.lost()).max();
     let losses = flights.lost_with.as_ref().and_then(|lost| several(&lost.agent, held?));
     locked(&flights.run.losses).note(losses);
 }

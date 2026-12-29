@@ -12,7 +12,7 @@ use crate::lodgings::{
     Carry, FormWanted, Lodgings, QuartersAt, Supply, held_on, offer, pauses_over, room_on, strained_on,
 };
 use crate::measure::Measure;
-use crate::prices::{Lodged, Quarters, failing_of, put_off, rate, turn_of};
+use crate::prices::{Lodged, Quarters, failing_of, put_off, rate, turn_of, usual_of};
 use crate::reckoning::{Directive, due};
 use crate::shifts::replanned;
 use crate::situation::{Situation, Standings};
@@ -98,6 +98,11 @@ fn quarters(planner: &Planner, hosting: Hosting) -> Option<&Quarters> {
 #[must_use]
 pub fn load_turn(planner: &Planner, hosting: Hosting) -> Option<LoadTurn> {
     quarters(planner, hosting).and_then(turn_of)
+}
+
+#[must_use]
+pub fn load_usual(planner: &Planner, hosting: Hosting) -> Option<Duration> {
+    quarters(planner, hosting).map(usual_of)
 }
 
 #[must_use]

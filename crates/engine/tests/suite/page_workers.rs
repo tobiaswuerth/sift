@@ -66,7 +66,7 @@ fn a_scan_is_read_by_the_reading_model_of_another_machine_and_none_is_started_he
     let engine = without_own(&scans)?;
     let synced = only(&engine, "scans", Wait::Pages)?;
     assert_eq!((synced.fault, synced.pages), (None, whole_pages(2)));
-    let note = Some("work waits for it".to_owned());
+    let note = Some("nothing waits for it".to_owned());
     let ready = ModelStatus::Ready { device: format!("the processor at {}", served.address), note };
     assert_eq!(status(&engine)?.reader, ready);
     assert_eq!(readers_loaded(&scans), 0);

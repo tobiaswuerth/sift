@@ -16,7 +16,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/calls.rs CallQueues",
         kind: "waiting",
-        hash: "2aaed332965f6813f371f2de58370c9f",
+        hash: "861e9504464a70beb267f6a56683d7a0",
         reason: "queue() refuses a call once MOST_QUEUED wait, requeue() only puts back calls that pop() took out or in_hand held, at most MOST_IN_HAND, and there is one queue per model, at most MOST_MODELS",
     },
     Allowed {
@@ -40,13 +40,13 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs WorkerSeat",
         kind: "hosted",
-        hash: "9f8de7af24a2f1556ca88bc06d6037eb",
+        hash: "e5fe5766bb0cd59e69b6ddba4ff80be1",
         reason: "one entry per model of the registry, at most MOST_MODELS; vacate() takes it out",
     },
     Allowed {
         place: "crates/agent/src/machine.rs WorkerSeat",
         kind: "steps",
-        hash: "6f5659fb149096b72d6cd29aa94d1abd",
+        hash: "8c41f2736cb7d881c675b90f17039dbe",
         reason: "replaced by each sign of the worker, whose steps read_sign() refuses past MOST_SIGNED",
     },
     Allowed {
@@ -58,13 +58,13 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "engines",
-        hash: "2fbae5854a6488d78639f3be85218729",
+        hash: "83820cb4f6a940061ce7a21887cf5dcf",
         reason: "join() seats no engine once MOST_ENGINES sit, and leave() takes one out",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "workers",
-        hash: "0c3facb25eeddbd22ca8546342f69a1c",
+        hash: "1e9d1db319144ed5838d04f638811731",
         reason: "load() starts no worker past MOST_WORKERS",
     },
     Allowed {
@@ -82,7 +82,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "reasons",
-        hash: "2f954a27f83bb1fb9c1e8b1c6c8680a3",
+        hash: "1047b002b44c1fb070e433e198fddaa5",
         reason: "one reason per model and device, at most MOST_MODELS times MOST_DEVICES_READ: vacate() takes one out with its hosting and go() those of a device that left",
     },
     Allowed {
@@ -100,25 +100,25 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/agents.rs Agents",
         kind: "seats",
-        hash: "c365a9ba6ad6912e45fb06a27600f74a",
+        hash: "e03d726deeb17744f2cca32a76c799e3",
         reason: "new() truncates the sites to MOST_AGENTS",
     },
     Allowed {
         place: "crates/encode/src/agents.rs Agents",
         kind: "uses",
-        hash: "238d8958259c864ac1d59ea13f689206",
+        hash: "1ee6010100e55acc8e23d7b7ab13a665",
         reason: "new() truncates the models to MOST_USED",
     },
     Allowed {
         place: "crates/encode/src/linked.rs LinkHeld",
         kind: "asked",
-        hash: "e466b36c06ab6d279182945cb1fc8e2b",
+        hash: "36e3350782ce8b54c0099f97e5903bbc",
         reason: "ask() answers Crowded once MOST_PENDING are held; taken() and a receipt's drop take one out",
     },
     Allowed {
         place: "crates/encode/src/linked.rs LinkHeld",
         kind: "models",
-        hash: "77d915af23072119155d024f22ef1be9",
+        hash: "87071e9c96831e68e856d542dfa06f2a",
         reason: "made by joined() from at most MOST_USED models and never grown",
     },
     Allowed {

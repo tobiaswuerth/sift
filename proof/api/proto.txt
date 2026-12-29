@@ -38,10 +38,11 @@ crate::agent::MachineState.devices field Vec < DeviceFacts >
 crate::agent::MachineState.hostings field Vec < HostingTold >
 crate::agent::ModelLoading # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::agent::ModelLoading struct
-crate::agent::ModelLoading.left_ms field u64
 crate::agent::ModelLoading.model field u32
+crate::agent::ModelLoading.spent_ms field u64
 crate::agent::ModelLoading.step field u32
 crate::agent::ModelLoading.steps field u32
+crate::agent::ModelLoading.usual_ms field u64
 crate::asks impl TalkMessage for EngineAsk
 crate::asks mod
 crate::asks::EngineAsk # [derive (Clone , Debug , PartialEq)]

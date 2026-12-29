@@ -29,6 +29,7 @@ pub const DISK_OWNERS: &[&str] = &[
     "crates/sync/src/folder.rs",
     "crates/convert/src/input.rs",
     "crates/start/src/launch.rs",
+    "crates/start/src/procs.rs",
 ];
 
 pub const HTTP_OWNERS: &[&str] =

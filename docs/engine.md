@@ -190,7 +190,8 @@ bounds how far back it looks; a hang rule only finds what is stuck; a guard only
 | Standing still | 30 samples in a row, one a second | Hang rule: a worker whose processes used no processor time while it loads or runs is ended; a disk that spins up or a share that wakes can hold a healthy load still for ten seconds and more. In 39 healthy loads that time never stood still for more than .2 s | Nothing |
 | Longest load, longest call or turn | 15 minutes and 10 minutes | Hang rule: a worker that is busy without end is ended. A first load reads and checks the whole package, on the RTX provider it may also compile it, and the longest call, a picture described on the processor, took 90 s | Nothing |
 | Pause after a load that failed | 10 s, twice as long after each further one in a row, at most 5 minutes | A place that failed is tried again, ever more rarely | A load that lands there ends the count |
-| Runs of a piece of work that failed, or during which the agent on another machine was lost | 3 | Hang rule: a batch that fails three times, or is held at three losses in a row, ends the round | Nothing |
+| Runs of a piece of work that failed, or during which the agent on another machine was lost | 3 | Hang rule: a batch that fails three times, or is held at three losses in a row, is given up: it is halved, each part runs alone with one run left, and a passage that fails alone is left out of meaning | Nothing |
+| A search's wait for a model that loads | Twice the time the load usually takes there; 45 s for a model that is not loaded | Hang rule: past it the search answers by words and says so, the load goes on | Nothing |
 | Changes in one plan | At most 64 | Guard: a plan always ends | Nothing |
 | Steps of one reckoning ahead | At most 256 | Guard: reckoning a plan forward always ends | Nothing |
 | Pairs of model and device | At most 1,024 on at most 64 devices, with 16 forms each and 16 call sizes | Guard: the planner's state has a bound | Nothing |
@@ -255,7 +256,8 @@ A collection is encoded by one model: vectors of different models cannot be mixe
 - When a worker is ended, a call it had in hand is told to its engine as failed where the GPU kept its tenth free all
   the while; else it goes back to the front of its queue and counts for nothing. The planner starts the worker that is
   needed next.
-- A sync asks a batch that failed again; a batch that fails three times ends the round, with what is encoded kept. A
+- A sync asks a batch that failed again; a batch that fails three times is halved, each half runs alone, and only the
+  passage that fails alone is left out as one without a vector is, so the round goes on. A
   call answered as crowded is asked again and counts for nothing. An engine gives up a link that broke, or that brought
   no sign for ten seconds while it waits for an answer; the calls on it are asked anew, and a join that failed is tried
   again after ten seconds.
@@ -270,7 +272,7 @@ A collection is encoded by one model: vectors of different models cannot be mixe
   among the `restarts` of the report, those of passages and those of the pages it reads. Where the same
   batch or the same page was in flight at two losses in a row, `status` and the note say so with the count until it is
   answered, and an answer to the whole of it leaves the count at nothing. At the third loss in a row it is given up as
-  what failed three times on a model worker is: the round ends with what is encoded kept, a page is refused once another
+  what failed three times on a model worker is: a batch is halved until the passage that fails alone is left out, a page is refused once another
   page shows that the model reads, and the reason names the agent and what it held. Where the page that is to show it is
   itself lost at three looks in a row, the reading ends with that reason and no page is blamed. An agent that answers
   and refuses the join (its certificate, the token, another release) is told with its reason and not waited for. One

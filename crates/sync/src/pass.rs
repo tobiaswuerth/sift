@@ -20,7 +20,6 @@ use crate::lent::Lent;
 use crate::losses::LossesTold;
 use crate::naming::VectorlessNotes;
 use crate::numberless::{MOST_NUMBERLESS, Numberless};
-use crate::report::{AgentLosses, LostWork};
 
 const ANOTHER_MODEL: &str = "its vectors come from another model: set that model again, or build the collection anew with `sift stop`, `sift remove` and `sift add`";
 
@@ -128,8 +127,6 @@ pub enum Stopped {
     Model(WorkerFault),
     Store(Failure),
     Broken(String),
-    Tried { fault: WorkerFault, tries: u32 },
-    Lost(AgentLosses),
     Numberless,
 }
 
@@ -144,16 +141,6 @@ impl fmt::Display for Stopped {
                 shown,
                 "the model gave no vector for more than {MOST_NUMBERLESS} passages, so none of them is left out: something is \
                  wrong with the model or with what it runs on; mend that, then sync again"
-            ),
-            Self::Tried { fault, tries } => write!(
-                shown,
-                "the model failed on the same batch {tries} times, though it was started anew in between: what is encoded is \
-                 kept and the next sync goes on from there ({fault})"
-            ),
-            Self::Lost(losses) => write!(
-                shown,
-                "{}: what is encoded is kept and the next sync goes on from there",
-                losses.over(LostWork::Passages)
             ),
         }
     }

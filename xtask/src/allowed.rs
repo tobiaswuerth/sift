@@ -212,10 +212,16 @@ pub const ALLOWED: &[Allowed] = &[
         reason: "the error passed on is why the cap could not be set: a process that cannot be killed has ended already",
     },
     Allowed {
-        place: "crates/start/src/launch.rs Watched::worked",
+        place: "crates/start/src/procs.rs seen",
         kind: "ok",
-        hash: "6a990714f284e3f03aeda1a2a925d5e1",
-        reason: "where the processor time of a worker cannot be read there is no sample: the agent then judges the worker by its signs and by the ceiling alone",
+        hash: "66fe43a7e5fe763bc01bfcd7ff02a8b2",
+        reason: "a process that ended between the listing and the reading, or a line that is not what the kernel writes, is no process to count: the sum goes on without it",
+    },
+    Allowed {
+        place: "crates/start/src/procs.rs worked_by_tree",
+        kind: "ok",
+        hash: "5e3f3a8b396037997d42962d81afe755",
+        reason: "where the processes cannot be listed there is no sample, and a name that is no number is no process: the agent then judges the worker by its signs and by the ceiling alone",
     },
     Allowed {
         place: "crates/engine/src/models.rs uses",

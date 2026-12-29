@@ -17,9 +17,6 @@ const NOTES: [(&str, &str); 3] = [
     ("b.md", "fjord garnet harbor island"),
     ("c.md", "juniper kelp lantern meadow"),
 ];
-const TRIED: &str = "meaning: the model failed on the same batch 3 times, though it was started anew in between: what is \
-                     encoded is kept and the next sync goes on from there (";
-const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";
 
 struct Faulty {
     _rig: Rig,
@@ -69,26 +66,25 @@ fn a_sync_tells_how_many_passages_got_their_vector_only_at_the_second_try() -> T
 }
 
 #[test]
-fn a_worker_that_fails_the_same_batch_every_time_ends_the_sync_after_three_tries_and_says_why() -> Tested {
+fn a_worker_that_ends_on_every_passage_leaves_each_out_of_meaning_and_the_sync_ends_well() -> Tested {
     let faulty = faulty(Manner { ending_at: Some(0), ..Manner::default() })?;
     let synced = sync(&faulty.engine, &[], Wait::Meaning)?;
     let report = synced.first().ok_or("a report")?;
-    let fault = report.fault.clone().ok_or("a fault")?;
-    assert_eq!((fault.get(..TRIED.len()), report.restarts), (Some(TRIED), 2));
-    assert_eq!(faulty.served.asked().len(), 3);
+    let asked = faulty.served.asked().len();
+    assert_eq!((report.fault.as_deref(), report.numberless, report.restarts, asked), (None, 3, 8, 8));
     let held: Vec<[u64; 2]> = listed(&faulty.engine)?.iter().map(|each| [each.passages, each.encoded]).collect();
-    assert_eq!(held, [[3, 0]]);
+    assert_eq!(held, [[3, 3]]);
     Ok(())
 }
 
 #[test]
-fn a_caller_on_a_network_is_told_how_often_the_model_was_started_anew_but_not_the_runtimes_sentence() -> Tested {
+fn a_caller_on_a_network_is_told_how_often_the_model_was_started_anew() -> Tested {
     let faulty = faulty(Manner { ending_at: Some(0), ..Manner::default() })?;
     let reach = scoped(&["notes"], Rights { sync: true });
     let reply = call_with(&faulty.engine, &syncing(&[], Wait::Meaning), &reach)?;
     let Reply::Synced(synced) = reply else { return Err(format!("a sync was answered with {reply:?}").into()) };
     let told: Vec<(Option<&str>, u64)> = synced.iter().map(|one| (one.fault.as_deref(), one.restarts)).collect();
-    assert_eq!(told, [(Some(UNTOLD), 2)]);
+    assert_eq!(told, [(None, 8)]);
     Ok(())
 }
 

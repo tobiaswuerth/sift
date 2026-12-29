@@ -67,16 +67,15 @@ fn listened(kit: &Kit, model: &Arc<Faltering>, heard: &LossesHeard) -> Result<Re
 }
 
 #[test]
-fn a_batch_in_flight_at_three_losses_in_a_row_is_given_up_and_the_agent_is_named() -> Tested {
+fn a_passage_lost_with_an_agent_three_times_and_once_more_alone_is_left_out_and_the_sync_ends_well() -> Tested {
     let turned: [fn(WorkerFault) -> Falter; 2] = [Falter::Unanswered, Falter::Unsent];
     for turn in turned {
         let kit = worded(1)?;
         let judging: Judging = Box::new(move |call, _| turn(lost(u64::try_from(call).unwrap_or(u64::MAX))));
         let model = Faltering::over(fake(Manner::default()), judging);
         let report = listened(&kit, &model, &LossesHeard::default())?;
-        let said = format!("{}: what is encoded is kept and the next sync goes on from there", held(3, "passages"));
-        assert_eq!((report.meaning, report.encoded, report.restarts), (Some(said), 0, 3));
-        assert_eq!(model.log.sent().len(), 3);
+        assert_eq!((report.meaning, report.numberless, report.restarts), (None, 1, 4));
+        assert_eq!(model.log.sent().len(), 4);
     }
     Ok(())
 }

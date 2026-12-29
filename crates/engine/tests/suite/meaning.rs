@@ -59,7 +59,7 @@ fn with_a_worker_a_sync_encodes_every_passage_and_a_search_answers_by_words_and_
         (one.phase, one.fault.as_deref(), one.added, one.passages, one.encoded),
         (SyncPhase::Done, None, 3, 3, 3)
     );
-    let note = Some("work waits for it".to_owned());
+    let note = Some("nothing waits for it".to_owned());
     assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "the processor".to_owned(), note });
     settled(&engine);
     assert_eq!(listed(&engine)?.first().map(|each| each.encoded), Some(3));

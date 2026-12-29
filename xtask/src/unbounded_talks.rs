@@ -136,31 +136,31 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/worker.rs WorkerSign",
         kind: "loading",
-        hash: "572bd20cc4f55b84f8cef415e47a631b",
+        hash: "a84723d9a77db4240b917da88f701236",
         reason: "read_sign() refuses more than MOST_SIGNED, and WorkSigns holds no more",
     },
     Allowed {
         place: "crates/proto/src/worker.rs WorkerSign",
         kind: "running",
-        hash: "8f13e1fd4a5f44d1573e2a6ac4d4f466",
+        hash: "6b8a2c5d61c207bffd3b349568903937",
         reason: "read_sign() refuses more than MOST_SIGNED, and WorkSigns holds no more",
     },
     Allowed {
         place: "crates/proto/src/agent.rs AgentSign",
         kind: "calls",
-        hash: "587ac93a71fc0173bcd651aaa5d5b3c3",
+        hash: "bf5ff6d73e27baa3d020f516be69a26a",
         reason: "read_agent_sign() refuses more than MOST_SIGNED",
     },
     Allowed {
         place: "crates/proto/src/agent.rs AgentSign",
         kind: "loading",
-        hash: "7661b4a389c2dc6e1e3de77f253e9c19",
+        hash: "634ef34b98307cd052e22d6ca164685c",
         reason: "read_agent_sign() refuses more than MOST_SIGNED",
     },
     Allowed {
         place: "crates/proto/src/agent.rs AgentTold",
         kind: "Joined.devices",
-        hash: "77a292570900c79f61c385e169e8608e",
+        hash: "280b0bfeff54cc6f039e079d97a6b50b",
         reason: "read_told() refuses more than MOST_DEVICES_TOLD devices",
     },
 ];

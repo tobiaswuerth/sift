@@ -324,7 +324,11 @@ pub(crate) fn facts(model: u32, size: u64, most_rows: u32, ahead: u32) -> AgentT
 }
 
 pub(crate) fn loading_sign(model: u32) -> AgentTold {
-    let loading = ModelLoading { model, step: 1, steps: 4, left_ms: 2_000 };
+    loading_for(model, 2_000)
+}
+
+pub(crate) fn loading_for(model: u32, spent_ms: u64) -> AgentTold {
+    let loading = ModelLoading { model, step: 1, steps: 4, spent_ms, usual_ms: 4_000 };
     AgentTold::Sign(AgentSign { calls: Vec::new(), loading: vec![loading] })
 }
 

@@ -127,7 +127,7 @@ crate::numberless::PieceRange::worth const fn worth (& self , ready : u32) -> bo
 crate::pass impl fmt :: Display for Stopped
 crate::pass mod
 crate::pass::Stopped # [derive (Clone , Debug , PartialEq , Eq)]
-crate::pass::Stopped enum {Unready (String), Model (WorkerFault), Store (Failure), Broken (String), Tried { fault : WorkerFault , tries : u32 }, Lost (AgentLosses), Numberless}
+crate::pass::Stopped enum {Unready (String), Model (WorkerFault), Store (Failure), Broken (String), Numberless}
 crate::plan mod
 crate::plan::Drawers # [derive (Clone)]
 crate::plan::Drawers struct

@@ -120,3 +120,8 @@ pub(crate) fn unanswered(calls: &CallQueues) -> usize {
     let wanted = calls.in_hand.values().filter(|held| !held.withdrawn).count();
     calls.queued().count().saturating_add(wanted)
 }
+
+pub(crate) fn asked_for(calls: &CallQueues, model: ModelId) -> bool {
+    let waiting = calls.waiting.get(&model).is_some_and(|line| !line.is_empty());
+    waiting || calls.in_hand.values().any(|held| held.hosting.model == model)
+}

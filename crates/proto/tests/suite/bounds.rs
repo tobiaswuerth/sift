@@ -134,7 +134,7 @@ fn a_sign_names_at_most_64_loads_and_64_calls() {
     let agent = |calls: usize, loading: usize| {
         AgentTold::Sign(AgentSign {
             calls: vec![CallAt { id: 1, done: 1 }; calls],
-            loading: vec![ModelLoading { model: 1, step: 1, steps: 2, left_ms: 3 }; loading],
+            loading: vec![ModelLoading { model: 1, step: 1, steps: 2, spent_ms: 3, usual_ms: 4 }; loading],
         })
     };
     assert_taken(&agent(64, 64));
