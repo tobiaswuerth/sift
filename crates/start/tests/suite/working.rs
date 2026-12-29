@@ -13,6 +13,7 @@ use crate::staying::{answers, arrived};
 const WORKER: &str = "working::working_child";
 const WORKS: &str = "--works=";
 const THROUGH_A_CHILD: &str = "--works-through-a-child=";
+const BESIDE_A_CHILD: &str = "--waits-beside-a-child-that-works=";
 const ONCE: &str = "--works-once";
 const TURNS: u64 = 4_000_000;
 const MOST_ROUNDS: usize = 100;
@@ -51,6 +52,10 @@ fn working_child() -> Tested {
     }
     if let Some(address) = after(THROUGH_A_CHILD) {
         work_when_asked(&address, work_through_a_child)?;
+    }
+    if let Some(address) = after(BESIDE_A_CHILD) {
+        let arguments = child_arguments(WORKER, &format!("{WORKS}{address}"));
+        assert!(Command::new(env::current_exe()?).args(arguments).output()?.status.success());
     }
     assert!(after(WORKS).is_none() || !told(ONCE));
     Ok(())
@@ -104,6 +109,11 @@ fn the_processor_time_of_a_child_that_works_moves() -> Tested {
 #[test]
 fn the_processor_time_of_a_child_whose_own_child_works_moves() -> Tested {
     assert_moves(THROUGH_A_CHILD)
+}
+
+#[test]
+fn the_processor_time_of_a_child_counts_what_its_own_child_works_while_that_one_still_runs() -> Tested {
+    assert_moves(BESIDE_A_CHILD)
 }
 
 #[test]

@@ -157,6 +157,7 @@ df4f6481c67421b70318ee4a0e047670 tests/suite/working.rs::Working::end
 bc494c9fe1e48f61940de0e0820ea92d tests/suite/working.rs::Working::start
 c4e32de1a77a181d66f325d25beb5c36 tests/suite/working.rs::a_child_that_has_ended_shows_the_same_or_nothing_and_no_fault
 902258d1bd4e3fe47ca460451db85a36 tests/suite/working.rs::assert_moves
+ef473392d135245e55211358235b3a8b tests/suite/working.rs::const BESIDE_A_CHILD
 a0854aec01ad3078389c305cfe508639 tests/suite/working.rs::const MOST_ROUNDS
 405668a8aea24952148ae496cb4ef565 tests/suite/working.rs::const ONCE
 a236b686d31b2f294b2ecc4e885ca4cb tests/suite/working.rs::const THROUGH_A_CHILD
@@ -165,10 +166,11 @@ a236b686d31b2f294b2ecc4e885ca4cb tests/suite/working.rs::const THROUGH_A_CHILD
 e7ebb78388bd2764a8451892e09163c6 tests/suite/working.rs::const WORKS
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/working.rs::impl Working
 1fd56d39a93e47259de2f7afd8cbd8dd tests/suite/working.rs::struct Working
+39a8e9c8d9a23f3bcf733ebc8d4775a4 tests/suite/working.rs::the_processor_time_of_a_child_counts_what_its_own_child_works_while_that_one_still_runs
 1050b660fe53b46ae745e2fb028eca60 tests/suite/working.rs::the_processor_time_of_a_child_that_waits_for_its_input_stands_still
 83ead6fd6fb5ce5a2f28c275af9219e1 tests/suite/working.rs::the_processor_time_of_a_child_that_works_moves
 b17c3ae1985ebcae5d4ddc539a47a9df tests/suite/working.rs::the_processor_time_of_a_child_whose_own_child_works_moves
 f8d683be6619f2be5b174f44b11c3eaf tests/suite/working.rs::work
 416d810a353340e8ae9b1ccd17897fbd tests/suite/working.rs::work_through_a_child
 e79d53e02210940f4838f4437e2c6a6c tests/suite/working.rs::work_when_asked
-1dfec8824fe1d6c5393eb1e97b83c1ee tests/suite/working.rs::working_child
+47edaacfbdd9bdefb0932fcc2ac88c94 tests/suite/working.rs::working_child
