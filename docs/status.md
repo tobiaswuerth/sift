@@ -3,7 +3,7 @@
 **Not ready for a release.** The engine works and meets its speed bars; scans, installing it on other machines,
 and the proof and review pass are open.
 
-The branch v4 on 2026-12-29: 30 issues open, 244 closed; 103,976 lines in twenty crates, 7,873 tests. Decisions:
+The branch v4 on 2026-12-29: 24 issues open, 250 closed; 103,976 lines in twenty crates, 7,873 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ done · 🟡 partly · ❌ open
@@ -42,9 +42,9 @@ The branch v4 on 2026-12-29: 30 issues open, 244 closed; 103,976 lines in twenty
 
 Each issue says what it needs and when it is done. 🖥 needs the GPU · 👤 waits for the owner.
 
-**1 Tests and gate** · [#180](../../../issues/180) proof owed at the bar · [#403](../../../issues/403) a coverage run that stalled says so
+**1 Tests and gate** · [#180](../../../issues/180) proof owed at the bar
 
-**2 Runtime** · [#195](../../../issues/195) proof of model, infer and encode · [#197](../../../issues/197) the whole gate passes · [#277](../../../issues/277) what the project prepares for the last step on a user's machine 🖥👤 · [#280](../../../issues/280) a remote worker runs every model 🖥 · [#477](../../../issues/477) the boundary to the GPU runtime · [#498](../../../issues/498) the fast route on a Mac · [#501](../../../issues/501) the release avenues 👤 · [#562](../../../issues/562) setup offers the GPU routes that fit · [#732](../../../issues/732) what the rework of the model side left owed · [#741](../../../issues/741) a batch given up is left out and the sync goes on · [#748](../../../issues/748) losses and absences kept in one way · [#749](../../../issues/749) a search does not wait out a load that runs long · [#760](../../../issues/760) a wave of work on eight and more cards
+**2 Runtime** · [#195](../../../issues/195) proof of model, infer and encode · [#197](../../../issues/197) the whole gate passes · [#277](../../../issues/277) what the project prepares for the last step on a user's machine 🖥👤 · [#280](../../../issues/280) a remote worker runs every model 🖥 · [#477](../../../issues/477) the boundary to the GPU runtime · [#498](../../../issues/498) the fast route on a Mac · [#501](../../../issues/501) the release avenues 👤 · [#562](../../../issues/562) setup offers the GPU routes that fit · [#760](../../../issues/760) a wave of work on eight and more cards
 
 **4 A build that finishes** · [#347](../../../issues/347) peak build memory
 
@@ -52,6 +52,6 @@ Each issue says what it needs and when it is done. 🖥 needs the GPU · 👤 wa
 
 **6 Documents** · [#222](../../../issues/222) pages read many side by side 🖥 · [#224](../../../issues/224) scans end to end on the GPU 🖥 · [#282](../../../issues/282) pictures, charts and tables on pages 🖥 · [#283](../../../issues/283) the engine runs the reading model 🖥👤
 
-**8 Hardening** · [#538](../../../issues/538) tests that run for most of their limit · [#599](../../../issues/599) whole crates read before their mutation run · [#730](../../../issues/730) the documentation for a release · [#731](../../../issues/731) everything questioned once · [#742](../../../issues/742) the seal and the app's lock file · [#743](../../../issues/743) the tests read for what they prove · [#744](../../../issues/744) the gate's tests take less time
+**8 Hardening** · [#538](../../../issues/538) tests that run for most of their limit · [#599](../../../issues/599) whole crates read before their mutation run · [#730](../../../issues/730) the documentation for a release · [#731](../../../issues/731) everything questioned once · [#743](../../../issues/743) the tests read for what they prove · [#744](../../../issues/744) the gate's tests take less time
 
 No open issue: 3 Ranking.
