@@ -10,7 +10,7 @@ use sift_store::failure::Failure;
 use sift_store::files::{Files, Space};
 use sift_sync::source::Source;
 use sift_testkit::latch::Latch;
-use sift_testkit::memory::{Memory, date, largest_write};
+use sift_testkit::memory::{Memory, date, largest_write, refuse_a_removal, refuse_a_write};
 use sift_testkit::spaced::Spaced;
 use sift_testkit::tree::Tree;
 use sift_testkit::withheld::Withheld;
@@ -165,6 +165,23 @@ fn a_change_the_files_refuse_fails_once_and_leaves_the_file_as_it_was() -> Teste
     memory.rename(from, to)?;
     assert_eq!(memory.read(to, 0, 4, soon)?, b"kept");
     assert_eq!(memory.faults.changes(), 3);
+    Ok(())
+}
+
+#[test]
+fn a_write_refused_by_its_name_lets_every_other_change_through_and_comes_once() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let memory = Memory::from(clock);
+    let (named, other) = (Path::new("root/pages-1"), Path::new("root/seg-1"));
+    refuse_a_write(&memory.faults, "pages-");
+    refuse_a_removal(&memory.faults, "seg-", Failure::Missing(other.to_owned()));
+    memory.write(other, b"kept")?;
+    let refused = Failure::Refused { path: named.to_owned(), reason: "the fake files refused this write".to_owned() };
+    assert_eq!(memory.create(named).err(), Some(refused));
+    memory.write(named, b"new")?;
+    assert_eq!(memory.remove(other), Err(Failure::Missing(other.to_owned())));
+    memory.remove(other)?;
+    assert_eq!(memory.faults.paths(), [named]);
     Ok(())
 }
 

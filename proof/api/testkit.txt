@@ -276,6 +276,7 @@ crate::memory::fail_a_read fn fail_a_read (faults : & Faults , name : & str , wh
 crate::memory::largest_write fn largest_write (faults : & Faults) -> u64
 crate::memory::refuse_a_read fn refuse_a_read (faults : & Faults , name : & str)
 crate::memory::refuse_a_removal fn refuse_a_removal (faults : & Faults , name : & str , why : Failure)
+crate::memory::refuse_a_write fn refuse_a_write (faults : & Faults , name : & str)
 crate::memory::room fn room (faults : & Faults) -> u64
 crate::memory::set_free fn set_free (faults : & Faults , bytes : u64)
 crate::memory::settle_move fn settle_move (faults : & Faults , from : & Path , to : & Path)

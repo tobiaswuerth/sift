@@ -10,6 +10,7 @@ use sift_core::time::{Clock, Deadline, Moment};
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 
+use crate::refusals::{FileUse, Refusals, refusal};
 use crate::stall::Stall;
 
 struct Trip {
@@ -17,26 +18,10 @@ struct Trip {
     after: u64,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum FileUse {
-    Read,
-    Change,
-}
-
 struct Stalling {
     at: FileUse,
     name: String,
     stall: Arc<Stall>,
-}
-
-struct Refusing {
-    name: String,
-    why: Option<Failure>,
-}
-
-struct Withholding {
-    name: String,
-    why: Failure,
 }
 
 #[derive(Default)]
@@ -53,9 +38,8 @@ struct MemoryState {
     read: u64,
     largest: u64,
     unwinding: Option<Trip>,
-    refusing: Option<Refusing>,
+    refusals: Refusals,
     spoiling: Option<Trip>,
-    keeping: Option<Withholding>,
     stalling: Vec<Stalling>,
 }
 
@@ -127,12 +111,20 @@ pub fn set_free(faults: &Faults, bytes: u64) {
     faults.free.store(bytes, Ordering::Relaxed);
 }
 
+fn refuse(faults: &Faults, at: FileUse, name: &str, why: Option<Failure>) {
+    locked(&faults.state).refusals.note(at, name, why);
+}
+
 pub fn refuse_a_read(faults: &Faults, name: &str) {
-    locked(&faults.state).refusing = Some(Refusing { name: name.to_owned(), why: None });
+    refuse(faults, FileUse::Read, name, None);
+}
+
+pub fn refuse_a_write(faults: &Faults, name: &str) {
+    refuse(faults, FileUse::Change, name, None);
 }
 
 pub fn fail_a_read(faults: &Faults, name: &str, why: Failure) {
-    locked(&faults.state).refusing = Some(Refusing { name: name.to_owned(), why: Some(why) });
+    refuse(faults, FileUse::Read, name, Some(why));
 }
 
 pub fn spoil_openings(faults: &Faults, name: &str, times: u64) {
@@ -140,7 +132,7 @@ pub fn spoil_openings(faults: &Faults, name: &str, times: u64) {
 }
 
 pub fn refuse_a_removal(faults: &Faults, name: &str, why: Failure) {
-    locked(&faults.state).keeping = Some(Withholding { name: name.to_owned(), why });
+    refuse(faults, FileUse::Removal, name, Some(why));
 }
 
 #[must_use]
@@ -253,8 +245,9 @@ fn change<'a>(state: &'a Mutex<MemoryState>, path: &Path) -> Result<MutexGuard<'
     let number = state.changes;
     state.changes = number.saturating_add(1);
     if state.refuse_at.take_if(|at| *at <= number).is_some() {
-        return Err(Failure::Refused { path: path.to_owned(), reason: "the fake files refused this write".to_owned() });
+        return Err(refusal(FileUse::Change, path));
     }
+    state.refusals.check(FileUse::Change, path)?;
     Ok(state)
 }
 
@@ -306,10 +299,7 @@ impl Files for Memory {
         if deadline.passed(self.faults.clock.as_ref()) {
             return Err(Failure::Late(path.to_owned()));
         }
-        if let Some(refusal) = state.refusing.take_if(|refusal| path.to_string_lossy().contains(&refusal.name)) {
-            let reason = "the fake files refused this read".to_owned();
-            return Err(refusal.why.unwrap_or_else(|| Failure::Refused { path: path.to_owned(), reason }));
-        }
+        state.refusals.check(FileUse::Read, path)?;
         state.reads = state.reads.saturating_add(1);
         state.read = state.read.saturating_add(length);
         let spoilt = from == 0 && state.spoils(path);
@@ -370,9 +360,7 @@ impl Files for Memory {
 
     fn remove(&self, path: &Path) -> Result<(), Failure> {
         let mut state = change(&self.faults.state, path)?;
-        if let Some(kept) = state.keeping.take_if(|kept| path.to_string_lossy().contains(kept.name.as_str())) {
-            return Err(kept.why);
-        }
+        state.refusals.check(FileUse::Removal, path)?;
         let before = state.files.len();
         state.files.retain(|held, _| !held.starts_with(path));
         state.changed.retain(|held, _| !held.starts_with(path));

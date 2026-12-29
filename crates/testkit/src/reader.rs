@@ -52,7 +52,7 @@ pub fn view_name(file: &str, view: &PageView) -> String {
 }
 
 pub fn describe_figure(fake: &ReaderFake, name: String, lot: PageLot) {
-    locked(&fake.desk).lots.insert(name, lot);
+    locked(&fake.desk).lay(name, lot);
 }
 
 pub fn pictured(file: &str, number: u32) -> Result<Picture, Damaged> {
@@ -109,12 +109,18 @@ struct Desk {
     asked: Vec<String>,
     begun: BTreeSet<String>,
     open: Vec<OpenPage>,
+    let_go_ahead: BTreeSet<String>,
     most_open: usize,
     answered: usize,
     most_answered: Option<usize>,
 }
 
 impl Desk {
+    fn lay(&mut self, name: String, lot: PageLot) {
+        self.let_go_ahead.remove(&name);
+        self.lots.insert(name, lot);
+    }
+
     fn named(&self, picture: &Picture) -> Option<String> {
         let known = self.lots.keys().chain(self.regions.keys());
         let found = known.into_iter().find(|name| pixels_of(name) == picture.pixels()).cloned();
@@ -158,7 +164,8 @@ impl Desk {
         let given = self.regions.get(&name).cloned();
         let regions = given.unwrap_or_else(|| vec![page_region(picture, self.lot_text(&name))]);
         if regions.iter().any(|region| region.owed.is_some()) {
-            self.open.push(OpenPage { name, freed: Freed::No });
+            let freed = if self.let_go_ahead.remove(&name) { Freed::LetGo } else { Freed::No };
+            self.open.push(OpenPage { name, freed });
             self.most_open = self.most_open.max(self.standing());
         }
         Ok(regions)
@@ -201,7 +208,7 @@ impl ReaderFake {
     }
 
     pub fn page(&self, file: &str, number: u32, lot: PageLot) -> Result<Picture, Damaged> {
-        locked(&self.desk).lots.insert(page_name(file, number), lot);
+        locked(&self.desk).lay(page_name(file, number), lot);
         pictured(file, number)
     }
 
@@ -218,6 +225,9 @@ impl ReaderFake {
         let mut desk = locked(&self.desk);
         for page in desk.open.iter_mut().filter(|page| page.name == name && page.freed == Freed::No) {
             page.freed = Freed::LetGo;
+        }
+        if desk.open.iter().all(|page| page.name != name) {
+            desk.let_go_ahead.insert(name);
         }
         drop(desk);
         self.changed.notify_all();
