@@ -1,6 +1,7 @@
 use std::ops::Range;
 
-use sift_search::answer::{Answer, Learned, Refusal, Request};
+use sift_search::answer::{Answer, Learned, Request};
+use sift_search::refusal::Refusal;
 use sift_search::search;
 use sift_testkit::kit::Kit;
 

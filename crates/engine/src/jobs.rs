@@ -1,159 +1,38 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use sift_convert::Converter;
+use sift_core::hash::ContentHash;
 use sift_core::held::{awaited, locked};
 use sift_core::passages::Policy;
-use sift_core::time::{Clock, Moment, millis};
+use sift_core::time::Clock;
 use sift_encode::Encoder;
-use sift_sched::chain::StageReport;
-use sift_sched::pool::{Pool, unbroken};
-use sift_store::failure::Failure;
+use sift_index::collection::Collection;
+use sift_sched::pool::unbroken;
 use sift_sync::folder::Folder;
+use sift_sync::lent::Lent;
 use sift_sync::merge::merges;
-use sift_sync::{AgentLosses, Heard, Plan, ROOMS, Report, SEGMENT_BYTES, watched};
+use sift_sync::report::RecallCause;
+use sift_sync::{Plan, ROOMS, ReaderGiven, ReadingModels, SEGMENT_BYTES, watched};
 
-use crate::call::Wait;
+use crate::call::Syncing;
 use crate::fault::Fault;
-use crate::handover::{Progress, RoundEnd, RoundEnds, completed, count, further};
-use crate::lending::{Borrower, Lender, YIELDED, lent};
-use crate::local::Local;
-use crate::reply::{STOPPED_SYNC, SyncPhase, Synced};
+use crate::job::{
+    Follower, LossesHeld, Order, Progress, RoundPlan, Started, SyncJob, answer, cuts_a_sync, cuts_pages, end, go_on,
+    hear, losses, phase, progress, refuse_next, unwritten,
+};
+use crate::lending::{ENCODING, Unlent, WantedBack, encoder_lent};
+use crate::models::PagesHindered;
+use crate::reading::{ReadingStage, page_readers};
+use crate::reply::{LeftUndone, STOPPED_SYNC, SyncPhase, Synced};
 use crate::starter::Starter;
+
 const SEGMENT_ROWS: usize = 1 << 15;
 const EVERY: Duration = Duration::from_secs(2);
+const THREADS_END: Duration = Duration::from_millis(500);
 
-struct SyncBorrower {
-    jobs: Arc<Jobs>,
-    name: String,
-}
-
-impl Borrower for SyncBorrower {
-    fn overtaken(&self) -> Option<&'static str> {
-        if self.jobs.stopped() {
-            return Some(STOPPED_SYNC);
-        }
-        self.jobs.asked_again(&self.name).then_some(YIELDED)
-    }
-}
-
-#[derive(Clone)]
-struct SyncJob {
-    round: u64,
-    again: Option<Order>,
-    started: Moment,
-    synced: Synced,
-    words: bool,
-    passes_on: bool,
-    endings: RoundEnds,
-    stages: Vec<StageReport>,
-    losses: Option<AgentLosses>,
-}
-
-impl SyncJob {
-    fn first(name: &str, started: Moment) -> Self {
-        let synced = Synced::queued(name);
-        let (passes_on, endings, stages) = (false, RoundEnds::default(), Vec::new());
-        Self { round: 1, again: None, started, synced, words: false, passes_on, endings, stages, losses: None }
-    }
-
-    fn next(&self, now: Moment) -> Self {
-        let mut endings = self.endings.clone();
-        if self.passes_on {
-            endings.note(self.round, RoundEnd::PassedOn(self.running(now)));
-        }
-        Self { round: self.round.saturating_add(1), endings, ..Self::first(&self.synced.name, now) }
-    }
-
-    fn running(&self, now: Moment) -> Synced {
-        Synced { elapsed_ms: millis(now.since(self.started)), ..self.synced.clone() }
-    }
-
-    fn settle(&mut self, now: Moment) {
-        let synced = Synced { phase: SyncPhase::Done, ..self.running(now) };
-        self.endings.note(self.round, RoundEnd::Settled(synced));
-    }
-
-    fn break_off(&mut self, reason: String, now: Moment) {
-        (self.synced.fault, self.passes_on) = (Some(further(self.synced.fault.take(), reason)), false);
-        self.settle(now);
-    }
-
-    fn note_failure(&mut self, step: &str, failure: &Failure) {
-        let fault = format!("{step}: {failure}");
-        self.endings.blame(self.round, fault.clone());
-        self.synced.fault = Some(further(self.synced.fault.take(), fault));
-    }
-
-    fn runs(&self) -> bool {
-        self.synced.phase != SyncPhase::Done
-    }
-
-    fn behind(&self, round: u64, wait: Wait) -> bool {
-        (self.round < round && wait != Wait::Nothing)
-            || (self.round == round
-                && match wait {
-                    Wait::Nothing => false,
-                    Wait::Words => {
-                        self.synced.phase != SyncPhase::Done && (!self.words || self.synced.phase < SyncPhase::Meaning)
-                    }
-                    Wait::Meaning => self.synced.phase < SyncPhase::Merging,
-                    Wait::Pages => self.runs(),
-                })
-    }
-}
-
-#[derive(Clone)]
-pub(crate) struct Order {
-    pub(crate) name: String,
-    pub(crate) local: Arc<Local>,
-    pub(crate) folder: PathBuf,
-    pub(crate) dimensions: Option<u32>,
-    pub(crate) pool: Arc<Pool>,
-    pub(crate) encoders: Option<Lender<dyn Encoder>>,
-    pub(crate) converter: Arc<dyn Converter>,
-}
-
-pub(crate) struct Started {
-    pub(crate) name: String,
-    pub(crate) round: u64,
-    begun: bool,
-}
-
-struct Follower<'a> {
-    started: &'a Started,
-    wait: Wait,
-    round: u64,
-    done: Option<Synced>,
-    ended: Option<Synced>,
-}
-
-impl Follower<'_> {
-    fn behind(&mut self, job: &SyncJob) -> bool {
-        while let Some(ending) = job.endings.of(self.round) {
-            match (ending, self.wait) {
-                (RoundEnd::PassedOn(given), Wait::Meaning | Wait::Pages) => {
-                    self.done = Some(completed(self.done.take(), given));
-                    self.round = self.round.saturating_add(1);
-                }
-                (RoundEnd::PassedOn(own) | RoundEnd::Settled(own), _) => {
-                    self.ended = Some(own);
-                    break;
-                }
-            }
-        }
-        job.behind(self.round, self.wait)
-    }
-
-    fn told(self, job: &SyncJob, now: Moment) -> Synced {
-        let queued = job.round < self.round;
-        let standing = || if queued { Synced::queued(&self.started.name) } else { job.running(now) };
-        completed(self.done, self.ended.unwrap_or_else(standing))
-    }
-}
+pub(crate) type Hindered<'a> = &'a dyn Fn() -> Option<PagesHindered>;
 
 pub(crate) struct Jobs {
     held: Mutex<BTreeMap<String, SyncJob>>,
@@ -195,9 +74,8 @@ impl Jobs {
         Ok(Started { name, round, begun: true })
     }
 
-    pub(crate) fn synced(&self, started: &[Started], wait: Wait, patience: Duration) -> Vec<Synced> {
-        let following = |one| Follower { started: one, wait, round: one.round, done: None, ended: None };
-        let mut followed: Vec<Follower<'_>> = started.iter().map(following).collect();
+    pub(crate) fn synced(&self, started: &[Started], syncing: &Syncing, hindered: Hindered<'_>) -> Vec<Synced> {
+        let mut followed: Vec<Follower<'_>> = started.iter().map(|one| Follower::of(one, syncing.wait)).collect();
         let pending = |held: &mut BTreeMap<String, SyncJob>| {
             let mut behind = false;
             for one in &mut followed {
@@ -205,16 +83,18 @@ impl Jobs {
             }
             behind && !self.stopped()
         };
-        let held = awaited(&self.changed, locked(&self.held), patience, pending);
-        let now = self.clock.now();
+        let ended = awaited(&self.changed, locked(&self.held), syncing.patience, pending);
+        drop(ended);
+        let hindrance = hindered();
+        let (held, now) = (locked(&self.held), self.clock.now());
         let told = |mut one: Follower<'_>| {
             if !one.started.begun {
                 return Some(Synced::failed(&one.started.name, STOPPED_SYNC));
             }
             let job = held.get(&one.started.name)?;
-            let cut = one.behind(job) && self.stopped();
-            let synced = one.told(job, now);
-            Some(if cut { synced.cut(STOPPED_SYNC) } else { synced })
+            let cut = (one.behind(job) && self.stopped()).then(|| job.cut());
+            let synced = one.told(cut.as_ref().unwrap_or(job), now, hindrance.clone());
+            Some(Synced { fault: cut.map(|_| STOPPED_SYNC.to_owned()).or(synced.fault), ..synced })
         };
         followed.into_iter().filter_map(told).collect()
     }
@@ -229,16 +109,12 @@ impl Jobs {
     }
 
     pub(crate) fn phase(&self, name: &str) -> Option<SyncPhase> {
-        locked(&self.held).get(name).map(|job| job.synced.phase).filter(|phase| *phase != SyncPhase::Done)
+        locked(&self.held).get(name).and_then(phase)
     }
 
-    pub(crate) fn progress(&self, name: &str) -> Progress {
-        let held = locked(&self.held);
-        held.get(name).map_or_else(Progress::default, |job| Progress {
-            stages: job.stages.clone(),
-            last: job.endings.last().cloned(),
-            losses: job.losses.clone().filter(|_| job.runs()),
-        })
+    pub(crate) fn progress(&self, name: &str, hindrance: Option<PagesHindered>) -> Progress {
+        let (held, now) = (locked(&self.held), self.clock.now());
+        held.get(name).map_or_else(Progress::default, |job| progress(job, now, hindrance))
     }
 
     fn asked_again(&self, name: &str) -> bool {
@@ -251,15 +127,35 @@ impl Jobs {
     }
 }
 
-pub(crate) fn unfinished(jobs: &Jobs) -> Vec<String> {
-    let left = |job: &SyncJob| job.runs() || job.synced.stopped();
-    locked(&jobs.held).iter().filter(|(_, job)| left(job)).map(|(name, _)| name.clone()).collect()
+pub(crate) fn losses_now(jobs: &Jobs, name: &str) -> LossesHeld {
+    locked(&jobs.held).get(name).map_or_else(LossesHeld::default, losses)
 }
 
 pub(crate) fn let_go(jobs: &Jobs, patience: Duration) {
     let runs = |held: &mut BTreeMap<String, SyncJob>| held.values().any(SyncJob::runs);
-    let held = awaited(&jobs.changed, locked(&jobs.held), patience, runs);
+    let mut held = awaited(&jobs.changed, locked(&jobs.held), THREADS_END, runs);
+    let mut before = None;
+    while let Some(changes) = changes_beside_unwritten(&held).filter(|changes| before != Some(*changes)) {
+        before = Some(changes);
+        held = awaited(&jobs.changed, held, patience, |held| changes_beside_unwritten(held).is_some());
+    }
     drop(held);
+}
+
+fn changes_beside_unwritten(held: &BTreeMap<String, SyncJob>) -> Option<u64> {
+    held.values().filter_map(unwritten).reduce(u64::saturating_add)
+}
+
+pub(crate) fn cut_off(jobs: &Jobs) -> LeftUndone {
+    let held = locked(&jobs.held);
+    let cut = held.iter().filter(|(_, job)| cuts_a_sync(job));
+    let collections: Vec<String> = cut.map(|(name, _)| name.clone()).collect();
+    match (collections.is_empty(), held.values().any(cuts_pages)) {
+        (true, false) => LeftUndone::Nothing,
+        (true, true) => LeftUndone::Pages,
+        (false, false) => LeftUndone::Sync { collections },
+        (false, true) => LeftUndone::SyncAndPages { collections },
+    }
 }
 
 fn run_rounds(jobs: &Arc<Jobs>, first: Order) {
@@ -271,18 +167,21 @@ fn run_rounds(jobs: &Arc<Jobs>, first: Order) {
     }
 }
 
+fn unfit(reader: &ReaderGiven) -> Option<String> {
+    if let ReaderGiven::Unfit { why } = reader { Some(why.clone()) } else { None }
+}
+
+const fn identity(reader: &ReaderGiven) -> Option<ContentHash> {
+    if let ReaderGiven::Ready(ReadingModels { identity, .. }) = reader { Some(*identity) } else { None }
+}
+
 fn followed(jobs: &Jobs, name: &str) -> Option<Order> {
     let mut held = locked(&jobs.held);
     let job = held.get_mut(name)?;
-    let mut next = job.again.take();
-    if jobs.stopped() && next.take().is_some() {
-        job.synced.fault = Some(STOPPED_SYNC.to_owned());
+    if jobs.stopped() {
+        refuse_next(job);
     }
-    if next.is_some() {
-        *job = job.next(jobs.clock.now());
-    } else {
-        job.synced.phase = SyncPhase::Done;
-    }
+    let next = go_on(job, jobs.clock.now());
     drop(held);
     jobs.changed.notify_all();
     next
@@ -305,92 +204,68 @@ impl SyncRound<'_> {
         }
     }
 
-    fn sync(&self) {
+    fn wanted_back(&self, yielded: &Arc<AtomicBool>) -> WantedBack {
+        let (jobs, name) = (Arc::clone(self.jobs), self.order.name.clone());
+        let yielded = Arc::clone(yielded);
+        Box::new(move || {
+            let again = jobs.asked_again(&name);
+            yielded.fetch_or(again, Ordering::SeqCst);
+            if again { Some(RecallCause::Yielded) } else { jobs.stopped().then_some(RecallCause::Stopped) }
+        })
+    }
+
+    fn plan(&self, encoder: Option<Lent<dyn Encoder>>, yielded: &Arc<AtomicBool>) -> Plan {
+        let wanted_back = self.wanted_back(yielded);
         let order = &self.order;
-        let borrowed = order.encoders.clone().map(|lender| {
-            let borrower = SyncBorrower { jobs: Arc::clone(self.jobs), name: order.name.clone() };
-            lent(lender, Box::new(borrower))
-        });
-        let (promised, unlent) = match borrowed {
-            Some(Ok(lent)) => (Some(lent), None),
-            Some(Err(why)) => (None, Some(format!("meaning: {why}"))),
-            None => (None, None),
-        };
-        let source = order.folder.to_string_lossy().into_owned();
-        let plan = Plan {
+        Plan {
             policy: Policy::STANDARD,
             segment_rows: SEGMENT_ROWS,
             segment_bytes: SEGMENT_BYTES,
             every: EVERY,
             rooms: ROOMS,
-            source,
+            source: order.folder.to_string_lossy().into_owned(),
             converter: Some(Arc::clone(&order.converter)),
-            encoder: promised,
+            encoder,
             dimensions: order.dimensions,
+            readers: order.readers.as_ref().and_then(|readers| page_readers(readers, wanted_back)),
+        }
+    }
+
+    fn encoder(&self, yielded: &Arc<AtomicBool>) -> Option<Result<Lent<dyn Encoder>, Unlent>> {
+        let lender = self.order.encoders.clone()?;
+        Some(encoder_lent(lender, self.wanted_back(yielded)))
+    }
+
+    fn sync(&self) {
+        let (order, yielded) = (&self.order, Arc::default());
+        let (promised, unlent) = match self.encoder(&yielded) {
+            Some(Ok(lent)) => (Some(lent), None),
+            Some(Err(unlent)) => (None, Some(ENCODING.said(&unlent.cause()))),
+            None => (None, None),
         };
-        let folder = Folder::new(order.folder.clone());
-        let ended = watched(&order.pool, &order.local.collection, Arc::new(folder), plan, &|heard| self.hear(heard));
-        let failed = ended.is_err();
-        self.update(|job| {
-            match ended {
-                Ok(report) => apply(job, &report),
-                Err(failure) => job.synced.fault = Some(failure.to_string()),
-            }
-            if let Some(why) = unlent {
-                job.synced.fault = Some(further(job.synced.fault.take(), why));
-            }
+        let plan = self.plan(promised, &yielded);
+        let unfit = plan.readers.as_ref().and_then(|readers| unfit(&readers.reading));
+        let by = plan.readers.as_ref().and_then(|readers| identity(&readers.reading));
+        let stage = if plan.readers.is_some() { ReadingStage::Underway } else { ReadingStage::Unset };
+        let local = Arc::clone(&order.local);
+        let round = RoundPlan { encodes: order.encoders.is_some(), unlent, unfit, by, yielded, stage, local };
+        let (folder, collection) = (Folder::new(order.folder.clone()), &order.local.collection);
+        let ended = watched(&order.pool, collection, Arc::new(folder), plan, &|heard| {
+            self.update(|job| hear(job, heard, &round));
         });
-        self.answer();
+        let failed = ended.is_err();
+        self.update(|job| end(job, ended, &round));
+        let now = self.jobs.clock.now();
+        self.update(|job| answer(job, now));
         let rests = failed || self.jobs.stopped();
-        let (step, merged) = if rests { ("clearing", Ok(0)) } else { ("merging", merges(&order.local.collection)) };
-        let cleared = order.local.collection.files().clear();
+        self.tidy((!rests).then_some(collection));
+    }
+
+    fn tidy(&self, merged: Option<&Arc<Collection>>) {
+        let (step, merged) = merged.map_or(("clearing", Ok(0)), |collection| ("merging", merges(collection)));
+        let cleared = self.order.local.collection.files().clear();
         if let Err(failure) = merged.and(cleared) {
             self.update(|job| job.note_failure(step, &failure));
-        }
-    }
-
-    fn hear(&self, heard: Heard) {
-        match heard {
-            Heard::Words(report) => self.update(|job| {
-                count(&mut job.synced, &report);
-                job.stages.clone_from(&report.stages);
-                job.words = true;
-                if self.order.encoders.is_some() {
-                    job.synced.phase = SyncPhase::Meaning;
-                }
-            }),
-            Heard::Stages(stages) => self.update(|job| job.stages.clone_from(&stages)),
-            Heard::Losses(losses) => self.update(|job| job.losses.clone_from(&losses)),
-        }
-    }
-
-    fn answer(&self) {
-        let now = self.jobs.clock.now();
-        self.update(|job| {
-            if !job.passes_on {
-                job.synced.phase = SyncPhase::Merging;
-                job.settle(now);
-            }
-        });
-    }
-}
-
-fn apply(job: &mut SyncJob, report: &Report) {
-    count(&mut job.synced, report);
-    job.losses = None;
-    job.synced.encoded = report.encoded;
-    job.synced.restarts = report.restarts;
-    job.synced.retaken = report.retaken;
-    job.synced.numberless = report.numberless;
-    job.synced.numberless_files.clone_from(&report.numberless_files);
-    job.stages.clone_from(&report.stages);
-    if let Some(waiting) = &report.waiting {
-        job.synced.note = Some(further(job.synced.note.take(), waiting.to_string()));
-    }
-    if let Some(why) = report.meaning.as_ref().map(ToString::to_string) {
-        job.passes_on = why.ends_with(YIELDED);
-        if !job.passes_on {
-            job.synced.fault = Some(if why == STOPPED_SYNC { why } else { format!("meaning: {why}") });
         }
     }
 }

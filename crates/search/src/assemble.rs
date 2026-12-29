@@ -8,11 +8,12 @@ use sift_core::query::Query;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::answer::{Answer, Form, Hit, Request, total};
+use crate::answer::{Answer, Form, Hit, Request, VersionShown, total};
 use crate::around::focused;
 use crate::asked::{Asked, Pinned};
 use crate::fields::chosen;
 use crate::spans::{Focus, Matched, Turned};
+use crate::versions::version_shown;
 
 const MOST_COPIES: usize = 10;
 const UNCUT_REACH: usize = 500;
@@ -20,6 +21,7 @@ const UNCUT_REACH: usize = 500;
 struct Pointed<'a> {
     at: String,
     copies: Vec<String>,
+    version: VersionShown,
     held: &'a Pinned,
 }
 
@@ -117,6 +119,7 @@ fn shown(filling: &Assembling<'_>, turned: &Turned<'_>, place: Pointed<'_>, glim
         phrasings: turned.phrasings.clone(),
         fields: glimpse.fields,
         marked: turned.span.marked,
+        version: place.version,
         cut: false,
         focus: None,
     };
@@ -157,5 +160,7 @@ fn pointer<'a>(asked: &'a Asked<'_>, turned: &Turned<'_>) -> Result<Option<Point
     let Some((first, copies)) = paths.split_first() else { return Ok(None) };
     let name = &held.name;
     let at = format!("{name}/{first}:{}-{}", span.first_line, span.last_line);
-    Ok(Some(Pointed { at, copies: copies.iter().map(|path| format!("{name}/{path}")).collect(), held }))
+    let version = version_shown(&held.snapshot, io, &content.hash, paths.iter().map(String::as_str))?;
+    let copies = copies.iter().map(|path| format!("{name}/{path}")).collect();
+    Ok(Some(Pointed { at, copies, version, held }))
 }

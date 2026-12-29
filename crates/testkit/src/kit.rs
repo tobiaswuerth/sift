@@ -9,8 +9,9 @@ use sift_core::time::Clock;
 use sift_encode::Encoder;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
-use sift_search::answer::{Answer, Learned, Lines, Refusal, Request, Scope};
+use sift_search::answer::{Answer, Learned, Lines, Request, Scope};
 use sift_search::read::{Excerpt, View, read};
+use sift_search::refusal::Refusal;
 use sift_search::search;
 use sift_store::clock::SystemClock;
 use sift_store::failure::Failure;
@@ -150,5 +151,6 @@ fn plan_of(kit: &Kit, every: Duration, encoder: Option<Arc<dyn Encoder>>) -> Pla
         converter: kit.converter.clone(),
         encoder: encoder.map(at_hand),
         dimensions: None,
+        readers: None,
     }
 }

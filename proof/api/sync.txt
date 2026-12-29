@@ -1,6 +1,5 @@
-crate use crate :: plan :: { Drawers , OpenDrawer , Plan , ROOMS , ReadingPlan , SEGMENT_BYTES }
-crate use crate :: reading :: PagesErrand
-crate use crate :: report :: { AgentLosses , Heard , LostWork , PagesHeard , PagesReport , Report , Shortfall }
+crate use crate :: plan :: { Drawers , OpenDrawer , PageReaders , Plan , ROOMS , ReaderGiven , ReadingModels , SEGMENT_BYTES }
+crate use crate :: report :: { AgentLosses , EnteredLate , FileNeeding , FilesLeft , Heard , HeldBack , LostWork , NamedFiles , NamedUpTo , PagesAtWork , PagesEntered , ReadingEnd , ReadingTold , ReadingsSoFar , Report , Shortfall , WithoutRoom , }
 crate use crate :: stages :: WORD_STAGES
 crate use crate :: sync :: { sync , watched }
 crate::addresses impl Default for Addresses
@@ -16,11 +15,12 @@ crate::addresses::Owner::numbered fn numbered (file : & str , before : usize) ->
 crate::addresses::Owners type = HashMap < AddressHash , Owner >
 crate::claims mod
 crate::claims::Claimed # [derive (Clone , Debug , PartialEq , Eq)]
-crate::claims::Claimed enum {Never, Pending, Failed (Mishap)}
+crate::claims::Claimed enum {Never, Pending, Failed (Mishap), WithoutRoom (Shortfall)}
 crate::claims::Claims # [derive (Default)]
 crate::claims::Claims struct
 crate::claims::Claims::fail fn fail (& self , content : & ContentHash , mishap : Mishap)
 crate::claims::Claims::held fn held (& self) -> usize
+crate::claims::Claims::lack_room fn lack_room (& self , content : & ContentHash , short : Shortfall)
 crate::claims::Claims::of fn of (& self , content : & ContentHash) -> Claimed
 crate::claims::Claims::release fn release (& self , segments : & [u64]) -> HashSet < ContentHash >
 crate::claims::Claims::seal fn seal (& self , segment : u64 , contents : & [ContentHash])
@@ -66,6 +66,17 @@ crate::folder::Folder::new const fn new (root : PathBuf) -> Self
 crate::folder::Folder::overlaps fn overlaps (root : & Path , own : & Path) -> bool
 crate::folder::Folder::present fn present (root : & std :: path :: Path) -> Result < () , Failure >
 crate::folder::Folder::same fn same (one : & Path , other : & Path) -> bool
+crate::held_counted mod
+crate::held_counted::HeldCounted # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
+crate::held_counted::HeldCounted struct
+crate::held_counted::HeldCounted.held field HeldBack
+crate::held_counted::HeldCounted.whole field bool
+crate::held_counted::HoldsCounting # [derive (Clone , Copy , Debug)]
+crate::held_counted::HoldsCounting struct
+crate::held_counted::HoldsCounting.by field Option < ReadBy >
+crate::held_counted::HoldsCounting.drawing field u64
+crate::held_counted::HoldsCounting.until field Option < Deadline >
+crate::held_counted::held_counted fn held_counted (collection : & Collection , asked : & HoldsCounting) -> Result < HeldCounted , Failure >
 crate::lent impl < M : ? Sized > Clone for Lent < M >
 crate::lent mod
 crate::lent::Lent impl < M : ? Sized >
@@ -74,7 +85,9 @@ crate::lent::Lent.model field Arc < M >
 crate::lent::Lent.recall field Arc < Recall >
 crate::lent::Lent::kept fn kept (model : Arc < M >) -> Self
 crate::lent::Lent::recalled fn recalled (& self) -> Option < String >
+crate::lent::ReadingRecall type = dyn Fn () -> Option < RecallCause > + Send + Sync
 crate::lent::Recall type = dyn Fn () -> Option < String > + Send + Sync
+crate::lent::never fn never < T : 'static > () -> Arc < dyn Fn () -> Option < T > + Send + Sync >
 crate::marks mod
 crate::marks::Marks struct
 crate::marks::Marks::bytes fn bytes (& self) -> usize
@@ -120,8 +133,13 @@ crate::plan::Drawers # [derive (Clone)]
 crate::plan::Drawers struct
 crate::plan::Drawers.count field usize
 crate::plan::Drawers.open field Arc < OpenDrawer >
-crate::plan::Drawers.version field u64
 crate::plan::OpenDrawer type = dyn Fn () -> Result < Box < dyn PageDrawer > , ConvertFault > + Send + Sync
+crate::plan::PageReaders # [derive (Clone)]
+crate::plan::PageReaders struct
+crate::plan::PageReaders.drawers field Drawers
+crate::plan::PageReaders.longest field u16
+crate::plan::PageReaders.reading field ReaderGiven
+crate::plan::PageReaders.recall field Arc < ReadingRecall >
 crate::plan::Plan # [derive (Clone)]
 crate::plan::Plan struct
 crate::plan::Plan.converter field Option < Arc < dyn Converter > >
@@ -129,25 +147,19 @@ crate::plan::Plan.dimensions field Option < u32 >
 crate::plan::Plan.encoder field Option < Lent < dyn Encoder > >
 crate::plan::Plan.every field Duration
 crate::plan::Plan.policy field Policy
+crate::plan::Plan.readers field Option < PageReaders >
 crate::plan::Plan.rooms field [u64 ; WORD_COUNT]
 crate::plan::Plan.segment_bytes field u64
 crate::plan::Plan.segment_rows field usize
 crate::plan::Plan.source field String
 crate::plan::ROOMS const [u64 ; WORD_COUNT]
-crate::plan::ReadingPlan # [derive (Clone)]
-crate::plan::ReadingPlan struct
-crate::plan::ReadingPlan.drawers field Drawers
-crate::plan::ReadingPlan.longest field u16
-crate::plan::ReadingPlan.looker field Arc < PageLooker >
-crate::plan::ReadingPlan.model field ContentHash
-crate::plan::ReadingPlan.recall field Arc < Recall >
+crate::plan::ReaderGiven # [derive (Clone)]
+crate::plan::ReaderGiven enum {Ready (ReadingModels), Unfit { why : String }}
+crate::plan::ReadingModels # [derive (Clone)]
+crate::plan::ReadingModels struct
+crate::plan::ReadingModels.identity field ContentHash
+crate::plan::ReadingModels.models field Arc < PageModels >
 crate::plan::SEGMENT_BYTES const u64
-crate::reading::PagesErrand struct < 'a >
-crate::reading::PagesErrand.collection field & 'a Collection
-crate::reading::PagesErrand.hear field & 'a (dyn Fn (PagesHeard) + Sync)
-crate::reading::PagesErrand.plan field & 'a ReadingPlan
-crate::reading::PagesErrand.source field & 'a dyn Source
-crate::reading::PagesErrand::read fn read (& self) -> Result < PagesReport , Failure >
 crate::records impl fmt :: Display for Unread
 crate::records mod
 crate::records::Record struct
@@ -160,6 +172,7 @@ crate::records::Record.title field String
 crate::records::Unread # [derive (Debug , PartialEq , Eq)]
 crate::records::Unread enum {NotJson (String), NotObject, NoText}
 crate::records::record fn record (line : & [u8] , number : u64) -> Result < Record , Unread >
+crate::report impl < T > Default for NamedUpTo < T >
 crate::report impl std :: fmt :: Display for Shortfall
 crate::report mod
 crate::report::AgentLosses # [derive (Clone , Debug , PartialEq , Eq)]
@@ -171,8 +184,22 @@ crate::report::Dropped # [derive (Clone , Debug , PartialEq , Eq , PartialOrd , 
 crate::report::Dropped struct
 crate::report::Dropped.field field String
 crate::report::Dropped.path field String
+crate::report::EnteredLate # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
+crate::report::EnteredLate struct
+crate::report::EnteredLate.added field u64
+crate::report::EnteredLate.changed field u64
+crate::report::EnteredLate.passages field u64
+crate::report::FileNeeding # [derive (Clone , Debug , PartialEq , Eq , PartialOrd , Ord)]
+crate::report::FileNeeding struct
+crate::report::FileNeeding.needed field u64
+crate::report::FileNeeding.path field String
+crate::report::FilesLeft type = NamedUpTo < Skipped >
 crate::report::Heard # [derive (Clone , Debug , PartialEq , Eq)]
-crate::report::Heard enum {Words (Box < Report >), Stages (Vec < StageReport >), Losses (Option < AgentLosses >)}
+crate::report::Heard enum {Words (Box < Report >), AllButPages (Box < Report >), Stages (Vec < StageReport >), Losses (Option < AgentLosses >), Pages (PagesAtWork), PageLosses (Option < AgentLosses >), LinkLost, Readings (ReadingsSoFar)}
+crate::report::HeldBack # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
+crate::report::HeldBack struct
+crate::report::HeldBack.documents field u64
+crate::report::HeldBack.pages_left field u64
 crate::report::LongFile # [derive (Clone , Debug , PartialEq , Eq , PartialOrd , Ord)]
 crate::report::LongFile struct
 crate::report::LongFile.path field String
@@ -184,20 +211,35 @@ crate::report::Loss.reason field String
 crate::report::LostWork # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::report::LostWork enum {Passages, Page}
 crate::report::MOST_NAMED const usize
-crate::report::PagesHeard # [derive (Clone , Debug , Default , PartialEq , Eq)]
-crate::report::PagesHeard struct
-crate::report::PagesHeard.at_work field u64
-crate::report::PagesHeard.losses field Option < AgentLosses >
-crate::report::PagesHeard.read field u64
-crate::report::PagesHeard.restarts field u64
-crate::report::PagesReport # [derive (Clone , Debug , Default , PartialEq , Eq)]
-crate::report::PagesReport struct
-crate::report::PagesReport.cut field u64
-crate::report::PagesReport.ended field Option < String >
-crate::report::PagesReport.left field Option < String >
-crate::report::PagesReport.read field u64
-crate::report::PagesReport.refused field u64
-crate::report::PagesReport.restarts field u64
+crate::report::NamedFiles type = NamedUpTo < String >
+crate::report::NamedUpTo # [derive (Clone , Debug , PartialEq , Eq)]
+crate::report::NamedUpTo struct < T >
+crate::report::NamedUpTo.count field u64
+crate::report::NamedUpTo.named field BTreeSet < T >
+crate::report::PagesAtWork # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
+crate::report::PagesAtWork struct
+crate::report::PagesAtWork.finished field u64
+crate::report::PagesAtWork.held field HeldBack
+crate::report::PagesEntered # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
+crate::report::PagesEntered struct
+crate::report::PagesEntered.cut field u64
+crate::report::PagesEntered.read field u64
+crate::report::PagesEntered.refused field u64
+crate::report::ReadingEnd # [derive (Clone , Debug , PartialEq , Eq)]
+crate::report::ReadingEnd enum {Recalled (RecallCause), Failed (String)}
+crate::report::ReadingTold # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::report::ReadingTold struct
+crate::report::ReadingTold.at_most field bool
+crate::report::ReadingTold.ended field Option < ReadingEnd >
+crate::report::ReadingTold.entered field PagesEntered
+crate::report::ReadingTold.held field HeldBack
+crate::report::ReadingTold.left field FilesLeft
+crate::report::ReadingTold.lost_readings field NamedFiles
+crate::report::ReadingTold.without_room field Option < WithoutRoom >
+crate::report::ReadingsSoFar # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::report::ReadingsSoFar enum {Unwritten, InTheStore}
+crate::report::RecallCause # [derive (Clone , Debug , PartialEq , Eq)]
+crate::report::RecallCause enum {ModelTakenOut, ModelReplaced, AgentTakenOut, AgentReplaced, OtherModelChanged, Unlent (String), Yielded, Stopped}
 crate::report::Report # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::report::Report struct
 crate::report::Report.added field u64
@@ -206,6 +248,7 @@ crate::report::Report.dropped field u64
 crate::report::Report.dropped_fields field Vec < Dropped >
 crate::report::Report.elapsed field Duration
 crate::report::Report.encoded field u64
+crate::report::Report.entered_late field EnteredLate
 crate::report::Report.failed field Vec < Skipped >
 crate::report::Report.failures field u64
 crate::report::Report.long_files field Vec < LongFile >
@@ -215,6 +258,7 @@ crate::report::Report.meaning field Option < String >
 crate::report::Report.numberless field u64
 crate::report::Report.numberless_files field Vec < Skipped >
 crate::report::Report.passages field u64
+crate::report::Report.reading field ReadingTold
 crate::report::Report.removed field u64
 crate::report::Report.restarts field u64
 crate::report::Report.retaken field u64
@@ -231,6 +275,11 @@ crate::report::Skipped # [derive (Clone , Debug , PartialEq , Eq , PartialOrd , 
 crate::report::Skipped struct
 crate::report::Skipped.path field String
 crate::report::Skipped.reason field String
+crate::report::WithoutRoom # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::report::WithoutRoom struct
+crate::report::WithoutRoom.count field u64
+crate::report::WithoutRoom.free field u64
+crate::report::WithoutRoom.named field BTreeSet < FileNeeding >
 crate::source mod
 crate::source::Extract # [derive (Clone , Debug , PartialEq , Eq)]
 crate::source::Extract struct

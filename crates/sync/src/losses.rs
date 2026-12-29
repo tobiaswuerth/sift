@@ -1,14 +1,36 @@
-use std::collections::BTreeMap;
-
-use sift_encode::LinkLost;
-use sift_store::records::PageKey;
+use sift_encode::WorkerFault;
 
 use crate::report::{AgentLosses, Heard};
 
 const SEVERAL: u32 = 2;
+pub(crate) const MOST_RUNS: u32 = 3;
 
 pub(crate) fn several(agent: &str, times: u32) -> Option<AgentLosses> {
     (times >= SEVERAL).then(|| AgentLosses { agent: agent.to_owned(), times })
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct WorkRuns {
+    ended: u32,
+    lost: u32,
+}
+
+impl WorkRuns {
+    pub(crate) const fn after(self, fault: &WorkerFault) -> Self {
+        if matches!(fault, WorkerFault::Lost(_)) {
+            Self { lost: self.lost.saturating_add(1), ..self }
+        } else {
+            Self { ended: self.ended.saturating_add(1), ..self }
+        }
+    }
+
+    pub(crate) const fn lost(self) -> u32 {
+        self.lost
+    }
+
+    pub(crate) const fn left(self) -> u32 {
+        MOST_RUNS.saturating_sub(if self.ended > self.lost { self.ended } else { self.lost })
+    }
 }
 
 #[derive(Default)]
@@ -22,54 +44,10 @@ impl LossesTold {
         self.now = now;
     }
 
-    pub(crate) fn fresh(&mut self) -> Option<Heard> {
-        if self.now == self.told {
-            return None;
-        }
-        self.told.clone_from(&self.now);
-        Some(Heard::Losses(self.now.clone()))
-    }
-}
-
-#[derive(Default)]
-pub(crate) struct PageLosses {
-    last: Option<LinkLost>,
-    pages: BTreeMap<PageKey, u32>,
-    witness: u32,
-    eased: bool,
-}
-
-impl PageLosses {
-    pub(crate) fn part(&mut self, lost: &LinkLost) -> bool {
-        let fresh = self.last.as_ref() != Some(lost);
-        self.last = Some(lost.clone());
-        fresh
-    }
-
-    pub(crate) fn hold(&mut self, page: PageKey, times: u32) {
-        self.pages.insert(page, times);
-    }
-
-    pub(crate) fn answer(&mut self, pages: impl Iterator<Item = PageKey>) {
-        for page in pages {
-            self.eased |= self.pages.remove(&page).is_some();
-        }
-    }
-
-    pub(crate) const fn lose_witness(&mut self) -> u32 {
-        self.witness = self.witness.saturating_add(1);
-        self.witness
-    }
-
-    pub(crate) const fn answer_witness(&mut self) {
-        self.eased |= std::mem::replace(&mut self.witness, 0) > 0;
-    }
-
-    pub(crate) const fn eased(&mut self) -> bool {
-        std::mem::replace(&mut self.eased, false)
-    }
-
-    pub(crate) fn held(&self) -> Option<AgentLosses> {
-        several(&self.last.as_ref()?.agent, self.pages.values().copied().fold(self.witness, u32::max))
+    pub(crate) fn fresh(&mut self, over: fn(Option<AgentLosses>) -> Heard) -> Option<Heard> {
+        (self.now != self.told).then(|| {
+            self.told.clone_from(&self.now);
+            over(self.now.clone())
+        })
     }
 }

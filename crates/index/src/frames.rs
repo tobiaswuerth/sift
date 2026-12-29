@@ -1,7 +1,7 @@
 use mzstd::decompressor::{FrameHeaderInfo, FrameKind};
 use mzstd::{Compressor, DecodeLimits, DecoderConfig, Decompressor, EncoderConfig, FrameFormat, FrameMode, Level};
 use sift_core::num::wide;
-use sift_core::wire::Damaged;
+use sift_core::wire::{Damaged, Reader, Writer};
 use sift_store::failure::Failure;
 
 pub const MOST_FRAME: u64 = 1 << 27;
@@ -47,4 +47,17 @@ fn broken<T>(_fault: T) -> Damaged {
 
 fn refused<T>(_fault: T) -> Failure {
     Failure::Refused { path: std::path::PathBuf::new(), reason: COMPRESSION.to_owned() }
+}
+
+pub fn sealed(raw: &[u8]) -> Result<Vec<u8>, Failure> {
+    let mut writer = Writer::default();
+    writer.number(wide(raw.len()));
+    writer.raw(&squeezed(raw)?);
+    Ok(writer.finish())
+}
+
+pub fn unsealed(packed: &[u8], most: u64) -> Result<Vec<u8>, Damaged> {
+    let mut reader = Reader::new(packed);
+    let length = reader.number()?;
+    if length > most { Err(Damaged) } else { restored(reader.rest(), length) }
 }

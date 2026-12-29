@@ -18,7 +18,7 @@ use sift_store::files::Io;
 use crate::control::{CallCut, Judged, Unasked, control, vouched};
 use crate::deposit::{JudgedRows, deposit, leave_out, take_over};
 use crate::losses::several;
-use crate::pass::{Pass, Stopped, count_restart, finished, heed_recall, kept_width};
+use crate::pass::{Pass, Stopped, count_restart, donors, finished, heed_recall, kept_width};
 use crate::plan::WORD_COUNT;
 use crate::report::AgentLosses;
 use crate::work::{Chunk, Work};
@@ -70,11 +70,11 @@ struct Unencoded {
 }
 
 fn unencoded(run: &Pass, work: &Chunk) -> Result<Unencoded, Failure> {
-    let io = run.collection.bulk();
+    let (io, donors) = (run.collection.bulk(), donors(run));
     let (mut rows, mut places) = (Vec::new(), Vec::new());
     let end = work.first.saturating_add(work.count);
     for (row, keyed) in (work.first..).zip(work.segment.rows.keyed(io, work.first..end)?) {
-        if let Some(codes) = kept(&Donated { donors: &run.donors, io }, &keyed.key)? {
+        if let Some(codes) = kept(&Donated { donors: &donors, io }, &keyed.key)? {
             if blank(&codes) {
                 take_over(run, &work.segment, row)?;
             }
@@ -259,7 +259,7 @@ impl Flights<'_> {
                 self.flight.push_back(InFlight { partway, out, cut: call.cut });
                 true
             }
-            Err(WorkerFault::Crowded | WorkerFault::NotNow(_)) => {
+            Err(fault) if fault.is_put_off() => {
                 if self.flight.is_empty() {
                     nap(FLIGHT_LOOK);
                 }

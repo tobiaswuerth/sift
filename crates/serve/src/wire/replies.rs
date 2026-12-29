@@ -5,21 +5,22 @@ use serde_json::{Map, Value, json};
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{
-    Described, Detail, Documents, Field, Missed, ModelStatus, Models, PageCount, Reply, Status, TextlessDocument,
-    UnreadDocument, WithoutVector,
+    Described, Detail, Field, ModelStatus, Models, PageCount, Reply, Status, TextlessDocument, UnreadDocument,
+    WithoutVector,
 };
-use sift_search::answer::{Answer, Hit, Lines, Missing, STEPS, Timed};
+use sift_search::answer::{Answer, Hit, Missing, STEPS, Timed};
 
 use crate::wire::bodies::{
-    AnswerBody, CollectionBody, CollectionsBody, DetailBody, DocumentsBody, ErrorBody, FieldBody, HitBody, LinesBody,
-    LoadedBody, OmittedBody, PageCountBody, StatusBody, StoppingBody, SyncedBody, TextlessDocumentBody, UnreadBody,
-    UnreadDocumentBody, fielded, unfielded,
+    AnswerBody, CollectionBody, CollectionsBody, DetailBody, ErrorBody, FieldBody, HitBody, LoadedBody, OmittedBody,
+    PageCountBody, StatusBody, StoppingBody, SyncedBody, TextlessDocumentBody, UnreadDocumentBody, fielded, unfielded,
 };
 use crate::wire::certificates::{vouched, vouching};
 use crate::wire::devices::{agent, agent_body};
+use crate::wire::documents::{documents, newer, read, version};
 use crate::wire::paging::{pages, pages_body};
 use crate::wire::phases::{phase, said};
-use crate::wire::reports::{reported, skipped_bodies, skipped_entries, stage, staged, synced, tenths};
+use crate::wire::reports::{reported, stage, staged, synced, tenths};
+use crate::wire::skips::{skipped_bodies, skipped_entries};
 
 const MOST_REASON: usize = 1_000;
 const MOST_PAGE: usize = 200;
@@ -39,6 +40,7 @@ fn answered(answer: &Answer) -> AnswerBody {
         copies: hit.copies.clone(),
         fields: fielded(&hit.fields),
         marked: hit.marked,
+        newer: newer(hit.version),
         cut: hit.cut,
         focus: hit.focus,
         text: hit.text.clone(),
@@ -73,6 +75,7 @@ fn answer(body: AnswerBody) -> Answer {
         text: hit.text,
         copies: hit.copies,
         marked: hit.marked,
+        version: version(hit.newer.as_ref()),
         cut: hit.cut,
         focus: hit.focus,
     };
@@ -85,35 +88,6 @@ fn answer(body: AnswerBody) -> Answer {
         more: omitted.more,
         partial: body.partial,
         steps: timed(&body.took_ms),
-    }
-}
-
-fn read(documents: &Documents) -> DocumentsBody {
-    let lines = |lines: &Lines| LinesBody {
-        at: lines.at.clone(),
-        text: lines.text.clone(),
-        rest: lines.rest.clone(),
-        note: lines.note.clone(),
-        fields: fielded(&lines.fields),
-    };
-    let unread =
-        documents.failed.iter().map(|each| UnreadBody { pointer: each.pointer.clone(), reason: each.reason.clone() });
-    DocumentsBody {
-        documents: documents.read.iter().map(lines).collect(),
-        omitted: documents.left_out.clone(),
-        failed: unread.collect(),
-    }
-}
-
-fn documents(body: DocumentsBody) -> Documents {
-    let lines = |own: LinesBody| {
-        let fields = unfielded(&own.fields);
-        Lines { at: own.at, text: own.text, rest: own.rest, note: own.note, fields }
-    };
-    Documents {
-        read: body.documents.into_iter().map(lines).collect(),
-        left_out: body.omitted,
-        failed: body.failed.into_iter().map(|each| Missed { pointer: each.pointer, reason: each.reason }).collect(),
     }
 }
 

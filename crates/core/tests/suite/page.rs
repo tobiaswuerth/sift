@@ -1,8 +1,8 @@
-use sift_core::page::{DecoderTask, PageArea, PageEnd, PageTask, PageView, ReadingCause};
+use sift_core::page::{DecoderTask, PageArea, PageEnd, PageView, ReadingCause};
 use sift_core::wire::Damaged;
 
 #[test]
-fn a_cause_a_task_and_an_end_are_read_back_from_their_own_byte_and_every_other_byte_is_refused() {
+fn a_cause_and_an_end_are_read_back_from_their_own_byte_and_every_other_byte_is_refused() {
     let causes = [
         ReadingCause::Wordless,
         ReadingCause::Unseen,
@@ -12,15 +12,9 @@ fn a_cause_a_task_and_an_end_are_read_back_from_their_own_byte_and_every_other_b
     ];
     assert_eq!(causes.map(ReadingCause::tag), [0, 1, 2, 3, 4]);
     assert_eq!([0, 1, 2, 3, 4].map(ReadingCause::of), causes.map(Ok));
-    let tasks = [PageTask::Page, PageTask::Figure];
-    assert_eq!(tasks.map(PageTask::tag), [0, 1]);
-    assert_eq!([0, 1].map(PageTask::of), tasks.map(Ok));
     let ends = [PageEnd::Whole, PageEnd::AtBound, PageEnd::InLoop];
     assert_eq!(ends.map(PageEnd::tag), [0, 1, 2]);
     assert_eq!([0, 1, 2].map(PageEnd::of), ends.map(Ok));
-    for byte in 2..=u8::MAX {
-        assert_eq!(PageTask::of(byte), Err(Damaged), "{byte}");
-    }
     for byte in 3..=u8::MAX {
         assert_eq!(PageEnd::of(byte), Err(Damaged), "{byte}");
     }
@@ -52,10 +46,9 @@ fn an_area_widens_up_to_the_edges_of_its_page() {
 }
 
 #[test]
-fn a_whole_page_is_read_as_a_page_and_a_part_of_one_as_a_figure() {
+fn a_whole_page_is_no_part_and_takes_the_whole_area() {
     let whole = PageView::whole(7);
-    assert_eq!((whole.page, whole.part, whole.area, whole.task()), (7, 0, PageArea::WHOLE, PageTask::Page));
-    assert_eq!(PageView { part: 1, ..whole }.task(), PageTask::Figure);
+    assert_eq!((whole.page, whole.part, whole.area), (7, 0, PageArea::WHOLE));
 }
 
 #[test]

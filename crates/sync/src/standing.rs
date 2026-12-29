@@ -2,12 +2,12 @@ use sift_store::catalog::{Entry, Position, Stamp, State, Trial};
 use sift_store::failure::Failure;
 
 use crate::claims::Mishap;
-use crate::run::{Run, anything_met, checked, located};
+use crate::report::Shortfall;
+use crate::run::{Run, anything_met, checked, located, path_held};
 use crate::trials::{raised, stands};
-use crate::within::{RECORD, below, file_of};
+use crate::within::{RECORD, below, file_of, inside_file};
 use crate::work::FetchKind;
 
-pub(crate) const UNSETTLED: Stamp = Stamp { size: u64::MAX, changed: 0 };
 const STAYS: &str = "; what an earlier sync read of it is still found";
 const UNLISTED: &str = "its folder could not be listed, so nothing was changed among its documents";
 const BARED: &str = "its folder holds no file any more, so nothing was changed among its documents";
@@ -36,20 +36,16 @@ pub(crate) fn unchanged(run: &Run, sort: Sort, entry: &Entry) -> Unchanged {
     }
 }
 
-fn inside(path: &str) -> String {
-    format!("{path}#")
-}
-
 fn walk_under(run: &Run, prefix: &str, visit: &mut dyn FnMut(Position) -> bool) {
     let walk = run
-        .before
+        .begun_with()
         .catalog()
         .walk(run.collection.bulk(), prefix, &mut |seen| seen.entry.path.starts_with(prefix) && visit(seen));
     checked(run, walk, ());
 }
 
 fn walk_inside(run: &Run, path: &str, visit: &mut dyn FnMut(Position) -> bool) {
-    walk_under(run, &inside(path), &mut |seen| file_of(&seen.entry) != path || visit(seen));
+    walk_under(run, &inside_file(path), &mut |seen| file_of(&seen.entry) != path || visit(seen));
 }
 
 fn within(run: &Run, path: &str) -> Unchanged {
@@ -83,7 +79,7 @@ pub(crate) struct Settled {
 
 pub(crate) fn settled(run: &Run, file: Entry, trial: Option<Trial>) -> Settled {
     let Some(lacking) = run.gaps.take(&file.path) else { return Settled { file, refused: None } };
-    let path = inside(&file.path);
+    let path = inside_file(&file.path);
     if let Some(known) = located(run, &path) {
         run.mark(&known);
     }
@@ -95,7 +91,7 @@ pub(crate) fn settled(run: &Run, file: Entry, trial: Option<Trial>) -> Settled {
 }
 
 pub(crate) fn unsettled(file: Entry) -> Entry {
-    Entry { state: file.state.stamped(UNSETTLED), ..file }
+    Entry { state: file.state.stamped(Stamp::UNSETTLED), ..file }
 }
 
 pub(crate) fn spared(run: &Run, target: &FetchKind, path: &str) -> bool {
@@ -107,16 +103,24 @@ pub(crate) fn cut_off(run: &Run, target: &FetchKind, path: &str) -> bool {
 }
 
 fn refusal(run: &Run, path: &str) -> Option<Trial> {
-    let State::Failed { trial, .. } = located(run, &inside(path))?.entry.state else { return None };
+    let State::Failed { trial, .. } = located(run, &inside_file(path))?.entry.state else { return None };
     trial
+}
+
+pub(crate) fn leave_unheld(run: &Run, path: &str, short: &Shortfall) {
+    run.spared.keep_under(&inside_file(path));
+    run.reading.iter().for_each(|reading| reading.lack_room(path.to_owned(), short));
 }
 
 pub(crate) fn failed(run: &Run, path: String, stamp: Stamp, mishap: Mishap) -> Option<Entry> {
     let Mishap { reason, trial, passing } = mishap;
-    if passing && standing(run, &path) {
-        run.keep_under(&inside(&path));
-        run.fail(path, format!("{reason}{}", stays(run)));
-        return None;
+    if passing {
+        run.spared.keep_under(&inside_file(&path));
+        let found = standing(run, &path);
+        if found || path_held(run, &path).is_some() {
+            run.fail(path, format!("{reason}{}", if found { stays(run) } else { "" }));
+            return None;
+        }
     }
     run.fail(path.clone(), reason.clone());
     let Stamp { size, changed } = stamp;
@@ -124,11 +128,11 @@ pub(crate) fn failed(run: &Run, path: String, stamp: Stamp, mishap: Mishap) -> O
 }
 
 fn stays(run: &Run) -> &'static str {
-    if run.before.manifest().lacking { "" } else { STAYS }
+    if run.begun_with().manifest().lacking { "" } else { STAYS }
 }
 
 pub(crate) fn fail_folder(run: &Run, folder: String, failure: &Failure) {
-    run.keep_under(&below(&folder, ""));
+    run.spared.keep_under(&below(&folder, ""));
     if !folder.is_empty() {
         return fail_unread(run, folder, &failure.to_string());
     }
@@ -137,16 +141,18 @@ pub(crate) fn fail_folder(run: &Run, folder: String, failure: &Failure) {
 }
 
 pub(crate) fn spare_documents(run: &Run) {
-    let (manifest, parts) = (run.before.manifest(), run.before.parts());
+    let begun_with = run.begun_with();
+    let (manifest, parts) = (begun_with.manifest(), begun_with.parts());
     let uncounted = manifest.lacking && !parts.is_empty();
-    if !anything_met(run) && (manifest.documents > 0 || uncounted) {
-        run.keep_under("");
+    let known = manifest.documents.saturating_add(manifest.listed.documents);
+    if !anything_met(run) && (known > 0 || uncounted) {
+        run.spared.keep_under("");
         run.fail(String::new(), format!("{BARED}: {WAY_BACK}"));
     }
 }
 
 pub(crate) fn fail_unread(run: &Run, path: String, reason: &str) {
-    run.keep_under(&inside(&path));
+    run.spared.keep_under(&inside_file(&path));
     let stays = if standing(run, &path) { stays(run) } else { "" };
     run.fail(path, format!("{reason}{stays}"));
 }

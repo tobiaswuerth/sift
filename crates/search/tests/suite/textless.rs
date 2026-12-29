@@ -1,20 +1,26 @@
 use std::sync::Arc;
 
 use sift_core::fields::FieldValue;
+use sift_core::page::{PageToRead, ReadingCause};
 use sift_core::text::Kind;
-use sift_search::answer::{LinesHeld, Refusal};
 use sift_search::read::{Excerpt, View, read};
+use sift_search::refusal::{LinesHeld, Refusal};
 use sift_testkit::converter::{Body, Converter, ConverterFake, Piece, Readout, nest};
 use sift_testkit::kit::Kit;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
-fn waiting(pages: &str, bare: &str, text: &[&str]) -> Vec<Readout> {
+fn waiting(pages: &str, bare: u32, text: &[&str]) -> Vec<Readout> {
+    let to_read = (1..=bare).map(|number| PageToRead::whole(number, ReadingCause::Wordless)).collect();
+    vec![Readout { to_read, ..bared(pages, &bare.to_string(), text) }]
+}
+
+fn bared(pages: &str, bare: &str, text: &[&str]) -> Readout {
     let fields = [("pages", pages), ("pages_without_text", bare)];
-    vec![Readout {
+    Readout {
         fields: fields.map(|(name, value)| FieldValue { name: name.to_owned(), value: value.to_owned() }).to_vec(),
         ..Readout::of(text.iter().map(|text| paragraph(text)).collect())
-    }]
+    }
 }
 
 fn paragraph(text: &str) -> Piece {
@@ -25,10 +31,10 @@ fn kit() -> Result<Kit, Box<dyn std::error::Error>> {
     let fake = Arc::new(ConverterFake::new());
     fake.supporting("png", "picture", 1);
     fake.supporting("pdf", "paged", 1);
-    nest(&fake, "quay.png", waiting("1", "1", &[]));
-    nest(&fake, "scan.pdf", waiting("5", "3", &[]));
-    nest(&fake, "partly.pdf", waiting("2", "1", &["one line"]));
-    nest(&fake, "blank.pdf", waiting("2", "0", &[]));
+    nest(&fake, "quay.png", waiting("1", 1, &[]));
+    nest(&fake, "scan.pdf", waiting("5", 3, &[]));
+    nest(&fake, "partly.pdf", waiting("2", 1, &["one line"]));
+    nest(&fake, "blank.pdf", vec![bared("2", "2", &[])]);
     let mut kit = Kit::new()?;
     let held: Arc<dyn Converter> = fake;
     kit.converter = Some(held);
@@ -47,10 +53,11 @@ fn said(kit: &Kit, pointer: &str, shape: &View) -> Option<String> {
 }
 
 #[test]
-fn a_document_whose_pages_hold_no_text_says_that_they_wait_for_the_reading_model() -> Tested {
+fn a_document_whose_pages_hold_no_text_says_that_no_reading_model_was_set_to_read_them() -> Tested {
     let kit = kit()?;
-    let one = "`kit/quay.png` holds no text yet: 1 page waits for the reading model";
-    let more = "`kit/scan.pdf` holds no text yet: 3 pages wait for the reading model";
+    let one = "`kit/quay.png` holds no text: 1 page is not read, as no reading model was set: set one and sync again";
+    let more =
+        "`kit/scan.pdf` holds no text: 3 pages are not read, as no reading model was set: set one and sync again";
     for (path, wanted) in [("kit/quay.png", one), ("kit/scan.pdf", more)] {
         for part in ["", ":1-1", ":7-9", "#p1", "#p1:1-2"] {
             let pointer = format!("{path}{part}");
@@ -60,6 +67,15 @@ fn a_document_whose_pages_hold_no_text_says_that_they_wait_for_the_reading_model
         assert_eq!(said(&kit, path, &View::Find("quay".to_owned())).as_deref(), Some(wanted), "a text in {path}");
     }
     Ok(())
+}
+
+#[test]
+fn a_document_of_which_several_pages_were_refused_says_how_many_and_why_the_first_was() {
+    let held = LinesHeld::PagesRefused { pages: 3, reason: "the page is torn".to_owned() };
+    let refusal = Refusal::Past { pointer: "kit/scan.pdf".to_owned(), held };
+    let wanted =
+        "`kit/scan.pdf` holds no text: 3 of its pages could not be read, the first as follows: the page is torn";
+    assert_eq!(refusal.to_string(), wanted);
 }
 
 #[test]

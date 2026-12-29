@@ -8,22 +8,25 @@ use sift_core::fields::{
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::wide;
-use sift_core::page::PageToRead;
 use sift_index::snapshot::{Part, Snapshot};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
-use sift_store::records::PagedDocument;
+use sift_store::manifest::Conversion;
+use sift_store::records::{PageOutcome, PageRecord, PagedDocument};
+
+use crate::trials::conversion;
 
 pub(crate) struct NotedPages {
     pub(crate) document: PagedDocument,
-    pub(crate) to_read: Vec<PageToRead>,
+    pub(crate) records: Vec<PageRecord>,
 }
 
+#[derive(Default)]
 pub(crate) struct Noting<'a> {
     pub(crate) fields: &'a [FieldValue],
-    pub(crate) to_read: Vec<PageToRead>,
-    pub(crate) placed: u64,
-    pub(crate) kind: Option<&'a ConverterKind>,
+    pub(crate) records: Vec<PageRecord>,
+    pub(crate) owed: u64,
+    pub(crate) convert: Option<&'a Conversion>,
 }
 
 #[derive(Default)]
@@ -31,9 +34,9 @@ pub(crate) struct PageNotes {
     held: Mutex<HashMap<ContentHash, NotedPages>>,
 }
 
-fn paged(content: ContentHash, fields: &[FieldValue], kind: Option<&ConverterKind>) -> Option<PagedDocument> {
+fn paged(content: ContentHash, fields: &[FieldValue], convert: Option<&Conversion>) -> Option<PagedDocument> {
     let [pages, without, unread] = [PAGES, PAGES_WITHOUT_TEXT, PAGES_UNREAD].map(|name| counted(fields, name));
-    let converted = if kind.is_some() { pages } else { 0 };
+    let converted = if convert.is_some() { pages } else { 0 };
     if converted.max(without).max(unread) == 0 {
         return None;
     }
@@ -45,11 +48,13 @@ fn paged(content: ContentHash, fields: &[FieldValue], kind: Option<&ConverterKin
 
 impl PageNotes {
     pub(crate) fn note(&self, content: ContentHash, noting: Noting<'_>) {
-        let Noting { fields, to_read, placed, kind } = noting;
-        if let Some(document) = paged(content, fields, kind) {
-            let document = PagedDocument { placed, ..document };
-            locked(&self.held).insert(content, NotedPages { document, to_read });
-        }
+        let Noting { fields, records, owed, convert } = noting;
+        let bare = (owed > 0 || !records.is_empty()).then(|| PagedDocument { content, ..PagedDocument::default() });
+        let Some(document) = paged(content, fields, convert).or(bare) else { return };
+        let refused = records.iter().filter(|record| matches!(record.outcome, PageOutcome::Refused { .. }));
+        let refused_by = refused.map(|record| record.by.readers).find(|readers| *readers != ContentHash::default());
+        let document = PagedDocument { owed, refused_by, ..document.told(&records) };
+        locked(&self.held).insert(content, NotedPages { document, records });
     }
 
     pub(crate) fn take(&self, contents: &HashSet<ContentHash>) -> Vec<NotedPages> {
@@ -69,7 +74,7 @@ pub(crate) fn accounted(
     let Some(content) = texts.content(io, number)?.filter(|content| !content.fields.is_empty()) else {
         return Ok(true);
     };
-    if paged(content.hash, &texts.fields(io, &content)?, kind).is_none() {
+    if paged(content.hash, &texts.fields(io, &content)?, kind.map(conversion).as_ref()).is_none() {
         return Ok(true);
     }
     let Some(document) = snapshot.pages().document(io, &content.hash)? else { return Ok(false) };

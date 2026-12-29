@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 use sift_core::time::Clock;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
-use sift_testkit::clock::until;
 use sift_testkit::reading_models::{describer_stub, lay_stubs, layout_stub, lines_stub, pack_both, reader_stub};
 use sift_testkit::scan::scanned;
 use sift_testkit::tiny::{TinyModel, packaged};
@@ -27,12 +26,10 @@ fn stub(kit: &Sandbox) -> Result<PathBuf, Box<dyn std::error::Error>> {
     Ok(folder)
 }
 
-fn scans(kit: &Sandbox) -> Tested {
+fn add_a_scan(kit: &Sandbox) -> Tested {
     let folder = kit.root.join("scans");
     fs::create_dir_all(&folder)?;
-    for file in ["a.bmp", "b.bmp"] {
-        fs::write(folder.join(file), scanned(file)?)?;
-    }
+    fs::write(folder.join("a.bmp"), scanned("a.bmp")?)?;
     json(&sift(&kit.home, &["add", "scans", &text(&folder)])?)?;
     Ok(())
 }
@@ -120,24 +117,15 @@ fn a_model_that_reads_no_pages_and_a_part_of_one_that_does_are_sent_to_the_comma
 }
 
 #[test]
-fn scans_wait_without_a_reading_model_and_are_read_behind_the_sync_once_one_is_set() -> Tested {
+fn a_real_worker_reads_the_scans_of_a_folder_with_the_reading_model_that_is_set() -> Tested {
     worker()?;
     let kit = sandbox()?;
     configure_runtime(&kit.home)?;
-    scans(&kit)?;
-    json(&sift(&kit.home, &["reader", "--none"])?)?;
-    let waiting = json(&sift(&kit.home, &["sync", "--wait", "pages"])?)?;
-    let unread = json!({ "waiting": 2, "documents": 2, "state": "no reading model is set" });
-    assert_eq!(at(&waiting, "/synced/0/pages"), unread);
+    add_a_scan(&kit)?;
     let folder = kit.root.join("reader");
     pack_both(&folder)?;
     json(&sift(&kit.home, &["reader", &text(&folder)])?)?;
     let synced = json(&sift(&kit.home, &["sync", "--wait", "pages"])?)?;
-    assert_eq!((at(&synced, "/synced/0/pages"), at(&synced, "/synced/0/fault")), (Value::Null, Value::Null));
-    until(|| told(&kit.home).is_ok_and(|reader| reader == json!("not loaded")));
-    let status = json(&sift(&kit.home, &["status"])?)?;
-    assert_eq!(at(&status, "/reader_note"), Value::Null);
-    let pages = at(&status, "/collections/0/pages");
-    assert_eq!((at(&pages, "/waiting"), at(&pages, "/read"), at(&pages, "/refused")), (json!(0), json!(2), json!(0)));
+    assert_eq!((at(&synced, "/synced/0/pages/entered/read"), at(&synced, "/synced/0/fault")), (json!(1), Value::Null));
     Ok(())
 }

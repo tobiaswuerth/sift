@@ -18,11 +18,10 @@ use crate::rig::{FOLDER, Rig, Tested};
 const TOTALS: PageTotals = PageTotals {
     textless: PageSum { documents: 2, pages: 5 },
     unread: PageSum { documents: 1, pages: 1 },
-    waiting: PageSum { documents: 1, pages: 4 },
+    owed: PageSum { documents: 1, pages: 4 },
     read: 1,
     cut: 0,
     refused: 0,
-    to_place: PageSum { documents: 0, pages: 0 },
     left_out: PageSum { documents: 0, pages: 0 },
 };
 
@@ -42,7 +41,7 @@ fn two_layers(rig: &Rig, collection: &Collection) -> Result<[Layered; 2], Failur
     let layer = |number: u8| {
         let mut rows = PageRows::default();
         rows.note(paged(number));
-        rows.keep(page_read(content(number), 1, PageEnd::Whole), b"text");
+        rows.keep(page_read(content(number), 1, PageEnd::Whole));
         put_pages(rig.files.as_ref(), Path::new(FOLDER), collection.fresh(), &rows, rig.io().deadline)
     };
     Ok([layer(1)?, layer(2)?])

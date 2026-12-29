@@ -44,7 +44,7 @@ impl VectorlessNotes {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct VectorlessFound {
     passages: BTreeSet<PassageStart>,
     files: BTreeSet<Skipped>,

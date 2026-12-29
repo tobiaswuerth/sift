@@ -19,6 +19,7 @@ fn one_segment(kit: &Kit) -> Result<(), Box<dyn std::error::Error>> {
         converter: None,
         encoder: None,
         dimensions: None,
+        readers: None,
     };
     sync(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), plan)?;
     Ok(())

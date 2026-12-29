@@ -234,7 +234,8 @@ fn every_entry_of_the_lists_carries_a_hash_and_a_function_is_hashed_as_the_ledge
     use xtask::structure::ALLOWLISTS;
     let hashed = |hash: &str| hash.len() == 32 && hash.chars().all(|letter| letter.is_ascii_hexdigit());
     let low = [ALLOWLISTS.unbounded, ALLOWLISTS.talk_bounds, ALLOWLISTS.model_bounds].concat();
-    let bounds = [low.as_slice(), ALLOWLISTS.unbounded_above, ALLOWLISTS.sized].concat();
+    let high = [ALLOWLISTS.sync_bounds, ALLOWLISTS.unbounded_above, ALLOWLISTS.sized].concat();
+    let bounds = [low.as_slice(), high.as_slice()].concat();
     let all = [ALLOWLISTS.hazards, ALLOWLISTS.model_hazards, ALLOWLISTS.globals, &bounds];
     let unhashed = all.iter().flat_map(|list| list.iter()).filter(|entry| !hashed(entry.hash));
     let bare: Vec<&str> = unhashed.map(|entry| entry.place).collect();

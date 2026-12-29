@@ -8,7 +8,7 @@ use sift_store::failure::Failure;
 use sift_store::files::Io;
 
 use crate::noting::accounted;
-use crate::run::{Run, kept_prefixes};
+use crate::run::Run;
 use crate::within::file_of;
 
 pub(crate) struct Healing<'a> {
@@ -20,32 +20,32 @@ pub(crate) struct Healing<'a> {
 
 impl Healing<'_> {
     pub(crate) fn complete(&self, after: &Catalog) -> Result<bool, Failure> {
-        let unread = kept_prefixes(self.run);
+        let unread = self.run.spared.prefixes();
         if !unread.is_empty() && after.layers().iter().all(|layer| layer.rows() == 0) {
             return Ok(false);
         }
         for prefix in unread {
-            if !self.held_under(&prefix, after)? {
+            if !self.whole_under(&prefix, after)? {
                 return Ok(false);
             }
         }
         Ok(true)
     }
 
-    fn held_under(&self, prefix: &str, after: &Catalog) -> Result<bool, Failure> {
+    fn whole_under(&self, prefix: &str, after: &Catalog) -> Result<bool, Failure> {
         let own = prefix.strip_suffix('#').map_or(Ok(None), |file| after.get(self.io, file))?;
-        let mut held = own.map_or(Ok(true), |entry| self.holds(&entry));
+        let mut held = own.map_or(Ok(true), |entry| self.stands(&entry));
         after.walk(self.run.collection.bulk(), prefix, &mut |seen| {
             let within = matches!(held, Ok(true)) && seen.entry.path.starts_with(prefix);
             if within {
-                held = self.holds(&seen.entry);
+                held = self.stands(&seen.entry);
             }
             within
         })?;
         held
     }
 
-    fn holds(&self, entry: &Entry) -> Result<bool, Failure> {
+    fn stands(&self, entry: &Entry) -> Result<bool, Failure> {
         let Some(content) = entry.state.content().filter(|content| !self.fresh.contains(*content)) else {
             return Ok(true);
         };

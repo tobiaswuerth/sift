@@ -45,8 +45,8 @@ fn a_row_under_another_size_and_time_keeps_all_else_it_says_and_a_gone_one_has_n
     let rows = |size, changed| {
         let (converter, trial, reason) = (converter.clone(), trial.clone(), "refused".to_owned());
         [
-            State::Held { size, changed, content: Some(content) },
-            State::Held { size, changed, content: None },
+            State::Entered { size, changed, content: Some(content) },
+            State::Entered { size, changed, content: None },
             State::Unfolded { size, changed, content, converter },
             State::Failed { size, changed, reason, trial },
             State::Gone,

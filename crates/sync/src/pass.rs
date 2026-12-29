@@ -82,7 +82,7 @@ pub(crate) struct Pass {
     lent: Lent<dyn Encoder>,
     armed: AtomicBool,
     pub(crate) tally: WorkTally,
-    pub(crate) donors: Arc<Snapshot>,
+    donors: Mutex<Option<Arc<Snapshot>>>,
     pub(crate) done: Mutex<Encoded>,
     pub(crate) numberless: Mutex<Numberless>,
     pub(crate) naming: Mutex<VectorlessNotes>,
@@ -179,7 +179,7 @@ impl Pass {
                 waiting: Mutex::default(),
                 by: checksum(collection.folder().as_os_str().as_encoded_bytes()),
             },
-            donors: Arc::clone(donors),
+            donors: Mutex::new(Some(Arc::clone(donors))),
             done: Mutex::default(),
             numberless: Mutex::default(),
             naming: Mutex::default(),
@@ -207,7 +207,8 @@ impl Pass {
     pub(crate) fn fits(&self, encoder: &Arc<dyn Encoder>) -> Result<(), Failure> {
         let refused = |reason: String| Failure::Refused { path: self.collection.folder().to_owned(), reason };
         let model = encoder.told();
-        if self.donors.manifest().encoder.is_some_and(|held| held != model.package) {
+        let donors = donors(self);
+        if donors.manifest().encoder.is_some_and(|held| held != model.package) {
             return Err(refused(ANOTHER_MODEL.to_owned()));
         }
         if let Some(asked) = self.dimensions.filter(|asked| !(1..=model.width).contains(asked)) {
@@ -218,7 +219,7 @@ impl Pass {
             )));
         }
         let width = kept_width(self.dimensions, encoder.as_ref());
-        let files = self.donors.parts().iter().flat_map(|part| part.vectors.iter());
+        let files = donors.parts().iter().flat_map(|part| part.vectors.iter());
         let other = files.map(|vectors| vectors.width()).find(|held| *held != width);
         other.map_or(Ok(()), |held| {
             Err(refused(format!(
@@ -246,7 +247,7 @@ impl Pass {
     }
 
     pub(crate) fn failed(&self) -> Option<Stopped> {
-        locked(&self.failed).take()
+        locked(&self.failed).clone()
     }
 }
 
@@ -272,13 +273,21 @@ pub(crate) fn heed_recall(pass: &Pass) {
     }
 }
 
-pub(crate) fn held(pass: &Pass) -> Vec<u64> {
-    let mut held: Vec<u64> = locked(&pass.done).keys().copied().collect();
-    held.extend(locked(&pass.numberless).segments());
-    held
+pub(crate) fn donors(pass: &Pass) -> Arc<Snapshot> {
+    locked(&pass.donors).clone().unwrap_or_else(|| pass.collection.snapshot())
 }
 
-pub(crate) fn holding(pass: &Pass, id: u64) -> bool {
+pub(crate) fn let_donors_go(pass: &Pass) {
+    *locked(&pass.donors) = None;
+}
+
+pub(crate) fn unattached(pass: &Pass) -> Vec<u64> {
+    let mut segments: Vec<u64> = locked(&pass.done).keys().copied().collect();
+    segments.extend(locked(&pass.numberless).segments());
+    segments
+}
+
+pub(crate) fn awaits_vectors(pass: &Pass, id: u64) -> bool {
     feeding(pass, id) || locked(&pass.numberless).segments().any(|segment| segment == id)
 }
 

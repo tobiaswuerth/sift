@@ -3,18 +3,18 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use sift_core::fields::FieldValue;
 use sift_engine::call::Call;
+use sift_engine::page_reply::PagesReading;
 use sift_engine::reply::{
-    CertificateState, CertificateStatus, Described, Detail, Documents, Field, Missed, ModelStatus, Models,
-    PagesReading, Reply, Status, SyncPhase, Synced, Textless, TextlessDocument, UnreadDocument, UnreadPages,
-    WithoutVector,
+    CertificateState, CertificateStatus, Described, Detail, Documents, Field, Missed, ModelStatus, Models, Reply,
+    Status, SyncPhase, Synced, Textless, TextlessDocument, UnreadDocument, UnreadPages, WithoutVector,
 };
 use sift_sched::chain::{StageReport, Tally};
-use sift_search::answer::{Answer, Hit, Lines, Missing};
+use sift_search::answer::{Answer, Hit, Lines, Missing, VersionShown, VersionShown::NewerHeld};
 use sift_serve::wire::printed::shown;
 use sift_sync::report::{Dropped, LongFile, Loss, Skipped};
 
 use crate::far::{path_of, read_call, searching, sync_call, through};
-use crate::reports::{known_pages, waiting};
+use crate::pages_told::{held, known_pages};
 use crate::rig::{Hosted, Tested};
 
 fn field(name: &str, value: &str) -> FieldValue {
@@ -30,6 +30,7 @@ pub(crate) fn hit(at: &str, phrasings: &[u32]) -> Hit {
         phrasings: phrasings.to_vec(),
         fields: vec![field("tags", "net"), field("tags", "vpn"), field("tags", "wg"), field("year", "2024")],
         marked: false,
+        version: VersionShown::Newest,
         cut: false,
         focus: Some(3),
     }
@@ -78,7 +79,7 @@ pub(crate) fn synced(phase: SyncPhase, fault: Option<&str>) -> Synced {
         long_files: vec![LongFile { path: "large.zip".to_owned(), turns: 3 }],
         note: Some("an invented card could not load it: the library is damaged".to_owned()),
         fault: fault.map(str::to_owned),
-        pages: waiting(PagesReading::Underway { at_work: 3 }),
+        pages: held(2, 40, PagesReading::Underway { finished: 3, pictures_wait: None }),
         elapsed_ms: 8,
     }
 }
@@ -170,12 +171,13 @@ fn lines() -> Lines {
         rest: Some("docs/a.md:3-9".to_owned()),
         note: Some("line 2 is cut at the size: the line holds 9000 bytes".to_owned()),
         fields: vec![field("year", "2024")],
+        version: VersionShown::Newest,
     }
 }
 
 fn documents() -> Documents {
     Documents {
-        read: vec![lines(), Lines { rest: None, note: None, fields: Vec::new(), ..lines() }],
+        read: vec![lines(), Lines { rest: None, note: None, fields: Vec::new(), version: NewerHeld, ..lines() }],
         left_out: vec!["docs/b.md".to_owned()],
         failed: vec![Missed { pointer: "docs/c.md".to_owned(), reason: "it is missing".to_owned() }],
     }
@@ -326,10 +328,8 @@ fn a_sync_report_with_failures_keeps_the_count_and_the_skipped_list() -> Tested 
     let failed = Synced { failures: 2, failed: vec![skipped("a.bin")], ..synced(SyncPhase::Done, None) };
     let printed = serde_json::from_str::<Value>(&shown(&Reply::Synced(vec![failed])))?;
     assert_eq!(printed.pointer("/synced/0/failures"), Some(&json!(2)));
-    assert_eq!(
-        printed.pointer("/synced/0/failed"),
-        Some(&json!([{ "path": "a.bin", "reason": "the file is not text" }]))
-    );
+    let named = json!([{ "path": "a.bin", "reason": "the file is not text" }]);
+    assert_eq!(printed.pointer("/synced/0/failed"), Some(&named));
     Ok(())
 }
 

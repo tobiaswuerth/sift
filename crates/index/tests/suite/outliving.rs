@@ -65,7 +65,7 @@ fn published(rig: &Rig, all: &[Written]) -> Result<Arc<Snapshot>, Box<dyn std::e
     }
     let held = all.iter().enumerate().filter(|(_, one)| one.held).map(|(number, one)| Entry {
         path: format!("d{number:03}.md"),
-        state: State::Held { size: 1, changed: 1, content: Some(ContentHash::of(one.text.as_bytes())) },
+        state: State::Entered { size: 1, changed: 1, content: Some(ContentHash::of(one.text.as_bytes())) },
     });
     let id = collection.fresh();
     let imprint = collection.files().place(&catalog_name(id), &encoded(&held.collect::<Vec<_>>())?)?;

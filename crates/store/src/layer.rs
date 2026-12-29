@@ -7,11 +7,11 @@ use crate::entries::{BLOCKS, CONTENTS, COUNTS, Entry, PATHS, PATHS_BLOCK, ROWS, 
 use crate::failure::Failure;
 use crate::files::Draft;
 use crate::hashed::{Holding, counted};
+use crate::layer_writing::LayerWriting;
 use crate::sieving::Sieving;
 use crate::sorting::Sorting;
 use crate::spool::Spool;
 
-pub const LAYER_SPOOLS: [&str; 5] = ["rows", "blocks", "probes", "holdings", "heads"];
 pub const HELD_AT_ONCE: usize = 1 << 19;
 
 pub struct LayerWriter<'a> {
@@ -28,7 +28,7 @@ pub struct LayerWriter<'a> {
 }
 
 impl<'a> LayerWriter<'a> {
-    pub fn begin(
+    pub fn sorting(
         draft: Box<dyn Draft>,
         spools: [Spool<'a>; 5],
         most: usize,
@@ -38,11 +38,6 @@ impl<'a> LayerWriter<'a> {
         let [rows, blocks, probes, holdings, heads] = spools;
         let (probes, holdings) = (Sieving::new(probes), Sorting::new(holdings, most));
         Ok(Self { packer, rows, blocks, probes, holdings, heads, open: Vec::new(), entered: 0, most, deadline })
-    }
-
-    #[must_use]
-    pub const fn entered(&self) -> u64 {
-        self.entered
     }
 
     pub fn add(&mut self, entry: Entry) -> Result<(), Failure> {
@@ -62,8 +57,20 @@ impl<'a> LayerWriter<'a> {
         self.rows.append(&block.bytes)?;
         self.blocks.append(&block.head)
     }
+}
 
-    pub fn finish(mut self) -> Result<Imprint, Failure> {
+impl<'a> LayerWriting<'a, 5> for LayerWriter<'a> {
+    const SPOOLS: [&'static str; 5] = ["rows", "blocks", "probes", "holdings", "heads"];
+
+    fn begin(draft: Box<dyn Draft>, spools: [Spool<'a>; 5], deadline: Deadline) -> Result<Self, Failure> {
+        Self::sorting(draft, spools, HELD_AT_ONCE, deadline)
+    }
+
+    fn entered(&self) -> u64 {
+        self.entered
+    }
+
+    fn finish(mut self) -> Result<Imprint, Failure> {
         if !self.open.is_empty() {
             self.flush()?;
         }

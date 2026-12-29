@@ -1,16 +1,11 @@
 use std::sync::atomic::Ordering;
 
-use sift_convert::{ConvertFault, ConverterKind, FILE_CHANGED, TurnEnd, woven};
-use sift_core::fields::{FieldValue, HeldFields};
-use sift_core::front_matter::{self, FrontMatter};
+use sift_convert::{ConvertFault, FILE_CHANGED, TurnEnd};
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_core::page::PageToRead;
-use sift_core::text::{Converted, decoded};
 use sift_core::wire::Writer;
-use sift_index::segment::Derived;
-use sift_proto::block::Piece;
 use sift_proto::converting::Sent;
 use sift_proto::page::write_to_read;
 use sift_proto::readout::{Body, Readout, write_content};
@@ -20,41 +15,27 @@ use sift_store::catalog::{Entry, Stamp, State};
 use crate::addresses::Owner;
 use crate::attempts::{LongRead, turned};
 use crate::claims::Mishap;
-use crate::convert::{Format, drafted_as, format, native_content, native_text};
+use crate::convert::{format, native_content};
+use crate::drafting::{Inner, Native, PagedParts, Parts, PartsLaid, kept, laid, native, told};
 use crate::gaps::{Cause, Gap};
-use crate::noting::Noting;
-use crate::placing::{ReadTexts, read_texts};
-use crate::run::{Run, checked, drawing, located, note_fields, note_turns, owner, resend, skip};
+use crate::holding::{blocks_draft, draft};
+use crate::listed_hold::meet;
+use crate::run::{Run, checked, drawing, located, note_turns, owner, resend};
 use crate::seal::gather;
 use crate::source::Source;
 use crate::standing::{Settled, failed, settled, unsettled, vanished};
 use crate::trials::{conversion, trial};
-use crate::within::{RECORD, escaped, of_record};
-use crate::work::{Converting, Fetch, FetchKind, Ready, Word, Work, asked, held, weight_of};
+use crate::within::{RECORD, inside_of, of_record};
+use crate::work::{Converting, Fetch, FetchKind, Ready, Word, Work, asked, entered, weight_of};
 
+pub(crate) const MOST_FILE: u64 = 64 << 20;
 pub(crate) const TAKEN: &str = "its address is also another document's: rename the file or give the record another id";
-const NOT_TEXT: &str = "is not text in UTF-8 or UTF-16: convert it to UTF-8";
 const INSIDE_TWICE: &str = "is held twice under one name by its file: only the first is read";
-const PAGES_LEFT_OUT: &str = "of the pages a model read, as their text would pass 32 MiB: split the file";
-const INSIDE_UNREAD: &str = "is not a format sift reads inside another file: unpack it";
 
 struct Unfolded {
     read: LongRead,
     ready: Vec<Ready>,
     fault: Option<ConvertFault>,
-}
-
-struct Laid {
-    converted: Converted,
-    fields: HeldFields,
-    to_read: Vec<PageToRead>,
-    placed: u64,
-}
-
-struct Told {
-    content: ContentHash,
-    fields: Vec<FieldValue>,
-    to_read: Vec<PageToRead>,
 }
 
 pub(crate) enum Lodging {
@@ -83,8 +64,8 @@ pub(crate) fn lodging(run: &Run, owner: Owner, address: &str) -> Lodging {
 pub(crate) fn read_text(run: &Run, fetch: Fetch, content: ContentHash, bytes: Vec<u8>, emit: &mut Emit<Work>) {
     match &fetch.target {
         FetchKind::Native(format) => {
-            let laid = native(run, &fetch.path, *format, &bytes);
-            settle(run, fetch, content, laid, emit);
+            let laid = native(run, &fetch.path, Native { content, convert: None, format: *format, bytes: &bytes });
+            pass_on(run, fetch, content, laid, emit);
         }
         FetchKind::Converted { .. } => {
             let sent = Sent::Bytes(bytes);
@@ -127,106 +108,62 @@ fn given(run: &Run, fetch: &Fetch, read: &mut LongRead) -> Vec<Ready> {
     ready
 }
 
-fn native(run: &Run, path: &str, format: Format, bytes: &[u8]) -> Result<Laid, ConvertFault> {
-    let text = decoded(bytes).ok_or_else(|| ConvertFault::Refused(NOT_TEXT.to_owned()))?;
-    let front = if matches!(format, Format::Markdown) { front_matter::read(&text) } else { Ok(FrontMatter::default()) };
-    let front = front.unwrap_or_else(|fault| {
-        skip(run, path.to_owned(), fault.to_string());
-        FrontMatter::default()
-    });
-    Ok(told(
-        run,
-        path,
-        Laid { converted: native_text(format, &text), fields: front.fields, to_read: Vec::new(), placed: 0 },
-    ))
-}
-
-fn laid(run: &Run, address: &str, content: ContentHash, readout: Readout) -> Result<Laid, ConvertFault> {
-    let told = Told { content, fields: readout.fields, to_read: readout.to_read };
-    match readout.body {
-        Body::Blocks(blocks) => Ok(laid_out(run, address, blocks, told)),
-        Body::Raw(bytes) => match format(&readout.name) {
-            Some(Format::Records) | None => Err(ConvertFault::Refused(INSIDE_UNREAD.to_owned())),
-            Some(read) => native(run, address, read, &bytes),
-        },
-        Body::Refused(reason) | Body::Unread(reason) => Err(ConvertFault::Refused(reason)),
-    }
-}
-
-fn laid_out(run: &Run, address: &str, blocks: Vec<Piece>, of_file: Told) -> Laid {
-    let Told { content, fields, to_read } = of_file;
-    let ReadTexts { read, placed, left_out } = placed(run, &content, &to_read);
-    if left_out > 0 {
-        skip(run, address.to_owned(), format!("is left without {left_out} {PAGES_LEFT_OUT}"));
-    }
-    let converted = sift_convert::converted(&woven(blocks, &read));
-    told(run, address, Laid { converted, fields: kept(&fields), to_read, placed })
-}
-
-fn placed(run: &Run, content: &ContentHash, to_read: &[PageToRead]) -> ReadTexts {
-    let read = read_texts(&run.collection.snapshot(), run.collection.working(), content, to_read, drawing(run));
-    checked(run, read, ReadTexts::default())
-}
-
-fn draft(run: &Run, content: ContentHash, kind: Option<&ConverterKind>, laid: Laid) -> Derived {
-    let noted = Noting { fields: laid.fields.values(), to_read: laid.to_read, placed: laid.placed, kind };
-    run.notes.note(content, noted);
-    drafted_as(content, laid.converted, laid.fields.values(), run.plan.policy, kind.map(conversion))
-}
-
-fn told(run: &Run, address: &str, laid: Laid) -> Laid {
-    note_fields(run, address, 1, laid.fields.dropped(), laid.fields.first_dropped());
-    laid
-}
-
-fn kept(given: &[FieldValue]) -> HeldFields {
-    let mut fields = HeldFields::default();
-    for field in given.iter().filter(|field| !field.value.trim().is_empty()) {
-        fields.hold(&field.name, &field.value);
-    }
-    fields
-}
-
-fn settle(run: &Run, fetch: Fetch, content: ContentHash, laid: Result<Laid, ConvertFault>, emit: &mut Emit<Work>) {
+fn pass_on(
+    run: &Run,
+    fetch: Fetch,
+    content: ContentHash,
+    laid: Result<PartsLaid, ConvertFault>,
+    emit: &mut Emit<Work>,
+) {
     let laid = match laid {
         Ok(laid) => laid,
         Err(fault) => return fail_conversion(run, &fetch, &content, &[fault]),
     };
-    let draft = Some(draft(run, content, fetch.target.kind(), laid));
-    gather(run, vec![Ready { entry: held(fetch.path, fetch.stamp, content), draft }], emit);
+    let entry = entered(fetch.path, fetch.stamp, content);
+    let draft = draft(run, &entry, laid);
+    gather(run, vec![Ready { entry: Some(entry), draft }], emit);
 }
 
 fn unfold(run: &Run, fetch: &Fetch, content: ContentHash, unfolded: Unfolded, emit: &mut Emit<Work>) {
     let Unfolded { read, mut ready, fault } = unfolded;
-    let told = read.given > wide(read.left_out.len());
+    let given = read.given > wide(read.left_out.len());
     let faults: Vec<ConvertFault> = read.left_out.into_iter().chain(fault.clone()).collect();
     let empty = || fault.is_none().then(|| Readout::of(Vec::new()));
     let sound = !matches!(fault, Some(ConvertFault::Changed(_)));
     let own = match read.unfolding.own().filter(|_| sound).or_else(empty) {
         Some(Readout { body: Body::Blocks(blocks), fields, to_read, .. }) => {
-            whole(run, fetch, content, laid_out(run, &fetch.path, blocks, Told { content, fields, to_read }))
+            let convert = fetch.target.kind().map(conversion);
+            let fields = told(run, &fetch.path, kept(&fields));
+            whole(run, fetch, PagedParts { parts: Parts { content, convert, blocks, fields }, to_read })
         }
-        _ if told => Ready { entry: without_text(run, fetch, fault.as_ref()), draft: None },
+        _ if given => Ready { entry: Some(without_text(run, fetch, fault.as_ref())), draft: None },
         _ => return fail_conversion(run, fetch, &content, &faults),
     };
     if let Some(fault) = &fault {
         cut_short(run, fetch, fault);
     }
     let spent = trial(&fetch.target, &faults).filter(|_| !faults.is_empty());
-    let Settled { file, refused } = settled(run, own.entry, spent);
-    let entry = if read.turns == 0 { file } else { last(run, file) };
-    ready.push(Ready { entry, ..own });
+    let Ready { entry, draft } = own;
+    let Some(Settled { file, refused }) = entry.map(|entry| settled(run, entry, spent)) else { return };
+    let row = if read.turns == 0 { file } else { last(run, file) };
+    if row.state.stamp() != Some(fetch.stamp) {
+        run.held_paths.note_stamp(&fetch.path, fetch.stamp);
+    }
+    ready.push(Ready { entry: Some(row), draft });
     let refusals = read.refused.into_iter().filter(|_| sound);
     let spoilt = refusals.map(|(name, reason)| spoilt(fetch, &name, reason));
     let rows = spoilt.chain(refused).chain(unread(run, fetch, fault.as_ref()));
-    ready.extend(rows.map(|row| Ready { entry: row, draft: None }));
+    ready.extend(rows.map(|other| Ready { entry: Some(other), draft: None }));
     gather(run, ready, emit);
 }
 
-fn whole(run: &Run, fetch: &Fetch, content: ContentHash, laid: Laid) -> Ready {
-    let kind = fetch.target.kind();
-    let fresh = !fetch.target.nests() || run.claim(&content, kind);
-    Ready { entry: read_entry(fetch, content), draft: fresh.then(|| draft(run, content, kind, laid)) }
+fn whole(run: &Run, fetch: &Fetch, told: PagedParts) -> Ready {
+    let PagedParts { parts, to_read } = told;
+    let content = parts.content;
+    let fresh = !fetch.target.nests() || run.claim(&content, fetch.target.kind());
+    let entry = read_entry(fetch, content);
+    let draft = fresh.then(|| blocks_draft(run, &entry, parts, to_read)).flatten();
+    Ready { entry: Some(entry), draft }
 }
 
 fn without_text(run: &Run, fetch: &Fetch, fault: Option<&ConvertFault>) -> Entry {
@@ -234,7 +171,7 @@ fn without_text(run: &Run, fetch: &Fetch, fault: Option<&ConvertFault>) -> Entry
     let Stamp { size, changed } = fetch.stamp;
     earlier
         .filter(|_| fault.is_some_and(ConvertFault::passes))
-        .unwrap_or_else(|| Entry { path: fetch.path.clone(), state: State::Held { size, changed, content: None } })
+        .unwrap_or_else(|| Entry { path: fetch.path.clone(), state: State::Entered { size, changed, content: None } })
 }
 
 fn last(run: &Run, file: Entry) -> Entry {
@@ -251,7 +188,7 @@ fn cut_short(run: &Run, fetch: &Fetch, fault: &ConvertFault) {
 
 fn unread(run: &Run, fetch: &Fetch, fault: Option<&ConvertFault>) -> Vec<Entry> {
     if fault.is_some_and(ConvertFault::passes) {
-        run.keep_under(&address_inside(fetch, ""));
+        run.spared.keep_under(&address_inside(fetch, ""));
         return Vec::new();
     }
     vanished(run, &fetch.path)
@@ -263,7 +200,7 @@ fn spoilt(fetch: &Fetch, name: &str, reason: String) -> Entry {
 }
 
 fn read_entry(fetch: &Fetch, content: ContentHash) -> Entry {
-    let entry = held(fetch.path.clone(), fetch.stamp, content);
+    let entry = entered(fetch.path.clone(), fetch.stamp, content);
     let Some(kind) = fetch.target.kind().filter(|kind| kind.nests) else { return entry };
     let Stamp { size, changed } = fetch.stamp;
     Entry { state: State::Unfolded { size, changed, content, converter: conversion(kind) }, ..entry }
@@ -287,17 +224,20 @@ fn inside(run: &Run, fetch: &Fetch, read: &mut LongRead, readout: Readout) -> Op
         }
     };
     if let Some(cause) = passed_over(run, fetch, read, &readout) {
-        run.keep_under(&address);
+        run.spared.keep_under(&address);
         leave_out(run, fetch, &name, gap(untold(&readout.body).unwrap_or_default(), cause));
         return None;
     }
     let content = summed(&readout);
-    let owed = run.rederiving || run.to_place.content(&content) || drawn_otherwise(run, &content, &readout.to_read);
+    let owed = run.rederiving || pages_owed(run, &content, &readout.to_read);
     if !owed && known.as_ref().is_some_and(|known| known.state.content() == Some(&content)) {
         run.counts.unchanged.fetch_add(1, Ordering::Relaxed);
         return None;
     }
-    let laid = match laid(run, &address, content, readout) {
+    meet_inside(run, fetch, &address, &readout.to_read);
+    let kind = fetch.target.kind();
+    let inner = Inner { address: &address, content, convert: kind.map(conversion) };
+    let laid = match laid(run, &inner, readout) {
         Ok(laid) => laid,
         Err(fault) => {
             let reason = fault.to_string();
@@ -306,17 +246,27 @@ fn inside(run: &Run, fetch: &Fetch, read: &mut LongRead, readout: Readout) -> Op
             return None;
         }
     };
-    let kind = fetch.target.kind();
-    let draft = run.claim(&content, kind).then(|| draft(run, content, kind, laid));
-    Some(Ready { entry: held(address, RECORD, content), draft })
+    let entry = entered(address, RECORD, content);
+    let draft = run.claim(&content, kind).then(|| draft(run, &entry, laid)).flatten();
+    Some(Ready { entry: Some(entry), draft })
 }
 
-fn drawn_otherwise(run: &Run, content: &ContentHash, to_read: &[PageToRead]) -> bool {
-    if to_read.is_empty() {
+fn meet_inside(run: &Run, fetch: &Fetch, address: &str, to_read: &[PageToRead]) {
+    meet(run, address);
+    if !to_read.is_empty() {
+        run.held_paths.note_stamp(&fetch.path, fetch.stamp);
+    }
+}
+
+fn pages_owed(run: &Run, content: &ContentHash, to_read: &[PageToRead]) -> bool {
+    let (snapshot, io) = (run.collection.snapshot(), run.collection.working());
+    if checked(run, run.owed.still(&snapshot, io, content), false) {
+        return true;
+    }
+    if to_read.is_empty() || run.plan.readers.is_none() {
         return false;
     }
-    let snapshot = run.collection.snapshot();
-    let records = snapshot.pages().records(run.collection.working(), content);
+    let records = snapshot.pages().records(io, content);
     checked(run, records, Vec::new()).iter().any(|record| record.drawing.version != drawing(run))
 }
 
@@ -330,13 +280,15 @@ fn untold(body: &Body) -> Option<&str> {
 fn passed_over(run: &Run, fetch: &Fetch, read: &LongRead, readout: &Readout) -> Option<Cause> {
     match &readout.body {
         Body::Unread(_) => Some(Cause::Worker),
-        Body::Refused(_) if read.ended_at(&readout.name) && read_again_to_place(run, fetch) => Some(Cause::Content),
+        Body::Refused(_) if read.ended_at(&readout.name) && read_again_for_its_pages(run, fetch) => {
+            Some(Cause::Content)
+        }
         Body::Refused(_) | Body::Blocks(_) | Body::Raw(_) => None,
     }
 }
 
 fn address_inside(fetch: &Fetch, name: &str) -> String {
-    format!("{}#{}", fetch.path, escaped(name))
+    inside_of(&fetch.path, name)
 }
 
 fn leave_out(run: &Run, fetch: &Fetch, name: &str, gap: Gap) {
@@ -366,7 +318,7 @@ fn fail_conversion(run: &Run, fetch: &Fetch, content: &ContentHash, faults: &[Co
 
 fn mishap(run: &Run, fetch: &Fetch, faults: &[ConvertFault]) -> Mishap {
     let ended = |fault: &ConvertFault| matches!(fault.root(), ConvertFault::Ended(_) | ConvertFault::Late(_));
-    let passes = |fault: &ConvertFault| fault.passes() || ended(fault) && read_again_to_place(run, fetch);
+    let passes = |fault: &ConvertFault| fault.passes() || ended(fault) && read_again_for_its_pages(run, fetch);
     Mishap {
         reason: faults.last().map_or_default(ToString::to_string),
         trial: trial(&fetch.target, faults),
@@ -374,8 +326,8 @@ fn mishap(run: &Run, fetch: &Fetch, faults: &[ConvertFault]) -> Mishap {
     }
 }
 
-fn read_again_to_place(run: &Run, fetch: &Fetch) -> bool {
-    let known = located(run, &fetch.path).filter(|_| run.to_place.file(&fetch.path));
+fn read_again_for_its_pages(run: &Run, fetch: &Fetch) -> bool {
+    let known = located(run, &fetch.path).filter(|_| run.owed.file(&fetch.path));
     known.is_some_and(|known| known.entry.state.stamp() == Some(fetch.stamp))
 }
 

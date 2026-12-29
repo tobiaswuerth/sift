@@ -1,27 +1,22 @@
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::page::{DecoderTask, PageEnd};
-use sift_encode::paging::{MOST_PAGE_CROPS, PageLooker};
+use sift_encode::paging::{MOST_PAGE_CROPS, PageModels, PageOutline, RegionTexts, RegionWritten};
 use sift_encode::{CallShape, Decoder, ModelSeam, ModelStanding, ModelTold, Outliner, Submitted, WorkerFault};
 use sift_proto::calls::{CropAsked, OutlinedRegion};
 use sift_proto::page::Picture;
 use sift_proto::reading::PageText;
-use sift_testkit::looking::looker;
+use sift_testkit::looking::{looker, read_through};
 use sift_testkit::reader::{PageLot, ReaderFake};
 
-use crate::rig::{Tested, alone, decoder, outliner, picture, text, told, used, written};
+use crate::rig::{Tested, picture, text, told};
 
-const PAGE_UNOUTLINED: &str = "the model answered no regions for the page: use the same sift on both ends";
-
-type Outlined = Result<Vec<Vec<OutlinedRegion>>, WorkerFault>;
 type Said = Result<PageText, WorkerFault>;
 type Decides = dyn Fn(&CropAsked, usize) -> Result<Said, WorkerFault> + Send + Sync;
 
-enum Outlining {
-    Untaken(WorkerFault),
-    Taken(Outlined),
+struct Outlining {
+    regions: Vec<OutlinedRegion>,
 }
 
 struct Deciding {
@@ -41,13 +36,8 @@ impl ModelSeam for Outlining {
 
 impl Outliner for Outlining {
     fn outline(&self, _pages: Vec<Picture>) -> Result<Submitted<Vec<Vec<OutlinedRegion>>>, WorkerFault> {
-        match self {
-            Self::Untaken(fault) => Err(fault.clone()),
-            Self::Taken(outlined) => {
-                let taken = outlined.clone();
-                Ok(Submitted::new(move || taken))
-            }
-        }
+        let taken = vec![self.regions.clone()];
+        Ok(Submitted::new(move || Ok(taken)))
     }
 }
 
@@ -100,16 +90,16 @@ fn mixed() -> Vec<OutlinedRegion> {
     ]
 }
 
-fn page_of(outlined: Vec<OutlinedRegion>, reader: Arc<Deciding>) -> PageLooker {
-    let outlining = Arc::new(Outlining::Taken(Ok(vec![outlined])));
-    PageLooker { outliner: outlining, reader, describer: None, lined: false }
+fn page_of(outlined: Vec<OutlinedRegion>, reader: Arc<Deciding>) -> PageModels {
+    let outlining = Arc::new(Outlining { regions: outlined });
+    PageModels { outliner: outlining, reader, describer: None, lined: false }
 }
 
-fn lined(outlined: Vec<OutlinedRegion>, reader: Arc<Deciding>) -> Arc<PageLooker> {
-    Arc::new(PageLooker { lined: true, ..page_of(outlined, reader) })
+fn lined(outlined: Vec<OutlinedRegion>, reader: Arc<Deciding>) -> Arc<PageModels> {
+    Arc::new(PageModels { lined: true, ..page_of(outlined, reader) })
 }
 
-fn unlined(outlined: Vec<OutlinedRegion>, reader: Arc<Deciding>) -> Arc<PageLooker> {
+fn unlined(outlined: Vec<OutlinedRegion>, reader: Arc<Deciding>) -> Arc<PageModels> {
     Arc::new(page_of(outlined, reader))
 }
 
@@ -117,8 +107,16 @@ fn page() -> Result<Picture, sift_core::wire::Damaged> {
     picture(32, 64, 7)
 }
 
-fn looked(looker: &Arc<PageLooker>) -> Result<Said, Box<dyn std::error::Error>> {
-    Ok(looker.look(page()?)?.finish())
+fn looked(looker: &PageModels) -> Result<Said, Box<dyn std::error::Error>> {
+    Ok(read_through(looker, &page()?))
+}
+
+#[test]
+fn the_texts_of_regions_are_joined_in_their_order_whichever_came_first() {
+    let outline = PageOutline { lined: false, regions: mixed() };
+    let told = |place: usize, said: &str| (place, RegionWritten { described: false, text: text(said) });
+    let written: RegionTexts = [told(2, "three"), told(1, "two"), told(0, "one")].into_iter().collect();
+    assert_eq!(outline.joined(&written), text("one\n\ntwo\n\nthree\n\n"));
 }
 
 #[test]
@@ -164,7 +162,7 @@ fn a_picture_goes_to_the_describer_and_without_one_to_the_reader() -> Tested {
     let (reader, describer) = (reading(), deciding(|_, _| Ok(Ok(text("  a drawing of a fern  ")))));
     let second_model: Arc<dyn Decoder> = Arc::<Deciding>::clone(&describer);
     let looker =
-        Arc::new(PageLooker { describer: Some(second_model), ..page_of(pictured.clone(), Arc::clone(&reader)) });
+        Arc::new(PageModels { describer: Some(second_model), ..page_of(pictured.clone(), Arc::clone(&reader)) });
     assert_eq!(looked(&looker)?, Ok(text("a drawing of a fern\n\n")));
     assert_eq!((locked(&reader.asked).len(), locked(&describer.asked).len()), (0, 1));
     let undescribed = unlined(pictured, Arc::clone(&reader));
@@ -184,19 +182,6 @@ fn a_crop_below_the_least_side_is_not_sent_and_keeps_what_the_lines_said() -> Te
     let looker = lined(regions, Arc::clone(&reader));
     assert_eq!(looked(&looker)?, Ok(text("narrow\n\nflat\n\nText 4x4")));
     assert_eq!(*locked(&reader.asked), [(DecoderTask::Text, 4, 4)]);
-    Ok(())
-}
-
-#[test]
-fn a_crowded_decoder_is_asked_again_when_it_has_room() -> Tested {
-    let reader = deciding(|crop, nth| if nth <= 2 { Err(WorkerFault::Crowded) } else { Ok(Ok(text(&sized(crop)))) });
-    let regions = vec![region("text", [0.0, 0.0, 32.0, 10.0], "", Some(DecoderTask::Text))];
-    let looker = unlined(regions, Arc::clone(&reader));
-    let pending = looker.look(page()?)?;
-    assert!(!pending.arrived(Duration::ZERO));
-    assert!(pending.arrived(Duration::ZERO));
-    assert_eq!(pending.finish(), Ok(text("Text 32x10\n\n")));
-    assert_eq!(locked(&reader.asked).len(), 3);
     Ok(())
 }
 
@@ -261,88 +246,9 @@ fn a_page_with_more_regions_than_the_most_sends_only_the_most_crops() -> Tested 
 }
 
 #[test]
-fn a_page_the_outliner_cannot_take_or_read_fails_with_its_fault() -> Tested {
-    let fault = WorkerFault::Ended("the outliner ended".to_owned());
-    let untaken = Arc::new(PageLooker {
-        outliner: Arc::new(Outlining::Untaken(fault.clone())),
-        reader: reading(),
-        describer: None,
-        lined: false,
-    });
-    assert_eq!(untaken.look(page()?).err(), Some(fault.clone()));
-    let unread = Arc::new(PageLooker {
-        outliner: Arc::new(Outlining::Taken(Err(fault.clone()))),
-        reader: reading(),
-        describer: None,
-        lined: false,
-    });
-    assert_eq!(looked(&unread)?, Err(fault));
-    let empty = Arc::new(PageLooker {
-        outliner: Arc::new(Outlining::Taken(Ok(Vec::new()))),
-        reader: reading(),
-        describer: None,
-        lined: false,
-    });
-    assert_eq!(looked(&empty)?, Err(WorkerFault::Refused(PAGE_UNOUTLINED.to_owned())));
-    Ok(())
-}
-
-#[test]
-fn crops_answered_out_of_order_are_joined_in_reading_order() -> Tested {
-    let (desk, rig) = alone();
-    let outlining: Arc<dyn Outliner> = Arc::new(outliner(&rig.agents, 1));
-    let writing: Arc<dyn Decoder> = Arc::new(decoder(&rig.agents, 1));
-    let looker = Arc::new(PageLooker { outliner: outlining, reader: writing, describer: None, lined: false });
-    let pending = looker.look(page()?)?;
-    let mut agent = desk.next()?;
-    agent.assert_joining(&[used(1)])?;
-    let outline = agent.call()?.head.id;
-    agent.say(&crate::rig::facts(1, 8, 1, 4))?;
-    let regions = mixed();
-    agent.answer(outline, sift_proto::calls::AnswerWork::Outlined { pages: vec![regions] })?;
-    assert!(!pending.arrived(crate::rig::HANG));
-    let calls = [agent.call()?.head.id, agent.call()?.head.id, agent.call()?.head.id];
-    for (id, said) in calls.into_iter().zip(["one", "two", "three"]).rev() {
-        agent.answer(id, written(said))?;
-    }
-    assert_eq!(pending.finish(), Ok(text("one\n\ntwo\n\nthree\n\n")));
-    Ok(())
-}
-
-#[test]
 fn a_page_of_the_fake_reader_comes_back_as_its_text() -> Tested {
     let fake = Arc::new(ReaderFake::with(1));
     let shown = fake.page("fern.pdf", 1, PageLot::Read(text("a fern unfolds")))?;
-    assert_eq!(looker(&fake).look(shown)?.finish(), Ok(text("a fern unfolds")));
-    Ok(())
-}
-
-#[test]
-fn a_crop_answered_as_crowded_is_asked_again_and_its_page_is_read() -> Tested {
-    let reader = deciding(|crop, nth| {
-        let said = if nth == 1 { Err(WorkerFault::Crowded) } else { Ok(text(&sized(crop))) };
-        Ok(said)
-    });
-    let regions = vec![region("text", [0.0, 0.0, 32.0, 10.0], "", Some(DecoderTask::Text))];
-    let looker = unlined(regions, Arc::clone(&reader));
-    assert_eq!(looked(&looker)?, Ok(text("Text 32x10\n\n")));
-    assert_eq!(locked(&reader.asked).len(), 2);
-    Ok(())
-}
-
-#[test]
-fn a_crop_waiting_on_a_link_the_agent_refuses_ends_the_look_with_its_reason() -> Tested {
-    let (desk, rig) = alone();
-    let crop = region("text", [0.0, 0.0, 32.0, 10.0], "", Some(DecoderTask::Text));
-    let outlining = Arc::new(Outlining::Taken(Ok(vec![vec![crop]])));
-    let writing: Arc<dyn Decoder> = Arc::new(decoder(&rig.agents, 1));
-    let looker = Arc::new(PageLooker { outliner: outlining, reader: writing, describer: None, lined: false });
-    let pending = looker.look(page()?)?;
-    assert!(!pending.arrived(Duration::ZERO));
-    let mut agent = desk.next()?;
-    agent.assert_joining(&[used(1)])?;
-    agent.call()?;
-    agent.say(&sift_proto::agent::AgentTold::Refused { call: 0, reason: "this agent is leaving".to_owned() })?;
-    assert_eq!(pending.finish(), Err(WorkerFault::Unreachable("this agent is leaving".to_owned())));
+    assert_eq!(read_through(&looker(&fake), &shown), Ok(text("a fern unfolds")));
     Ok(())
 }

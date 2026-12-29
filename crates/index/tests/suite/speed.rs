@@ -77,7 +77,7 @@ fn opening_a_collection_reads_no_catalog_path_sieve() -> Tested {
     let entries: Vec<Entry> = (0..4_000_u64)
         .map(|number| Entry {
             path: format!("d/{number:05}.md"),
-            state: State::Held { size: 1, changed: number, content: Some(ContentHash::of(&number.to_le_bytes())) },
+            state: State::Entered { size: 1, changed: number, content: Some(ContentHash::of(&number.to_le_bytes())) },
         })
         .collect();
     let sieve = sifted(entries.iter().map(|entry| entry.path.as_str()));

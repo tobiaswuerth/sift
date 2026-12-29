@@ -85,9 +85,11 @@ crate::entries::Stamp # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::entries::Stamp struct
 crate::entries::Stamp.changed field u64
 crate::entries::Stamp.size field u64
+crate::entries::Stamp::UNSETTLED const Self
 crate::entries::State # [derive (Clone , Debug , PartialEq , Eq)]
-crate::entries::State enum {Held { size : u64 , changed : u64 , content : Option < ContentHash > }, Unfolded { size : u64 , changed : u64 , content : ContentHash , converter : Conversion }, Failed { size : u64 , changed : u64 , reason : String , trial : Option < Trial > }, Gone}
+crate::entries::State enum {Entered { size : u64 , changed : u64 , content : Option < ContentHash > }, Unfolded { size : u64 , changed : u64 , content : ContentHash , converter : Conversion }, Failed { size : u64 , changed : u64 , reason : String , trial : Option < Trial > }, Gone}
 crate::entries::State::content const fn content (& self) -> Option < & ContentHash >
+crate::entries::State::repeats fn repeats (& self , known : Option < & Self >) -> bool
 crate::entries::State::stamp const fn stamp (& self) -> Option < Stamp >
 crate::entries::State::stamped fn stamped (self , stamp : Stamp) -> Self
 crate::entries::Trial # [derive (Clone , Debug , PartialEq , Eq)]
@@ -147,14 +149,115 @@ crate::handles::Handles::closed fn closed < R > (& self , paths : & [& Path] , a
 crate::handles::Handles::lent fn lent < R > (& self , path : & Path , open : impl FnOnce () -> io :: Result < T > , mut read : impl FnMut (& mut T) -> io :: Result < R > ,) -> io :: Result < R >
 crate::handles::Handles::new fn new (most_idle : usize) -> Self
 crate::handles::MOST_IDLE const usize
+crate::hold_changes mod
+crate::hold_changes::HoldChanges # [derive (Default)]
+crate::hold_changes::HoldChanges struct
+crate::hold_changes::HoldChanges::adopt fn adopt (& mut self , written : WrittenHolds)
+crate::hold_changes::HoldChanges::beside fn beside < 'a > (& 'a self , before : & HoldsBefore < '_ > , entering : RowsEntering < 'a >) -> Result < HoldStep < 'a > , Failure >
+crate::hold_changes::HoldChanges::draw fn draw (& mut self , drawn : PagesDrawn)
+crate::hold_changes::HoldChanges::hold_path fn hold_path (& mut self , held : HeldPath)
+crate::hold_changes::HoldChanges::is_empty fn is_empty (& self) -> bool
+crate::hold_changes::HoldChanges::paths const fn paths (& self) -> & BTreeMap < String , Option < HeldPath > >
+crate::hold_changes::HoldChanges::release fn release (& mut self , path : String)
+crate::hold_changes::HoldStep struct < 'a >
+crate::hold_changes::HoldStep::is_empty fn is_empty (& self) -> bool
+crate::hold_changes::HoldStep::record fn record (& self , layer : Option < Layered > , manifest : & mut Manifest)
+crate::hold_changes::HoldStep::write fn write (& self , writer : & mut HoldLayerWriter < '_ >) -> Result < () , Failure >
+crate::hold_changes::HoldsBefore struct < 'a >
+crate::hold_changes::HoldsBefore.catalog field & 'a Catalog
+crate::hold_changes::HoldsBefore.holds field & 'a Holds
+crate::hold_changes::HoldsBefore.io field Io < 'a >
+crate::hold_changes::RowsEntering # [derive (Clone , Copy)]
+crate::hold_changes::RowsEntering struct < 'a >
+crate::hold_changes::RowsEntering.contents field & 'a HashSet < ContentHash >
+crate::hold_changes::RowsEntering.rows field & 'a [Entry]
+crate::hold_changes::WrittenHolds # [derive (Clone , Debug , PartialEq , Eq)]
+crate::hold_changes::WrittenHolds struct
+crate::hold_changes::WrittenHolds.layer field Layered
+crate::hold_changes::WrittenHolds.pages field BTreeMap < ContentHash , u64 >
+crate::hold_layer impl < 'a > LayerWriting < 'a , 12 > for HoldLayerWriter < 'a > const SPOOLS : [& 'static str ; 12] = ["paths" , "path-blocks" , "holders" , "holder-blocks" , "listed" , "listed-blocks" , "pictures" , "picture-blocks" , "documents" , "document-blocks" , "texts" , "probes" ,] ;
+crate::hold_layer mod
+crate::hold_layer::HoldLayerWriter struct < 'a >
+crate::hold_layer::HoldLayerWriter::hold fn hold (& mut self , hold : & NewHold) -> Result < () , Failure >
+crate::hold_layer::HoldLayerWriter::holding const fn holding (& self) -> u64
+crate::hold_rows::DrawnAs # [derive (Clone , Debug , PartialEq , Eq)]
+crate::hold_rows::DrawnAs enum {Picture { hash : ContentHash }, Nothing { reason : String }}
+crate::hold_rows::DrawnBy # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::hold_rows::DrawnBy struct
+crate::hold_rows::DrawnBy.by field ReadBy
+crate::hold_rows::DrawnBy.drawing field u64
+crate::hold_rows::DrawnBy::draws_like const fn draws_like (& self , other : & Self) -> bool
+crate::hold_rows::HeldDocument # [derive (Clone , Debug , PartialEq , Eq)]
+crate::hold_rows::HeldDocument struct
+crate::hold_rows::HeldDocument.content field ContentHash
+crate::hold_rows::HeldDocument.converter field Conversion
+crate::hold_rows::HeldPages # [derive (Clone , Debug , PartialEq , Eq)]
+crate::hold_rows::HeldPages struct
+crate::hold_rows::HeldPages.drawn field Option < DrawnBy >
+crate::hold_rows::HeldPages.listed field Vec < ListedPage >
+crate::hold_rows::HeldPages::to_draw fn to_draw (pages : Vec < PageToRead >) -> Self
+crate::hold_rows::HeldPath # [derive (Clone , Debug , PartialEq , Eq)]
+crate::hold_rows::HeldPath struct
+crate::hold_rows::HeldPath.content field ContentHash
+crate::hold_rows::HeldPath.path field String
+crate::hold_rows::HeldPath.stamp field Stamp
+crate::hold_rows::HeldPath.unfolds field Option < Conversion >
+crate::hold_rows::HeldPath::entry fn entry (self) -> Entry
+crate::hold_rows::HeldPath::of fn of (entry : & Entry) -> Option < Self >
+crate::hold_rows::ListedPage # [derive (Clone , Debug , PartialEq , Eq)]
+crate::hold_rows::ListedPage struct
+crate::hold_rows::ListedPage.drawn field Option < DrawnAs >
+crate::hold_rows::ListedPage.page field PageToRead
+crate::hold_rows::ListedPage::picture const fn picture (& self) -> Option < & ContentHash >
+crate::hold_rows::NewHold # [derive (Clone , Debug , PartialEq , Eq)]
+crate::hold_rows::NewHold struct
+crate::hold_rows::NewHold.converted field Vec < u8 >
+crate::hold_rows::NewHold.document field HeldDocument
+crate::hold_rows::NewHold.pages field HeldPages
+crate::hold_rows::PagesDrawn # [derive (Clone , Debug , PartialEq , Eq)]
+crate::hold_rows::PagesDrawn struct
+crate::hold_rows::PagesDrawn.all field bool
+crate::hold_rows::PagesDrawn.document field HeldDocument
+crate::hold_rows::PagesDrawn.drawn field DrawnBy
+crate::hold_rows::PagesDrawn.listed field BTreeMap < PageKey , ListedPage >
+crate::hold_rows::PagesDrawn.pages field u64
+crate::hold_rows::PagesDrawn::extend fn extend (& mut self , later : Self)
+crate::holds mod
+crate::holds use crate :: hold_rows :: { DrawnAs , DrawnBy , HeldDocument , HeldPages , HeldPath , ListedPage , NewHold , PagesDrawn }
+crate::holds::DocumentTaken struct
+crate::holds::DocumentTaken.document field HeldDocument
+crate::holds::DocumentTaken.pages field HeldPages
+crate::holds::Holds # [derive (Clone , Default)]
+crate::holds::Holds struct
+crate::holds::Holds::converted fn converted < T > (& self , io : Io < '_ > , content : & ContentHash , unpack : impl FnOnce (& [u8]) -> Result < T , Damaged > ,) -> Result < Option < T > , Failure >
+crate::holds::Holds::document fn document (& self , io : Io < '_ > , content : & ContentHash) -> Result < Option < HeldDocument > , Failure >
+crate::holds::Holds::due fn due (& self) -> Option < usize >
+crate::holds::Holds::fold fn fold (& self , io : Io < '_ > , from : usize , writer : & mut HoldLayerWriter < '_ >) -> Result < () , Failure >
+crate::holds::Holds::get fn get (& self , io : Io < '_ > , path : & str) -> Result < Option < HeldPath > , Failure >
+crate::holds::Holds::note fn note (& self , manifest : & mut Manifest)
+crate::holds::Holds::open fn open (io : Io < '_ > , folder : & Path , manifest : & Manifest , known : & Self) -> Result < Self , Failure >
+crate::holds::Holds::pages fn pages (& self , io : Io < '_ > , content : & ContentHash) -> Result < Option < HeldPages > , Failure >
+crate::holds::Holds::paths fn paths (& self , io : Io < '_ > , visit : & mut dyn FnMut (HeldPath) -> Result < bool , Failure >) -> Result < () , Failure >
+crate::holds::folded_over fn folded_over (holds : & mut Vec < HeldLayer > , from : usize , by : Option < HeldLayer >) -> Vec < u64 >
+crate::holds::holders fn holders (io : Io < '_ > , holds : & Holds , content : & ContentHash) -> Result < Vec < HeldPath > , Failure >
+crate::holds::holds_inside fn holds_inside (io : Io < '_ > , holds : & Holds , file : & str , wanted : & mut dyn FnMut (& str) -> bool ,) -> Result < bool , Failure >
+crate::holds::layers_named fn layers_named (holds : & Holds) -> Vec < Layered >
+crate::holds::lists fn lists (io : Io < '_ > , holds : & Holds , picture : & ContentHash) -> Result < bool , Failure >
+crate::holds::pages_held fn pages_held (io : Io < '_ > , holds : & Holds , content : & ContentHash) -> Result < Option < u64 > , Failure >
+crate::holds::recounted fn recounted (io : Io < '_ > , holds : Holds) -> Result < Holds , Failure >
+crate::holds::taken_from fn taken_from (io : Io < '_ > , holds : & Holds , content : & ContentHash) -> Result < DocumentTaken , Failure >
+crate::layer impl < 'a > LayerWriting < 'a , 5 > for LayerWriter < 'a > const SPOOLS : [& 'static str ; 5] = ["rows" , "blocks" , "probes" , "holdings" , "heads"] ;
 crate::layer mod
 crate::layer::HELD_AT_ONCE const usize
-crate::layer::LAYER_SPOOLS const [& str ; 5]
 crate::layer::LayerWriter struct < 'a >
 crate::layer::LayerWriter::add fn add (& mut self , entry : Entry) -> Result < () , Failure >
-crate::layer::LayerWriter::begin fn begin (draft : Box < dyn Draft > , spools : [Spool < 'a > ; 5] , most : usize , deadline : Deadline ,) -> Result < Self , Failure >
-crate::layer::LayerWriter::entered const fn entered (& self) -> u64
-crate::layer::LayerWriter::finish fn finish (mut self) -> Result < Imprint , Failure >
+crate::layer::LayerWriter::sorting fn sorting (draft : Box < dyn Draft > , spools : [Spool < 'a > ; 5] , most : usize , deadline : Deadline ,) -> Result < Self , Failure >
+crate::layer_writing mod
+crate::layer_writing::LayerWriting trait < 'a , const N : usize > : Sized
+crate::layer_writing::LayerWriting::SPOOLS const [& 'static str ; N]
+crate::layer_writing::LayerWriting::begin fn begin (draft : Box < dyn Draft > , spools : [Spool < 'a > ; N] , deadline : Deadline) -> Result < Self , Failure >
+crate::layer_writing::LayerWriting::entered fn entered (& self) -> u64
+crate::layer_writing::LayerWriting::finish fn finish (self) -> Result < Imprint , Failure >
 crate::lock mod
 crate::lock::Lock struct
 crate::lock::Lock::file fn file (path : & Path) -> Result < Self , Failure >
@@ -175,6 +278,10 @@ crate::manifest::Conversion struct
 crate::manifest::Conversion.name field String
 crate::manifest::Conversion.version field u64
 crate::manifest::FORMAT const u64
+crate::manifest::HeldLayer # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
+crate::manifest::HeldLayer struct
+crate::manifest::HeldLayer.layer field Layered
+crate::manifest::HeldLayer.standing field u64
 crate::manifest::Layered # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::manifest::Layered struct
 crate::manifest::Layered.id field u64
@@ -185,7 +292,9 @@ crate::manifest::Manifest.catalogs field Vec < Layered >
 crate::manifest::Manifest.documents field u64
 crate::manifest::Manifest.encoder field Option < ContentHash >
 crate::manifest::Manifest.format field u64
+crate::manifest::Manifest.holds field Vec < HeldLayer >
 crate::manifest::Manifest.lacking field bool
+crate::manifest::Manifest.listed field PageSum
 crate::manifest::Manifest.next field u64
 crate::manifest::Manifest.number field u64
 crate::manifest::Manifest.pages field Vec < Layered >
@@ -207,6 +316,7 @@ crate::manifest::Segment.rules field u64
 crate::manifest::Segment.text field Imprint
 crate::manifest::catalog_name fn catalog_name (id : u64) -> String
 crate::manifest::dead_name fn dead_name (id : u64 , version : u64) -> String
+crate::manifest::held_name fn held_name (id : u64) -> String
 crate::manifest::holds_vectors fn holds_vectors (path : & Path) -> bool
 crate::manifest::holds_vectors_of fn holds_vectors_of (id : u64 , path : & Path) -> bool
 crate::manifest::lex_name fn lex_name (id : u64) -> String
@@ -214,32 +324,28 @@ crate::manifest::name fn name (number : u64) -> String
 crate::manifest::pages_name fn pages_name (id : u64) -> String
 crate::manifest::text_name fn text_name (id : u64) -> String
 crate::manifest::vector_name fn vector_name (id : u64 , part : u64) -> String
+crate::page_layer impl < 'a > LayerWriting < 'a , 10 > for PageLayerWriter < 'a > const SPOOLS : [& 'static str ; 10] = ["documents" , "document-blocks" , "readings" , "reading-blocks" , "pages" , "page-blocks" , "pictures" , "picture-blocks" , "texts" , "probes" ,] ;
 crate::page_layer mod
-crate::page_layer::PAGE_SPOOLS const [& str ; 8]
 crate::page_layer::PageLayerWriter struct < 'a >
-crate::page_layer::PageLayerWriter::begin fn begin (draft : Box < dyn Draft > , spools : [Spool < 'a > ; 8] , deadline : Deadline) -> Result < Self , Failure >
-crate::page_layer::PageLayerWriter::entered const fn entered (& self) -> u64
-crate::page_layer::PageLayerWriter::finish fn finish (mut self) -> Result < Imprint , Failure >
-crate::page_layer::PageLayerWriter::keep fn keep (& mut self , record : PageRecord , packed : & [u8]) -> Result < () , Failure >
+crate::page_layer::PageLayerWriter::keep fn keep (& mut self , record : & PageRecord) -> Result < () , Failure >
+crate::page_layer::PageLayerWriter::keep_reading fn keep_reading (& mut self , reading : & PictureReading) -> Result < () , Failure >
 crate::page_layer::PageLayerWriter::note fn note (& mut self , document : & PagedDocument) -> Result < () , Failure >
 crate::pages mod
+crate::pages::PageNeeds struct < 'a >
+crate::pages::PageNeeds.carried field & 'a mut dyn FnMut (& ContentHash) -> Result < bool , Failure >
+crate::pages::PageNeeds.holds field & 'a Holds
 crate::pages::Pages # [derive (Clone , Default)]
 crate::pages::Pages struct
 crate::pages::Pages::document fn document (& self , io : Io < '_ > , content : & ContentHash) -> Result < Option < PagedDocument > , Failure >
 crate::pages::Pages::documents fn documents (& self , io : Io < '_ > , visit : & mut dyn FnMut (PagedDocument) -> Result < bool , Failure > ,) -> Result < () , Failure >
 crate::pages::Pages::due fn due (& self) -> Option < usize >
-crate::pages::Pages::fold fn fold (& self , io : Io < '_ > , from : usize , held : & mut dyn FnMut (& ContentHash) -> Result < bool , Failure > , writer : & mut PageLayerWriter < '_ > ,) -> Result < () , Failure >
+crate::pages::Pages::fold fn fold (& self , io : Io < '_ > , from : usize , needs : & mut PageNeeds < '_ > , writer : & mut PageLayerWriter < '_ > ,) -> Result < () , Failure >
 crate::pages::Pages::open fn open (io : Io < '_ > , folder : & Path , named : & [Layered] , known : & Self) -> Result < Self , Failure >
 crate::pages::Pages::records fn records (& self , io : Io < '_ > , content : & ContentHash) -> Result < Vec < PageRecord > , Failure >
 crate::pages::Pages::rows fn rows (& self) -> Vec < u64 >
-crate::pages::Pages::text fn text < T > (& self , io : Io < '_ > , key : & PageKey , unpack : impl FnOnce (& [u8]) -> Result < T , Damaged > ,) -> Result < Option < T > , Failure >
 crate::pages::Pages::without fn without (& self , lost : u64) -> Self
-crate::pages::PictureText # [derive (Clone , Debug , PartialEq , Eq)]
-crate::pages::PictureText struct
-crate::pages::PictureText.end field PageEnd
-crate::pages::PictureText.packed field Vec < u8 >
-crate::pages::pictured fn pictured (pages : & Pages , io : Io < '_ > , picture : & ContentHash) -> Result < Option < PictureText > , Failure >
-crate::pages::shortest fn shortest (pages : & Pages , io : Io < '_ > , most : usize , passed : & dyn Fn (& ContentHash) -> bool ,) -> Result < Vec < PagedDocument > , Failure >
+crate::pages::readings_of fn readings_of (pages : & Pages , io : Io < '_ > , asked : & PictureAsked) -> Result < Vec < PictureReading > , Failure >
+crate::pages::steps_of fn steps_of (pages : & Pages , io : Io < '_ > , asked : & PictureAsked) -> Result < Vec < StepRead > , Failure >
 crate::patience mod
 crate::patience::LONGEST_DENIAL const Duration
 crate::patience::held_elsewhere const fn held_elsewhere (_error : & io :: Error) -> bool
@@ -260,6 +366,28 @@ crate::publish::promote fn promote (files : & dyn Files , folder : & Path , name
 crate::publish::publish fn publish < 'a > (files : & 'a dyn Files , folder : & 'a Path , manifest : & Manifest) -> Result < Linked < 'a > , Failure >
 crate::publish::resumed fn resumed (io : Io < '_ > , folder : & Path) -> Result < Resumed , Failure >
 crate::publish::sweep fn sweep (files : & dyn Files , folder : & Path , named : & BTreeSet < String > , subs : & [& str]) -> Result < () , Failure >
+crate::readings mod
+crate::readings::PictureAsked # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord)]
+crate::readings::PictureAsked struct
+crate::readings::PictureAsked.picture field ContentHash
+crate::readings::PictureAsked.readers field ContentHash
+crate::readings::PictureReading # [derive (Clone , Debug , PartialEq , Eq)]
+crate::readings::PictureReading struct
+crate::readings::PictureReading.key field ReadingKey
+crate::readings::PictureReading.outcome field ReadingOutcome
+crate::readings::PictureReading.packed field Vec < u8 >
+crate::readings::ReadingKey # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord)]
+crate::readings::ReadingKey struct
+crate::readings::ReadingKey.asked field PictureAsked
+crate::readings::ReadingKey.step field ReadingStep
+crate::readings::ReadingOutcome # [derive (Clone , Debug , PartialEq , Eq)]
+crate::readings::ReadingOutcome enum {Read { end : PageEnd }, Outlined { owed : u32 }, Refused { reason : String }}
+crate::readings::ReadingStep # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord)]
+crate::readings::ReadingStep enum {Outline, Region (u32), Picture (u32)}
+crate::readings::StepRead # [derive (Clone , Debug , PartialEq , Eq)]
+crate::readings::StepRead struct
+crate::readings::StepRead.outcome field ReadingOutcome
+crate::readings::StepRead.step field ReadingStep
 crate::records mod
 crate::records::PageDrawing # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::records::PageDrawing struct
@@ -270,44 +398,35 @@ crate::records::PageKey struct
 crate::records::PageKey.content field ContentHash
 crate::records::PageKey.page field u32
 crate::records::PageKey.part field u32
-crate::records::PageKey::awaited_by fn awaited_by (& self , document : & PagedDocument) -> bool
+crate::records::PageKey::of const fn of (content : ContentHash , view : & PageView) -> Self
 crate::records::PageOutcome # [derive (Clone , Debug , PartialEq , Eq)]
-crate::records::PageOutcome enum {Read { picture : ContentHash , end : PageEnd }, Refused { reason : String }}
+crate::records::PageOutcome enum {Read { picture : ContentHash , end : PageEnd }, Refused { picture : Option < ContentHash > , reason : String }, Owed { picture : ContentHash }}
 crate::records::PageRecord # [derive (Clone , Debug , PartialEq , Eq)]
 crate::records::PageRecord struct
 crate::records::PageRecord.by field ReadBy
 crate::records::PageRecord.drawing field PageDrawing
 crate::records::PageRecord.key field PageKey
 crate::records::PageRecord.outcome field PageOutcome
-crate::records::PageSpan # [derive (Clone , Copy , Debug , PartialEq , Eq)]
-crate::records::PageSpan struct
-crate::records::PageSpan.cause field ReadingCause
-crate::records::PageSpan.first field u32
-crate::records::PageSpan.last field u32
+crate::records::PageRecord::picture const fn picture (& self) -> Option < & ContentHash >
 crate::records::PagedDocument # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::records::PagedDocument struct
 crate::records::PagedDocument.cause field String
 crate::records::PagedDocument.content field ContentHash
 crate::records::PagedDocument.cut field u64
-crate::records::PagedDocument.drawing field u64
-crate::records::PagedDocument.figures field Vec < PageView >
 crate::records::PagedDocument.left_out field u64
+crate::records::PagedDocument.owed field u64
 crate::records::PagedDocument.pages field u64
-crate::records::PagedDocument.placed field u64
 crate::records::PagedDocument.read field u64
 crate::records::PagedDocument.refused field u64
+crate::records::PagedDocument.refused_by field Option < ContentHash >
 crate::records::PagedDocument.unread field u64
-crate::records::PagedDocument.waiting field Vec < PageSpan >
 crate::records::PagedDocument.without field u64
-crate::records::PagedDocument::advanced fn advanced (self , records : & [PageRecord]) -> Self
-crate::records::PagedDocument::awaiting fn awaiting (self , to_read : & [PageToRead] , kept : & [PageRecord]) -> Self
-crate::records::PagedDocument::to_place fn to_place (& self) -> u64
-crate::records::PagedDocument::totals fn totals (& self) -> PageTotals
+crate::records::PagedDocument::told fn told (self , records : & [PageRecord]) -> Self
+crate::records::PagedDocument::totals const fn totals (& self) -> PageTotals
 crate::records::ReadBy # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::records::ReadBy struct
 crate::records::ReadBy.longest field u16
-crate::records::ReadBy.model field ContentHash
-crate::records::ReadBy.task field PageTask
+crate::records::ReadBy.readers field ContentHash
 crate::section::BLOCK const u64
 crate::section::FINE const u64
 crate::section::Grain # [derive (Clone , Copy , Debug , PartialEq , Eq)]
@@ -344,6 +463,7 @@ crate::spool::Spooled struct < 'a >
 crate::spool::Spooled::close fn close (mut self) -> Result < () , Failure >
 crate::spool::Spooled::length const fn length (& self) -> u64
 crate::spool::Spooled::read fn read (& self , from : u64 , length : u64 , deadline : Deadline) -> Result < Vec < u8 > , Failure >
+crate::spool::peak fn peak (bytes : u64) -> u64
 crate::swaths mod
 crate::swaths::BRIDGED const u64
 crate::swaths::Swath # [derive (Clone , Debug , PartialEq , Eq)]
@@ -361,11 +481,10 @@ crate::totals::PageTotals # [derive (Clone , Copy , Debug , Default , PartialEq 
 crate::totals::PageTotals struct
 crate::totals::PageTotals.cut field u64
 crate::totals::PageTotals.left_out field PageSum
+crate::totals::PageTotals.owed field PageSum
 crate::totals::PageTotals.read field u64
 crate::totals::PageTotals.refused field u64
 crate::totals::PageTotals.textless field PageSum
-crate::totals::PageTotals.to_place field PageSum
 crate::totals::PageTotals.unread field PageSum
-crate::totals::PageTotals.waiting field PageSum
 crate::totals::PageTotals::minus const fn minus (self , other : Self , times : u64) -> Self
 crate::totals::PageTotals::plus const fn plus (self , other : Self , times : u64) -> Self

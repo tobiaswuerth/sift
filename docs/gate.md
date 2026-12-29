@@ -71,11 +71,11 @@ interface is recorded in `proof/api/<crate>.txt`, its tests with their helpers a
 `sign`), saying why in the commit. A place that needs a leave (a wait without a deadline, a swallowed error, a field
 without a bound) stands in `xtask/src/allowed.rs`, `xtask/src/unbounded.rs`, `xtask/src/unbounded_above.rs` or
 `xtask/src/sized.rs` (for the planner, the models, the worker, the links and the agent in `xtask/src/allowed_models.rs`
-and `xtask/src/unbounded_models.rs`, for the worker protocol in `xtask/src/unbounded_talks.rs`) with its reason and the
-hash of the code that the reason rests on, and lapses when that code changes. To renew an entry, read its reason against
-the code as it is now, mend the code or the reason where it no longer holds, put in the hash the fault prints and run
-`cargo xtask seal`. In a reason a function is written with its brackets or in backticks and a constant in capitals, so
-that the entry follows them.
+and `xtask/src/unbounded_models.rs`, for the worker protocol in `xtask/src/unbounded_talks.rs`, for sync in
+`xtask/src/unbounded_sync.rs`) with its reason and the hash of the code that the reason rests on, and lapses when that
+code changes. To renew an entry, read its reason against the code as it is now, mend the code or the reason where it no
+longer holds, put in the hash the fault prints and run `cargo xtask seal`. In a reason a function is written with its
+brackets or in backticks and a constant in capitals, so that the entry follows them.
 
 ## The guard
 

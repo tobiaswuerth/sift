@@ -1,6 +1,7 @@
 mod pipes;
 mod rig;
 mod joining;
+mod bells;
 mod calls;
 mod owing;
 mod standby;

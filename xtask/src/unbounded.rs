@@ -4,13 +4,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/core/src/text.rs Converted",
         kind: "starts",
-        hash: "c97f22abf3f70076aa0631749ce9ab05",
+        hash: "11c39518ade9196067f54fe5f964bbad",
         reason: "one entry per line of a document being converted, bounded by the 64 MiB of a document read or converted, MOST_FILE and MOST_TEXT, and dropped after the segment is built: call life",
     },
     Allowed {
         place: "crates/core/src/text.rs Converted",
         kind: "blocks",
-        hash: "98ace9040d2bd72203e0383bff51655c",
+        hash: "d52e4c0b6828d5b768e312c9e099dab2",
         reason: "one entry per block of a document being converted, bounded by the 64 MiB of a document read or converted, MOST_FILE and MOST_TEXT, and dropped after the segment is built: call life",
     },
     Allowed {
@@ -28,7 +28,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/collection.rs Collection",
         kind: "issued",
-        hash: "64da9578507378fb50277f8519f2d2e0",
+        hash: "097687fd739724e3a6cef3ccc380409f",
         reason: "the snapshots issued since the last sweep, which runs after a publish and at the end of a sync and keeps only those a reader still holds",
     },
     Allowed {
@@ -40,7 +40,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/collection.rs Collection",
         kind: "pending",
-        hash: "b5af1e29299a96194c0f5d085e54e5fb",
+        hash: "b615d384fc6b4f4be3228d08c44e3dda",
         reason: "names of files placed or promoted for the live manifest, released on discard, publish or a failed place and bounded by input and work in flight",
     },
     Allowed {
@@ -58,13 +58,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/segment.rs Derived",
         kind: "fields",
-        hash: "8ad362b2225490bed7c461e653aa816c",
+        hash: "177ec8a692b071d2ac98f9f9496f81b9",
         reason: "fields of one document being derived, bounded by the 64 MiB document and its front matter: call life",
     },
     Allowed {
         place: "crates/index/src/segment.rs Derived",
         kind: "cuts",
-        hash: "d88679c41f8f2ab257d2d3b45b5649ed",
+        hash: "fdc43c9db2c39619b57d7781587c33b3",
         reason: "one cut per passage of one document, bounded by the 64 MiB document: call life",
     },
     Allowed {
@@ -124,14 +124,20 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/manifest.rs Manifest",
         kind: "catalogs",
-        hash: "603ffd46b3d645e7d7df84ab3792385b",
+        hash: "a6a7126dae448e91d58638e4b67ce4c5",
         reason: "one layered catalog per catalog file recorded in the manifest, folded to at most MOST_LAYERS by due() in stack.rs",
     },
     Allowed {
         place: "crates/store/src/manifest.rs Manifest",
         kind: "pages",
-        hash: "ed5dac41f4cd01b7779451674f5a8aec",
-        reason: "one page layer per page file recorded in the manifest, folded to at most MOST_LAYERS by due() in stack.rs",
+        hash: "d805f6cd30d512b3272226ddb8a5ecac",
+        reason: "one page layer per page file recorded in the manifest, folded to at most MOST_LAYERS by due() in stack.rs, but while the store lacks something, when fold_pages() leaves them as they are",
+    },
+    Allowed {
+        place: "crates/store/src/manifest.rs Manifest",
+        kind: "holds",
+        hash: "63f92cfcb65a6da882c08fb65dc65dc5",
+        reason: "one hold layer per file of holds recorded in the manifest, which due() has folded once they pass MOST_LAYERS, where the disk has room for the fold",
     },
     Allowed {
         place: "crates/store/src/cache.rs Resident",

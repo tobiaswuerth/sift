@@ -1,5 +1,6 @@
-use sift_search::answer::{Lines, Refusal};
+use sift_search::answer::Lines;
 use sift_search::read::{Excerpt, View, read};
+use sift_search::refusal::Refusal;
 use sift_testkit::kit::Kit;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;

@@ -6,11 +6,11 @@ use sift_core::help::Helpers;
 use sift_core::time::{Clock, Deadline};
 use sift_encode::dial::{AgentAt, dialled};
 use sift_encode::models::{CropKind, ModelAt, PageWork};
-use sift_encode::paging::PageLooker;
+use sift_encode::paging::PageModels;
 use sift_encode::words::RowWords;
 use sift_encode::{
     AgentPlace, AgentSite, AgentState, Agents, AgentsMade, Decoder, Encoder, JOIN_WAIT, ModelTold, ModelUsed, Outliner,
-    Ranker, Reached, WorkerFault, awaited_for, name_models,
+    Ranker, Reached, WorkerFault, awaited_for, name_models, states_known,
 };
 use sift_model::describing_package::DescribingPackage;
 use sift_model::formula::Purpose;
@@ -19,7 +19,6 @@ use sift_model::lines_package::LinesPackage;
 use sift_model::package::{PackageWords, Trust};
 use sift_model::reading_folder::ReadingFolder;
 use sift_proto::asks::PackageAt;
-use sift_proto::reading::SCAN_LONGEST;
 use sift_proto::worker::ModelKind;
 use sift_reach::dial::Dialer;
 use sift_tls::trust::Trusted;
@@ -48,10 +47,8 @@ pub fn require_kind(formula: &sift_model::formula::Formula, kind: Purpose) -> Re
 }
 
 pub(crate) struct PagesRead {
-    pub(crate) agents: Arc<Agents>,
-    pub(crate) looker: Arc<PageLooker>,
-    pub(crate) model: ContentHash,
-    pub(crate) longest: u16,
+    pub(crate) models: Arc<PageModels>,
+    pub(crate) identity: ContentHash,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -266,10 +263,10 @@ impl ModelsHeld {
         ModelsShown { models, agents: states.into_iter().map(agent_shown).collect() }
     }
 
-    pub(crate) fn awaited(&self) -> [Option<String>; 3] {
+    pub(crate) fn agents_awaited(&self) -> [Option<String>; 2] {
         let awaited = |package: &Option<PackageAt>| awaited_for(self.agents.as_ref()?, package.as_ref()?);
         let [encoder, ranker, _] = &self.packages;
-        [awaited(encoder), awaited(ranker), self.read_by.iter().find_map(awaited)]
+        [awaited(encoder), awaited(ranker)]
     }
 
     pub(crate) fn name_again(&self) {
@@ -318,8 +315,60 @@ impl Linking<'_> {
             }
             None => None,
         };
-        let looker = Arc::new(PageLooker { outliner, reader, describer, lined: used.lines.is_some() });
-        let agents = Arc::clone(self.agents);
-        Ok(Arc::new(PagesRead { agents, looker, model: used.weights, longest: SCAN_LONGEST }))
+        let models = Arc::new(PageModels { outliner, reader, describer, lined: used.lines.is_some() });
+        Ok(Arc::new(PagesRead { models, identity: used.weights }))
     }
+}
+
+#[derive(Clone)]
+pub(crate) enum PagesHindered {
+    AgentAway(String),
+    NoRoom(String),
+    Unable(String),
+    PicturesAlone(String),
+}
+
+impl PagesHindered {
+    fn why(self) -> String {
+        match self {
+            Self::AgentAway(why) | Self::NoRoom(why) | Self::Unable(why) | Self::PicturesAlone(why) => why,
+        }
+    }
+}
+
+pub(crate) fn pages_hindered(models: &ModelsHeld) -> Option<PagesHindered> {
+    if let Some(Err(why)) = &models.readers {
+        return Some(PagesHindered::Unable(why.to_string()));
+    }
+    let agents = models.agents.as_ref()?;
+    let [layout, reader, describer] = &models.read_by;
+    let needed: Vec<&PackageAt> = layout.iter().chain(reader).collect();
+    let for_pictures: Vec<&PackageAt> = describer.iter().collect();
+    let pictures_alone = || hindered(agents, &for_pictures).map(|by| PagesHindered::PicturesAlone(by.why()));
+    hindered(agents, &needed).or_else(pictures_alone)
+}
+
+pub(crate) fn agent_away(models: &ModelsHeld, why: &String) -> Option<String> {
+    let away = |by| if let PagesHindered::AgentAway(away) = by { Some(away) } else { None };
+    pages_hindered(models).and_then(away).filter(|away| away == why)
+}
+
+fn hindered(agents: &Arc<Agents>, needed: &[&PackageAt]) -> Option<PagesHindered> {
+    if let Some(why) = needed.iter().find_map(|package| awaited_for(agents, package)) {
+        return Some(PagesHindered::AgentAway(why));
+    }
+    let states = states_known(agents);
+    let standings: Vec<ModelStatus> = needed.iter().map(|package| told_status(&states, package.hash)).collect();
+    let unable = |status: &ModelStatus| if let ModelStatus::Failed(why) = status { Some(why.clone()) } else { None };
+    if let Some(why) = standings.iter().find_map(unable) {
+        return Some(PagesHindered::Unable(why));
+    }
+    standings.into_iter().find_map(|status| match status {
+        ModelStatus::Waiting(why) | ModelStatus::Unanswered(why) => Some(PagesHindered::NoRoom(why)),
+        ModelStatus::Failed(_)
+        | ModelStatus::Unset
+        | ModelStatus::Unloaded
+        | ModelStatus::Loading
+        | ModelStatus::Ready { .. } => None,
+    })
 }

@@ -180,7 +180,7 @@ pub(crate) fn fate(
 ) -> Result<Fate, Failure> {
     let writing = collection.files().writing();
     let snapshot = collection.snapshot();
-    if room(collection, &snapshot, std::slice::from_ref(fold))?.is_some() {
+    if room(collection, &snapshot, std::slice::from_ref(fold), 0)?.is_some() {
         return Ok(Fate::Postponed);
     }
     let found = |id: &u64| snapshot.parts().iter().find(|part| part.opened.id == *id);

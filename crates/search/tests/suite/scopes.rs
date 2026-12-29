@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
-use sift_search::answer::{Answer, LACKING, Learned, Refusal, Request, Scope};
+use sift_search::answer::{Answer, LACKING, Learned, Request, Scope};
 use sift_search::read::{Excerpt, View, read};
+use sift_search::refusal::Refusal;
 use sift_search::search;
 use sift_testkit::kit::Kit;
 

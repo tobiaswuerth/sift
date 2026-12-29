@@ -8,7 +8,7 @@ use sift_proto::stream::{receive, send};
 use sift_proto::worker::{ModelForm, ModelKind, ModelLoad, VERSION, WorkerNews, WorkerOrder};
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::ranker::FakeRanker;
-use sift_testkit::reader::{derived_text, page_region, pictured, whole};
+use sift_testkit::reader::{PageLot, ReaderFake, derived_text, page_region, pictured, whole};
 use sift_testkit::scripted::{OrdersHeard, WorkerScript, converse};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -74,5 +74,15 @@ fn a_grant_is_taken_without_a_word() -> Tested {
     let orders = [WorkerOrder::Grant { model: MODEL, bytes: 1 << 20 }, WorkerOrder::Hello { version: VERSION }];
     let news = conversed(&WorkerScript::new(Fake::new("m")), &orders)?;
     assert_eq!(news, [WorkerNews::Greeted { version: VERSION }]);
+    Ok(())
+}
+
+#[test]
+fn a_reader_that_ends_while_it_writes_ends_the_worker_without_an_answer() -> Tested {
+    let reader = ReaderFake::with(1);
+    let page = reader.page("quay.pdf", 1, PageLot::Ends)?;
+    let script = WorkerScript { reader: Some(Arc::new(reader)), ..WorkerScript::new(Fake::new("m")) };
+    let read = CallWork::Read { crops: vec![CropAsked { task: DecoderTask::Text, picture: page }] };
+    assert_eq!(worked(&script, ModelKind::Reading, read)?, [WorkerNews::Waits { model: MODEL }]);
     Ok(())
 }

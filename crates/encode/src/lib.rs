@@ -14,15 +14,15 @@ pub mod dial;
 pub mod paging;
 
 pub use agents::{
-    Absence, AgentSite, AgentState, Agents, AgentsMade, JOIN_WAIT, Joiner, MOST_AGENTS, Reached, Starting, look_again,
-    name_models, rejoin,
+    AgentSite, AgentState, Agents, AgentsMade, JOIN_WAIT, Joiner, MOST_AGENTS, Reached, Starting, look_again,
+    name_models, rejoin, states_known,
 };
 pub use checked::{Encoding, encoding, parted, scores, undivided, unwhole, vectors};
-pub use fault::{CROWDED, LinkLost, WorkerFault};
+pub use fault::{Absence, CROWDED, LinkLost, WorkerFault};
 pub use link::{AgentPlace, MOST_PENDING, MOST_USED, ModelUsed, Wires};
 pub use linked::FIRST_SHAPE;
 pub use reasons::{absence_told, awaited_for};
 pub use role::{
-    CallShape, Decoder, Encoder, ModelSeam, ModelStanding, ModelTold, Outliner, Ranker, Submitted, TextRole, Urgency,
-    WorkOwed,
+    Bell, CallShape, Decoder, Encoder, ModelSeam, ModelStanding, ModelTold, Outliner, Ranker, Submitted, TextRole,
+    Urgency, WorkOwed,
 };

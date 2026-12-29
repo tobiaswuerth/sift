@@ -147,7 +147,11 @@ impl Stacked for Layer {
     }
 
     fn mark(&self) -> LayerMark {
-        LayerMark { id: self.id, rows: self.rows, imprint: self.container.imprint() }
+        LayerMark { id: self.id, rows: self.rows }
+    }
+
+    fn container(&self) -> &Container {
+        &self.container
     }
 }
 
@@ -213,7 +217,7 @@ impl Catalog {
         Ok(self.locate(io, path)?.map(|placed| placed.entry))
     }
 
-    fn holds(&self, io: Io<'_>, path: &str, content: &ContentHash) -> Result<bool, Failure> {
+    fn carries(&self, io: Io<'_>, path: &str, content: &ContentHash) -> Result<bool, Failure> {
         Ok(self.get(io, path)?.is_some_and(|entry| entry.state.content() == Some(content)))
     }
 
@@ -222,7 +226,7 @@ impl Catalog {
         for layer in &self.layers {
             let before = live.len();
             layer.holding(io, content, &mut |path| {
-                let kept = self.holds(io, &path, content)?;
+                let kept = self.carries(io, &path, content)?;
                 live.extend(kept.then_some(path));
                 Ok(live.len().saturating_sub(before) < most)
             })?;

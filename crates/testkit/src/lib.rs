@@ -24,6 +24,7 @@ pub mod withheld;
 pub mod catalogs;
 pub mod imprints;
 pub mod pages;
+pub mod held;
 pub mod tree;
 pub mod gated;
 pub mod kit;

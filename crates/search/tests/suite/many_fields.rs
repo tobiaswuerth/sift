@@ -1,6 +1,7 @@
-use sift_search::answer::{Learned, Refusal, Request};
+use sift_search::answer::{Learned, Request};
 use sift_search::fields::fields;
 use sift_search::nearest::distance;
+use sift_search::refusal::Refusal;
 use sift_search::search;
 use sift_testkit::kit::Kit;
 use sift_testkit::seeded::Seeded;

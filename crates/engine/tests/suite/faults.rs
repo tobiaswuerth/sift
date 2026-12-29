@@ -5,7 +5,7 @@ use sift_core::time::Deadline;
 use sift_encode::WorkerFault;
 use sift_engine::fault::Fault;
 use sift_model::package::{Package, Trust};
-use sift_search::answer::Refusal;
+use sift_search::refusal::Refusal;
 use sift_store::disk::Disk;
 use sift_store::failure::Failure;
 

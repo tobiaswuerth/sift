@@ -21,7 +21,7 @@ fn a_revived_content_copy_stays_in_a_segment_of_the_current_rules() -> Tested {
     rig.craft(&second)?;
     let content = ContentHash::of(shared.as_bytes());
     let entry =
-        Entry { path: "keep.txt".to_owned(), state: State::Held { size: 1, changed: 1, content: Some(content) } };
+        Entry { path: "keep.txt".to_owned(), state: State::Entered { size: 1, changed: 1, content: Some(content) } };
     let layer = rig.collection.fresh();
     let imprint = rig.collection.files().place(&catalog_name(layer), &encoded(&[entry])?)?;
     let turn = rig.collection.turn();

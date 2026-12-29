@@ -36,6 +36,7 @@ mod hanging;
 mod secured;
 mod serving;
 mod resting;
+mod scans;
 mod smoke;
 mod calling;
 mod start;

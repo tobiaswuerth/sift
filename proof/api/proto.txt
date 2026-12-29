@@ -110,6 +110,8 @@ crate::calls::OutlinedRegion.corners field [f32 ; CORNER_NUMBERS]
 crate::calls::OutlinedRegion.label field String
 crate::calls::OutlinedRegion.owed field Option < DecoderTask >
 crate::calls::OutlinedRegion.text field String
+crate::calls::read_outline fn read_outline (reader : & mut Reader < '_ >) -> Result < Vec < OutlinedRegion > , Damaged >
+crate::calls::write_outline fn write_outline (writer : & mut Writer , regions : & [OutlinedRegion])
 crate::converting impl Wired for Message
 crate::converting mod
 crate::converting use crate :: sent :: Sent

@@ -57,7 +57,7 @@ impl Source for Lagging {
 }
 
 #[test]
-fn a_file_read_under_another_stamp_than_its_listing_gave_is_read_again_until_both_agree() -> Tested {
+fn a_file_read_under_another_stamp_than_its_listing_gave_is_read_twice_and_left_alone_once_it_holds_still() -> Tested {
     let kit = sift_testkit::kit::Kit::new()?;
     let source = Arc::new(Lagging { listings: AtomicUsize::new(0), reads: AtomicUsize::new(0) });
     let mut reads = Vec::new();
@@ -66,7 +66,7 @@ fn a_file_read_under_another_stamp_than_its_listing_gave_is_read_again_until_bot
         sync(&kit.pool, &kit.collection, shared, plan(3, Duration::from_secs(60)))?;
         reads.push(source.reads.load(Ordering::SeqCst));
     }
-    assert_eq!(reads, [1, 2, 3, 3]);
+    assert_eq!(reads, [2, 4, 4, 4]);
     assert_eq!((kit.found("before")?.len(), kit.found("after")?.len()), (0, 1));
     assert_eq!(kit.collection.snapshot().manifest().documents, 1);
     Ok(())

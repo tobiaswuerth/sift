@@ -1,4 +1,5 @@
-use sift_search::answer::{Answer, Hit, Learned, MOST_QUERY, Refusal, Request, check};
+use sift_search::answer::{Answer, Hit, Learned, MOST_QUERY, Request};
+use sift_search::refusal::{Refusal, check};
 use sift_search::search;
 use sift_testkit::kit::Kit;
 

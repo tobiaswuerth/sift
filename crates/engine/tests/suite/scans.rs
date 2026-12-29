@@ -1,6 +1,7 @@
 use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
 use std::error::Error;
 use std::fs;
+use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -12,13 +13,14 @@ use sift_engine::call::Wait;
 use sift_engine::config::ModelChoice;
 use sift_engine::engine::{Engine, Options};
 use sift_engine::home::Home;
-use sift_engine::reply::{Detail, PagesWaiting, Synced};
+use sift_engine::page_reply::{PagesReading, PagesTold};
+use sift_engine::reply::{Described, Detail, SyncPhase, Synced};
 use sift_model::package::Trust;
 use sift_model::reading_folder::ReadingFolder;
 use sift_proto::worker::{ModelKind, WorkerOrder};
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
-use sift_testkit::encoder::{Fake, Manner};
+use sift_testkit::encoder::Fake;
 use sift_testkit::memory::Memory;
 use sift_testkit::pdfium;
 use sift_testkit::reader::{PageLot, ReaderFake, whole};
@@ -27,7 +29,8 @@ use sift_testkit::scan::{copy_folder, one_by_one, scanned};
 use sift_testkit::scripted::WorkerScript;
 use sift_testkit::worker::Serving;
 
-use crate::rig::{PATIENCE, Rig, Unplugged, converter_program, counting, host, options, status, sync};
+use crate::rig::{PATIENCE, Rig, Unplugged, converter_program, counting, host, listed, options, status, sync};
+use sift_sync::{HeldBack, PagesEntered};
 
 pub(crate) struct Scans {
     pub(crate) rig: Rig,
@@ -58,17 +61,20 @@ pub(crate) fn read_out(scans: &Scans) {
     until(|| scans.running.load(Ordering::SeqCst) == 0);
 }
 
-pub(crate) fn encoding_scans(manner: Manner) -> Result<Scans, Box<dyn Error>> {
-    let fake = Arc::new(one_by_one());
-    let encoder = Arc::new(Fake::with("m", manner));
-    let script = WorkerScript { encoder, ranker: None, reader: Some(Arc::clone(&fake)) };
-    let (rig, served) = (Rig::new()?, Serving::with("tok", script)?);
-    host(&rig, &served);
-    Ok(Scans { rig, fake, served, running: Arc::default() })
+fn scans_of(encoder: Fake) -> Result<Scans, Box<dyn Error>> {
+    scans_on(encoder, |script| Serving::with("tok", script))
 }
 
-pub(crate) fn resume_encoding(scans: &Scans) {
-    scans.served.resume();
+pub(crate) fn scans_on(
+    encoder: Fake,
+    raise: impl FnOnce(WorkerScript) -> io::Result<Serving>,
+) -> Result<Scans, Box<dyn Error>> {
+    let fake = Arc::new(one_by_one());
+    let encoder = Arc::new(encoder);
+    let script = WorkerScript { encoder, ranker: None, reader: Some(Arc::clone(&fake)) };
+    let (rig, served) = (Rig::new()?, raise(script)?);
+    host(&rig, &served);
+    Ok(Scans { rig, fake, served, running: Arc::default() })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,7 +103,7 @@ pub(crate) fn readers_loaded(scans: &Scans) -> usize {
 
 impl Scans {
     pub(crate) fn new() -> Result<Self, Box<dyn Error>> {
-        encoding_scans(Manner::default())
+        scans_of(Fake::new("m"))
     }
 
     pub(crate) fn collection(&self, name: &str, files: &[&str]) -> Result<PathBuf, Box<dyn Error>> {
@@ -138,7 +144,7 @@ impl Scans {
     pub(crate) fn options(&self) -> Result<Options, Box<dyn Error>> {
         let mut chosen = options(&self.rig);
         chosen.converter = converter_program()?;
-        chosen.starter = counting("sift-reading", Arc::clone(&self.running));
+        chosen.starter = counting("sift-sync", Arc::clone(&self.running));
         Ok(chosen)
     }
 
@@ -176,15 +182,30 @@ pub(crate) fn detail(engine: &Engine, name: &str) -> Result<Detail, Box<dyn Erro
     Ok(shown.ok_or("the collection is shown")?)
 }
 
-pub(crate) fn waits(engine: &Engine, name: &str, wanted: impl Fn(&PagesWaiting) -> bool) {
-    until(|| detail(engine, name).is_ok_and(|seen| wanted(&seen.pages.waiting)));
+pub(crate) fn waits(engine: &Engine, name: &str, wanted: impl Fn(&PagesTold) -> bool) {
+    until(|| detail(engine, name).is_ok_and(|seen| wanted(&seen.pages.told)));
+}
+
+pub(crate) fn reading_alone(engine: &Engine) {
+    let reads = |all: Vec<Described>| all.iter().any(|each| each.syncing == Some(SyncPhase::Pages));
+    until(|| listed(engine).is_ok_and(reads));
 }
 
 pub(crate) const A_SECOND: Duration = Duration::from_secs(1);
-pub(crate) const A_TURN: Duration = Duration::from_mins(5);
+
+pub(crate) fn whole_pages(read: u64) -> PagesTold {
+    PagesTold { entered: PagesEntered { read, cut: 0, refused: 0 }, ..PagesTold::default() }
+}
+
+pub(crate) fn held_scans(count: u64, reading: PagesReading) -> PagesTold {
+    PagesTold { held: HeldBack { documents: count, pages_left: count }, reading, ..PagesTold::default() }
+}
 
 pub(crate) fn remembered() -> Result<Remembered, Box<dyn Error>> {
-    let mut scans = Scans::new()?;
+    remembering(Scans::new()?)
+}
+
+pub(crate) fn remembering(mut scans: Scans) -> Result<Remembered, Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&scans.rig.clock);
     let files = Arc::new(Memory::from(Arc::clone(&clock)));
     scans.rig.home = Home::new(&scans.rig.home.folder, Arc::<Memory>::clone(&files), clock);

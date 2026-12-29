@@ -5,7 +5,8 @@ use sift_index::collection::forsaken;
 use sift_index::snapshot::Snapshot;
 use sift_store::failure::Failure;
 
-use crate::answer::{LACKING, Refusal, Scope};
+use crate::answer::{LACKING, Scope};
+use crate::refusal::Refusal;
 
 const PROVING: Duration = Duration::from_secs(10);
 

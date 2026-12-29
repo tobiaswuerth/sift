@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::container::Imprint;
+use crate::container::Container;
 use crate::failure::Failure;
 use crate::files::Io;
 use crate::manifest::Layered;
@@ -13,7 +13,6 @@ const MOST_LAYERS: usize = 32;
 pub(crate) struct LayerMark {
     pub(crate) id: u64,
     pub(crate) rows: u64,
-    pub(crate) imprint: Imprint,
 }
 
 pub(crate) trait Stacked: Sized {
@@ -22,6 +21,8 @@ pub(crate) trait Stacked: Sized {
     fn read_layer(io: Io<'_>, folder: &Path, id: u64) -> Result<Self, Failure>;
 
     fn mark(&self) -> LayerMark;
+
+    fn container(&self) -> &Container;
 }
 
 pub(crate) fn stacked<L: Stacked>(
@@ -36,7 +37,7 @@ pub(crate) fn stacked<L: Stacked>(
             Some(layer) => Arc::clone(layer),
             None => Arc::new(L::read_layer(io, folder, wanted.id)?),
         };
-        wanted.imprint.admit(layer.mark().imprint, &folder.join(L::named(wanted.id)))?;
+        wanted.imprint.admit(layer.container().imprint(), &folder.join(L::named(wanted.id)))?;
         layers.push(layer);
     }
     Ok(layers)

@@ -17,7 +17,7 @@ use sift_store::spool::Spool;
 
 use crate::doubts::{note, recalled};
 use crate::order::{TurnOrder, TurnTaken};
-use crate::snapshot::{Snapshot, recorded};
+use crate::snapshot::{Snapshot, catalog_of, recorded, without};
 
 const CACHE: u64 = 512 << 20;
 const READ_PATIENCE: Duration = Duration::from_secs(60);
@@ -137,6 +137,13 @@ impl Collection {
 }
 
 #[must_use]
+pub fn catalog_alone(collection: &Collection, snapshot: &Snapshot) -> Arc<Snapshot> {
+    let alone = Arc::new(catalog_of(snapshot));
+    locked(&collection.issued).push(Arc::downgrade(&alone));
+    alone
+}
+
+#[must_use]
 pub fn forsaken(collection: &Collection, failure: &Failure, deadline: Deadline) -> bool {
     failure.unusable().is_some_and(|path| judged(collection, path, deadline) == Suspected::LeftOut)
 }
@@ -188,7 +195,7 @@ fn proven(collection: &Collection, path: &Path, deadline: Deadline) -> Suspected
         Err(found) if found.unusable().is_none() => return Suspected::Unproven,
         Err(found) => found,
     };
-    let Some(without) = before.without(&collection.folder, &found) else { return Suspected::Whole };
+    let Ok(Some(without)) = without(&before, io, &collection.folder, &found) else { return Suspected::Unproven };
     let next = Arc::new(without);
     locked(&collection.issued).push(Arc::downgrade(&next));
     *locked(&collection.current) = next;
@@ -316,8 +323,9 @@ fn tracked<T>(collection: &Collection, name: &str, act: impl FnOnce() -> Result<
 }
 
 const fn swept(manifest: &Manifest) -> &'static [&'static str] {
-    let names_none = manifest.segments.is_empty() && manifest.catalogs.is_empty() && manifest.pages.is_empty();
-    if manifest.lacking && names_none { &[] } else { &["", "seg", "catalog", "pages"] }
+    let beside = manifest.pages.is_empty() && manifest.holds.is_empty();
+    let names_none = manifest.segments.is_empty() && manifest.catalogs.is_empty() && beside;
+    if manifest.lacking && names_none { &[] } else { &["", "seg", "catalog", "pages", "held"] }
 }
 
 fn current(folder: &Path, resumed: Resumed) -> Result<Resumed, Failure> {

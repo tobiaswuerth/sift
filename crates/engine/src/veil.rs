@@ -1,8 +1,10 @@
 use sift_search::answer::LACKING;
+use sift_sync::{FilesLeft, NamedFiles, WithoutRoom};
 
 use crate::access::Granted;
 use crate::fault::Fault;
-use crate::reply::{Described, PagesReading, PagesWaiting, Reply, STOPPED_READING, STOPPED_SYNC, SYNCED_THERE, Synced};
+use crate::page_reply::{PagesReading, PagesTold};
+use crate::reply::{Described, Reply, STOPPED_READING, STOPPED_SYNC, SYNCED_THERE, Synced};
 
 const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";
 const UNOPENED: &str = "its store could not be opened: `sift status` says why and what to do";
@@ -63,10 +65,21 @@ fn veiled(fault: &str) -> String {
     own.unwrap_or(UNTOLD).to_owned()
 }
 
-fn waiting(pages: PagesWaiting) -> PagesWaiting {
-    let reading =
-        if let PagesReading::Ended(why) = &pages.reading { PagesReading::Ended(veiled(why)) } else { pages.reading };
-    PagesWaiting { reading, ..pages }
+fn paged(pages: PagesTold) -> PagesTold {
+    let PagesTold { held, at_most, owed, entered, taken_up, .. } = pages;
+    let reading = match pages.reading {
+        PagesReading::Waiting(why) => PagesReading::Waiting(veiled(&why)),
+        PagesReading::Recalled(why) => PagesReading::Recalled(veiled(&why)),
+        PagesReading::Ended(why) => PagesReading::Ended(veiled(&why)),
+        PagesReading::Underway { finished, pictures_wait } => {
+            PagesReading::Underway { finished, pictures_wait: pictures_wait.as_deref().map(veiled) }
+        }
+        PagesReading::Idle | PagesReading::Unset => pages.reading,
+    };
+    let without_room = pages.without_room.map(|short| WithoutRoom { count: short.count, ..WithoutRoom::default() });
+    let left = FilesLeft { count: pages.left.count, ..FilesLeft::default() };
+    let lost_readings = NamedFiles { count: pages.lost_readings.count, ..NamedFiles::default() };
+    PagesTold { held, at_most, owed, reading, entered, without_room, left, lost_readings, taken_up }
 }
 
 fn synced(report: Synced) -> Synced {
@@ -94,7 +107,7 @@ fn synced(report: Synced) -> Synced {
         long_files: Vec::new(),
         note: report.note.filter(|note| note == SYNCED_THERE),
         fault: report.fault.map(|fault| veiled(&fault)),
-        pages: waiting(report.pages),
+        pages: paged(report.pages),
         elapsed_ms: report.elapsed_ms,
     }
 }

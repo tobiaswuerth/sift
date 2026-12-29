@@ -5,12 +5,12 @@ use sift_core::num::thin;
 use sift_core::words::{MOST_REPEATED, clipped, folded};
 use sift_store::failure::Failure;
 
-use crate::answer::Refusal;
 use crate::asked::Pinned;
 use crate::fields::{holds, named};
 use crate::lack::lack;
 use crate::living::field_lives;
 use crate::nearest::nearest;
+use crate::refusal::Refusal;
 
 const MOST_NAMES_SAID: usize = 20;
 const MOST_LACKS_SAID: usize = 5;

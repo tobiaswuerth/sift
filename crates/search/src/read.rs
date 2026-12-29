@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 
-use sift_core::fields::{FieldValue, PAGES_WITHOUT_TEXT, counted};
+use sift_core::fields::FieldValue;
+use sift_core::hash::ContentHash;
 use sift_core::num::{at, thin};
 use sift_core::place::Place;
 use sift_core::words::{folded, forms};
@@ -10,8 +11,9 @@ use sift_index::texts::Mark;
 use sift_store::catalog::{Entry, State};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
+use sift_store::records::{PageOutcome, PagedDocument};
 
-use crate::answer::{Lines, LinesHeld, Refusal, Scope, check_fields, fields_cost, total};
+use crate::answer::{Lines, Scope, VersionShown, fields_cost, total};
 use crate::asked::Pinned;
 use crate::cut::{CutLine, CutText};
 use crate::fields::chosen;
@@ -19,6 +21,8 @@ use crate::known::Known;
 use crate::lack::{Blamed, lack, refused};
 use crate::outline::{LineShown, Quote, outline, shown_by_line};
 use crate::placed::{Range, available, place_range, place_token, range};
+use crate::refusal::{LinesHeld, Refusal, check_fields};
+use crate::versions::version_shown;
 
 const LEAST_SHOWN: usize = 64;
 
@@ -35,6 +39,7 @@ struct Located<'a> {
     path: &'a str,
     first: u32,
     last: u32,
+    version: VersionShown,
 }
 
 struct Wished<'a> {
@@ -47,6 +52,10 @@ struct Wished<'a> {
 }
 
 impl Wished<'_> {
+    fn past(&self, path: &str, held: LinesHeld) -> Refusal {
+        Refusal::Past { pointer: format!("{}/{path}", self.name), held }
+    }
+
     fn unheld(&self, pointer: &str, target: &str) -> Refusal {
         let unranged = self.last == u32::MAX && target.contains(':');
         if unranged {
@@ -110,9 +119,8 @@ fn excerpted(held: &[Pinned], pointer: &str, wanted: Excerpt<'_>) -> Result<Line
     let pinned = held.iter().find(|pinned| pinned.name == wished.name).ok_or_else(unknown)?;
     let (snapshot, io) = (&pinned.snapshot, pinned.io());
     let Looked { entry, place } = looked(snapshot, io, &wished)?;
-    let lacking_whole = entry.is_none() && snapshot.manifest().catalogs.is_empty();
-    if lacking_whole && let Some(reason) = lack(snapshot) {
-        return Err(Refusal::Lacking { pointer: format!("{}/{}", wished.name, target), reason });
+    if entry.is_none() {
+        refuse_absent(snapshot, io, &wished, target)?;
     }
     let path = entry.as_ref().map_or(target, |entry| entry.path.as_str());
     unread(&wished, path, entry.as_ref())?;
@@ -130,13 +138,16 @@ fn excerpted(held: &[Pinned], pointer: &str, wanted: Excerpt<'_>) -> Result<Line
     let texts = &part.opened.texts;
     let content = texts.content(io, number)?.ok_or_else(unknown)?;
     let marks = texts.marks(io, &content)?;
-    refuse_textless(&marks, || texts.fields(io, &content), &wished, path)?;
+    if marks.is_empty() {
+        return Err(wished.past(path, textless(snapshot, io, &content.hash)?));
+    }
     let range = match &place {
         Some(place) => within_place(&wished, place_range(&marks, place), pointer)
             .unwrap_or_else(|| Err(Refusal::Place { pointer: pointer.to_owned(), available: available(&marks) }))?,
         None => line_range(&wished, content.lines, pointer)?,
     };
-    let here = Located { name: wished.name, path, first: range.first, last: range.last };
+    let version = version_shown(snapshot, io, &content.hash, [path])?;
+    let here = Located { name: wished.name, path, first: range.first, last: range.last, version };
     let numbered = |from: u32, to: u32| texts.lines(io, number, from, to).map(|lines| numbering(from, lines, &marks));
     let entries: Vec<Quote> = match wanted.shape {
         View::Lines => numbered(here.first, range.last.min(here.first.saturating_add(thin(size).saturating_add(1))))?,
@@ -164,6 +175,18 @@ fn looked(snapshot: &Snapshot, io: Io<'_>, wished: &Wished<'_>) -> Result<Looked
     Ok(Looked { entry, place })
 }
 
+fn refuse_absent(snapshot: &Snapshot, io: Io<'_>, wished: &Wished<'_>, target: &str) -> Result<(), Refusal> {
+    if snapshot.manifest().listed.documents > 0 {
+        for path in [wished.path, wished.base] {
+            if snapshot.holds().get(io, path)?.is_some() {
+                return Err(wished.past(path, LinesHeld::ToBeRead));
+            }
+        }
+    }
+    let lacks = Some(snapshot).filter(|snapshot| snapshot.manifest().catalogs.is_empty()).and_then(lack);
+    lacks.map_or(Ok(()), |reason| Err(Refusal::Lacking { pointer: format!("{}/{target}", wished.name), reason }))
+}
+
 fn unread(wished: &Wished<'_>, path: &str, entry: Option<&Entry>) -> Result<(), Refusal> {
     if let Some(State::Failed { reason, .. }) = entry.map(|entry| &entry.state) {
         return Err(Refusal::Unread { pointer: format!("{}/{}", wished.name, path), reason: reason.clone() });
@@ -171,18 +194,19 @@ fn unread(wished: &Wished<'_>, path: &str, entry: Option<&Entry>) -> Result<(), 
     Ok(())
 }
 
-fn refuse_textless(
-    marks: &[Mark],
-    fields: impl FnOnce() -> Result<Vec<FieldValue>, Failure>,
-    wished: &Wished<'_>,
-    path: &str,
-) -> Result<(), Refusal> {
-    if !marks.is_empty() {
-        return Ok(());
+fn textless(snapshot: &Snapshot, io: Io<'_>, content: &ContentHash) -> Result<LinesHeld, Failure> {
+    let Some(row) = snapshot.pages().document(io, content)? else { return Ok(LinesHeld::Nothing) };
+    let PagedDocument { read, cut, refused, owed, .. } = row;
+    if owed > 0 {
+        return Ok(LinesHeld::PagesUnread(owed));
     }
-    let waiting = counted(&fields()?, PAGES_WITHOUT_TEXT);
-    let held = if waiting == 0 { LinesHeld::Nothing } else { LinesHeld::PagesToRead(waiting) };
-    Err(Refusal::Past { pointer: format!("{}/{}", wished.name, path), held })
+    if refused > 0 {
+        let records = snapshot.pages().records(io, content)?;
+        let refusal = |outcome| if let PageOutcome::Refused { reason, .. } = outcome { Some(reason) } else { None };
+        let first = records.into_iter().find_map(|record| refusal(record.outcome));
+        return Ok(LinesHeld::PagesRefused { pages: refused, reason: first.unwrap_or_default() });
+    }
+    Ok(if read.saturating_add(cut) > 0 { LinesHeld::ReadWithoutText } else { LinesHeld::Nothing })
 }
 
 fn within_place(wished: &Wished<'_>, place: Option<Range>, pointer: &str) -> Option<Result<Range, Refusal>> {
@@ -246,6 +270,7 @@ fn framed(here: &Located<'_>, shown: &[LineShown], kept: usize) -> Lines {
         rest: next.map(|next| here.at(next.number, here.last)),
         note: None,
         fields: Vec::new(),
+        version: here.version,
     }
 }
 

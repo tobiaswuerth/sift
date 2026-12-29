@@ -1,12 +1,6 @@
 crate use crate :: absent :: fitted
 crate use crate :: lookup :: { Counted , search , search_beside , search_counted , vet }
 crate::absent::fitted fn fitted (absent : Vec < Missing > , room : usize , notes : & mut Vec < String >) -> Vec < Missing >
-crate::answer impl From < Failure > for Refusal
-crate::answer impl From < Refused > for Refusal
-crate::answer impl From < Unfiltered > for Refusal
-crate::answer impl fmt :: Display for LinesHeld
-crate::answer impl fmt :: Display for Refusal
-crate::answer impl std :: error :: Error for Refusal
 crate::answer mod
 crate::answer::Answer # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::answer::Answer struct
@@ -33,6 +27,7 @@ crate::answer::Hit.marked field bool
 crate::answer::Hit.phrasings field Vec < u32 >
 crate::answer::Hit.text field String
 crate::answer::Hit.under field String
+crate::answer::Hit.version field VersionShown
 crate::answer::Hit::cost fn cost (& self) -> usize
 crate::answer::LACKING const & str
 crate::answer::Learned # [derive (Default)]
@@ -46,9 +41,8 @@ crate::answer::Lines.fields field Vec < FieldValue >
 crate::answer::Lines.note field Option < String >
 crate::answer::Lines.rest field Option < String >
 crate::answer::Lines.text field String
+crate::answer::Lines.version field VersionShown
 crate::answer::Lines::cost fn cost (& self) -> usize
-crate::answer::LinesHeld # [derive (Clone , Copy , Debug , PartialEq , Eq)]
-crate::answer::LinesHeld enum {UpTo (u32), Within { first : u32 , last : u32 }, Nothing, PagesToRead (u64)}
 crate::answer::MOST_FIELD_NAMES const usize
 crate::answer::MOST_FILTER const usize
 crate::answer::MOST_PHRASINGS const usize
@@ -59,14 +53,12 @@ crate::answer::Missing # [derive (Clone , Debug , PartialEq , Eq)]
 crate::answer::Missing struct
 crate::answer::Missing.nearest field Option < String >
 crate::answer::Missing.word field String
+crate::answer::NEWER_HELD const & str
 crate::answer::Offer # [derive (Default)]
 crate::answer::Offer enum < M : ? Sized > {# [default] Off, Unencoded, Unready (String), Ready (Arc < M >)}
 crate::answer::PHRASE_CHECKS const u32
 crate::answer::Reasons # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::answer::Reasons enum {Told, Withheld}
-crate::answer::Refusal # [derive (Clone , Debug , PartialEq , Eq)]
-crate::answer::Refusal enum {Query (Refused), Store (Failure), Pointer (String), Past { pointer : String , held : LinesHeld }, Place { pointer : String , available : String }, Unknown (String), Unread { pointer : String , reason : String }, Lacking { pointer : String , reason : String }, Request (String), Filter (Unfiltered)}
-crate::answer::Refusal::store const fn store (& self) -> Option < & Failure >
 crate::answer::Request # [derive (Clone , Debug , PartialEq , Eq)]
 crate::answer::Request struct
 crate::answer::Request.compact field bool
@@ -86,8 +78,8 @@ crate::answer::Timed # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::answer::Timed struct
 crate::answer::Timed.step field & 'static str
 crate::answer::Timed.took field Duration
-crate::answer::check fn check (request : & Request) -> Result < () , Refusal >
-crate::answer::shown_pointer fn shown_pointer (pointer : & str) -> String
+crate::answer::VersionShown # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
+crate::answer::VersionShown enum {# [default] Newest, NewerHeld}
 crate::cut mod
 crate::cut::cut_noted fn cut_noted (note : & str) -> & str
 crate::fields mod
@@ -127,3 +119,17 @@ crate::read::Excerpt.size field usize
 crate::read::View # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::read::View enum {# [default] Lines, Outline, Find (String)}
 crate::read::read fn read (scopes : & [Scope] , pointer : & str , wanted : Excerpt < '_ >) -> Result < Lines , Refusal >
+crate::refusal impl From < Failure > for Refusal
+crate::refusal impl From < Refused > for Refusal
+crate::refusal impl From < Unfiltered > for Refusal
+crate::refusal impl fmt :: Display for LinesHeld
+crate::refusal impl fmt :: Display for Refusal
+crate::refusal impl std :: error :: Error for Refusal
+crate::refusal mod
+crate::refusal::LinesHeld # [derive (Clone , Debug , PartialEq , Eq)]
+crate::refusal::LinesHeld enum {UpTo (u32), Within { first : u32 , last : u32 }, Nothing, ToBeRead, PagesUnread (u64), ReadWithoutText, PagesRefused { pages : u64 , reason : String }}
+crate::refusal::Refusal # [derive (Clone , Debug , PartialEq , Eq)]
+crate::refusal::Refusal enum {Query (Refused), Store (Failure), Pointer (String), Past { pointer : String , held : LinesHeld }, Place { pointer : String , available : String }, Unknown (String), Unread { pointer : String , reason : String }, Lacking { pointer : String , reason : String }, Request (String), Filter (Unfiltered)}
+crate::refusal::Refusal::store const fn store (& self) -> Option < & Failure >
+crate::refusal::check fn check (request : & Request) -> Result < () , Refusal >
+crate::refusal::shown_pointer fn shown_pointer (pointer : & str) -> String

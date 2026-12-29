@@ -16,7 +16,7 @@ use sift_tls::link::Link;
 
 use crate::fault::{LinkLost, WorkerFault};
 use crate::linked::{CallSlot, FIRST_SHAPE, GONE, LinkHeld, ModelHeard, StatesHeard, call_fault, no_sign};
-use crate::role::{CallShape, Urgency, WorkOwed};
+use crate::role::{Bell, CallShape, Urgency, WorkOwed};
 use crate::sharing::{LinkOffer, Uptake};
 
 pub const MOST_PENDING: usize = 128;
@@ -98,7 +98,7 @@ impl LinkShared {
         sent.map_err(|error| {
             let cause = || WorkerFault::Ended(format!("{GONE} ({error})"));
             let fault = locked(&self.held).broken.get_or_insert_with(cause).clone();
-            self.changed.notify_all();
+            self.rouse();
             fault
         })
     }
@@ -110,9 +110,14 @@ impl LinkShared {
                 Ok(None) => break GONE.to_owned(),
                 Err(error) => break format!("{GONE} ({error})"),
             }
-            self.changed.notify_all();
+            self.rouse();
         };
         locked(&self.held).broken.get_or_insert(WorkerFault::Ended(ended));
+        self.rouse();
+    }
+
+    fn rouse(&self) {
+        locked(&self.held).ring();
         self.changed.notify_all();
     }
 
@@ -237,7 +242,7 @@ impl AgentLink {
             let id = held.next;
             held.next = id.saturating_add(1);
             held.models.entry(model).and_modify(|heard| heard.send(urgency, units, now));
-            held.asked.insert(id, CallSlot { model, bulk: urgency == Urgency::Bulk, units, answer: None });
+            held.asked.insert(id, CallSlot { model, bulk: urgency == Urgency::Bulk, units, answer: None, bell: None });
             id
         };
         let receipt = Receipt { link: Arc::clone(self), id };
@@ -304,6 +309,12 @@ pub(crate) struct Receipt {
 impl Receipt {
     pub(crate) fn asked(&self) -> Arc<AgentLink> {
         Arc::clone(&self.link)
+    }
+
+    pub(crate) fn ring(&self, bell: &Bell) {
+        let mut held = locked(&self.link.shared.held);
+        held.asked.entry(self.id).and_modify(|slot| slot.bell = Some(Arc::clone(bell)));
+        held.ring();
     }
 
     pub(crate) fn arrived(&self, patience: std::time::Duration) -> bool {

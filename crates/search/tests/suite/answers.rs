@@ -4,7 +4,8 @@ use std::sync::Arc;
 use sift_core::help::Alone;
 use sift_core::query::Refused;
 use sift_index::collection::Collection;
-use sift_search::answer::{Answer, Hit, LACKING, Learned, Lines, LinesHeld, Refusal, Request, Scope};
+use sift_search::answer::{Answer, Hit, LACKING, Learned, Lines, Request, Scope, VersionShown};
+use sift_search::refusal::{LinesHeld, Refusal};
 use sift_search::search;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -73,6 +74,7 @@ fn a_pointer_reads_exactly_its_lines() -> Tested {
         note: None,
         rest: rest.map(str::to_owned),
         fields: Vec::new(),
+        version: VersionShown::Newest,
     };
     assert_eq!(
         kit.read("kit/notes/vpn.md:3-5", 4000)?,
@@ -184,6 +186,7 @@ fn an_answer_past_its_size_leaves_out_pointers_then_hits_from_the_last_and_count
         phrasings: vec![0],
         fields: Vec::new(),
         marked: false,
+        version: VersionShown::Newest,
         cut: false,
         focus: Some(0),
     };

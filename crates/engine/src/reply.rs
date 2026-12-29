@@ -3,6 +3,7 @@ use sift_search::answer::{Answer, Lines};
 
 use sift_sync::report::{Dropped, LongFile, Loss, Skipped};
 
+use crate::page_reply::{PagesKnown, PagesTold};
 use crate::wording::first_few;
 
 pub use sift_search::fields::Field;
@@ -25,6 +26,7 @@ pub enum SyncPhase {
     #[default]
     Words,
     Meaning,
+    Pages,
     Merging,
     Done,
 }
@@ -44,48 +46,6 @@ pub struct Described {
     pub note: Option<String>,
     pub syncing: Option<SyncPhase>,
     pub fault: Option<String>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum PagesReading {
-    #[default]
-    Idle,
-    Unset,
-    Next,
-    Underway {
-        at_work: u64,
-    },
-    Ended(String),
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PagesWaiting {
-    pub documents: u64,
-    pub pages: u64,
-    pub reading: PagesReading,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ModelPages {
-    pub model: String,
-    pub pages: u64,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PagesByModel {
-    pub models: Vec<ModelPages>,
-    pub whole: bool,
-    pub fault: Option<String>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PagesKnown {
-    pub waiting: PagesWaiting,
-    pub read: u64,
-    pub cut: u64,
-    pub refused: u64,
-    pub left_out: u64,
-    pub by_model: PagesByModel,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -147,7 +107,7 @@ pub struct Synced {
     pub long_files: Vec<LongFile>,
     pub note: Option<String>,
     pub fault: Option<String>,
-    pub pages: PagesWaiting,
+    pub pages: PagesTold,
     pub elapsed_ms: u64,
 }
 
@@ -160,11 +120,6 @@ impl Synced {
     #[must_use]
     pub fn failed(name: &str, reason: impl std::fmt::Display) -> Self {
         Self { name: name.to_owned(), phase: SyncPhase::Done, fault: Some(reason.to_string()), ..Self::default() }
-    }
-
-    #[must_use]
-    pub(crate) fn cut(self, reason: &str) -> Self {
-        Self { fault: Some(reason.to_owned()), ..self }
     }
 
     #[must_use]

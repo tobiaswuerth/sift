@@ -4,6 +4,7 @@ use xtask::sized::SIZED;
 use xtask::unbounded::BOUNDS;
 use xtask::unbounded_above::BOUNDS_ABOVE;
 use xtask::unbounded_models::BOUNDS_OF_MODELS;
+use xtask::unbounded_sync::BOUNDS_OF_SYNC;
 use xtask::unbounded_talks::BOUNDS_OF_TALKS;
 
 use crate::{parsed_faults, source};
@@ -182,14 +183,15 @@ fn below() -> impl Iterator<Item = &'static Allowed> {
     BOUNDS.iter().chain(BOUNDS_OF_TALKS).chain(BOUNDS_OF_MODELS)
 }
 
+fn crates_of(list: &'static [Allowed]) -> Vec<&'static str> {
+    let mut named: Vec<&str> = list.iter().filter_map(|entry| entry.place.split('/').nth(1)).collect();
+    named.sort_unstable();
+    named.dedup();
+    named
+}
+
 #[test]
 fn the_lists_of_bounds_below_the_sync_are_kept_by_what_they_hold() {
-    let crates_of = |list: &'static [Allowed]| -> Vec<&'static str> {
-        let mut named: Vec<&str> = list.iter().filter_map(|entry| entry.place.split('/').nth(1)).collect();
-        named.sort_unstable();
-        named.dedup();
-        named
-    };
     assert_eq!(crates_of(BOUNDS_OF_TALKS), ["proto"]);
     assert_eq!(crates_of(BOUNDS_OF_MODELS), ["agent", "encode", "infer", "model", "plan"]);
     assert_eq!(crates_of(BOUNDS), ["core", "index", "reach", "sched", "store", "tls"]);
@@ -197,26 +199,22 @@ fn the_lists_of_bounds_below_the_sync_are_kept_by_what_they_hold() {
 
 #[test]
 fn every_bound_exception_names_its_reason() {
-    assert_eq!(below().chain(BOUNDS_ABOVE).chain(SIZED).filter(|entry| entry.reason.trim().is_empty()).count(), 0);
+    let all = below().chain(BOUNDS_OF_SYNC).chain(BOUNDS_ABOVE).chain(SIZED);
+    assert_eq!(all.filter(|entry| entry.reason.trim().is_empty()).count(), 0);
 }
 
 #[test]
 fn a_field_that_grows_with_the_input_is_listed_apart_from_one_bounded_elsewhere() {
     let grows = |reason: &str| reason.contains("input size");
     assert_eq!(SIZED.iter().filter(|entry| !grows(entry.reason)).map(|entry| entry.place).collect::<Vec<_>>(), [""; 0]);
-    let elsewhere = below().chain(BOUNDS_ABOVE);
+    let elsewhere = below().chain(BOUNDS_OF_SYNC).chain(BOUNDS_ABOVE);
     assert_eq!(elsewhere.filter(|entry| grows(entry.reason)).map(|entry| entry.place).collect::<Vec<_>>(), [""; 0]);
 }
 
 #[test]
 fn a_bound_held_elsewhere_is_listed_by_the_side_of_the_sync_its_crate_stands_on() {
-    let above = |entry: &&Allowed| {
-        ["sync", "search", "engine", "serve", "cli"]
-            .iter()
-            .any(|name| entry.place.starts_with(&format!("crates/{name}/")))
-    };
-    let misplaced = below().filter(above).chain(BOUNDS_ABOVE.iter().filter(|entry| !above(entry)));
-    assert_eq!(misplaced.map(|entry| entry.place).collect::<Vec<_>>(), [""; 0]);
+    assert_eq!(crates_of(BOUNDS_OF_SYNC), ["sync"]);
+    assert_eq!(crates_of(BOUNDS_ABOVE), ["cli", "engine", "search", "serve"]);
 }
 
 #[test]

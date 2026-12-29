@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use sift_search::answer::{Answer, LACKING, Learned, Refusal, Request};
+use sift_search::answer::{Answer, LACKING, Learned, Request};
+use sift_search::refusal::Refusal;
 use sift_search::{search, search_beside};
 use sift_store::manifest::text_name;
 use sift_testkit::kit::Kit;

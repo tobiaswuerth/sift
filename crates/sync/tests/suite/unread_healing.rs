@@ -144,7 +144,7 @@ fn a_document_whose_pages_were_lost_and_that_cannot_be_read_leaves_the_mark_for_
         assert_eq!((lacking(&again), again.found("slate")?.len()), (true, 1), "{waiting:?}");
         again.tree.refuse(&[]);
         again.sync()?;
-        let waits = again.collection.snapshot().manifest().totals.waiting.pages;
+        let waits = again.collection.snapshot().manifest().totals.owed.pages;
         assert_eq!((lacking(&again), waits), (false, wide(waiting.len())));
         assert_pages_add_up(&again, "healed")?;
     }

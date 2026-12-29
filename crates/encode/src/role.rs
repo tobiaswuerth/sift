@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
@@ -50,7 +51,11 @@ pub struct WorkOwed {
     pub by: u64,
 }
 
+pub type Bell = Arc<dyn Fn() + Send + Sync>;
+
 pub(crate) trait Forthcoming<Answer>: Send {
+    fn ring(&self, bell: &Bell);
+
     fn arrived(&self, patience: Duration) -> bool;
 
     fn finish(self: Box<Self>) -> Result<Answer, WorkerFault>;
@@ -61,6 +66,10 @@ struct Immediate<F> {
 }
 
 impl<Answer, F: FnOnce() -> Result<Answer, WorkerFault> + Send> Forthcoming<Answer> for Immediate<F> {
+    fn ring(&self, bell: &Bell) {
+        bell();
+    }
+
     fn arrived(&self, _patience: Duration) -> bool {
         true
     }
@@ -81,6 +90,10 @@ impl<Answer> Submitted<Answer> {
 
     pub(crate) fn forthcoming(answer: impl Forthcoming<Answer> + 'static) -> Self {
         Self { answer: Box::new(answer) }
+    }
+
+    pub fn ring(&self, bell: &Bell) {
+        self.answer.ring(bell);
     }
 
     #[must_use]

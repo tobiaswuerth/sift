@@ -6,7 +6,8 @@ use sift_engine::config::{Origin, Remote, Secret};
 use sift_engine::far::CallWait;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{Documents, Reply};
-use sift_search::answer::{Lines, Refusal};
+use sift_search::answer::{Lines, VersionShown};
+use sift_search::refusal::Refusal;
 use sift_store::failure::Failure;
 use sift_testkit::kit::{MFA, VPN};
 
@@ -72,6 +73,7 @@ fn once_the_size_is_used_up_the_pointers_left_come_back_as_addresses() -> Tested
         rest: rest.map(str::to_owned),
         note: None,
         fields: Vec::new(),
+        version: VersionShown::Newest,
     };
     let wanted = Documents {
         read: vec![lines("notes/vpn.md:1-2", "# VPN access\n", None)],

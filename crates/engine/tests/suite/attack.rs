@@ -4,14 +4,21 @@ use sift_core::fields::FieldValue;
 use sift_engine::call::{Call, Reading};
 use sift_engine::config::{Origin, Remote, Secret};
 use sift_engine::reply::{Documents, Missed, Reply};
-use sift_search::answer::Lines;
+use sift_search::answer::{Lines, VersionShown};
 
 use crate::fakes::Scripted;
 use crate::remote::{reading_reply, teamed};
 use crate::rig::{Rig, Tested, read, reading};
 
 fn lines(at: &str, text: &str, rest: Option<&str>) -> Lines {
-    Lines { at: at.to_owned(), text: text.to_owned(), rest: rest.map(str::to_owned), note: None, fields: Vec::new() }
+    Lines {
+        at: at.to_owned(),
+        text: text.to_owned(),
+        rest: rest.map(str::to_owned),
+        note: None,
+        fields: Vec::new(),
+        version: VersionShown::Newest,
+    }
 }
 
 fn remote_read(answered: Lines, size: usize) -> Result<Documents, Box<dyn std::error::Error>> {

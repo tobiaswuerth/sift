@@ -73,7 +73,7 @@ fn content(number: u64) -> ContentHash {
 }
 
 fn held(path: &str, number: u64) -> Entry {
-    Entry { path: path.to_owned(), state: State::Held { size: 3, changed: 9, content: Some(content(number)) } }
+    Entry { path: path.to_owned(), state: State::Entered { size: 3, changed: 9, content: Some(content(number)) } }
 }
 
 fn gone(path: &str) -> Entry {
@@ -88,7 +88,7 @@ fn entries() -> Vec<Entry> {
     let failed = State::Failed { size: 5, changed: 7, reason: "too large".to_owned(), trial: None };
     vec![
         held("a.md", 1),
-        Entry { path: "b.jsonl".to_owned(), state: State::Held { size: 4, changed: 8, content: None } },
+        Entry { path: "b.jsonl".to_owned(), state: State::Entered { size: 4, changed: 8, content: None } },
         Entry { path: "c.md".to_owned(), state: failed },
         gone("d.md"),
     ]
@@ -141,7 +141,7 @@ fn an_empty_layer_holds_nothing() -> Tested {
 fn the_newest_row_of_a_path_wins_and_hides_older_rows() -> Tested {
     let rig = Rig::new();
     let older = vec![
-        Entry { path: "d.md".to_owned(), state: State::Held { size: 1, changed: 1, content: None } },
+        Entry { path: "d.md".to_owned(), state: State::Entered { size: 1, changed: 1, content: None } },
         held("e.md", 5),
     ];
     let newer = vec![gone("0.md"), gone("a.md"), held("e.md", 6)];
@@ -233,8 +233,8 @@ fn random_state(seeded: &mut Seeded) -> State {
     match seeded.below(10) {
         0..=2 => State::Gone,
         3 => State::Failed { size: seeded.below(99), changed: 5, reason: "damaged".to_owned(), trial: trial(seeded) },
-        4 => State::Held { size: 1, changed: 2, content: None },
-        _ => State::Held { size: 1, changed: 2, content: Some(content(seeded.below(CONTENTS))) },
+        4 => State::Entered { size: 1, changed: 2, content: None },
+        _ => State::Entered { size: 1, changed: 2, content: Some(content(seeded.below(CONTENTS))) },
     }
 }
 

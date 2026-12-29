@@ -12,7 +12,7 @@ use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 
 use crate::absent::{Prepared, fitted, prepared, unquoted};
-use crate::answer::{Answer, Hit, Learned, Missing, Refusal, Request, STEPS, Scope, Timed, check};
+use crate::answer::{Answer, Hit, Learned, Missing, Request, STEPS, Scope, Timed};
 use crate::asked::{Asked, AskedWithin};
 use crate::assemble::{Assembling, filled};
 use crate::fuse::{Leg, MEANING, WORDS, fused};
@@ -21,6 +21,7 @@ use crate::known::Known;
 use crate::lack::Blamed;
 use crate::meaning::meant;
 use crate::rank::ranked;
+use crate::refusal::{Refusal, check};
 use crate::spans::{Turned, interleaved, spans};
 use crate::unserved::both_left_out;
 

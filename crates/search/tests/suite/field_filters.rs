@@ -3,9 +3,10 @@ use std::time::Duration;
 
 use sift_core::fields::FieldValue;
 use sift_encode::Encoder;
-use sift_search::answer::{Answer, Form, Learned, Refusal, Request, Scope};
+use sift_search::answer::{Answer, Form, Learned, Request, Scope};
 use sift_search::fields::fields;
 use sift_search::read::{Excerpt, View, read};
+use sift_search::refusal::Refusal;
 use sift_search::search;
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;

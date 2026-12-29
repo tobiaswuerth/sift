@@ -124,13 +124,13 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/link.rs AgentLink::owe",
         kind: "drop",
-        hash: "9332ea7486b7a7e71ee2250fa8e970cd",
+        hash: "9fcc84ae624b2bcb9742ae78c80756c8",
         reason: "tell() keeps the fault as the link's broken state before it returns it: every call that waits on the link gets it, and the next one joins anew",
     },
     Allowed {
         place: "crates/encode/src/link.rs AgentLink::say",
         kind: "drop",
-        hash: "70eb9af326659baba7cb0ad7890838b2",
+        hash: "4b642e1a224e94fb645fc5bb0e84b2a1",
         reason: "tell() keeps the fault as the link's broken state before it returns it: what is said to an agent that is gone needs no answer, and the next call joins anew",
     },
     Allowed {
@@ -142,19 +142,19 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/link.rs Receipt::drop",
         kind: "drop",
-        hash: "b95bb9eb9d6bd5e445659fa2f52d4ea0",
+        hash: "cef3bd0b9656c4dde81fb7910c320356",
         reason: "a drop cannot pass an error on: tell() keeps the fault in the link, where every other call gets it, and an agent that is gone has nothing left to withdraw",
     },
     Allowed {
         place: "crates/encode/src/models.rs ModelAt::ask",
         kind: "ok",
-        hash: "969a6d7a16edec06d5bc0c9481b3035a",
+        hash: "3962944f54e64e4b2395b8bf281131c1",
         reason: "a link that did not join takes no call: with none to take it, what the links say is returned just below as the fault, and states() names it for each agent",
     },
     Allowed {
         place: "crates/encode/src/models.rs ModelAt::standing",
         kind: "ok",
-        hash: "5595723d46ed27a5b4c392e909b77adc",
+        hash: "6a23655cb7bc7d20140d14f8e080ddf4",
         reason: "a link that did not join offers nothing: where none can ever take the model the call is let through and ask() returns the fault, and where one may yet come the caller holds its work back",
     },
     Allowed {
@@ -184,7 +184,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/door.rs end",
         kind: "Err(_)",
-        hash: "26712b2155390e79b0a142240881dabe",
+        hash: "5f877f8a35b988e5de4443efa9bcc08d",
         reason: "the agent answers a close with what it held or with a refusal: any other end of the link, an older agent that hangs up without a word among them, leaves that untold, and ended() watches the door file and the lock and says so where the agent stays",
     },
     Allowed {
@@ -220,7 +220,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/agents.rs look_again",
         kind: "drop",
-        hash: "67614125f7a55da4b1529a51ab48424d",
+        hash: "a8f9952bd73267c04cf2dd3aa19e1a99",
         reason: "the answer comes through the link's reader and is kept there: only the asking can fail, and tell() keeps that fault as the link's broken state, where the next call finds it",
     },
     Allowed {

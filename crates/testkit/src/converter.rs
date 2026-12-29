@@ -122,6 +122,10 @@ pub fn script(fake: &ConverterFake, name: &str, blocks: Vec<Piece>) {
     locked(&fake.kept).scripted.insert(name.to_owned(), Readout::whole(blocks));
 }
 
+pub fn lay(fake: &ConverterFake, name: &str, readouts: Vec<Readout>) {
+    locked(&fake.kept).scripted.insert(name.to_owned(), readouts);
+}
+
 pub fn nest(fake: &ConverterFake, name: &str, readouts: Vec<Readout>) {
     let mut kept = locked(&fake.kept);
     let extension = name.rsplit_once('.').map_or(name, |(_, extension)| extension).to_ascii_lowercase();

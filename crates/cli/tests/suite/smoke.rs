@@ -136,8 +136,8 @@ fn a_sync_that_waits_for_pages_says_that_no_reading_model_is_set_and_fails_where
     fs::write(pictures.join("quay.bmp"), ONE_DOT)?;
     json(&sift(&kit.home, &["add", "pictures", &text(&pictures)])?)?;
     let synced = json(&sift(&kit.home, &["sync", "--wait", "pages"])?)?;
-    let waiting = json!({ "waiting": 1, "documents": 1, "state": "no reading model is set" });
-    assert_eq!(at(&synced, "/synced/0/pages"), waiting);
+    assert_eq!(at(&synced, "/synced/0/pages/entered_unread"), json!({ "documents": 1, "pages": 1 }));
+    assert_eq!(at(&synced, "/synced/0/pages/state"), json!("no reading model is set"));
     let status = json(&sift(&kit.home, &["status"])?)?;
     assert_eq!(at(&status, "/collections/0/pages/state"), json!("no reading model is set"));
     assert_eq!(at(&status, "/reader"), json!("none"));
@@ -154,9 +154,9 @@ package = '{}'
     let output = sift(&kit.home, &["sync", "--wait", "pages"])?;
     assert_eq!(output.status.code(), Some(1), "pages that were waited for and not read are a failure");
     let ended: serde_json::Value = serde_json::from_slice(&output.stdout)?;
-    let (state, fault) = (at(&ended, "/synced/0/pages/state"), at(&ended, "/synced/0/fault"));
+    let (state, fault) = (at(&ended, "/synced/0/pages/why"), at(&ended, "/synced/0/fault"));
     assert_eq!(fault, json!(format!("pages: {}", state.as_str().unwrap_or_default())));
-    assert_eq!(at(&ended, "/synced/0/pages/waiting"), json!(1));
+    assert_eq!(at(&ended, "/synced/0/pages/entered_unread/pages"), json!(1));
     let kept = json(&sift(&kit.home, &["sync", "--wait", "meaning"])?)?;
     assert_eq!(at(&kept, "/synced/0/fault"), json!(null));
     Ok(())

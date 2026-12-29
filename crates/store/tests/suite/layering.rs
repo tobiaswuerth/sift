@@ -11,7 +11,8 @@ use sift_store::catalog::{Catalog, Entry, State, Trial};
 use sift_store::container::{BLOCK, Grain, Packed, Packer};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
-use sift_store::layer::{HELD_AT_ONCE, LAYER_SPOOLS, LayerWriter};
+use sift_store::layer::{HELD_AT_ONCE, LayerWriter};
+use sift_store::layer_writing::LayerWriting;
 use sift_store::manifest::{Conversion, Layered, catalog_name};
 use sift_store::publish::{drafted, place, promote};
 use sift_store::spool::Spool;
@@ -46,8 +47,8 @@ impl Desk {
 
     fn writer(&self, id: u64, most: usize) -> Result<LayerWriter<'_>, Failure> {
         let (folder, name) = (Path::new(FOLDER), catalog_name(id));
-        let spools = LAYER_SPOOLS.map(|tag| Spool::new(&self.files, drafted(folder, &format!("{name}.{tag}"))));
-        LayerWriter::begin(self.files.create(&drafted(folder, &name))?, spools, most, self.deadline)
+        let spools = LayerWriter::SPOOLS.map(|tag| Spool::new(&self.files, drafted(folder, &format!("{name}.{tag}"))));
+        LayerWriter::sorting(self.files.create(&drafted(folder, &name))?, spools, most, self.deadline)
     }
 
     pub(crate) fn write(&self, id: u64, entries: &[Entry], most: usize) -> Result<Layered, Failure> {
@@ -106,7 +107,7 @@ pub(crate) fn path_of(number: u64) -> String {
 }
 
 pub(crate) fn held(number: u64, held: u64) -> Entry {
-    Entry { path: path_of(number), state: State::Held { size: number, changed: 9, content: Some(content(held)) } }
+    Entry { path: path_of(number), state: State::Entered { size: number, changed: 9, content: Some(content(held)) } }
 }
 
 pub(crate) fn sorted(mut entries: Vec<Entry>) -> Vec<Entry> {
@@ -121,12 +122,12 @@ fn random_state(seeded: &mut Seeded) -> State {
             let reason = "zu groß: teile die Datei".to_owned();
             State::Failed { size: seeded.below(99), changed: 5, reason, trial: trial(seeded) }
         }
-        3 => State::Held { size: seeded.draw(), changed: 2, content: None },
+        3 => State::Entered { size: seeded.draw(), changed: 2, content: None },
         4 => {
             let converter = Conversion { name: seeded.word().to_owned(), version: seeded.draw() };
             State::Unfolded { size: 2, changed: seeded.draw(), content: content(seeded.below(CONTENTS)), converter }
         }
-        _ => State::Held { size: 1, changed: seeded.draw(), content: Some(content(seeded.below(CONTENTS))) },
+        _ => State::Entered { size: 1, changed: seeded.draw(), content: Some(content(seeded.below(CONTENTS))) },
     }
 }
 
@@ -152,7 +153,7 @@ fn row(writer: &mut Writer, entry: &Entry) {
     writer.text(&entry.path);
     match &entry.state {
         State::Gone => writer.byte(0),
-        State::Held { size, changed, content } => {
+        State::Entered { size, changed, content } => {
             writer.byte(if content.is_some() { 1 } else { 2 });
             writer.number(*size);
             writer.number(*changed);

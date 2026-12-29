@@ -16,7 +16,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/engine.rs Engine::drop",
         kind: "ok",
-        hash: "84bb5e57b6438ea55f94e1ee98511a34",
+        hash: "6b65b9bb6818adc43dce7b147dd39f08",
         reason: "a drop cannot pass an error on: Engine::close ends the pool and passes its error on, and a drop without close still asks the threads to end",
     },
     Allowed {
@@ -228,6 +228,12 @@ pub const ALLOWED: &[Allowed] = &[
         kind: "ok",
         hash: "f13c57cdcff65464385372360b34b44e",
         reason: "only a package that opened has a hash: the fault stays in its Result, which becomes encoders, rankers or readers and is named by status",
+    },
+    Allowed {
+        place: "crates/index/src/collection.rs proven",
+        kind: "let Ok else",
+        hash: "3455d8f783f04063c4adc5de7823376b",
+        reason: "where what is left without a damaged file cannot be built, the damage counts as unproven: judged() keeps the path among the doubted, and prove_doubts() asks again",
     },
 ];
 

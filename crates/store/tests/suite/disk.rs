@@ -11,7 +11,8 @@ use sift_store::clock::SystemClock;
 use sift_store::disk::{Disk, checked, checked_read, whole};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io, Space, clear, replace};
-use sift_store::layer::{LAYER_SPOOLS, LayerWriter};
+use sift_store::layer::LayerWriter;
+use sift_store::layer_writing::LayerWriting;
 use sift_store::lock::Lock;
 use sift_store::manifest::catalog_name;
 use sift_store::publish::{drafted, promote};
@@ -313,12 +314,16 @@ fn a_layer_written_on_disk_through_spilled_runs_is_the_layer_encoded_at_once_and
     let soon = Deadline::within(clock.as_ref(), Duration::from_secs(30));
     let held = |number: u64| Entry {
         path: format!("notes/{number:05}.md"),
-        state: State::Held { size: number, changed: 3, content: Some(ContentHash::of(&(number % 90).to_le_bytes())) },
+        state: State::Entered {
+            size: number,
+            changed: 3,
+            content: Some(ContentHash::of(&(number % 90).to_le_bytes())),
+        },
     };
     let entries: Vec<Entry> = (0..700).map(held).collect();
     let name = catalog_name(1);
-    let spools = LAYER_SPOOLS.map(|tag| Spool::new(&disk, drafted(folder.path(), &format!("{name}.{tag}"))));
-    let mut writer = LayerWriter::begin(disk.create(&drafted(folder.path(), &name))?, spools, 100, soon)?;
+    let spools = LayerWriter::SPOOLS.map(|tag| Spool::new(&disk, drafted(folder.path(), &format!("{name}.{tag}"))));
+    let mut writer = LayerWriter::sorting(disk.create(&drafted(folder.path(), &name))?, spools, 100, soon)?;
     for entry in &entries {
         writer.add(entry.clone())?;
     }

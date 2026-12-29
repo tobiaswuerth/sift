@@ -7,11 +7,11 @@ use sift_core::time::Deadline;
 
 use crate::container::{Grain, Packer};
 use crate::failure::Failure;
-use crate::hashed::{HASHED, HashSections, Holding, contents_block, counted, order};
+use crate::hashed::{HASHED, HeadedRows, Holding, contents_block, counted, order};
+use crate::manifest::HASH_LENGTH;
 use crate::spool::{Spool, Spooled};
 
-const HASH: usize = 32;
-const STORED: usize = HASH + 8;
+const STORED: usize = HASH_LENGTH + 8;
 
 pub(crate) struct Sorting<'a> {
     spool: Spool<'a>,
@@ -34,7 +34,7 @@ struct Merging<'a> {
 }
 
 fn restored(stored: &[u8; STORED]) -> Holding {
-    let (content, ordinal) = stored.split_first_chunk::<HASH>().unwrap_or((&[0; HASH], &[]));
+    let (content, ordinal) = stored.split_first_chunk::<HASH_LENGTH>().unwrap_or((&[0; HASH_LENGTH], &[]));
     let ordinal = ordinal.first_chunk::<8>().map_or(0, |eight| u64::from_le_bytes(*eight));
     Holding { content: ContentHash::from_bytes(*content), ordinal }
 }
@@ -101,10 +101,10 @@ impl<'a> Sorting<'a> {
         self,
         packer: &mut Packer,
         mut heads: Spool<'_>,
-        sections: &HashSections,
+        sections: &HeadedRows,
         deadline: Deadline,
     ) -> Result<(), Failure> {
-        packer.section_in(sections.held, Grain::Fine)?;
+        packer.section_in(sections.rows, Grain::Fine)?;
         let (mut open, mut entered) = (Vec::new(), 0_u64);
         self.merge(deadline, &mut |holding| {
             entered = entered.saturating_add(1);

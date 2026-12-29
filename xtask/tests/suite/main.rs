@@ -142,6 +142,7 @@ const UNLISTED: Lists<'static> = Lists {
     unbounded: &[],
     talk_bounds: &[],
     model_bounds: &[],
+    sync_bounds: &[],
     unbounded_above: &[],
     sized: &[],
     excused: &[],

@@ -16,22 +16,23 @@ use sift_store::failure::Failure;
 use crate::addresses::Owner;
 use crate::attempts::LongRead;
 use crate::convert::{Format, drafted, format, native_content};
-use crate::converting::{Lodging, TAKEN, convert, lodging, read_text, refuse};
+use crate::converting::{Lodging, MOST_FILE, TAKEN, convert, lodging, read_text, refuse};
 use crate::encode;
 use crate::folding::{MERGE, finish_fold};
 use crate::gaps::{Cause, Gap};
+use crate::holding::whole_draft;
+use crate::listed_hold::{HoldMet, hold_met};
+use crate::listing::list;
 use crate::noting::Noting;
 use crate::records::record;
-use crate::run::{Run, finish_work, note_fields, owner, resend, send, skip};
+use crate::run::{Run, finish_work, in_a_segment, note_fields, owner, resend, send, skip};
 use crate::seal::{gather, index};
 use crate::source::{Extract, Listed};
-use crate::standing::{Sort, UNSETTLED, Unchanged, cut_off, fail_folder, fail_unread, spared, unchanged};
+use crate::standing::{Sort, Unchanged, cut_off, fail_unread, spared, unchanged};
 use crate::trials::{conversion, stands};
 use crate::within::{RECORD, below, escaped};
-use crate::work::{Converting, Fetch, FetchKind, Ready, Word, Work, held};
+use crate::work::{Converting, Fetch, FetchKind, Ready, WholeDocument, Word, Work, entered};
 
-pub(crate) const MOST_FILE: u64 = 64 << 20;
-const LEFT_BY_SYSTEMS: [&str; 4] = ["desktop.ini", "Thumbs.db", ".DS_Store", "autorun.inf"];
 const HASH_STEP: u64 = 16 << 20;
 const TOO_LARGE_TEXT: &str = "is larger than 64 MiB: split the file";
 const RECORDS_READ: u64 = 1 << 20;
@@ -39,8 +40,8 @@ const UTF16_MARKS: [[u8; 2]; 2] = [[0xFF, 0xFE], [0xFE, 0xFF]];
 const LONG_LINE: &str = "holds a line longer than 64 MiB: split it";
 const LONG_UTF16: &str = "is larger than 64 MiB in UTF-16: save it as UTF-8";
 const BROKEN_UTF16: &str = "begins as a text in UTF-16 and is none: save it as UTF-8";
-const MOST_NESTED: usize = 256;
 const NOT_READ: &str = "is not a format sift reads: convert it to Markdown, text or JSON Lines";
+pub(crate) const CONVERT: usize = 3;
 pub(crate) const INDEX: usize = 4;
 
 pub const WORD_STAGES: [&str; 6] = ["list", "diff", "read", "convert", "index", "merge"];
@@ -88,7 +89,15 @@ fn step(run: &Run, work: Word, emit: &mut Emit<Work>) {
             let file = RecordFile { path: &path, owner: owner(run, &path) };
             gather(run, lines.filter_map(|(number, text)| recorded(run, &file, number, text)).collect(), emit);
         }
+        Word::Whole(document) => enter_whole(run, &document, emit),
         Word::Build(batch) => index(run, batch),
+    }
+}
+
+fn enter_whole(run: &Run, document: &WholeDocument, emit: &mut Emit<Work>) {
+    let draft = whole_draft(run, document);
+    if draft.is_some() {
+        gather(run, vec![Ready { entry: None, draft }], emit);
     }
 }
 
@@ -110,49 +119,6 @@ fn target_of(run: &Run, name: &str) -> Option<FetchKind> {
     Some(FetchKind::Converted { name: name.to_owned(), kind, converter: Arc::clone(converter) })
 }
 
-fn depth(folder: &str) -> usize {
-    folder.bytes().filter(|byte| *byte == b'/').count().saturating_add(usize::from(!folder.is_empty()))
-}
-
-fn left_by_the_system(name: &str) -> bool {
-    LEFT_BY_SYSTEMS.iter().any(|left| left.eq_ignore_ascii_case(name))
-}
-
-fn list(run: &Run, start: String, emit: &mut Emit<Work>) {
-    let mut waiting = vec![start];
-    while let Some(folder) = waiting.pop() {
-        if depth(&folder) > MOST_NESTED {
-            run.fail(folder, format!("is nested deeper than {MOST_NESTED} folders: flatten it"));
-            continue;
-        }
-        if !locked(&run.folders).insert(ContentHash::of(folder.as_bytes()).short()) {
-            continue;
-        }
-        let listing = match run.source.list(&folder) {
-            Ok(listing) => listing,
-            Err(failure) => {
-                fail_folder(run, folder, &failure);
-                continue;
-            }
-        };
-        for name in &listing.unnamed {
-            run.fail(below(&folder, name), "has a name that is not Unicode: rename it".to_owned());
-        }
-        for sub in listing.folders.iter().map(|name| below(&folder, name)) {
-            if emit.crowded() {
-                waiting.push(sub);
-            } else {
-                resend(run, emit, Word::Folder(sub), 1);
-            }
-        }
-        if !listing.files.is_empty() {
-            let own = listing.files.iter().any(|file| !left_by_the_system(&file.name));
-            run.counts.met.fetch_add(u64::from(own), Ordering::Relaxed);
-            send(run, emit, Word::Listed { folder, files: listing.files }, 1);
-        }
-    }
-}
-
 fn compare(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
     for file in files {
         let path = below(folder, &file.name);
@@ -169,14 +135,26 @@ fn compare(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
                 continue;
             }
         };
-        let held = known
-            .filter(|entry| entry.state.stamp() == Some(stamp) && !run.rederiving && !run.to_place.file(&entry.path));
-        if let Some(entry) = held.filter(|entry| fresh(run, &target, entry)) {
-            pass_over(run, sort_of(&target), entry);
+        let fetch = Fetch { path, stamp, target, from: 0, line: 1 };
+        let Some(fetch) = served_by_no_hold(run, fetch, emit) else { continue };
+        let settled = |entry: &Entry| entry.state.stamp() == Some(stamp) && !run.owed.file(&entry.path);
+        let same = known.filter(|entry| !run.rederiving && settled(entry));
+        if let Some(entry) = same.filter(|entry| fresh(run, &fetch.target, entry)) {
+            pass_over(run, sort_of(&fetch.target), entry);
         } else {
-            send(run, emit, Word::Read(Fetch { path, stamp, target, from: 0, line: 1 }), 1);
+            send(run, emit, Word::Read(fetch), 1);
         }
     }
+}
+
+fn served_by_no_hold(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) -> Option<Fetch> {
+    match hold_met(run, &fetch) {
+        HoldMet::NoHold => return Some(fetch),
+        HoldMet::Stands => {}
+        HoldMet::Enters(entry) => run.note(entry),
+        HoldMet::Ends => send(run, emit, Word::Read(fetch), 1),
+    }
+    None
 }
 
 fn pass_over(run: &Run, sort: Sort, entry: Entry) {
@@ -192,11 +170,11 @@ fn fresh(run: &Run, target: &FetchKind, entry: &Entry) -> bool {
         (State::Failed { trial, .. }, _) => return stands(trial.as_ref(), target),
         (_, None) => return true,
         (State::Unfolded { converter, .. }, Some(kind)) => *converter == conversion(kind),
-        (State::Held { content: None, .. }, Some(kind)) if kind.nests => return cut_off(run, target, &entry.path),
-        (State::Held { .. } | State::Gone, Some(kind)) => !kind.nests,
+        (State::Entered { content: None, .. }, Some(kind)) if kind.nests => return cut_off(run, target, &entry.path),
+        (State::Entered { .. } | State::Gone, Some(kind)) => !kind.nests,
     };
-    let held = |content| crate::run::holds(run, content, target.kind());
-    same && entry.state.content().is_none_or(held) && spared(run, target, &entry.path)
+    let stored = |content| in_a_segment(run, content, target.kind());
+    same && entry.state.content().is_none_or(stored) && spared(run, target, &entry.path)
 }
 
 fn read_whole(run: &Run, mut fetch: Fetch, emit: &mut Emit<Work>) {
@@ -207,19 +185,27 @@ fn read_whole(run: &Run, mut fetch: Fetch, emit: &mut Emit<Work>) {
     if wide(bytes.len()) > MOST_FILE {
         return read_large(run, fetch, &bytes, emit);
     }
+    if fetch.stamp == Stamp::UNSETTLED {
+        fetch.stamp = settled_stamp(run, &fetch.path, &bytes);
+    }
     let content = fetch.target.content(ContentHash::of(&bytes));
     if fetch.target.nests() || run.claim(&content, fetch.target.kind()) {
         let weight = wide(bytes.len());
         send(run, emit, Word::Text { fetch, content, bytes }, weight);
     } else {
-        run.note(held(fetch.path, fetch.stamp, content));
+        run.note(entered(fetch.path, fetch.stamp, content));
     }
+}
+
+fn settled_stamp(run: &Run, path: &str, bytes: &[u8]) -> Stamp {
+    let again = run.source.read(path, 0, wide(bytes.len()).saturating_add(1));
+    again.map_or(Stamp::UNSETTLED, |again| if again.bytes == bytes { again.stamp } else { Stamp::UNSETTLED })
 }
 
 fn read_extract(run: &Run, fetch: &mut Fetch, most: u64) -> Result<Vec<u8>, Failure> {
     let Extract { bytes, stamp } = run.source.read(&fetch.path, fetch.from, most)?;
     if stamp != fetch.stamp {
-        fetch.stamp = UNSETTLED;
+        fetch.stamp = Stamp::UNSETTLED;
     }
     Ok(bytes)
 }
@@ -231,7 +217,7 @@ fn read_large(run: &Run, fetch: Fetch, first: &[u8], emit: &mut Emit<Work>) {
     let content = match hashed(run, &fetch, first) {
         Ok(Some(bytes)) => fetch.target.content(bytes),
         Ok(None) => {
-            let changed = Fetch { stamp: UNSETTLED, ..fetch };
+            let changed = Fetch { stamp: Stamp::UNSETTLED, ..fetch };
             return refuse(run, &changed, &[ConvertFault::Changed(FILE_CHANGED.to_owned())]);
         }
         Err(failure) => return fail_unread(run, fetch.path, &failure.to_string()),
@@ -241,7 +227,7 @@ fn read_large(run: &Run, fetch: Fetch, first: &[u8], emit: &mut Emit<Work>) {
         let converting = Converting { fetch, content, sent, read: LongRead::default() };
         send(run, emit, Word::Turn(Box::new(converting)), 1);
     } else {
-        run.note(held(fetch.path, fetch.stamp, content));
+        run.note(entered(fetch.path, fetch.stamp, content));
     }
 }
 
@@ -312,7 +298,7 @@ fn chunk(run: &Run, mut fetch: Fetch, emit: &mut Emit<Work>) {
     let lines = wide(bytes.split(|byte| *byte == b'\n').count().saturating_sub(1));
     let Stamp { size, changed } = fetch.stamp;
     if last {
-        let state = State::Held { size, changed, content: None };
+        let state = State::Entered { size, changed, content: None };
         locked(&run.done).finals.push(Entry { path: fetch.path.clone(), state });
     } else {
         let next = Fetch {
@@ -346,7 +332,7 @@ fn recorded(run: &Run, file: &RecordFile<'_>, number: u64, line: &[u8]) -> Optio
         }
     };
     let content = native_content(Format::Records, ContentHash::of(line));
-    let entry = held(format!("{path}#{}", escaped(&record.id)), RECORD, content);
+    let entry = entered(format!("{path}#{}", escaped(&record.id)), RECORD, content);
     let known = match lodging(run, file.owner, &entry.path) {
         Lodging::Free(known) => known,
         Lodging::Twice => {
@@ -368,10 +354,10 @@ fn recorded(run: &Run, file: &RecordFile<'_>, number: u64, line: &[u8]) -> Optio
     }
     let fresh = run.claim(&content, None);
     if fresh {
-        run.notes.note(content, Noting { fields: &record.fields, to_read: Vec::new(), placed: 0, kind: None });
+        run.notes.note(content, Noting { fields: &record.fields, ..Noting::default() });
     }
     let draft = fresh.then(|| drafted(content, titled(&record.title, &record.text), &record.fields, run.plan.policy));
-    Some(Ready { entry, draft })
+    Some(Ready { entry: Some(entry), draft })
 }
 
 fn refuse_line(run: &Run, path: &str, gap: Gap) -> Option<Ready> {

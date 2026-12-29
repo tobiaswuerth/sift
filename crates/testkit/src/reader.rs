@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
@@ -107,8 +107,11 @@ struct Desk {
     lots: BTreeMap<String, PageLot>,
     regions: BTreeMap<String, Vec<OutlinedRegion>>,
     asked: Vec<String>,
+    begun: BTreeSet<String>,
     open: Vec<OpenPage>,
     most_open: usize,
+    answered: usize,
+    most_answered: Option<usize>,
 }
 
 impl Desk {
@@ -164,15 +167,23 @@ impl Desk {
     fn written(&mut self, crop: &CropAsked) -> Option<Result<PageText, WorkerFault>> {
         let gone = || Err(WorkerFault::Ended(READER_GONE.to_owned()));
         let Some(name) = self.named(&crop.picture) else { return Some(Ok(whole(&derived_text(&crop.picture)))) };
+        self.begun.insert(name.clone());
+        if self.most_answered.is_some_and(|most| self.answered >= most) {
+            return None;
+        }
         let written = match (self.lots.get(&name), self.freed(&name)) {
-            (Some(PageLot::Held(_) | PageLot::Silent), Freed::Ended) => gone(),
+            (Some(PageLot::Held(_) | PageLot::Silent), Freed::Ended) | (Some(PageLot::Ends), _) => gone(),
             (Some(PageLot::Silent), Freed::No | Freed::LetGo) | (Some(PageLot::Held(_)), Freed::No) => return None,
             (Some(PageLot::Read(text) | PageLot::Held(text)), _) => Ok(text.clone()),
-            (Some(PageLot::Refused | PageLot::Ends | PageLot::EndsOnce(_)) | None, _) => {
-                Ok(whole(&derived_text(&crop.picture)))
+            (Some(PageLot::EndsOnce(text)), _) => {
+                let text = text.clone();
+                self.lots.insert(name.clone(), PageLot::Read(text));
+                gone()
             }
+            (Some(PageLot::Refused) | None, _) => Ok(whole(&derived_text(&crop.picture))),
         };
         self.close(&name);
+        self.answered = self.answered.saturating_add(1);
         Some(written)
     }
 }
@@ -239,11 +250,22 @@ impl ReaderFake {
     pub fn written(&self, crop: &CropAsked) -> Option<Result<PageText, WorkerFault>> {
         let mut desk = locked(&self.desk);
         let written = desk.written(crop);
+        self.changed.notify_all();
         if written.is_none() {
             drop(awaited(&self.changed, desk, HELD_PAUSE, |_| true));
         }
         written
     }
+}
+
+pub fn answer_at_most(fake: &ReaderFake, pages: usize) {
+    locked(&fake.desk).most_answered = Some(pages);
+}
+
+pub fn being_written(fake: &ReaderFake, count: usize) -> Vec<String> {
+    let fewer = |desk: &mut Desk| desk.begun.len() < count;
+    let desk = awaited(&fake.changed, locked(&fake.desk), LONGEST_WAIT, fewer);
+    desk.begun.iter().cloned().collect()
 }
 
 pub(crate) fn has_place(fake: &ReaderFake) -> bool {

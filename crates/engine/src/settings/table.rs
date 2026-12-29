@@ -139,7 +139,7 @@ pub const TUNABLES: &[Tunable] = &[
     Tunable {
         table: "reader",
         key: "package",
-        about: "The folder that holds the reading model's packages side by side, or none; without it pages without text wait",
+        about: "The folder that holds the reading model's packages side by side, or none; without it a document with pages to read enters with the text it has, and those pages are counted",
         stated: |config| config.reader.written().map(folder),
         put: Put::Text(TextSlot::Package(|config| &mut config.reader)),
     },

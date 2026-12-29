@@ -9,7 +9,7 @@ use sift_proto::calls::AnswerWork;
 use sift_proto::worker::ModelFacts;
 
 use crate::fault::WorkerFault;
-use crate::role::{CallShape, Urgency, WorkOwed};
+use crate::role::{Bell, CallShape, Urgency, WorkOwed};
 
 pub const FIRST_SHAPE: CallShape = CallShape { size: 1, rows: 1 };
 const FIRST_AHEAD: u32 = 1;
@@ -24,6 +24,7 @@ pub(crate) struct CallSlot {
     pub(crate) bulk: bool,
     pub(crate) units: u64,
     pub(crate) answer: Option<Result<AnswerWork, WorkerFault>>,
+    pub(crate) bell: Option<Bell>,
 }
 
 pub(crate) struct ModelHeard {
@@ -45,6 +46,11 @@ pub(crate) struct UnableSince {
 }
 
 impl ModelHeard {
+    fn look(&mut self, state: &MachineState) {
+        let lies = |package: ContentHash, stands| package == self.package && stands == HostingStands::In;
+        self.stands = state.hostings.iter().any(|hosting| lies(hosting.package, hosting.stands));
+    }
+
     pub(crate) fn new(package: ContentHash, now: Moment) -> Self {
         Self {
             package,
@@ -131,6 +137,15 @@ impl LinkHeld {
         self.broken.is_none() && self.asked.get(&id).is_some_and(|slot| slot.answer.is_none())
     }
 
+    pub(crate) fn ring(&mut self) {
+        let broken = self.broken.is_some();
+        for slot in self.asked.values_mut().filter(|slot| broken || slot.answer.is_some()) {
+            if let Some(bell) = slot.bell.take() {
+                bell();
+            }
+        }
+    }
+
     pub(crate) fn owing(&self) -> bool {
         self.asked.values().any(|slot| slot.answer.is_none())
     }
@@ -194,7 +209,7 @@ impl LinkHeld {
     fn file_aside(&mut self, told: AgentTold, now: Moment) {
         match told {
             AgentTold::State(state) => {
-                self.look(&state);
+                self.models.values_mut().for_each(|heard| heard.look(&state));
                 self.states.take(state);
             }
             AgentTold::Joined { version, .. } => self.joined = Some(version),
@@ -212,13 +227,6 @@ impl LinkHeld {
             | AgentTold::Answer(_)
             | AgentTold::Refused { .. }
             | AgentTold::Failed { .. } => {}
-        }
-    }
-
-    fn look(&mut self, state: &MachineState) {
-        for heard in self.models.values_mut() {
-            let lies = |package: ContentHash, stands| package == heard.package && stands == HostingStands::In;
-            heard.stands = state.hostings.iter().any(|hosting| lies(hosting.package, hosting.stands));
         }
     }
 

@@ -257,7 +257,7 @@ fn a_sync_stopped_by_a_read_it_cannot_make_removes_nothing() -> Tested {
     assert!(matches!(stopped, Err(Failure::Denied(_))), "{stopped:?}");
     assert_eq!((*locked(&store.watching.denied), uncached.snapshot().manifest().documents), (None, 2));
     let kept = uncached.snapshot().catalog().get(uncached.working(), "docs/d000.txt")?;
-    assert!(matches!(kept, Some(Entry { state: State::Held { .. }, .. })), "{kept:?}");
+    assert!(matches!(kept, Some(Entry { state: State::Entered { .. }, .. })), "{kept:?}");
     let after = sync(&store.pool, &uncached, source(), plan(3, every))?;
     assert_eq!((after.added, after.removed, after.unchanged), (1, 0, 2));
     Ok(())
