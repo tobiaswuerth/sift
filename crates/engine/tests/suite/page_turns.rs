@@ -48,7 +48,7 @@ fn the_pages_a_sync_found_are_read_behind_it_and_waited_for_only_when_asked() ->
         detail(&engine, "scans").is_ok_and(|seen| seen.pages.waiting == underway)
     });
     assert_eq!(scans.fake.asked(1), held);
-    scans.answer_all(&TWO_SCANS, &held)?;
+    scans.answer_all(&TWO_SCANS)?;
     let read = only(&engine, "scans", Wait::Pages)?;
     assert_eq!((read.pages, read.fault), (DONE, None));
     let pages = detail(&engine, "scans")?.pages;

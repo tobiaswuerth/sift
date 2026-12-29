@@ -12,14 +12,14 @@ use sift_sync::{Drawers, PagesErrand, PagesHeard, PagesReport, ReadingPlan};
 
 use crate::fault::Fault;
 use crate::jobs::Jobs;
-use crate::lending::{Borrower, Lender, Lending, lent};
+use crate::lending::{Borrower, Lender, Lending, LentFrom, LentModel, YIELDED, lent};
 use crate::local::Local;
 use crate::models::PagesRead;
 use crate::orders::Orders;
 use crate::reply::STOPPED_READING;
 use crate::setup::Setup;
 use crate::starter::Starter;
-use crate::turns::{PagesTurn, TurnAsked, TurnBook, cut_off};
+use crate::turns::{PagesTurn, TurnAsked, TurnBook, cut_off, restarts};
 
 const TURN_SPAN: Duration = Duration::from_mins(5);
 const QUIET_LOOK: Duration = Duration::from_secs(1);
@@ -113,13 +113,13 @@ struct PagesBorrower {
 }
 
 impl Borrower for PagesBorrower {
-    fn overtaken(&self) -> bool {
+    fn overtaken(&self) -> Option<&'static str> {
         let Readings { jobs, book, clock, .. } = self.readings.as_ref();
         let wanted = || locked(book).one_due() || self.local.collection.snapshot().manifest().totals.to_place.pages > 0;
         let turn_over = || clock.now().since(self.began) >= TURN_SPAN && wanted();
         let paused = jobs.stopped() || !jobs.quiet(Duration::ZERO) || turn_over();
         self.paused.fetch_or(paused, Ordering::SeqCst);
-        paused
+        paused.then_some(YIELDED)
     }
 }
 
@@ -199,7 +199,7 @@ impl Readings {
     fn pages_at(&self, name: &str) -> Result<PagesAt, PagesTurn> {
         let setup = Arc::clone(&locked(&self.orders.live));
         let slot = match lending(&setup, name) {
-            Lending::Model(slot) => slot,
+            Lending::Model(LentModel { model, .. }) => model,
             Lending::Gone(why) => return Err(ended(&why)),
         };
         slot.agents.begin();
@@ -236,7 +236,7 @@ impl Readings {
         };
         let hear = |heard: PagesHeard| self.update(|book| book.settle(&pages.name, PagesTurn::Underway(heard)));
         let read = PagesErrand { collection, source: &pages.folder, plan: &plan, hear: &hear }.read();
-        let anew = matches!(lender(), Lending::Model(slot) if !Arc::ptr_eq(&slot, &pages.slot));
+        let anew = matches!(lender(), Lending::Model(lent) if !Arc::ptr_eq(&lent.model, &pages.slot));
         let over = PagesTurn::Over;
         match read {
             Ok(PagesReport { ended: None, left, .. }) => over(left),
@@ -256,6 +256,10 @@ pub(crate) fn given_up(readings: &Readings) -> bool {
     stores.iter().any(left)
 }
 
+pub(crate) fn restarted(readings: &Readings, name: &str) -> u64 {
+    restarts(&locked(&readings.book), name)
+}
+
 fn keep_quiet(jobs: &Jobs) {
     while !jobs.quiet(QUIET_LOOK) && !jobs.stopped() {}
 }
@@ -266,7 +270,10 @@ fn lending(setup: &Setup, name: &str) -> Lending<PagesRead> {
     }
     match &setup.models.readers {
         None => Lending::Gone(NO_READER_SET.to_owned()),
-        Some(Ok(pages)) => Lending::Model(Arc::clone(pages)),
+        Some(Ok(pages)) => Lending::Model(LentModel {
+            model: Arc::clone(pages),
+            from: LentFrom::of(&setup.config, &setup.config.reader),
+        }),
         Some(Err(why)) => Lending::Gone(why.to_string()),
     }
 }

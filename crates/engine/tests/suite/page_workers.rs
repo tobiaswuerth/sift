@@ -1,23 +1,32 @@
 use std::error::Error;
-use std::net::TcpListener;
 use std::sync::Arc;
+use std::time::Duration;
 
+use sift_core::time::Clock;
 use sift_engine::call::Wait;
 use sift_engine::config::{AgentNamed, Config};
-use sift_engine::engine::Engine;
+use sift_engine::engine::{Engine, Options};
 use sift_engine::reply::{ModelStatus, PagesReading, PagesWaiting};
+use sift_proto::worker::ModelKind;
+use sift_store::disk::Disk;
+use sift_testkit::clock::{Still, until};
 use sift_testkit::encoder::Fake;
 use sift_testkit::reader::{PageLot, page_name, whole};
+use sift_testkit::reading_models::describer_stub;
 use sift_testkit::scripted::WorkerScript;
-use sift_testkit::vouched::{hang_up_on, papers_in};
+use sift_testkit::vouched::papers_in;
 use sift_testkit::worker::Serving;
 
 use crate::page_places::found;
+use crate::relay::Relay;
 use crate::rig::{NO_OWN_AGENT, Tested, follow, status, unhost};
-use crate::scans::{Scans, detail, only, readers_loaded, text_of};
+use crate::scans::{Scans, detail, only, readers_loaded, text_of, waits};
+use crate::toldagent::{ToldAgent, unable_for};
+use crate::twin::OWN_WHY;
 
 const TOKEN: &str = "tok";
 const WRONG_TOKEN: &str = "the token is not the agent's: its own lies in the file agent.token of the agent's folder";
+const OUTLINE_AND_CROP: usize = 2;
 
 struct Elsewhere {
     scans: Scans,
@@ -70,18 +79,14 @@ fn left(engine: &Engine) -> Result<String, Box<dyn Error>> {
 }
 
 #[test]
-fn pages_wait_with_the_reason_while_the_agent_elsewhere_does_not_serve_them_and_are_read_once_it_does() -> Tested {
+fn pages_wait_with_the_reason_while_the_agent_elsewhere_refuses_them_and_are_read_once_it_does_not() -> Tested {
     let Elsewhere { scans, served } = elsewhere(&["a.bmp"])?;
     let good = scans.rig.home.read()?;
     let engine = without_own(&scans)?;
-    let absent = TcpListener::bind("127.0.0.1:0")?;
-    let nobody = at(&absent.local_addr()?.to_string())?;
-    hang_up_on(absent, 8);
     let stranger = AgentNamed::parse(&format!("other@{}", served.address))?;
-    let cases: [(Config, &str); 3] = [
+    let cases: [(Config, &str); 2] = [
         (Config { agent_certificate: None, ..good.clone() }, "is not vouched for by a trusted one (UnknownIssuer)"),
         (Config { agent: Some(stranger), ..good.clone() }, WRONG_TOKEN),
-        (Config { agent: Some(nobody), ..good.clone() }, "was not greeted over TLS"),
     ];
     for (config, reason) in cases {
         scans.rig.configure(|held| *held = config)?;
@@ -98,6 +103,33 @@ fn pages_wait_with_the_reason_while_the_agent_elsewhere_does_not_serve_them_and_
 }
 
 #[test]
+fn pages_wait_for_an_agent_elsewhere_that_does_not_answer_with_no_page_refused_and_are_read_once_it_does() -> Tested {
+    let Elsewhere { scans, served } = elsewhere(&["a.bmp"])?;
+    let relay = Relay::to(&served.address)?;
+    relay.cut();
+    let agent = Some(at(&relay.address)?);
+    scans.rig.configure(|config| config.agent = agent)?;
+    unhost(&scans.rig);
+    let pulse: Arc<dyn Clock> = Arc::<Still>::clone(&scans.rig.clock);
+    let engine = scans.engine_with(Options { pulse, ..scans.options()? })?;
+    status(&engine)?;
+    let note = only(&engine, "scans", Wait::Words)?.note.ok_or("what the pages wait for")?;
+    let named = format!("the agent at {} does not answer and is tried again 10 s after each try: ", relay.address);
+    assert!(note.starts_with(&named), "{note}");
+    waits(&engine, "scans", |pages| matches!(pages.reading, PagesReading::Underway { .. }));
+    let seen = status(&engine)?;
+    assert!(matches!(&seen.reader, ModelStatus::Unanswered(why) if why.starts_with(&named)), "{:?}", seen.reader);
+    let pages = detail(&engine, "scans")?.pages;
+    assert_eq!((pages.waiting.pages, pages.refused, scans.fake.asked(0)), (1, 0, Vec::new()));
+    relay.mend();
+    scans.rig.clock.advance(Duration::from_secs(10));
+    waits(&engine, "scans", |left| left.pages == 0);
+    assert_eq!(detail(&engine, "scans")?.pages.refused, 0);
+    drop(served);
+    Ok(())
+}
+
+#[test]
 fn a_page_whose_worker_elsewhere_ended_is_read_again_by_the_one_that_answers_next() -> Tested {
     let Elsewhere { scans, served } = elsewhere(&["a.bmp"])?;
     scans.lot("a.bmp", PageLot::EndsOnce(whole(&text_of("a.bmp"))))?;
@@ -106,5 +138,63 @@ fn a_page_whose_worker_elsewhere_ended_is_read_again_by_the_one_that_answers_nex
     let page = page_name("a.bmp", 1);
     assert_eq!((scans.fake.asked(2), detail(&engine, "scans")?.pages.refused), (vec![page.clone(), page], 0));
     drop(served);
+    Ok(())
+}
+
+#[test]
+fn a_page_whose_agent_elsewhere_is_lost_again_and_again_is_counted_from_the_first_loss_and_said_from_the_second()
+-> Tested {
+    let Elsewhere { scans, served } = elsewhere(&["a.bmp"])?;
+    scans.lot("a.bmp", PageLot::Held(whole(&text_of("a.bmp"))))?;
+    let relay = Relay::to(&served.address)?;
+    let agent = Some(at(&relay.address)?);
+    scans.rig.configure(|config| config.agent = agent)?;
+    unhost(&scans.rig);
+    let pulse: Arc<dyn Clock> = Arc::<Still>::clone(&scans.rig.clock);
+    let engine = scans.engine_with(Options { pulse, ..scans.options()? })?;
+    only(&engine, "scans", Wait::Words)?;
+    let said = [None, Some(format!("the agent at {} was lost 2 times while it held the same page", relay.address))];
+    for (losses, note) in (1..).zip(&said) {
+        until(|| served.asked().len() == losses * OUTLINE_AND_CROP);
+        let turned_away = relay.turned_away();
+        relay.cut();
+        until(|| relay.turned_away() > turned_away);
+        status(&engine)?;
+        relay.mend();
+        scans.rig.clock.advance(Duration::from_secs(10));
+        until(|| served.asked().len() == (losses + 1) * OUTLINE_AND_CROP);
+        until(|| detail(&engine, "scans").is_ok_and(|seen| seen.described.note == *note));
+        let last = detail(&engine, "scans")?.last.ok_or("the last sync")?;
+        assert_eq!(last.restarts, u64::try_from(losses)?);
+    }
+    scans.fake.let_go("a.bmp", 1);
+    waits(&engine, "scans", |left| left.pages == 0);
+    let seen = detail(&engine, "scans")?;
+    assert_eq!((seen.pages.read, seen.pages.refused, seen.described.note), (1, 0, None));
+    assert_eq!(only(&engine, "scans", Wait::Pages)?.restarts, 0);
+    drop(served);
+    Ok(())
+}
+
+#[test]
+fn pages_that_wait_for_any_model_of_the_reading_say_which_agent_elsewhere_they_wait_for() -> Tested {
+    for kind in [ModelKind::Layout, ModelKind::Describing] {
+        let Elsewhere { scans, served } = elsewhere(&["a.bmp"])?;
+        let folder = scans.rig.home.read()?.reader.package().cloned().ok_or("a reading model")?;
+        describer_stub(&Disk::from(Arc::<Still>::clone(&scans.rig.clock)), &folder, "one")?;
+        let relay = Relay::to(&served.address)?;
+        relay.cut();
+        let agent = Some(at(&relay.address)?);
+        scans.rig.configure(|config| config.agent = agent)?;
+        let own = ToldAgent::default();
+        unable_for(&own, kind, OWN_WHY);
+        let pulse: Arc<dyn Clock> = Arc::<Still>::clone(&scans.rig.clock);
+        let engine = scans.engine_with(Options { agent: own.own(), pulse, ..scans.options()? })?;
+        status(&engine)?;
+        let note = only(&engine, "scans", Wait::Words)?.note.ok_or("what the pages wait for")?;
+        let begins = format!("the agent at {} does not answer and is tried again 10 s after each try: ", relay.address);
+        assert!(note.starts_with(&begins) && note.ends_with(&format!("this machine: {OWN_WHY}")), "{kind:?}: {note}");
+        drop(served);
+    }
     Ok(())
 }

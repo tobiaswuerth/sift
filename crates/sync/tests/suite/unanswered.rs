@@ -7,7 +7,8 @@ use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_encode::models::ModelAt;
 use sift_encode::{
-    AgentSite, Agents, AgentsMade, Encoder, JOIN_WAIT, ModelTold, ModelUsed, Reached, Starting, Wires, WorkerFault,
+    AgentPlace, AgentSite, Agents, AgentsMade, Encoder, JOIN_WAIT, ModelTold, ModelUsed, Reached, Starting, Wires,
+    WorkerFault,
 };
 use sift_proto::agent::AgentTold;
 use sift_proto::asks::{EngineAsk, PackageAt};
@@ -72,7 +73,10 @@ fn agent() -> Result<(AgentSite, AgentSide), Box<dyn std::error::Error>> {
         let wires = locked(&wires).take().ok_or_else(|| WorkerFault::Ended("the agent is taken".to_owned()))?;
         Ok(Reached { wires, token: "s3cret".to_owned() })
     };
-    Ok((AgentSite { name: "desk".to_owned(), join: Box::new(join) }, AgentSide { calls, said }))
+    Ok((
+        AgentSite { name: "desk".to_owned(), place: AgentPlace::Here, join: Box::new(join) },
+        AgentSide { calls, said },
+    ))
 }
 
 fn linked(folder: &std::path::Path, site: AgentSite) -> Result<Arc<dyn Encoder>, Box<dyn std::error::Error>> {

@@ -20,14 +20,14 @@ pub(crate) struct Gate {
 pub(crate) fn gated(site: AgentSite) -> (Gate, AgentSite) {
     let (entering, entered) = mpsc::channel();
     let (release, released) = mpsc::channel::<()>();
-    let (name, join) = (site.name, site.join);
+    let AgentSite { name, place, join } = site;
     let held = Mutex::new(released);
     let waiting = move || {
         let _entering = entering.send(());
         let _released = locked(&held).recv_timeout(HANG);
         join()
     };
-    (Gate { entered, release }, AgentSite { name, join: Box::new(waiting) })
+    (Gate { entered, release }, AgentSite { name, place, join: Box::new(waiting) })
 }
 
 struct Pair {
@@ -291,7 +291,7 @@ fn a_failed_join_is_remembered_for_ten_seconds_from_its_end() -> Tested {
     desk.set(Door { unreachable: Some(WorkerFault::Unreachable("off".to_owned())), ..Door::default() });
     let joining_took = Duration::from_secs(5);
     let clock: Arc<Mutex<Option<Arc<sift_testkit::clock::Still>>>> = Arc::default();
-    let (name, join) = (site.name, site.join);
+    let AgentSite { name, place, join } = site;
     let ticking = Arc::clone(&clock);
     let slow = move || {
         let first_join = locked(&ticking).take();
@@ -300,7 +300,7 @@ fn a_failed_join_is_remembered_for_ten_seconds_from_its_end() -> Tested {
         }
         join()
     };
-    let rig = rig(vec![AgentSite { name, join: Box::new(slow) }], vec![used(1)]);
+    let rig = rig(vec![AgentSite { name, place, join: Box::new(slow) }], vec![used(1)]);
     *locked(&clock) = Some(Arc::clone(&rig.clock));
     let model = decoder(&rig.agents, 1);
     let fault = || -> Result<Option<WorkerFault>, sift_core::wire::Damaged> { Ok(model.write(asked_crop(1)?).err()) };

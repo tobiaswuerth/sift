@@ -163,7 +163,9 @@ impl Script {
             AgentTold::Failed { call, .. } if self.calls.may_fail(call) => {
                 self.calls.answer(call);
             }
-            AgentTold::Failed { call, reason, .. } | AgentTold::Refused { call, reason } => {
+            AgentTold::Failed { call, reason, .. }
+            | AgentTold::Refused { call, reason }
+            | AgentTold::NotNow { call, reason } => {
                 self.calls.answer(call);
                 self.faults.push(format!("call {call} failed: {reason}"));
             }

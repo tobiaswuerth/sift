@@ -44,13 +44,13 @@ pub(crate) fn synced(kit: &Kit, model: &Arc<Faltering>) -> Result<Report, Failur
     watched(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), planned, &|_| {})
 }
 
-fn worded(count: usize) -> Result<Kit, Box<dyn std::error::Error>> {
+pub(crate) fn worded(count: usize) -> Result<Kit, Box<dyn std::error::Error>> {
     let kit = holding(count)?;
     sized(&kit, count)?;
     Ok(kit)
 }
 
-fn units(passages: usize) -> u64 {
+pub(crate) fn units(passages: usize) -> u64 {
     u64::try_from(passages.saturating_mul(3)).unwrap_or(u64::MAX)
 }
 
@@ -58,7 +58,7 @@ fn lost_below(end: usize, call: usize) -> Falter {
     if call < end { Falter::Unanswered(ended()) } else { Falter::Sound }
 }
 
-fn synced_at_once(kit: &Kit, model: &Arc<Faltering>, owed: u64) -> Result<Report, Failure> {
+pub(crate) fn synced_at_once(kit: &Kit, model: &Arc<Faltering>, owed: u64) -> Result<Report, Failure> {
     model.inner.seam().crowd();
     std::thread::scope(|scope| {
         let running = scope.spawn(|| synced(kit, model));

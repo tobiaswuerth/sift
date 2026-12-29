@@ -165,6 +165,7 @@ fn each_conversation_keeps_its_bytes() -> Tested {
     let told = vec![
         ("state", AgentTold::State(state())),
         ("refused", AgentTold::Refused { call: 9, reason: "no".to_owned() }),
+        ("not_now", AgentTold::NotNow { call: 9, reason: "no".to_owned() }),
         ("crowded", AgentTold::Crowded { call: 9 }),
         ("unable", AgentTold::Unable { call: 9, model: 1, reason: "no".to_owned() }),
     ];

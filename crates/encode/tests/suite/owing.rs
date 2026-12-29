@@ -38,7 +38,7 @@ fn the_work_of_two_passes_is_told_as_their_sum_and_an_ended_pass_is_taken_out() 
 #[test]
 fn a_pass_beyond_the_most_that_are_kept_adds_nothing_while_a_kept_one_is_still_heard() -> Tested {
     const MOST_OWING: u64 = 64;
-    assert_eq!(usize::try_from(MOST_OWING)?, sift_encode::agents::MOST_OWING);
+    assert_eq!(usize::try_from(MOST_OWING)?, sift_encode::owed::MOST_OWING);
     let (rig, mut agent) = joined()?;
     let model = decoder(&rig.agents, 1);
     for by in 1..=MOST_OWING {

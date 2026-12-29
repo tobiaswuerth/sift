@@ -54,8 +54,8 @@ fn an_engine_that_stays_silent_after_its_greeting_for_longer_than_the_greeting_m
 fn a_caller_that_does_not_greet_in_time_is_told_so_and_hung_up_on() -> io::Result<()> {
     let served = served(Program::There);
     let mut caller = caller_that_said(&served, &[])?;
-    let refused = AgentTold::Refused { call: 0, reason: UNGREETED_IN_TIME.to_owned() };
-    assert_eq!(receive::<AgentTold>(&mut caller)?, Some(refused));
+    let put_off = AgentTold::NotNow { call: 0, reason: UNGREETED_IN_TIME.to_owned() };
+    assert_eq!(receive::<AgentTold>(&mut caller)?, Some(put_off));
     assert_eq!(receive::<AgentTold>(&mut caller)?, None);
     let engine = joined_engine(&served)?;
     served.close(engine, None);

@@ -302,3 +302,20 @@ fn a_recall_while_the_last_pages_are_waited_for_drops_them_and_ends_with_what_en
     assert_eq!((rig.texts("a.aa")?, rig.waiting()), (texts_of("a.aa", [1]), 2));
     Ok(())
 }
+
+#[test]
+fn a_page_in_flight_when_the_reading_ends_is_waited_for_and_kept() -> Tested {
+    let rig = rig(2, 3)?;
+    rig.lot("a.aa", 2, PageLot::Held(whole("a.aa text 2")))?;
+    let third = pictured("a.aa", 3).map_err(|_damaged| "a picture of a page")?;
+    rig.line.outliner.turn_away(unreached(), usize::MAX, move |page| page.pixels() == third.pixels());
+    let told = std::thread::scope(|scope| {
+        let reading = begun(scope, &rig);
+        until(|| rig.waiting() == 2 || reading.is_finished());
+        rig.line.let_go("a.aa", 2);
+        ended(reading)
+    })?;
+    assert_eq!(told, PagesReport { read: 2, ended: Some(UNREACHED.to_owned()), ..PagesReport::default() });
+    assert_eq!((rig.texts("a.aa")?, rig.waiting()), (texts_of("a.aa", [1, 2]), 1));
+    Ok(())
+}

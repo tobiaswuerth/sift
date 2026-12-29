@@ -25,6 +25,7 @@ crate::clock::Together::leave fn leave (& self)
 crate::clock::Together::of fn of (working : usize) -> Self
 crate::clock::Together::rests fn rests (& self) -> u64
 crate::clock::until fn until (holds : impl Fn () -> bool)
+crate::clock::until_within fn until_within (most : Duration , holds : impl Fn () -> bool)
 crate::converter impl Converter for ConverterFake
 crate::converter impl Converter for FilingConverter
 crate::converter impl Default for ConverterFake

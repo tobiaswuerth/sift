@@ -1,9 +1,12 @@
+mod pipes;
 mod rig;
 mod joining;
 mod calls;
 mod owing;
 mod standby;
 mod unable;
+mod afar;
+mod wishes;
 mod windows;
 mod routing;
 mod silence;

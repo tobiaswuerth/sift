@@ -1,5 +1,5 @@
 use sift_core::hash::ContentHash;
-use sift_encode::{AgentState, WorkerFault};
+use sift_encode::{Absence, AgentState, WorkerFault, absence_told};
 use sift_proto::agent::{HostingStands, HostingTold};
 
 use crate::reply::{AgentStatus, DeviceMemory, DeviceStatus, HostedState, ModelHosted, ModelStatus, device_word};
@@ -76,6 +76,11 @@ fn placed_at(name: &str, status: ModelStatus) -> ModelStatus {
     }
 }
 
+fn silence(state: &AgentState) -> Option<String> {
+    let fault = state.state.as_ref().err()?;
+    absence_told(&state.name, fault, state.absence?)
+}
+
 fn agent_statuses(state: &AgentState, hash: ContentHash) -> Vec<ModelStatus> {
     match &state.state {
         Ok(machine) => {
@@ -83,29 +88,38 @@ fn agent_statuses(state: &AgentState, hash: ContentHash) -> Vec<ModelStatus> {
             let told: Vec<ModelStatus> = own.map(hosting_status).collect();
             if told.is_empty() { vec![ModelStatus::Unloaded] } else { told }
         }
-        Err(fault) => vec![ModelStatus::Unanswered(fault.to_string())],
+        Err(fault) => vec![ModelStatus::Unanswered(silence(state).unwrap_or_else(|| fault.to_string()))],
     }
 }
 
 pub(crate) fn told_status(states: &[AgentState], hash: ContentHash) -> ModelStatus {
     let alone = states.len() < 2;
-    let told = states.iter().flat_map(|state| {
+    let (silent, others): (Vec<&AgentState>, Vec<&AgentState>) =
+        states.iter().partition(|state| silence(state).is_some());
+    let told = silent.into_iter().chain(others).flat_map(|state| {
+        let bare = alone || silence(state).is_some();
         let own = agent_statuses(state, hash).into_iter();
         let placed = own.map(|status| placed_at(&state.name, status));
-        placed.map(move |status| if alone { status } else { agent_named(&state.name, status) })
+        placed.map(move |status| if bare { status } else { agent_named(&state.name, status) })
     });
     told.reduce(better).unwrap_or(ModelStatus::Unloaded)
 }
 
+pub(crate) fn unloaded_beside(agents: &[AgentState], model: ModelStatus) -> ModelStatus {
+    let silent = agents.iter().find_map(silence).filter(|_| model == ModelStatus::Unloaded);
+    silent.map_or(model, ModelStatus::Unanswered)
+}
+
 pub(crate) fn agent_shown(state: AgentState) -> AgentStatus {
-    let AgentState { name, state } = state;
+    let AgentState { name, state, absence } = state;
     let machine = match state {
         Ok(machine) => machine,
         Err(fault) => {
             return AgentStatus {
                 agent: name,
+                refused: absence == Some(Absence::Settled) && matches!(fault, WorkerFault::Refused(_)),
+                put_off: absence == Some(Absence::PutOff),
                 fault: Some(fault.to_string()),
-                refused: matches!(fault, WorkerFault::Refused(_)),
                 devices: Vec::new(),
                 unplaced: Vec::new(),
             };
@@ -122,5 +136,12 @@ pub(crate) fn agent_shown(state: AgentState) -> AgentStatus {
         models: on(device.card).map(hosted).collect(),
     });
     let unplaced = machine.hostings.iter().filter(|hosting| !placed(hosting)).map(hosted);
-    AgentStatus { agent: name, fault: None, refused: false, devices: devices.collect(), unplaced: unplaced.collect() }
+    AgentStatus {
+        agent: name,
+        fault: None,
+        refused: false,
+        put_off: false,
+        devices: devices.collect(),
+        unplaced: unplaced.collect(),
+    }
 }

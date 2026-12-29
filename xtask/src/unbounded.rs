@@ -76,8 +76,8 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/assorted.rs Assorted",
         kind: "turns",
-        hash: "9f9dea3fb107d9038ebb85b8dcb9aeaf",
-        reason: "one entry for each unit that waits on the leased stage of a chain, by which the oldest is found: bounded as `held` is, and taken out with its unit: call life",
+        hash: "650c4234b0a3257c7577e2e033e24eb2",
+        reason: "one entry for each unit that waits on the leased stage of a chain, by which the oldest is found: bounded as the units beside it are, and taken out with its unit: call life",
     },
     Allowed {
         place: "crates/sched/src/assorted.rs Assorted",

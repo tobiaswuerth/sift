@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use sift_core::held::locked;
@@ -83,12 +84,14 @@ pub(crate) struct LosingOutliner {
     calls: Arc<WorkerCalls>,
     turned: Mutex<Vec<TurnedPage>>,
     looked: Mutex<Vec<u32>>,
+    stood: AtomicUsize,
 }
 
 impl LosingOutliner {
     pub(crate) fn over(calls: &Arc<WorkerCalls>) -> Self {
         let (turned, looked) = (Mutex::default(), Mutex::default());
-        Self { inner: outliner(&calls.fake), calls: Arc::clone(calls), turned, looked }
+        let stood = AtomicUsize::new(0);
+        Self { inner: outliner(&calls.fake), calls: Arc::clone(calls), turned, looked, stood }
     }
 
     pub(crate) fn turn_away(
@@ -98,6 +101,10 @@ impl LosingOutliner {
         which: impl Fn(&Picture) -> bool + Send + 'static,
     ) {
         locked(&self.turned).push(TurnedPage { fault, left: times, which: Box::new(which) });
+    }
+
+    pub(crate) fn stood(&self) -> usize {
+        self.stood.load(Ordering::SeqCst)
     }
 
     pub(crate) fn looked(&self) -> Vec<u32> {
@@ -124,6 +131,7 @@ impl ModelSeam for LosingOutliner {
 
     fn standing(&self) -> ModelStanding {
         let standing = self.inner.standing();
+        self.stood.fetch_add(1, Ordering::SeqCst);
         let roomy = standing.roomy && locked(&self.calls.open).lost.is_empty();
         ModelStanding { roomy, ..standing }
     }

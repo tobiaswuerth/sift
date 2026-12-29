@@ -1,6 +1,6 @@
 crate use crate :: plan :: { Drawers , OpenDrawer , Plan , ROOMS , ReadingPlan , SEGMENT_BYTES }
 crate use crate :: reading :: PagesErrand
-crate use crate :: report :: { Heard , PagesHeard , PagesReport , Report , Shortfall }
+crate use crate :: report :: { AgentLosses , Heard , LostWork , PagesHeard , PagesReport , Report , Shortfall }
 crate use crate :: stages :: WORD_STAGES
 crate use crate :: sync :: { sync , watched }
 crate::addresses impl Default for Addresses
@@ -114,7 +114,7 @@ crate::numberless::PieceRange::worth const fn worth (& self , ready : u32) -> bo
 crate::pass impl fmt :: Display for Stopped
 crate::pass mod
 crate::pass::Stopped # [derive (Clone , Debug , PartialEq , Eq)]
-crate::pass::Stopped enum {Unready (String), Model (WorkerFault), Store (Failure), Broken (String), Tried { fault : WorkerFault , tries : u32 }, Numberless}
+crate::pass::Stopped enum {Unready (String), Model (WorkerFault), Store (Failure), Broken (String), Tried { fault : WorkerFault , tries : u32 }, Lost (AgentLosses), Numberless}
 crate::plan mod
 crate::plan::Drawers # [derive (Clone)]
 crate::plan::Drawers struct
@@ -162,12 +162,17 @@ crate::records::Unread enum {NotJson (String), NotObject, NoText}
 crate::records::record fn record (line : & [u8] , number : u64) -> Result < Record , Unread >
 crate::report impl std :: fmt :: Display for Shortfall
 crate::report mod
+crate::report::AgentLosses # [derive (Clone , Debug , PartialEq , Eq)]
+crate::report::AgentLosses struct
+crate::report::AgentLosses.agent field String
+crate::report::AgentLosses.times field u32
+crate::report::AgentLosses::over fn over (& self , work : LostWork) -> String
 crate::report::Dropped # [derive (Clone , Debug , PartialEq , Eq , PartialOrd , Ord)]
 crate::report::Dropped struct
 crate::report::Dropped.field field String
 crate::report::Dropped.path field String
 crate::report::Heard # [derive (Clone , Debug , PartialEq , Eq)]
-crate::report::Heard enum {Words (Box < Report >), Stages (Vec < StageReport >)}
+crate::report::Heard enum {Words (Box < Report >), Stages (Vec < StageReport >), Losses (Option < AgentLosses >)}
 crate::report::LongFile # [derive (Clone , Debug , PartialEq , Eq , PartialOrd , Ord)]
 crate::report::LongFile struct
 crate::report::LongFile.path field String
@@ -176,11 +181,15 @@ crate::report::Loss # [derive (Clone , Debug , PartialEq , Eq , PartialOrd , Ord
 crate::report::Loss struct
 crate::report::Loss.path field String
 crate::report::Loss.reason field String
+crate::report::LostWork # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::report::LostWork enum {Passages, Page}
 crate::report::MOST_NAMED const usize
-crate::report::PagesHeard # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
+crate::report::PagesHeard # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::report::PagesHeard struct
 crate::report::PagesHeard.at_work field u64
+crate::report::PagesHeard.losses field Option < AgentLosses >
 crate::report::PagesHeard.read field u64
+crate::report::PagesHeard.restarts field u64
 crate::report::PagesReport # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::report::PagesReport struct
 crate::report::PagesReport.cut field u64
@@ -188,6 +197,7 @@ crate::report::PagesReport.ended field Option < String >
 crate::report::PagesReport.left field Option < String >
 crate::report::PagesReport.read field u64
 crate::report::PagesReport.refused field u64
+crate::report::PagesReport.restarts field u64
 crate::report::Report # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::report::Report struct
 crate::report::Report.added field u64

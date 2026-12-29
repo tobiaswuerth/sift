@@ -6,6 +6,7 @@ use sift_core::hash::ContentHash;
 use sift_core::held::{awaited, locked};
 use sift_core::num::wide;
 use sift_core::page::PageView;
+use sift_encode::WorkerFault;
 use sift_proto::page::Picture;
 use sift_store::records::{PageDrawing, PageKey, ReadBy};
 
@@ -16,11 +17,29 @@ const PAGE_LEAST: u64 = 64 << 10;
 pub(super) const PAGE_LOOK: Duration = Duration::from_millis(20);
 pub(super) const PAGE_TRIES: u32 = 3;
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct PageRuns {
+    pub(super) ended: u32,
+    pub(super) lost: u32,
+}
+
 #[derive(Clone)]
 pub(super) struct PageAt {
     pub(super) file: Arc<PageFile>,
     pub(super) view: PageView,
-    pub(super) tries: u32,
+    pub(super) runs: PageRuns,
+}
+
+impl PageRuns {
+    pub(super) fn after(self, fault: &WorkerFault) -> Self {
+        let ended = u32::from(matches!(fault, WorkerFault::Ended(_) | WorkerFault::Refused(_)));
+        let lost = u32::from(matches!(fault, WorkerFault::Lost(_)));
+        Self { ended: self.ended.saturating_add(ended), lost: self.lost.saturating_add(lost) }
+    }
+
+    pub(super) const fn reach(self, most: u32) -> bool {
+        self.ended >= most || self.lost >= most
+    }
 }
 
 impl PageAt {
@@ -37,7 +56,7 @@ impl PageAt {
     }
 
     pub(super) const fn alone(&self) -> bool {
-        self.tries.saturating_add(1) >= PAGE_TRIES
+        self.runs.reach(PAGE_TRIES.saturating_sub(1))
     }
 }
 
@@ -64,7 +83,7 @@ impl PageDrawn {
 pub(super) struct PageWindow {
     pub(super) file: Arc<PageFile>,
     pub(super) pages: VecDeque<PageView>,
-    pub(super) tries: u32,
+    pub(super) runs: PageRuns,
 }
 
 pub(super) enum DrawTask {
@@ -93,14 +112,18 @@ struct Tray {
 
 impl Tray {
     fn task(&mut self) -> Option<DrawTask> {
-        if let Some(PageAt { file, view, tries }) = self.again.pop_front() {
+        if let Some(PageAt { file, view, runs }) = self.again.pop_front() {
             self.weight = self.weight.saturating_sub(PAGE_LEAST);
-            return Some(DrawTask::Window(PageWindow { file, pages: [view].into(), tries }));
+            return Some(DrawTask::Window(PageWindow { file, pages: [view].into(), runs }));
         }
         while let Some(planned) = self.planned.front_mut() {
             let pages = planned.window();
             if !pages.is_empty() {
-                return Some(DrawTask::Window(PageWindow { file: Arc::clone(&planned.file), pages, tries: 0 }));
+                return Some(DrawTask::Window(PageWindow {
+                    file: Arc::clone(&planned.file),
+                    pages,
+                    runs: PageRuns::default(),
+                }));
             }
             self.planned.pop_front();
         }

@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_engine::call::{Call, Wait};
+use sift_engine::config::ModelChoice;
 use sift_engine::engine::{Engine, Options};
 use sift_engine::reply::{ModelStatus, Models, Reply, SyncPhase};
 use sift_proto::agent::{HostingStands, HostingTold, MachineState};
@@ -264,11 +265,14 @@ fn with_an_own_agent_that_cannot_run_the_model_the_named_one_serves_from_the_fir
     drop(served);
     kit.rig.clock.advance(Duration::from_secs(30));
     kit.rig.folder("notes", &[("e.md", "quartz ridge")])?;
-    let synced = sync(&engine, &[], Wait::Meaning)?;
+    status(&engine)?;
+    let synced = sync(&engine, &[], Wait::Words)?;
     let one = synced.first().ok_or("one sync")?;
-    assert_eq!((one.phase, one.encoded), (SyncPhase::Done, 0));
-    let fault = one.fault.clone().ok_or("a fault")?;
-    assert!(fault.contains(OWN_WHY) && fault.contains(&address), "{fault}");
+    assert_eq!((one.phase, one.fault.clone()), (SyncPhase::Meaning, None));
+    let note = one.note.clone().ok_or("what the sync waits for")?;
+    assert!(note.starts_with(&format!("the agent at {address} does not answer")) && note.contains(OWN_WHY), "{note}");
+    kit.rig.configure(|config| config.model = ModelChoice::Open)?;
+    settled(&engine);
     Ok(())
 }
 

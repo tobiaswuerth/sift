@@ -50,7 +50,7 @@ fn an_engine_that_answers_a_status_with_something_else_fails_the_setup_and_says_
 fn answering(fault: Option<&str>) -> Vec<AgentStatus> {
     let fault = fault.map(str::to_owned);
     let agent = ADDRESS.to_owned();
-    vec![AgentStatus { agent, fault, refused: false, devices: Vec::new(), unplaced: Vec::new() }]
+    vec![AgentStatus { agent, fault, refused: false, put_off: false, devices: Vec::new(), unplaced: Vec::new() }]
 }
 
 #[test]

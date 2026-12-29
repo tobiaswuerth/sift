@@ -20,6 +20,15 @@ pub(crate) struct TurnAsked {
 struct CollectionTurn {
     turn: PagesTurn,
     local: Weak<Local>,
+    heard: u64,
+    restarts: u64,
+}
+
+impl CollectionTurn {
+    const fn count(&mut self, heard: u64) {
+        self.restarts = self.restarts.saturating_add(heard.saturating_sub(self.heard));
+        self.heard = heard;
+    }
 }
 
 #[derive(Default)]
@@ -31,8 +40,10 @@ pub(crate) struct TurnBook {
 
 impl TurnBook {
     pub(crate) fn ask(&mut self, asked: impl Iterator<Item = TurnAsked>) {
-        let due = |TurnAsked { name, local }| (name, CollectionTurn { turn: PagesTurn::Due, local });
-        self.turns.extend(asked.map(due));
+        for TurnAsked { name, local } in asked {
+            let heard = self.turns.get(&name).map_or(0, |held| held.heard);
+            self.turns.insert(name, CollectionTurn { turn: PagesTurn::Due, local, heard, restarts: 0 });
+        }
     }
 
     pub(crate) const fn attend(&mut self) -> bool {
@@ -50,7 +61,7 @@ impl TurnBook {
         match next.as_ref().and_then(|name| self.turns.get_mut(name).zip(Some(name))) {
             Some((held, name)) => {
                 self.latest.clone_from(name);
-                held.turn = PagesTurn::Underway(PagesHeard::default());
+                (held.turn, held.heard) = (PagesTurn::Underway(PagesHeard::default()), 0);
             }
             None => self.leave(),
         }
@@ -58,7 +69,11 @@ impl TurnBook {
     }
 
     pub(crate) fn settle(&mut self, name: &str, turn: PagesTurn) {
-        if let Some(held) = self.turns.get_mut(name).filter(|held| matches!(held.turn, PagesTurn::Underway(_))) {
+        let Some(held) = self.turns.get_mut(name) else { return };
+        if let PagesTurn::Underway(heard) = &turn {
+            held.count(heard.restarts);
+        }
+        if matches!(held.turn, PagesTurn::Underway(_)) {
             held.turn = turn;
         }
     }
@@ -84,6 +99,10 @@ impl TurnBook {
     pub(crate) fn open(&self, name: &str) -> bool {
         self.turn(name).is_some_and(|turn| matches!(turn, PagesTurn::Due | PagesTurn::Underway(_)))
     }
+}
+
+pub(crate) fn restarts(book: &TurnBook, name: &str) -> u64 {
+    book.turns.get(name).map_or(0, |held| held.restarts)
 }
 
 pub(crate) fn cut_off(book: &TurnBook, why: &str) -> Vec<Arc<Local>> {

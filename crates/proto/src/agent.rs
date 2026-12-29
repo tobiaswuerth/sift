@@ -21,6 +21,7 @@ const TOLD_STATE: u8 = 27;
 const TOLD_CROWDED: u8 = 28;
 const TOLD_UNABLE: u8 = 29;
 const TOLD_HELD: u8 = 30;
+const TOLD_NOT_NOW: u8 = 31;
 
 const STANDINGS: [HostingStands; 6] = [
     HostingStands::Out,
@@ -89,6 +90,7 @@ pub enum AgentTold {
     Sign(AgentSign),
     State(MachineState),
     Crowded { call: u64 },
+    NotNow { call: u64, reason: String },
     Unable { call: u64, model: u32, reason: String },
 }
 
@@ -177,6 +179,12 @@ fn read_state(reader: &mut Reader<'_>) -> Result<MachineState, Damaged> {
     Ok(MachineState { devices, hostings: read_listed(reader, MOST_HOSTINGS_TOLD, read_hosting)? })
 }
 
+fn write_reason(writer: &mut Writer, tag: u8, call: u64, reason: &str) {
+    writer.byte(tag);
+    writer.number(call);
+    writer.text(brief(reason));
+}
+
 fn write_saying(writer: &mut Writer, told: &AgentTold) {
     match told {
         AgentTold::Joined { version, devices } => {
@@ -195,15 +203,12 @@ fn write_saying(writer: &mut Writer, told: &AgentTold) {
             writer.byte(TOLD_ANSWER);
             write_answer(writer, answer);
         }
-        AgentTold::Refused { call, reason } => {
-            writer.byte(TOLD_REFUSED);
-            writer.number(*call);
-            writer.text(brief(reason));
-        }
+        AgentTold::Refused { call, reason } => write_reason(writer, TOLD_REFUSED, *call, reason),
         AgentTold::Crowded { call } => {
             writer.byte(TOLD_CROWDED);
             writer.number(*call);
         }
+        AgentTold::NotNow { call, reason } => write_reason(writer, TOLD_NOT_NOW, *call, reason),
         AgentTold::Unable { call, model, reason } => {
             writer.byte(TOLD_UNABLE);
             writer.number(*call);
@@ -227,6 +232,17 @@ fn write_saying(writer: &mut Writer, told: &AgentTold) {
     }
 }
 
+fn read_unanswered(tag: u8, reader: &mut Reader<'_>) -> Result<AgentTold, Damaged> {
+    Ok(match tag {
+        TOLD_REFUSED => AgentTold::Refused { call: reader.number()?, reason: short(reader)? },
+        TOLD_CROWDED => AgentTold::Crowded { call: reader.number()? },
+        TOLD_NOT_NOW => AgentTold::NotNow { call: reader.number()?, reason: short(reader)? },
+        TOLD_UNABLE => AgentTold::Unable { call: reader.number()?, model: reader.small()?, reason: short(reader)? },
+        TOLD_FAILED => AgentTold::Failed { call: reader.number()?, model: reader.small()?, reason: short(reader)? },
+        _ => return Err(Damaged),
+    })
+}
+
 fn read_told(tag: u8, reader: &mut Reader<'_>) -> Result<AgentTold, Damaged> {
     Ok(match tag {
         TOLD_JOINED => AgentTold::Joined {
@@ -240,13 +256,9 @@ fn read_told(tag: u8, reader: &mut Reader<'_>) -> Result<AgentTold, Damaged> {
             ahead: reader.small()?,
         },
         TOLD_ANSWER => AgentTold::Answer(read_answer(reader)?),
-        TOLD_REFUSED => AgentTold::Refused { call: reader.number()?, reason: short(reader)? },
-        TOLD_CROWDED => AgentTold::Crowded { call: reader.number()? },
-        TOLD_UNABLE => AgentTold::Unable { call: reader.number()?, model: reader.small()?, reason: short(reader)? },
-        TOLD_FAILED => AgentTold::Failed { call: reader.number()?, model: reader.small()?, reason: short(reader)? },
         TOLD_SIGN => AgentTold::Sign(read_agent_sign(reader)?),
         TOLD_STATE => AgentTold::State(read_state(reader)?),
-        _ => return Err(Damaged),
+        _ => return read_unanswered(tag, reader),
     })
 }
 

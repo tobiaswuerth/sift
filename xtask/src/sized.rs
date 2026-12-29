@@ -28,7 +28,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/snapshot.rs Part",
         kind: "vectors",
-        hash: "58e9cca72001d097ff5f1ba5bdc6bf5c",
+        hash: "190ef47c719ff9fd398c52cdc0817a9e",
         reason: "one entry per vector file attached to a segment part in the manifest: input size",
     },
     Allowed {
@@ -262,7 +262,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/reading/picking.rs Picker",
         kind: "taken",
-        hash: "cf0d16e6a638d5a98d93f79a577ef228",
+        hash: "00e0c7d93c9fe1cafac7dcb4a6f0bf80",
         reason: "one hash of 32 bytes for each document picked during one errand, so that none is picked twice: input size",
     },
     Allowed {

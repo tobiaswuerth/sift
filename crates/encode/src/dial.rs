@@ -27,21 +27,15 @@ pub struct AgentAt {
     pub trusted: Option<Trusted>,
 }
 
-fn unreached(address: &str, error: impl std::fmt::Display) -> String {
-    format!("the agent {address} that runs the models could not be reached: {error}")
-}
-
-fn unconnected(address: &str, error: &io::Error) -> WorkerFault {
-    if UNANSWERED.contains(&error.kind()) {
-        WorkerFault::Unreachable(unreached(address, error))
-    } else {
-        WorkerFault::Ended(unreached(address, error))
-    }
+fn unconnected(at: &AgentAt, error: &io::Error) -> WorkerFault {
+    let own = || format!("the agent {} that runs the models could not be reached: {error}", at.address);
+    let said = if at.trusted.is_some() { error.to_string() } else { own() };
+    if UNANSWERED.contains(&error.kind()) { WorkerFault::Unreachable(said) } else { WorkerFault::Ended(said) }
 }
 
 pub fn dialled(dialer: &Dialer, at: &AgentAt, clock: &Arc<dyn Clock>) -> Result<Wires, WorkerFault> {
     let address = at.address.as_str();
-    let refused = |error: io::Error| unconnected(address, &error);
+    let refused = |error: io::Error| unconnected(at, &error);
     let stream = dialer.connected(address, AGENT_REACH).map_err(refused)?;
     stream.set_nodelay(true).map_err(refused)?;
     let Some(trusted) = &at.trusted else {
@@ -49,10 +43,12 @@ pub fn dialled(dialer: &Dialer, at: &AgentAt, clock: &Arc<dyn Clock>) -> Result<
     };
     let hurry = Hurry { clock: Arc::clone(clock), deadline: Deadline::within(clock.as_ref(), AGENT_GREETING) };
     let link = TlsLink::joined(stream, trusted, address, hurry).map_err(|mistrust| {
-        let advice = mistrust.advice();
-        let said = format!("the agent {address} was not greeted over TLS: {mistrust}{advice}");
         let passing = matches!(mistrust, Mistrust::Broken(_) | Mistrust::Lapsed(Lapse::Closed | Lapse::Late));
-        if passing { WorkerFault::Unreachable(said) } else { WorkerFault::Refused(said) }
+        if passing {
+            WorkerFault::Unreachable(mistrust.to_string())
+        } else {
+            WorkerFault::Refused(format!("{mistrust}{}", mistrust.advice()))
+        }
     })?;
     Wires::over(link, WORKER_SILENT).map_err(refused)
 }

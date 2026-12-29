@@ -118,7 +118,7 @@ impl PageLooking {
             let pictured = crop.task == DecoderTask::Picture && self.looker.describer.is_some();
             match self.looker.decoder(crop.task).write(crop.clone()) {
                 Ok(written) => read.sent.push(CropSent { region, pictured, written, crop }),
-                Err(WorkerFault::Crowded) => {
+                Err(WorkerFault::Crowded | WorkerFault::NotNow(_)) => {
                     read.owed.push_front(CropOwed { region, crop });
                     return Ok(());
                 }
@@ -154,7 +154,7 @@ impl PageLooking {
             match written.finish() {
                 Ok(text) => self.keep(read, &placed, text),
                 Err(WorkerFault::Refused(_)) => {}
-                Err(WorkerFault::Crowded) => read.owed.push_back(CropOwed { region, crop }),
+                Err(WorkerFault::Crowded | WorkerFault::NotNow(_)) => read.owed.push_back(CropOwed { region, crop }),
                 Err(fault) => return Err(fault),
             }
         }

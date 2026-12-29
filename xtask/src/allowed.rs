@@ -16,7 +16,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/engine.rs Engine::drop",
         kind: "ok",
-        hash: "1f2d4c6e57023680e9cdfb0918b5aa19",
+        hash: "84bb5e57b6438ea55f94e1ee98511a34",
         reason: "a drop cannot pass an error on: Engine::close ends the pool and passes its error on, and a drop without close still asks the threads to end",
     },
     Allowed {
@@ -226,7 +226,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/models.rs ModelsHeld::build",
         kind: "ok",
-        hash: "b3f212e5ef3f4a9cda0ade09bfd6da8d",
+        hash: "f13c57cdcff65464385372360b34b44e",
         reason: "only a package that opened has a hash: the fault stays in its Result, which becomes encoders, rankers or readers and is named by status",
     },
 ];

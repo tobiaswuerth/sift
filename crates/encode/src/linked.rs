@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, HashMap};
 
-use sift_core::time::Moment;
-use sift_plan::hung::silent;
+use sift_core::hash::ContentHash;
+use sift_core::time::{Moment, spanned};
+use sift_plan::hung::{WORKER_SILENT, silent};
 use sift_plan::measure::Clocked;
-use sift_proto::agent::{AgentTold, MachineState};
+use sift_proto::agent::{AgentTold, HostingStands, MachineState};
 use sift_proto::calls::AnswerWork;
 use sift_proto::worker::ModelFacts;
 
@@ -12,8 +13,11 @@ use crate::role::{CallShape, Urgency, WorkOwed};
 
 pub const FIRST_SHAPE: CallShape = CallShape { size: 1, rows: 1 };
 const FIRST_AHEAD: u32 = 1;
-pub(crate) const SILENT: &str = "the agent that runs the models gave no sign for ten seconds: the call is asked anew";
-pub(crate) const GONE: &str = "the agent that runs the models ended the connection: the call is asked anew";
+pub(crate) const GONE: &str = "the connection to the agent ended";
+
+pub(crate) fn no_sign() -> WorkerFault {
+    WorkerFault::Ended(format!("the agent gave no sign for {}", spanned(WORKER_SILENT)))
+}
 
 pub(crate) struct CallSlot {
     pub(crate) model: u32,
@@ -23,6 +27,7 @@ pub(crate) struct CallSlot {
 }
 
 pub(crate) struct ModelHeard {
+    package: ContentHash,
     pub(crate) shape: CallShape,
     pub(crate) ahead: u32,
     pub(crate) sent: u32,
@@ -40,8 +45,9 @@ pub(crate) struct UnableSince {
 }
 
 impl ModelHeard {
-    pub(crate) fn new(now: Moment) -> Self {
+    pub(crate) fn new(package: ContentHash, now: Moment) -> Self {
         Self {
+            package,
             shape: FIRST_SHAPE,
             ahead: FIRST_AHEAD,
             sent: 0,
@@ -112,7 +118,11 @@ impl StatesHeard {
 pub(crate) fn call_fault(broken: &WorkerFault) -> WorkerFault {
     match broken {
         WorkerFault::Refused(reason) => WorkerFault::Unreachable(reason.clone()),
-        WorkerFault::Unreachable(_) | WorkerFault::Ended(_) | WorkerFault::Crowded => broken.clone(),
+        WorkerFault::Unreachable(_)
+        | WorkerFault::Ended(_)
+        | WorkerFault::Crowded
+        | WorkerFault::NotNow(_)
+        | WorkerFault::Lost(_) => broken.clone(),
     }
 }
 
@@ -127,7 +137,7 @@ impl LinkHeld {
 
     pub(crate) fn outlast(&mut self, now: Moment) {
         if self.owing() && silent(self.heard, now) {
-            self.broken.get_or_insert_with(|| WorkerFault::Ended(SILENT.to_owned()));
+            self.broken.get_or_insert_with(no_sign);
         }
     }
 
@@ -176,15 +186,21 @@ impl LinkHeld {
             | AgentTold::Joined { .. }
             | AgentTold::Sign(_)
             | AgentTold::Crowded { .. }
+            | AgentTold::NotNow { .. }
             | AgentTold::Unable { .. }) => self.file_aside(aside, now),
         }
     }
 
     fn file_aside(&mut self, told: AgentTold, now: Moment) {
         match told {
-            AgentTold::State(state) => self.states.take(state),
+            AgentTold::State(state) => {
+                self.look(&state);
+                self.states.take(state);
+            }
             AgentTold::Joined { version, .. } => self.joined = Some(version),
             AgentTold::Crowded { call } => self.settle(call, Err(WorkerFault::Crowded), now),
+            AgentTold::NotNow { call: 0, reason } => self.broken = Some(WorkerFault::NotNow(reason)),
+            AgentTold::NotNow { call, reason } => self.settle(call, Err(WorkerFault::NotNow(reason)), now),
             AgentTold::Unable { call, model, reason } => {
                 if let Some(heard) = self.models.get_mut(&model) {
                     heard.unable = Some(UnableSince { reason: reason.clone(), at: now });
@@ -196,6 +212,13 @@ impl LinkHeld {
             | AgentTold::Answer(_)
             | AgentTold::Refused { .. }
             | AgentTold::Failed { .. } => {}
+        }
+    }
+
+    fn look(&mut self, state: &MachineState) {
+        for heard in self.models.values_mut() {
+            let lies = |package: ContentHash, stands| package == heard.package && stands == HostingStands::In;
+            heard.stands = state.hostings.iter().any(|hosting| lies(hosting.package, hosting.stands));
         }
     }
 

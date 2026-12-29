@@ -207,3 +207,20 @@ fn a_stop_after_a_sync_that_ended_names_nothing() -> Tested {
     assert_eq!(engine.close(), Ok(LeftUndone::Nothing));
     Ok(())
 }
+
+#[test]
+fn a_sync_asked_for_behind_another_that_a_stop_keeps_from_beginning_is_told_as_cut_off() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
+    rig.add("notes", &folder)?;
+    let gate = Gate::closed();
+    let chosen = Options { starter: gated("sift-sync", Arc::clone(&gate)), ..options(&rig) };
+    let engine = Engine::open(rig.home, chosen, Arc::new(Unplugged))?;
+    sync(&engine, &[], Wait::Nothing)?;
+    sync(&engine, &[], Wait::Nothing)?;
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping { note: Some(CUT_OFF.to_owned()) });
+    gate.open();
+    settled(&engine);
+    assert_eq!(engine.close(), Ok(cut_off()));
+    Ok(())
+}

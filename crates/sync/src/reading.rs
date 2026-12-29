@@ -9,6 +9,7 @@ use sift_store::failure::Failure;
 use sift_store::pages::shortest;
 use sift_store::records::ReadBy;
 
+use crate::losses::PageLosses;
 use crate::plan::ReadingPlan;
 use crate::report::{PagesHeard, PagesReport};
 use crate::source::Source;
@@ -81,6 +82,7 @@ impl PagesErrand<'_> {
             hear: self.hear,
             at_reader: Vec::new(),
             doubts: Doubts::default(),
+            losses: PageLosses::default(),
             heard: collection.clock().now(),
         };
         let jobs = (0..self.plan.drawers.count.max(1)).map(|_| || drawing.draw()).collect();

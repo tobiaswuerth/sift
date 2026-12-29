@@ -165,8 +165,7 @@ fn a_status_names_an_agent_that_cannot_be_reached_and_why() -> Tested {
     assert_eq!(at(&status, "/agents/0/agent"), json!("this machine"));
     assert_eq!((at(&status, "/agents/1/agent"), at(&status, "/agents/1/devices")), (json!(address), json!([])));
     let fault = at(&status, "/agents/1/fault");
-    let wanted = format!("the agent {address} that runs the models could not be reached: ");
-    assert!(fault.as_str().is_some_and(|said| said.starts_with(&wanted)), "{fault}");
+    assert!(fault.as_str().is_some_and(|said| said.contains("refused") && !said.contains(&address)), "{fault}");
     Ok(())
 }
 

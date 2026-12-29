@@ -1,14 +1,19 @@
-crate use agents :: { AgentSite , AgentState , Agents , AgentsMade , JOIN_WAIT , Joiner , MOST_AGENTS , Reached , Starting , name_models , }
+crate use agents :: { Absence , AgentSite , AgentState , Agents , AgentsMade , JOIN_WAIT , Joiner , MOST_AGENTS , Reached , Starting , look_again , name_models , rejoin , }
 crate use checked :: { Encoding , encoding , parted , scores , undivided , unwhole , vectors }
-crate use fault :: { CROWDED , WorkerFault }
-crate use link :: { MOST_PENDING , MOST_USED , ModelUsed , Wires }
+crate use fault :: { CROWDED , LinkLost , WorkerFault }
+crate use link :: { AgentPlace , MOST_PENDING , MOST_USED , ModelUsed , Wires }
 crate use linked :: FIRST_SHAPE
+crate use reasons :: { absence_told , awaited_for }
 crate use role :: { CallShape , Decoder , Encoder , ModelSeam , ModelStanding , ModelTold , Outliner , Ranker , Submitted , TextRole , Urgency , WorkOwed , }
 crate::agents mod
+crate::agents::Absence # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::agents::Absence enum {Settled, Unsettled, Silent, PutOff, Hindered}
 crate::agents::AgentSite struct
 crate::agents::AgentSite.join field Joiner
 crate::agents::AgentSite.name field String
+crate::agents::AgentSite.place field AgentPlace
 crate::agents::AgentState struct
+crate::agents::AgentState.absence field Option < Absence >
 crate::agents::AgentState.name field String
 crate::agents::AgentState.state field Result < MachineState , WorkerFault >
 crate::agents::Agents struct
@@ -28,12 +33,13 @@ crate::agents::AgentsMade.uses field Vec < ModelUsed >
 crate::agents::JOIN_WAIT const Duration
 crate::agents::Joiner type = Box < dyn Fn () -> Result < Reached , WorkerFault > + Send + Sync >
 crate::agents::MOST_AGENTS const usize
-crate::agents::MOST_OWING const usize
 crate::agents::Reached struct
 crate::agents::Reached.token field String
 crate::agents::Reached.wires field Wires
 crate::agents::Starting type = Arc < dyn Fn (String , Task) -> std :: io :: Result < () > + Send + Sync >
+crate::agents::look_again fn look_again (agents : & Agents)
 crate::agents::name_models fn name_models (agents : & Agents)
+crate::agents::rejoin fn rejoin (agents : & Agents)
 crate::checked mod
 crate::checked::Encoding struct
 crate::checked::Encoding::arrived fn arrived (& self , patience : Duration) -> bool
@@ -54,9 +60,15 @@ crate::fault impl fmt :: Display for WorkerFault
 crate::fault impl std :: error :: Error for WorkerFault
 crate::fault mod
 crate::fault::CROWDED const & str
+crate::fault::LinkLost # [derive (Clone , Debug , PartialEq , Eq)]
+crate::fault::LinkLost struct
+crate::fault::LinkLost.agent field String
+crate::fault::LinkLost.link field u64
 crate::fault::WorkerFault # [derive (Clone , Debug , PartialEq , Eq)]
-crate::fault::WorkerFault enum {Unreachable (String), Ended (String), Crowded, Refused (String)}
+crate::fault::WorkerFault enum {Unreachable (String), Ended (String), Crowded, NotNow (String), Lost (LinkLost), Refused (String)}
 crate::link mod
+crate::link::AgentPlace # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::link::AgentPlace enum {Here, Elsewhere}
 crate::link::MOST_PENDING const usize
 crate::link::MOST_USED const usize
 crate::link::ModelUsed # [derive (Clone , Debug , PartialEq , Eq)]
@@ -84,6 +96,8 @@ crate::models::ModelAt struct
 crate::models::ModelAt::doing const fn doing < Doing > (self , doing : Doing) -> LinkedModel < Doing >
 crate::models::ModelAt::new const fn new (agents : Arc < Agents > , model : u32 , told : ModelTold) -> Self
 crate::models::PageWork struct
+crate::owed mod
+crate::owed::MOST_OWING const usize
 crate::paging mod
 crate::paging::MOST_PAGE_CROPS const usize
 crate::paging::PageLooker struct
@@ -92,6 +106,9 @@ crate::paging::PageLooker.lined field bool
 crate::paging::PageLooker.outliner field Arc < dyn Outliner >
 crate::paging::PageLooker.reader field Arc < dyn Decoder >
 crate::paging::PageLooker::look fn look (self : & Arc < Self > , picture : Picture) -> Result < Submitted < PageText > , WorkerFault >
+crate::reasons mod
+crate::reasons::absence_told fn absence_told (agent : & str , fault : & WorkerFault , absence : Absence) -> Option < String >
+crate::reasons::awaited_for fn awaited_for (agents : & Agents , package : & PackageAt) -> Option < String >
 crate::role mod
 crate::role::CallShape # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::role::CallShape struct
@@ -150,6 +167,7 @@ crate::sharing::Uptake # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::sharing::Uptake enum {Unable, Full, Room}
 crate::sharing::bulk_taker fn bulk_taker (offers : & [LinkOffer] , piece : u64 , backlog : u64) -> Option < usize >
 crate::sharing::search_taker fn search_taker (offers : & [LinkOffer] , piece : u64) -> Option < usize >
+crate::wishes mod
 crate::words mod
 crate::words::RowWords struct
 crate::words::RowWords::load fn load (words : & PackageWords) -> Result < Self , WorkerFault >

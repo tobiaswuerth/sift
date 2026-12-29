@@ -295,6 +295,7 @@ pub struct AgentStatus {
     pub agent: String,
     pub fault: Option<String>,
     pub refused: bool,
+    pub put_off: bool,
     pub devices: Vec<DeviceStatus>,
     pub unplaced: Vec<ModelHosted>,
 }

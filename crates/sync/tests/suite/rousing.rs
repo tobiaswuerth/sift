@@ -41,6 +41,7 @@ fn told(kit: &Kit, at_the_words: &(dyn Fn() + Sync)) -> Result<Told, Failure> {
     let fake = Arc::new(Fake::with("m", Manner { pausing_bulk_at: Some(0), ..Manner::default() }));
     let (looks, before, live) = (AtomicU64::default(), AtomicU64::new(u64::MAX), AtomicUsize::default());
     let hear = |heard: Heard| match heard {
+        Heard::Losses(_) => {}
         Heard::Stages(_) => drop(looks.fetch_add(1, Ordering::SeqCst)),
         Heard::Words(_) => {
             before.store(fake.encoded().rows, Ordering::SeqCst);
@@ -110,7 +111,7 @@ fn the_loop_looks_again_while_the_files_of_the_last_vectors_are_being_joined() -
             let amid = published.stalled.swap(false, Ordering::SeqCst);
             looks_amid_the_join.fetch_add(u64::from(amid), Ordering::SeqCst);
         }
-        Heard::Stages(_) => {}
+        Heard::Stages(_) | Heard::Losses(_) => {}
         Heard::Words(_) => {
             until(|| files(kit) == 1);
             published.begun.store(0, Ordering::SeqCst);

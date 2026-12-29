@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::wide;
-use sift_encode::{CROWDED, Encoder, Ranker, Submitted, Urgency, WorkerFault};
+use sift_encode::{Encoder, Ranker, Submitted, Urgency, WorkerFault};
 use sift_proto::calls::{AnswerWork, CallWork, CropAsked, ModelAnswer, ModelCall, OutlinedRegion};
 use sift_proto::page::Picture;
 use sift_proto::stream::{receive, send};
@@ -38,7 +38,9 @@ fn faulted(fault: WorkerFault) -> CallReply {
     match fault {
         WorkerFault::Ended(_) => CallReply::Over,
         WorkerFault::Refused(reason) | WorkerFault::Unreachable(reason) => CallReply::Refused(reason),
-        WorkerFault::Crowded => CallReply::Refused(CROWDED.to_owned()),
+        fault @ (WorkerFault::Crowded | WorkerFault::NotNow(_) | WorkerFault::Lost(_)) => {
+            CallReply::Refused(fault.to_string())
+        }
     }
 }
 

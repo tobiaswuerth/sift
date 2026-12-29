@@ -119,6 +119,7 @@ impl Drop for GreetingPlace<'_> {
 enum Greeted {
     Engine,
     Ender,
+    Late,
     Refused(String),
 }
 
@@ -168,8 +169,8 @@ fn same(given: &str, own: &str) -> bool {
     given.len() == own.len() && differing == 0
 }
 
-fn refuse(mut to: Box<dyn Write + Send>, reason: String) {
-    drop(send(&mut to, &AgentTold::Refused { call: 0, reason }));
+fn refuse(mut to: Box<dyn Write + Send>, told: &AgentTold) {
+    drop(send(&mut to, told));
 }
 
 impl Greeter {
@@ -185,7 +186,7 @@ impl Greeter {
             }
             Ok(Some(EngineAsk::Join { .. })) => Greeted::Refused(ENGINE_OTHER_RELEASE.to_owned()),
             Ok(Some(_) | None) => Greeted::Refused(UNGREETED.to_owned()),
-            Err(error) if error.kind() == io::ErrorKind::TimedOut => Greeted::Refused(UNGREETED_IN_TIME.to_owned()),
+            Err(error) if error.kind() == io::ErrorKind::TimedOut => Greeted::Late,
             Err(error) => Greeted::Refused(format!("{UNGREETED}: {error}")),
         }
     }
@@ -194,7 +195,7 @@ impl Greeter {
         let mut engines = locked(&self.engines);
         if engines.held.len() >= MOST_ENGINES {
             drop(engines);
-            refuse(to, AGENT_FULL.to_owned());
+            refuse(to, &AgentTold::NotNow { call: 0, reason: AGENT_FULL.to_owned() });
             hang_up();
             return None;
         }
@@ -224,15 +225,19 @@ impl Greeter {
                 drop(self.events.send(AgentHeard::Close));
                 return hang_up();
             }
+            Greeted::Late => {
+                refuse(to, &AgentTold::NotNow { call: 0, reason: UNGREETED_IN_TIME.to_owned() });
+                return hang_up();
+            }
             Greeted::Refused(reason) => {
-                refuse(to, reason);
+                refuse(to, &AgentTold::Refused { call: 0, reason });
                 return hang_up();
             }
         }
         let from = match from.greeted() {
             Ok(from) => from,
             Err(error) => {
-                refuse(to, format!("{LINK_UNSETTLED}: {error}"));
+                refuse(to, &AgentTold::NotNow { call: 0, reason: format!("{LINK_UNSETTLED}: {error}") });
                 return hang_up();
             }
         };

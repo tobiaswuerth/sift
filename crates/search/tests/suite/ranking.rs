@@ -2,9 +2,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_encode::WorkerFault;
 use sift_encode::{Encoder, Ranker, Urgency};
-use sift_search::answer::{Answer, LACKING, Learned, Offer, Request};
+use sift_encode::{LinkLost, WorkerFault};
+use sift_search::answer::{Answer, LACKING, Learned, Offer, Reasons, Request};
 use sift_search::search;
 use sift_store::files::Files;
 use sift_store::manifest::text_name;
@@ -131,13 +131,44 @@ fn a_ranker_that_is_gone_or_has_no_room_is_told_apart() -> Tested {
     let kit = store(&trio())?;
     let crowded = "the hits were not ranked by the model, as it is full of other calls: search again";
     let gone = WorkerFault::Ended("the worker is gone".to_owned());
-    for (fault, told) in [(gone, UNRANKED), (WorkerFault::Crowded, crowded)] {
+    let put_off = WorkerFault::NotNow("too little memory\nis free".to_owned());
+    let not_now = "ranking was left out: too little memory is free";
+    let lost = WorkerFault::Lost(LinkLost { agent: "far.example:7".to_owned(), link: 1 });
+    for (fault, told) in [(gone, UNRANKED), (lost, UNRANKED), (WorkerFault::Crowded, crowded), (put_off, not_now)] {
         let (_, answer) = with(&kit, FakeRanker::new("rank").faulty(fault))?;
         assert_eq!(
             (places(&answer), answer.partial.as_deref()),
             (["a", "b", "c"].map(str::to_owned).to_vec(), Some(told))
         );
     }
+    Ok(())
+}
+
+#[test]
+fn what_meaning_and_ranking_were_both_left_out_for_is_said_once_and_two_reasons_are_both_said() -> Tested {
+    let kit = store(&trio())?;
+    let request = Request::one("ferry", 100_000);
+    let left_out = |meaning: &str, ranking: &str| {
+        let unready =
+            Learned { meaning: Offer::Unready(meaning.to_owned()), ranking: Offer::Unready(ranking.to_owned()) };
+        search(&kit.pool, &kit.scopes(), &request, &unready).map(|answer| answer.partial)
+    };
+    let once = "meaning and ranking were left out: the agent does not answer";
+    assert_eq!(left_out("the agent does not answer", "the agent does not answer")?.as_deref(), Some(once));
+    let both = "meaning was left out: no memory; ranking was left out: no files";
+    assert_eq!(left_out("no memory", "no files")?.as_deref(), Some(both));
+    Ok(())
+}
+
+#[test]
+fn a_ranker_that_is_put_off_is_told_to_a_token_without_the_reason() -> Tested {
+    let kit = store(&trio())?;
+    let (_, ranker) = pair(FakeRanker::new("rank").faulty(WorkerFault::NotNow("GPU 0 is full".to_owned())));
+    let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
+    let request = Request { reasons: Reasons::Withheld, ..Request::one("ferry", 100_000) };
+    let told = search(&kit.pool, &kit.scopes(), &request, &learned)?.partial;
+    let veiled = "the hits were not ranked by the model, as it cannot run just now: search again later";
+    assert_eq!(told.as_deref(), Some(veiled));
     Ok(())
 }
 

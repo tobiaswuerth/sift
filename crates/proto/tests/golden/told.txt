@@ -1,4 +1,5 @@
 state: 1b 00 01 f0 25 5b 2d 09 e7 05 2c 10 9f 9d 5b 6f 88 97 40 14 45 13 e1 a3 7c 90 66 77 62 68 89 4d 9a ab 09 01 00 03 08 ac 02 02 6e 6f
 refused: 18 09 02 6e 6f
+not_now: 1f 09 02 6e 6f
 crowded: 1c 09
 unable: 1d 09 01 02 6e 6f

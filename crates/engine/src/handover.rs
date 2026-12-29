@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use sift_sched::chain::StageReport;
 use sift_sync::numberless::MOST_NUMBERLESS;
+use sift_sync::{AgentLosses, Report};
 
 use crate::reply::Synced;
 
@@ -59,6 +60,7 @@ impl RoundEnds {
 pub(crate) struct Progress {
     pub(crate) stages: Vec<StageReport>,
     pub(crate) last: Option<Synced>,
+    pub(crate) losses: Option<AgentLosses>,
 }
 
 pub(crate) fn further(told: Option<String>, more: String) -> String {
@@ -94,4 +96,21 @@ pub fn completed(done: Option<Synced>, later: Synced) -> Synced {
         elapsed_ms: done.elapsed_ms.saturating_add(later.elapsed_ms),
         ..done
     }
+}
+
+pub(crate) fn count(synced: &mut Synced, report: &Report) {
+    synced.added = report.added;
+    synced.changed = report.changed;
+    synced.removed = report.removed;
+    synced.unchanged = report.unchanged;
+    synced.skipped = report.skipped;
+    synced.skipped_files.clone_from(&report.skipped_files);
+    synced.passages = report.passages;
+    synced.failed.clone_from(&report.failed);
+    synced.failures = report.failures;
+    synced.lost.clone_from(&report.lost);
+    synced.losses = report.losses;
+    synced.dropped = report.dropped;
+    synced.dropped_fields.clone_from(&report.dropped_fields);
+    synced.long_files.clone_from(&report.long_files);
 }

@@ -18,7 +18,7 @@ fn picture(width: u32, height: u32) -> Result<Picture, Damaged> {
 
 #[test]
 fn the_bounds_of_the_conversations_keep_their_values() {
-    assert_eq!((VERSION, SIGN_EVERY.as_secs(), LEAST_CROP_SIDE), (12, 1, 4));
+    assert_eq!((VERSION, SIGN_EVERY.as_secs(), LEAST_CROP_SIDE), (13, 1, 4));
     assert_eq!([MOST_ROWS, MOST_ROW_TOKENS, MOST_OUTLINED, MOST_REGIONS, MOST_CROPS], [65_536, 65_536, 64, 4_096, 256]);
     assert_eq!((MOST_REGION_LABEL, MOST_PATH, MOST_TOKEN), (64, 4_096, 1_024));
     assert_eq!([MOST_LADDER, MOST_SIGNED, MOST_SOUGHT, MOST_DEVICES_TOLD, MOST_HOSTINGS_TOLD], [16, 64, 16, 64, 1_024]);

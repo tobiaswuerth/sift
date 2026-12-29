@@ -32,6 +32,7 @@ fn agents_of_every_kind() -> Vec<AgentStatus> {
         agent: "this machine".to_owned(),
         fault: None,
         refused: false,
+        put_off: false,
         devices: vec![card, processor],
         unplaced: vec![model_hosted("elm", HostedState::Out, "no device has room")],
     };
@@ -39,6 +40,7 @@ fn agents_of_every_kind() -> Vec<AgentStatus> {
         agent: "gpu.example:7463".to_owned(),
         fault: Some("nothing answers at gpu.example:7463".to_owned()),
         refused: false,
+        put_off: false,
         devices: Vec::new(),
         unplaced: Vec::new(),
     };
@@ -46,10 +48,19 @@ fn agents_of_every_kind() -> Vec<AgentStatus> {
         agent: "other.example:7463".to_owned(),
         fault: Some("the token is wrong".to_owned()),
         refused: true,
+        put_off: false,
         devices: Vec::new(),
         unplaced: Vec::new(),
     };
-    vec![here, far, refusing]
+    let full = AgentStatus {
+        agent: "full.example:7463".to_owned(),
+        fault: Some("the agent serves as many engines as it can".to_owned()),
+        refused: false,
+        put_off: true,
+        devices: Vec::new(),
+        unplaced: Vec::new(),
+    };
+    vec![here, far, refusing, full]
 }
 
 fn printed(agents: Vec<AgentStatus>) -> Result<Value, serde_json::Error> {
@@ -91,7 +102,13 @@ fn a_status_prints_each_agent_with_its_devices_and_what_each_hosts() -> Tested {
         "refused": true,
         "devices": [],
     });
-    assert_eq!(printed(agents_of_every_kind())?.pointer("/agents"), Some(&json!([here, far, refusing])));
+    let full = json!({
+        "agent": "full.example:7463",
+        "fault": "the agent serves as many engines as it can",
+        "put_off": true,
+        "devices": [],
+    });
+    assert_eq!(printed(agents_of_every_kind())?.pointer("/agents"), Some(&json!([here, far, refusing, full])));
     assert_eq!(printed(Vec::new())?.pointer("/agents"), None);
     Ok(())
 }
@@ -112,8 +129,14 @@ fn what_a_newer_or_older_engine_says_of_an_agent_is_read_as_far_as_it_goes() -> 
     let strange =
         ModelHosted { package: "fir".to_owned(), state: HostedState::Out, rows: 0, bytes: 0, why: String::new() };
     let device = DeviceStatus { device: "GPU 1".to_owned(), name: String::new(), memory: None, models: vec![strange] };
-    let agent =
-        AgentStatus { agent: "a".to_owned(), fault: None, refused: false, devices: vec![device], unplaced: Vec::new() };
+    let agent = AgentStatus {
+        agent: "a".to_owned(),
+        fault: None,
+        refused: false,
+        put_off: false,
+        devices: vec![device],
+        unplaced: Vec::new(),
+    };
     assert_eq!(told.agents, [agent]);
     let Reply::Status(silent) = through("/v1/status", 200, r#"{"home": "h"}"#, &Call::Status)?? else {
         return Err("no status".into());

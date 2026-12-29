@@ -26,7 +26,7 @@ const FIRST_WORTH: f64 = 1.0;
 
 pub(crate) fn join(machine: &mut Machine, engine: u32, out: &mut Vec<AgentEffect>) {
     if machine.engines.len() >= MOST_ENGINES {
-        out.push(AgentEffect::Tell { engine, told: AgentTold::Refused { call: 0, reason: FULL.to_owned() } });
+        out.push(AgentEffect::Tell { engine, told: AgentTold::NotNow { call: 0, reason: FULL.to_owned() } });
         out.push(AgentEffect::Part { engine });
         return;
     }
@@ -84,7 +84,7 @@ fn fail_calls(machine: &mut Machine, now: Moment, model: ModelId, reason: &str, 
 fn refuse_searches(machine: &mut Machine, now: Moment, model: ModelId, why: &str, out: &mut Vec<AgentEffect>) {
     let mut any = false;
     while let Some(call) = pop_search(&mut machine.calls, model) {
-        let told = AgentTold::Refused { call: call.id, reason: format!("{why}; {BY_WORDS_TILL_THEN}") };
+        let told = AgentTold::NotNow { call: call.id, reason: format!("{why}; {BY_WORDS_TILL_THEN}") };
         out.push(AgentEffect::Tell { engine: call.engine, told });
         any = true;
     }
@@ -199,7 +199,8 @@ fn call(machine: &mut Machine, now: Moment, engine: u32, call: ModelCall, out: &
     let search = head.search && machine.registry.model(model).is_some_and(|known| !decodes(known.package.kind));
     let queued = QueuedCall { engine, id: head.id, search, units: work.units(), work, since: now, lost: 0 };
     if search && coming(machine, model) {
-        return out.push(refuse(FETCHING));
+        let told = AgentTold::NotNow { call: head.id, reason: FETCHING.to_owned() };
+        return out.push(AgentEffect::Tell { engine, told });
     }
     if let Some(why) = unable(machine, model, now) {
         let told = AgentTold::Unable { call: head.id, model: head.model, reason: format!("{UNPRICED}: {why}") };

@@ -23,6 +23,7 @@ use crate::door;
 use crate::far::{self, CALLER, CallWait, Distant, Far, merged};
 use crate::fault::Fault;
 use crate::halt::Halt;
+use crate::handover::further;
 use crate::home::Home;
 use crate::jobs::Jobs;
 use crate::models::ModelsShown;
@@ -236,16 +237,19 @@ impl Handling<'_> {
             let naming = Naming { io, clock, until };
             let PagesFound { textless, unread } = pages_found(&snapshot, &naming);
             let PageTotals { read, cut, refused, left_out, .. } = manifest.totals;
-            let (waiting, by_model) = (waiting(self).pages(scope, Duration::ZERO), pages_by_model(&snapshot, &naming));
+            let wait = waiting(self);
+            let (waiting, by_model) = (wait.pages(scope, Duration::ZERO), pages_by_model(&snapshot, &naming));
             let pages = PagesKnown { waiting, read, cut, refused, left_out: left_out.pages, by_model };
+            let described = self.described(scope);
+            let note = wait.losses(&scope.name).into_iter().fold(described.note, |note, why| Some(further(note, why)));
             collections.push(Detail {
-                described: self.described(scope),
+                described: Described { note, ..described },
                 manifest: manifest.number,
                 segments: u64::try_from(snapshot.parts().len()).unwrap_or(u64::MAX),
                 dead: snapshot.parts().iter().map(|part| u64::from(part.dead.count())).sum(),
                 encoder: manifest.encoder.map(|key| key.to_string()),
                 stages: progress.stages,
-                last: progress.last,
+                last: wait.last(&scope.name),
                 textless,
                 unread,
                 pages,
@@ -300,7 +304,7 @@ impl Handling<'_> {
 fn waiting<'a>(handling: &'a Handling<'_>) -> SyncWait<'a> {
     let Handling { jobs, readings, home, setup, .. } = handling;
     let reader = if setup.models.readers.is_some() { ReaderChosen::One } else { ReaderChosen::None };
-    SyncWait { jobs, readings, clock: home.clock.as_ref(), reader }
+    SyncWait { jobs, readings, clock: home.clock.as_ref(), reader, models: &setup.models }
 }
 
 fn alive(part: &Part) -> u32 {

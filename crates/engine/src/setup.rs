@@ -14,8 +14,7 @@ use crate::config::{Config, NO_COLLECTION, Origin, unknown};
 use crate::far::Distant;
 use crate::fault::Fault;
 use crate::home::{Home, Standing, stored_source};
-use crate::jobs::{REMOVED, UNSET};
-use crate::lending::Lending;
+use crate::lending::{Lending, LentFrom, LentModel, REMOVED, UNSET};
 use crate::local::{Local, open};
 use crate::models::{ModelsHeld, ModelsMade, Outfit};
 use crate::reply::Described;
@@ -117,7 +116,10 @@ impl Setup {
         }
         match &self.models.encoders {
             None => Lending::Gone(UNSET.to_owned()),
-            Some(Ok(encoder)) => Lending::Model(Arc::clone(encoder)),
+            Some(Ok(encoder)) => Lending::Model(LentModel {
+                model: Arc::clone(encoder),
+                from: LentFrom::of(&self.config, &self.config.model),
+            }),
             Some(Err(why)) => Lending::Gone(why.to_string()),
         }
     }

@@ -142,6 +142,7 @@ impl Script {
             AgentTold::Unable { call, .. }
             | AgentTold::Failed { call, .. }
             | AgentTold::Refused { call, .. }
+            | AgentTold::NotNow { call, .. }
             | AgentTold::Crowded { call } => {
                 self.open.remove(&call);
             }

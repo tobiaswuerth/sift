@@ -319,6 +319,8 @@ pub(crate) struct AgentBody {
     pub(crate) fault: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) refused: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) put_off: bool,
     pub(crate) devices: Vec<DeviceBody>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) unplaced: Vec<HostedBody>,

@@ -173,7 +173,7 @@ fn what_was_read_is_there_after_the_store_is_opened_anew_and_the_hearer_was_told
     rig.scanned("a.aa", 5)?;
     rig.kit.sync()?;
     rig.read()?;
-    let last = locked(&rig.heard).last().copied().ok_or("something was heard")?;
+    let last = locked(&rig.heard).last().cloned().ok_or("something was heard")?;
     assert_eq!((last.read, last.at_work), (5, 0));
     let files = Arc::<Memory>::clone(&rig.kit.files);
     let rig = rig.reopened(&files)?;

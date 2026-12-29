@@ -74,7 +74,7 @@ fn a_bulk_call_waits_while_the_files_are_fetched_and_is_loaded_for_once_they_are
 #[test]
 fn a_searchs_call_is_refused_while_the_files_are_fetched() {
     let mut rig = coming();
-    let refused = tell(1, AgentTold::Refused { call: 100, reason: FETCHING.to_owned() });
+    let refused = tell(1, AgentTold::NotNow { call: 100, reason: FETCHING.to_owned() });
     assert_eq!(rig.ask(1, call(100, 7, Lane::Search, rows())), [refused]);
 }
 

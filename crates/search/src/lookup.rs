@@ -22,6 +22,7 @@ use crate::lack::Blamed;
 use crate::meaning::meant;
 use crate::rank::ranked;
 use crate::spans::{Turned, interleaved, spans};
+use crate::unserved::both_left_out;
 
 #[derive(Clone)]
 struct Attempt {
@@ -184,7 +185,7 @@ fn answered(
     let ranked_at = clock.now();
     let order = ordered(asked, &ranking.lists);
     notes.extend(words.capped.then(|| capped(request.phrase_checks)));
-    notes.extend(meaning.note.into_iter().chain(ranking.note));
+    notes.extend(both_left_out(meaning.note, ranking.note));
     let absent = fitted(missing, request.size.div_euclid(2), &mut notes);
     let filling = Assembling { asked, queries: &queries, request };
     let mut answer = closed(&filling, &order, Rounding { notes, absent });

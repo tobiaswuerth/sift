@@ -10,6 +10,10 @@ use crate::rig::{NO_OWN_AGENT, Rig, Tested, Unplugged, options, status};
 use crate::toldagent::{ToldAgent, awaiting_room};
 use crate::twin::{FAR_WHY, OWN_WHY, package_of, silent, telling_out, unable_own};
 
+pub(crate) fn unanswering(address: &str, fault: &str) -> String {
+    format!("the agent at {address} does not answer and is tried again 10 s after each try: {fault}")
+}
+
 fn assert_told_with_a_silent_named(own: Option<&ToldAgent>, expected: fn(&str, &str) -> ModelStatus) -> Tested {
     let rig = Rig::new()?;
     rig.model()?;
@@ -28,14 +32,16 @@ fn assert_told_with_a_silent_named(own: Option<&ToldAgent>, expected: fn(&str, &
 }
 
 #[test]
-fn a_silent_named_agent_leaves_a_model_that_the_own_one_lists_nothing_for_unloaded() -> Tested {
-    assert_told_with_a_silent_named(Some(&ToldAgent::default()), |_, _| ModelStatus::Unloaded)
+fn a_silent_named_agent_is_named_for_a_model_that_the_own_one_lists_nothing_for() -> Tested {
+    assert_told_with_a_silent_named(Some(&ToldAgent::default()), |address, fault| {
+        ModelStatus::Unanswered(unanswering(address, fault))
+    })
 }
 
 #[test]
 fn two_agents_that_do_not_answer_are_both_named_with_their_reasons() -> Tested {
     assert_told_with_a_silent_named(None, |address, fault| {
-        ModelStatus::Unanswered(format!("this machine: {NO_OWN_AGENT}; {address}: {fault}"))
+        ModelStatus::Unanswered(format!("{}; this machine: {NO_OWN_AGENT}", unanswering(address, fault)))
     })
 }
 
@@ -49,7 +55,7 @@ fn a_model_that_one_agent_failed_and_the_other_did_not_answer_for_is_unanswered_
     let engine = Engine::open(kit.rig.home, chosen, Arc::new(Unplugged))?;
     let seen = status(&engine)?;
     let fault = seen.agents.get(1).and_then(|agent| agent.fault.clone()).ok_or("the named agent did not answer")?;
-    let both = format!("this machine: {OWN_WHY}; {address}: {fault}");
+    let both = format!("{}; this machine: {OWN_WHY}", unanswering(&address, &fault));
     assert_eq!(seen.model, ModelStatus::Unanswered(both));
     assert_eq!(accepted.join().ok(), Some(()));
     Ok(())

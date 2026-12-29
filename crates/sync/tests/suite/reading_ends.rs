@@ -212,7 +212,7 @@ fn a_hearer_is_told_once_a_second_what_is_read_and_how_far_the_pages_at_work_are
     let still = Arc::new(Still::default());
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&still);
     let rig = held_at(2, clock, 4, &[2, 3, 4])?;
-    let (expected, advanced) = (PagesHeard { read: 1, at_work: 2 }, Cell::new(0));
+    let (expected, advanced) = (PagesHeard { read: 1, at_work: 2, restarts: 0, losses: None }, Cell::new(0));
     scope(|scope| {
         let reading = begun(scope, &rig);
         assert_eq!(rig.line.fake().asked(3).len(), 3);
@@ -233,7 +233,7 @@ fn a_hearer_is_told_once_a_second_what_is_read_and_how_far_the_pages_at_work_are
     let heard = locked(&rig.heard).clone();
     assert!(heard.contains(&expected), "{heard:?}");
     assert_eq!(heard.first().map(|first| (first.read, first.at_work)), Some((1, 2)));
-    assert_eq!(heard.last(), Some(&PagesHeard { read: 4, at_work: 0 }));
+    assert_eq!(heard.last(), Some(&PagesHeard { read: 4, at_work: 0, restarts: 0, losses: None }));
     assert_eq!((heard.len(), rig.waiting()), (advanced.get() + 1, 0), "once for each second and once at the end");
     Ok(())
 }

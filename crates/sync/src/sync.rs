@@ -213,6 +213,10 @@ impl Draining<'_> {
     fn tend(&self) -> Result<(), Failure> {
         (self.errand.hear)(Heard::Stages(self.chain.report()));
         let Some(pass) = &self.run.encoding else { return Ok(()) };
+        let losses = locked(&pass.losses).fresh();
+        if let Some(heard) = losses {
+            (self.errand.hear)(heard);
+        }
         if self.run.stopped() {
             pass.abandon();
         }
