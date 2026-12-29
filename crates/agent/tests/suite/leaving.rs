@@ -9,18 +9,13 @@ use sift_proto::agent::AgentTold;
 use sift_proto::asks::EngineAsk;
 use sift_proto::worker::{ModelKind, VERSION, WorkerNews, WorkerOrder};
 use sift_testkit::clock::until;
-use sift_testkit::machine::FakePricer;
 
-use crate::piped::{Departure, Engine, Peer, Program, Served, TOKEN, package_used, served, served_priced, sought};
+use crate::piped::{Departure, Engine, Peer, Program, Served, TOKEN, package_used, served, sought};
 use crate::rig::{Lane, call, loaded, package, rows};
 
 const ROWED_GROUP: u32 = 0;
 const READING_GROUP: u32 = 2;
-const CALL_OVERDUE: &str =
-    "a call took ten times as long as calls of this model take here, and the model worker was ended";
 const HUNG: &str = "the model worker gave no sign for ten seconds and was ended";
-const OVERDUE: &str =
-    "the load took ten times as long as a load of this model ever took here, and the model worker was ended";
 
 fn joined_engine(served: &Served) -> io::Result<Engine> {
     let mut engine = served.greeted(VERSION, TOKEN)?;
@@ -106,43 +101,15 @@ fn failed_as(reason: &str) -> AgentTold {
     AgentTold::Failed { call: 100, model: 7, reason: reason.to_owned() }
 }
 
-fn assert_worker_ended_after_ten_seconds(pricer: FakePricer, reason: &str) -> io::Result<()> {
-    let served = served_priced(Program::There, pricer);
+#[test]
+fn a_worker_that_gives_no_sign_for_ten_seconds_is_ended_at_once_as_hung() -> io::Result<()> {
+    let served = served(Program::There);
     let mut engine = joined_engine(&served)?;
     let worker = loaded_with_a_call(&served, &mut engine)?;
-    assert_told_after_time_passed(&served, &mut engine, Duration::from_secs(10), failed_as(reason));
+    assert_told_after_time_passed(&served, &mut engine, Duration::from_secs(10), failed_as(HUNG));
     drop(worker);
     let next = started(&served)?;
     served.close(engine, Some(next));
-    Ok(())
-}
-
-#[test]
-fn a_worker_that_gives_no_sign_for_ten_seconds_is_ended_at_once_as_hung() -> io::Result<()> {
-    let slow_calls = FakePricer { each: 4.0, ..FakePricer::default() };
-    assert_worker_ended_after_ten_seconds(slow_calls, HUNG)
-}
-
-#[test]
-fn a_call_that_takes_ten_times_what_it_should_ends_its_worker_at_once_as_overdue() -> io::Result<()> {
-    assert_worker_ended_after_ten_seconds(FakePricer::default(), CALL_OVERDUE)
-}
-
-#[test]
-fn a_load_that_takes_ten_times_its_usual_time_ends_its_worker_at_once_as_overdue() -> io::Result<()> {
-    let served = served(Program::There);
-    let mut engine = joined_engine(&served)?;
-    engine.ask(&EngineAsk::Uses { model: 7, package: package_used(), beside: None });
-    engine.ask(&call(100, 7, Lane::Bulk, rows()));
-    engine.ask(&EngineAsk::Sought { models: vec![7] });
-    let worker = started(&served)?;
-    let reason = format!(
-        "the model cannot be loaded on any device of this agent: the fake processor could not load it: {OVERDUE}"
-    );
-    let unable = AgentTold::Unable { call: 100, model: 7, reason };
-    assert_told_after_time_passed(&served, &mut engine, Duration::from_secs(2), unable);
-    drop(worker);
-    served.close(engine, None);
     Ok(())
 }
 

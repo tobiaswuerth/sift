@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use sift_core::time::Moment;
-use sift_plan::hosting::{DeviceId, Hosting, ModelId};
+use sift_plan::hosting::{DeviceId, DevicePlace, Hosting, ModelId};
 
 use crate::world::{busy_on, free, holding, truth};
 
@@ -64,7 +64,10 @@ fn wasted(stage: &Stage, device: DeviceId) -> Option<ModelId> {
     if moving(stage, device) || busy || budget(stage, device) == 0 {
         return None;
     }
-    stage.cell.models.offered.iter().copied().find(|model| would_help(stage, device, *model))
+    let card = |at: DeviceId| matches!(at.place, DevicePlace::Card(_));
+    let left_to_cards = |model: ModelId| !card(device) && fitting(stage, model).any(|(at, _)| card(at));
+    let mut offered = stage.cell.models.offered.iter().copied().filter(|model| !left_to_cards(*model));
+    offered.find(|model| would_help(stage, device, *model))
 }
 
 impl Watch {

@@ -67,7 +67,7 @@ fn a_worker_that_no_thread_can_be_started_for_is_ended_at_once_and_told_with_why
         let mut engine = joined(&served)?;
         sought(&mut engine);
         let reason = "the model cannot be loaded on any device of this agent: the fake processor could not load it: \
-                      no thread is free"
+                      no thread is free: it is tried there again after 10 s"
             .to_owned();
         assert_eq!(engine.told(), Some(AgentTold::Unable { call: 0, model: 7, reason }));
         assert_eq!(departures(&served), [Departure::Ended(0, WorkerLeave::AtOnce)]);

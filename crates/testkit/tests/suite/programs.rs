@@ -60,7 +60,7 @@ fn the_signs_of_a_worker_are_passed_over_until_it_says_more_or_ends() -> Tested 
         send(&mut said, &news)?;
     }
     let (to, from) = (Box::new(io::sink()), Box::new(io::Cursor::new(said)));
-    let mut talk = WorkerTalk::over(WorkerWires { to, from, end: Box::new(|_| {}) });
+    let mut talk = WorkerTalk::over(WorkerWires { to, from, end: Box::new(|_| {}), worked: Box::new(|| None) });
     assert_eq!(talk.hear()?, Some(WorkerNews::Greeted { version: VERSION }));
     assert_eq!(talk.hear()?, None);
     Ok(())

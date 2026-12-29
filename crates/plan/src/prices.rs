@@ -4,7 +4,7 @@ use std::time::Duration;
 use sift_core::time::Moment;
 
 use crate::hosting::{MOST_PRICES, ModelGroup};
-use crate::hung::OpaqueStep;
+use crate::hung::{Failing, LoadTurn, OpaqueStep, pause};
 use crate::measure::Clocked;
 use crate::situation::Footing;
 use crate::weights::{FormWeights, StayEnd, StayRead, StayShown};
@@ -29,7 +29,7 @@ pub struct Prices {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lodged {
     Out,
-    Loading { size: u32, since: Moment },
+    Loading { size: u32, since: Moment, began: Option<Moment>, place: u32 },
     In { size: u32 },
     Leaving { size: u32 },
 }
@@ -54,6 +54,14 @@ impl Lodged {
             Self::Loading { size, .. } | Self::In { size } => Some(size),
         }
     }
+
+    #[must_use]
+    pub const fn begun(self, now: Moment) -> Self {
+        match self {
+            Self::Loading { size, since, began: None, place } => Self::Loading { size, since, began: Some(now), place },
+            other @ (Self::Out | Self::Loading { .. } | Self::In { .. } | Self::Leaving { .. }) => other,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +77,7 @@ pub struct Quarters {
     prices: Prices,
     lodged: Lodged,
     load: OpaqueStep,
+    failing: Option<Failing>,
     clocks: BTreeMap<u32, Clocked>,
     unproven: Option<Moment>,
     pub(crate) weights: FormWeights,
@@ -86,6 +95,33 @@ fn loaded_in(quarters: &Quarters, price: &Price) -> Duration {
     quarters.load.usual().saturating_add(if price.built { Duration::ZERO } else { quarters.prices.build })
 }
 
+pub(crate) const fn turn_of(quarters: &Quarters) -> Option<LoadTurn> {
+    let Lodged::Loading { since, began, place, .. } = quarters.lodged else { return None };
+    Some(LoadTurn { unbegun: began.is_none(), since, place })
+}
+
+pub(crate) const fn group_of(quarters: &Quarters) -> ModelGroup {
+    quarters.prices.group
+}
+
+pub(crate) const fn failing_of(quarters: &Quarters) -> Option<Failing> {
+    quarters.failing
+}
+
+pub(crate) const fn put_off(quarters: &Quarters) -> bool {
+    matches!(quarters.failing, Some(Failing { until: Some(_), .. }))
+}
+
+pub(crate) fn pause_over(quarters: &mut Quarters, now: Moment) -> bool {
+    let paused = quarters.failing.as_mut().and_then(|failing| failing.until.take_if(|until| *until <= now));
+    paused.is_some()
+}
+
+pub(crate) fn rate(quarters: &Quarters) -> Option<f64> {
+    let measured = quarters.clocks.values().filter(|clock| clock.calls() > 0);
+    measured.map(|clock| clock.unit_time().each).min_by(f64::total_cmp)
+}
+
 impl Quarters {
     #[must_use]
     pub fn priced(mut prices: Prices) -> Self {
@@ -98,6 +134,7 @@ impl Quarters {
             prices,
             lodged: Lodged::Out,
             load,
+            failing: None,
             clocks,
             unproven: None,
             weights,
@@ -126,7 +163,9 @@ impl Quarters {
     fn ready(&self, price: &Price, now: Moment) -> Duration {
         match self.lodged {
             Lodged::In { size } if size == price.size => Duration::ZERO,
-            Lodged::Loading { size, since } if size == price.size => self.load.usual().saturating_sub(now.since(since)),
+            Lodged::Loading { size, since, .. } if size == price.size => {
+                self.load.usual().saturating_sub(now.since(since))
+            }
             Lodged::Out | Lodged::Loading { .. } | Lodged::In { .. } | Lodged::Leaving { .. } => loaded_in(self, price),
         }
     }
@@ -146,11 +185,6 @@ impl Quarters {
         self.prices.sizes.iter().map(footing).collect()
     }
 
-    #[must_use]
-    pub fn overdue(&self, now: Moment) -> bool {
-        matches!(self.lodged, Lodged::Loading { since, .. } if self.load.overdue(since, now))
-    }
-
     pub const fn lodge(&mut self, lodged: Lodged) {
         self.lodged = lodged;
     }
@@ -165,12 +199,18 @@ impl Quarters {
     }
 
     pub fn settle(&mut self, now: Moment) -> Option<f64> {
-        let Lodged::Loading { size, since } = self.lodged else { return None };
-        let (took, reckoned) = (now.since(since), self.load.usual());
+        let Lodged::Loading { size, since, began, .. } = self.lodged else { return None };
+        let (took, reckoned) = (now.since(began.unwrap_or(since)), self.load.usual());
         self.load.take(took);
+        self.failing = None;
         self.lodged = Lodged::In { size };
         self.unproven = Some(now);
         (!reckoned.is_zero()).then(|| took.as_secs_f64() / reckoned.as_secs_f64())
+    }
+
+    pub fn fail(&mut self, now: Moment) {
+        let times = self.failing.map_or(1, |failing| failing.times.saturating_add(1));
+        self.failing = Some(Failing { times, until: Some(now.after(pause(times))) });
     }
 
     pub fn clock(&mut self, units: u64, took: Duration) -> Option<f64> {

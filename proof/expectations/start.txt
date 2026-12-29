@@ -97,6 +97,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod quitting
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod searching
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod staying
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod telemetry
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod working
 b793cad056e03067c285c7c2a9d314a9 tests/suite/main.rs::type Tested
 9db47036591a5667eb5bdbaca3d9776c tests/suite/orphans.rs::after
 0a3c3104e3c6bccde3f266966af495c7 tests/suite/orphans.rs::child_arguments
@@ -150,3 +151,23 @@ d0b88d856548064936ca34001c065f92 tests/suite/staying.rs::const STAYS
 0066fe6bfba408e0ce7e8fab8e0595ac tests/suite/telemetry.rs::const LOUD
 1714c46fe02c4ad6a37cb95aee282a19 tests/suite/telemetry.rs::const LOUD_FLAG
 199c6e3daf5923b687ec7d08a65a3866 tests/suite/telemetry.rs::loud_starter
+df4f6481c67421b70318ee4a0e047670 tests/suite/working.rs::Working::end
+63a5c005c0de974dcf66bad588e5e60a tests/suite/working.rs::Working::round
+bc494c9fe1e48f61940de0e0820ea92d tests/suite/working.rs::Working::start
+c4e32de1a77a181d66f325d25beb5c36 tests/suite/working.rs::a_child_that_has_ended_shows_the_same_or_nothing_and_no_fault
+902258d1bd4e3fe47ca460451db85a36 tests/suite/working.rs::assert_moves
+a0854aec01ad3078389c305cfe508639 tests/suite/working.rs::const MOST_ROUNDS
+405668a8aea24952148ae496cb4ef565 tests/suite/working.rs::const ONCE
+a236b686d31b2f294b2ecc4e885ca4cb tests/suite/working.rs::const THROUGH_A_CHILD
+2b3c9140306b6643b068fe93cbe6d111 tests/suite/working.rs::const TURNS
+5c03aeac361a04944e492c40ce501839 tests/suite/working.rs::const WORKER
+e7ebb78388bd2764a8451892e09163c6 tests/suite/working.rs::const WORKS
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/working.rs::impl Working
+1fd56d39a93e47259de2f7afd8cbd8dd tests/suite/working.rs::struct Working
+1050b660fe53b46ae745e2fb028eca60 tests/suite/working.rs::the_processor_time_of_a_child_that_waits_for_its_input_stands_still
+83ead6fd6fb5ce5a2f28c275af9219e1 tests/suite/working.rs::the_processor_time_of_a_child_that_works_moves
+b17c3ae1985ebcae5d4ddc539a47a9df tests/suite/working.rs::the_processor_time_of_a_child_whose_own_child_works_moves
+f8d683be6619f2be5b174f44b11c3eaf tests/suite/working.rs::work
+416d810a353340e8ae9b1ccd17897fbd tests/suite/working.rs::work_through_a_child
+e79d53e02210940f4838f4437e2c6a6c tests/suite/working.rs::work_when_asked
+1dfec8824fe1d6c5393eb1e97b83c1ee tests/suite/working.rs::working_child

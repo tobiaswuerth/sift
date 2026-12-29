@@ -5,7 +5,7 @@ use sift_plan::lodgings::Supply;
 use crate::folders::{price, supply};
 use crate::known::{CardsRead, DeviceRead, DevicesRead, DevicesSampled, SampleTaken};
 use crate::machine::{AgentEffect, Machine, Stale};
-use crate::news::end;
+use crate::news::{WorkerEnd, WorkerLost, end};
 
 pub const MOST_DEVICES_READ: usize = 64;
 const DEVICE_GONE: &str = "the device left the machine";
@@ -26,7 +26,7 @@ fn come(machine: &mut Machine, now: Moment, device: &DeviceRead) {
 fn go(machine: &mut Machine, now: Moment, device: DeviceId, out: &mut Vec<AgentEffect>) {
     let there: Vec<_> = machine.workers.keys().filter(|key| key.device == device).copied().collect();
     for worker in there {
-        end(machine, now, worker, DEVICE_GONE, out);
+        end(machine, now, &WorkerLost { worker, how: WorkerEnd::Aside, why: DEVICE_GONE }, out);
     }
     machine.hands.remove(&device);
     machine.reasons.retain(|at, _| at.device != device);

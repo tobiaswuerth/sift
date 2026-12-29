@@ -1,5 +1,6 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use sift_agent::known::DeviceRead;
 use sift_agent::machine::{AgentEffect, AgentEvent};
@@ -84,34 +85,33 @@ fn ranking_lost_once() -> Rig {
     rig.uses(1, 8, &ranking_in("whole"));
     rig.sought(1, &[9]);
     rig.sought(1, &[8]);
-    assert_eq!(lost_beside_a_call(&mut rig, 100), ["whole"]);
+    assert_eq!(lost_beside_a_call(&mut rig, 100), Vec::<String>::new());
     rig
 }
 
-#[test]
-fn a_worker_lost_while_it_loaded_from_the_old_folder_does_not_count_against_the_new_one() {
-    let mut rig = ranking_lost_once();
-    rig.uses(1, 8, &ranking_in("elsewhere"));
-    let again = [101, 102].map(|id| lost_beside_a_call(&mut rig, id));
-    assert_eq!(again, [["elsewhere"], ["elsewhere"]]);
+fn sought_ranking(rig: &mut Rig) -> Vec<String> {
+    let mut effects = rig.sought(1, &[8]);
+    effects.extend(rig.tick());
+    loads(effects).into_iter().filter(|load| load.model == 2).map(|load| load.package).collect()
 }
 
 #[test]
-fn a_worker_lost_once_still_counts_after_the_model_is_named_anew_in_the_same_folder() {
+fn a_pause_after_a_worker_was_lost_does_not_hold_for_another_folder_of_the_model() {
+    let mut rig = ranking_lost_once();
+    let mut named = rig.uses(1, 8, &ranking_in("elsewhere"));
+    named.extend(rig.sought(1, &[8]));
+    let folders: Vec<String> = loads(named).into_iter().map(|load| load.package).collect();
+    assert_eq!(folders, ["elsewhere"]);
+}
+
+#[test]
+fn a_pause_after_a_worker_was_lost_goes_on_though_the_model_is_named_anew_in_the_same_folder() {
     let mut rig = ranking_lost_once();
     rig.uses(1, 8, &ranking_in("whole"));
-    assert_eq!(lost_beside_a_call(&mut rig, 101), Vec::<String>::new());
-}
-
-#[test]
-fn a_worker_lost_once_no_longer_counts_once_the_model_has_landed() {
-    let mut rig = ranking_lost_once();
-    let rowed = worker(ModelKind::Embedding, CARD);
-    rig.news(rowed, loaded(1, &package(1, ModelKind::Embedding)));
-    rig.news(rowed, loaded(2, &ranking_in("whole")));
-    let gone = AgentEvent::Ended { worker: rowed, why: "it crashed".to_owned() };
-    assert_eq!(loads(rig.feed(gone)).len(), 2);
-    assert_eq!(lost_beside_a_call(&mut rig, 101), ["whole"]);
+    assert_eq!(sought_ranking(&mut rig), Vec::<String>::new());
+    rig.pass(Duration::from_secs(10));
+    rig.tick();
+    assert_eq!(sought_ranking(&mut rig), ["whole"]);
 }
 
 fn layout_beside(model: u32, folder: &str) -> EngineAsk {

@@ -8,14 +8,12 @@ use sift_proto::asks::EngineAsk;
 use sift_proto::worker::{ModelKind, VERSION, WorkerNews, WorkerSign};
 
 use crate::rig::{
-    CARD, CPU, GIB, LOAD, Lane, MODEL_BYTES, Rig, Tariff, answer, answered, call, called, card_and_processor, crops,
-    device, embedding_in, end, facts_told, failed, joined_with, load_order, loaded, package, processor_only,
-    quiet_sign, quoted, rows, signed, start, tariff, tell, worker,
+    CARD, CPU, GIB, Lane, MODEL_BYTES, Rig, Tariff, answer, answered, call, called, card_and_processor, crops, device,
+    embedding_in, end, facts_told, failed, joined_with, load_order, loaded, package, processor_only, quiet_sign,
+    quoted, rows, signed, start, tariff, tell, worker,
 };
 
 const HUNG: &str = "the model worker gave no sign for ten seconds and was ended";
-const CALL_OVERDUE: &str =
-    "a call took ten times as long as calls of this model take here, and the model worker was ended";
 const UNABLE: &str = "the model cannot be loaded on any device of this agent";
 
 fn on_card() -> WorkerKey {
@@ -39,7 +37,7 @@ fn loading_on_card() -> Rig {
 
 fn loading_slowly() -> Rig {
     let slow = Tariff(Box::new(|package, device| Ok(quoted(package, device, MODEL_BYTES, Duration::from_secs(4)))));
-    let mut rig = joined_with(card_and_processor(), slow);
+    let mut rig = joined_with(vec![device(CARD, 10 * GIB, 10 * GIB)], slow);
     rig.uses(1, 7, &package(1, ModelKind::Embedding));
     rig.sought(1, &[7]);
     rig
@@ -48,11 +46,6 @@ fn loading_slowly() -> Rig {
 fn tried_on_processor() -> [AgentEffect; 3] {
     let embedding = package(1, ModelKind::Embedding);
     [end(on_card()), start(on_processor()), load_order(on_processor(), 1, &embedding)]
-}
-
-fn tried_at_a_tick() -> Vec<AgentEffect> {
-    let [ended, started, loaded] = tried_on_processor();
-    vec![ended, quiet_sign(1), started, loaded]
 }
 
 #[test]
@@ -201,18 +194,9 @@ fn a_loading_worker_without_a_sign_for_ten_seconds_is_ended_at_the_tick() {
     rig.pass(Duration::from_millis(9_999));
     assert!(!rig.tick().contains(&end(on_card())));
     rig.pass(Duration::from_millis(1));
-    assert_eq!(rig.tick(), tried_at_a_tick());
-}
-
-#[test]
-fn a_load_that_takes_ten_times_what_its_price_list_says_is_ended_though_its_worker_signs() {
-    let mut rig = loading_on_card();
-    rig.pass(Duration::from_millis(10));
-    rig.news(on_card(), WorkerNews::Sign(WorkerSign::default()));
-    assert!(!rig.tick().contains(&end(on_card())));
-    rig.pass(Duration::from_millis(1));
-    rig.news(on_card(), WorkerNews::Sign(WorkerSign::default()));
-    assert_eq!(rig.tick(), tried_at_a_tick());
+    let ended = rig.tick();
+    assert!(ended.starts_with(&[end(on_card()), quiet_sign(1)]), "{ended:?}");
+    assert!(!ended.contains(&start(on_card())), "{ended:?}");
 }
 
 #[test]
@@ -232,7 +216,7 @@ fn a_worker_with_a_call_in_hand_and_no_sign_for_ten_seconds_is_ended() {
     let mut rig = embedding_in(card_and_processor(), CARD);
     rig.ask(1, call(100, 7, Lane::Bulk, rows()));
     rig.pass(Duration::from_secs(10));
-    let told = failed(1, 100, 7, CALL_OVERDUE);
+    let told = failed(1, 100, 7, HUNG);
     let again = [told, end(on_card()), quiet_sign(1), start(on_card()), load_order(on_card(), 1, &embedding)];
     assert_eq!(rig.tick(), again);
 }
@@ -290,45 +274,4 @@ fn a_call_for_a_model_that_every_device_failed_to_load_is_failed_and_not_left_wa
         .filter(|effect| matches!(effect, AgentEffect::Tell { engine: 1, told: AgentTold::Unable { call: 100, .. } }))
         .count();
     assert_eq!(verdicts, 1, "{effects:?}");
-}
-
-fn four_second_calls() -> Rig {
-    let slow = Tariff(Box::new(|package, device| {
-        let mut priced = quoted(package, device, MODEL_BYTES, LOAD);
-        priced.forms.iter_mut().for_each(|form| form.each = 2.0);
-        Ok(priced)
-    }));
-    let embedding = package(1, ModelKind::Embedding);
-    let mut rig = joined_with(card_and_processor(), slow);
-    rig.uses(1, 7, &embedding);
-    rig.sought(1, &[7]);
-    rig.news(on_card(), loaded(1, &embedding));
-    rig.ask(1, call(100, 7, Lane::Bulk, rows()));
-    rig
-}
-
-fn ended_with(reason: &str) -> Vec<AgentEffect> {
-    let embedding = package(1, ModelKind::Embedding);
-    let load = load_order(on_card(), 1, &embedding);
-    vec![failed(1, 100, 7, reason), end(on_card()), quiet_sign(1), start(on_card()), load]
-}
-
-#[test]
-fn a_worker_silent_for_ten_seconds_during_a_call_that_may_take_longer_is_ended_as_hung() {
-    let mut rig = four_second_calls();
-    rig.pass(Duration::from_secs(10));
-    assert_eq!(rig.tick(), ended_with(HUNG));
-}
-
-#[test]
-fn a_call_that_takes_ten_times_its_forecast_ends_its_worker_though_the_worker_signs() {
-    let mut rig = four_second_calls();
-    for _ in 0..7 {
-        rig.pass(Duration::from_secs(5));
-        rig.news(on_card(), WorkerNews::Sign(WorkerSign::default()));
-    }
-    rig.pass(Duration::from_millis(4_999));
-    assert!(!rig.tick().contains(&end(on_card())));
-    rig.pass(Duration::from_millis(1));
-    assert_eq!(rig.tick(), ended_with(CALL_OVERDUE));
 }

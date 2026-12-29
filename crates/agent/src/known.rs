@@ -92,12 +92,11 @@ pub const fn decodes(kind: ModelKind) -> bool {
     matches!(kind, ModelKind::Reading | ModelKind::Describing)
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum LoadTried<'a> {
+pub(crate) enum LoadTried {
     Landed,
-    Refused { size: u32, reason: &'a str },
-    Lost,
-    Crowded { reason: &'a str },
+    Refused { size: u32, reason: String },
+    Crowded { reason: String },
+    Failed { reason: String },
 }
 
 #[derive(Debug)]
@@ -128,13 +127,7 @@ pub(crate) struct DeviceTried {
     pub(crate) quote: DeviceQuote,
     pub(crate) struck: Option<String>,
     pub(crate) crowded: Option<String>,
-    pub(crate) lost: bool,
-}
-
-impl DeviceTried {
-    pub(crate) fn failed(&self) -> Option<&str> {
-        self.struck.as_deref().or(self.crowded.as_deref())
-    }
+    pub(crate) failed: Option<String>,
 }
 
 pub(crate) struct ModelKnown {
@@ -249,30 +242,28 @@ impl Registry {
         let room = known.tried.len() < MOST_DEVICES_KNOWN || known.tried.contains_key(&hosting.device);
         let before = known.tried.remove(&hosting.device);
         let tried = match priced {
-            Ok(list) => DeviceTried {
-                quote: DeviceQuote::Listed(list),
-                struck: None,
-                lost: before.as_ref().is_some_and(|before| before.lost),
-                crowded: before.and_then(|before| before.crowded),
-            },
-            Err(why) => DeviceTried { quote: DeviceQuote::Unpriced(why), struck: None, crowded: None, lost: false },
+            Ok(priced) => {
+                let (crowded, failed) = before.map_or((None, None), |before| (before.crowded, before.failed));
+                DeviceTried { quote: DeviceQuote::Listed(priced), struck: None, crowded, failed }
+            }
+            Err(why) => DeviceTried { quote: DeviceQuote::Unpriced(why), struck: None, crowded: None, failed: None },
         };
         known.tried.extend(room.then_some((hosting.device, tried)));
     }
 
-    pub(crate) fn record(&mut self, hosting: Hosting, tried: LoadTried<'_>) {
+    pub(crate) fn record(&mut self, hosting: Hosting, tried: LoadTried) {
         let known = self.models.get_mut(&hosting.model);
         let Some(there) = known.and_then(|known| known.tried.get_mut(&hosting.device)) else { return };
+        there.failed = None;
         match tried {
             LoadTried::Landed => {
                 there.struck = None;
                 there.crowded = None;
-                there.lost = false;
             }
-            LoadTried::Lost => there.lost = true,
-            LoadTried::Crowded { reason } => there.crowded = Some(reason.to_owned()),
+            LoadTried::Failed { reason } => there.failed = Some(reason),
+            LoadTried::Crowded { reason } => there.crowded = Some(reason),
             LoadTried::Refused { size, reason } => {
-                there.struck = Some(reason.to_owned());
+                there.struck = Some(reason);
                 if let DeviceQuote::Listed(list) = &mut there.quote {
                     list.forms.retain(|form| form.size != size);
                     there.crowded.take_if(|_| list.forms.is_empty());

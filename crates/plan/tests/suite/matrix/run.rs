@@ -2,12 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use sift_core::time::Moment;
-use sift_plan::hosting::{DeviceId, Hosting, ModelGroup, ModelId};
+use sift_plan::hosting::{DeviceId, Hosting, ModelId};
 use sift_plan::prices::{Price, Prices};
 use sift_plan::stay::SearchGaps;
 use sift_testkit::seeded::Seeded;
 
-use crate::world::{Told, Truth, UNREAD, World, came, offer, went};
+use crate::world::{Told, Truth, UNREAD, World, came, group_of, offer, went};
 use crate::{RANKING, TEXT, card, on};
 
 use super::loads::{Guessed, Models, Workload};
@@ -91,7 +91,7 @@ fn hosted(stage: &mut Stage, device: DeviceId, make: &Make) {
     let load = truths.iter().map(|truth| truth.load).max().unwrap_or_default().mul_f64(off);
     let hosting = on(make.model, device);
     stage.grades.insert(hosting, truths.iter().copied().zip(told.iter().map(|price| price.bytes)).collect());
-    let group = ModelGroup(make.model.0);
+    let group = group_of(make.model);
     let prices = Prices { group, searched: make.searched, sizes: told, load, build: Duration::ZERO };
     offer(&mut stage.world, hosting, truths, prices);
 }

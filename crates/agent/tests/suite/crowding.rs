@@ -166,12 +166,14 @@ fn ended(why: &str) -> AgentEvent {
 }
 
 #[test]
-fn a_worker_that_dies_during_a_load_beside_another_model_keeps_the_form_and_one_that_dies_alone_loses_it() {
+fn a_worker_that_dies_during_a_load_beside_another_model_puts_the_place_off_and_strikes_no_form() {
     let mut rig = loading_beside_a_small_one();
-    assert_eq!(rig.feed(ended("it crashed")), [end(reader())]);
-    assert_asked_alone(&mut rig);
-    let why = "card 0 could not load it: it crashed";
+    let why = "card 0 could not load it: it crashed: it is tried there again after 10 s";
     assert_eq!(rig.feed(ended("it crashed")), [end(reader()), unable(100, why), unable(0, why)]);
+    rig.pass(Duration::from_secs(10));
+    rig.tick();
+    let again = [start(reader()), load_order(reader(), 2, &package(2, ModelKind::Reading))];
+    assert_eq!(rig.ask(1, call(101, 8, Lane::Bulk, crops())), again);
 }
 
 fn struck_on_the_card(processor_free: u64) -> Rig {

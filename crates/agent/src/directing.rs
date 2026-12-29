@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::Duration;
 
 use sift_core::time::Moment;
 use sift_plan::hosting::{DeviceId, Hosting};
@@ -8,7 +7,7 @@ use sift_plan::reckoning::Directive;
 use sift_proto::worker::WorkerOrder;
 
 use crate::known::folders_of;
-use crate::machine::{AgentEffect, HostedAt, LoadCompany, MOST_WORKERS, Machine, Stands, WorkerSeat};
+use crate::machine::{AgentEffect, HostedAt, LoadCompany, MOST_WORKERS, Machine, Stands, WorkerSeat, loads};
 
 fn accompany(machine: &mut Machine, device: DeviceId) -> LoadCompany {
     let mut company = LoadCompany::Alone;
@@ -32,10 +31,13 @@ fn load(machine: &mut Machine, now: Moment, at: Hosting, size: u32, out: &mut Ve
     let beside = machine.registry.beside(at).filter(|_| shared.is_none());
     let each =
         machine.registry.model(at.model).and_then(|model| model.form(at.device, size)).map_or(0.0, |form| form.each);
-    let company = accompany(machine, at.device);
+    let queued = machine.workers.get(&worker).is_some_and(loads);
+    let company = if queued { LoadCompany::Beside } else { accompany(machine, at.device) };
     let folders = folders_of(&machine.registry, at.model);
     let seat = machine.workers.entry(worker).or_insert_with(|| WorkerSeat {
         heard: now,
+        used: None,
+        still: 0,
         hosted: BTreeMap::new(),
         steps: BTreeMap::new(),
     });
@@ -51,13 +53,10 @@ fn load(machine: &mut Machine, now: Moment, at: Hosting, size: u32, out: &mut Ve
             facts: None,
             sizes: None,
             each,
-            slowest: each,
             pooled: 0,
             waits: false,
             turned: 0,
             spent: 0,
-            loaded_in: Duration::ZERO,
-            longest_turn: Duration::ZERO,
             served: BTreeSet::new(),
         },
     );

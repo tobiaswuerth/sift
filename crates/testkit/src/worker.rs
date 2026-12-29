@@ -76,7 +76,7 @@ impl WorkerStarter for FakeWorkers {
         let (from, said) = pipe()?;
         let thread = played(self, heard, said);
         locked(&self.threads).push(thread);
-        Ok(WorkerWires { to: Box::new(to), from: Box::new(from), end: Box::new(|_| {}) })
+        Ok(WorkerWires { to: Box::new(to), from: Box::new(from), end: Box::new(|_| {}), worked: Box::new(|| None) })
     }
 }
 

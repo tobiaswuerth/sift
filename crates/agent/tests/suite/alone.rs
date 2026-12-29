@@ -1,18 +1,20 @@
+use std::time::Duration;
+
 use sift_agent::known::WorkerKey;
 use sift_agent::machine::{AgentEffect, AgentEvent};
 use sift_model::priced::FormPriced;
 use sift_model::unfit::Unfit;
 use sift_proto::agent::{AgentTold, HostingStands};
 use sift_proto::asks::{EngineAsk, PackageAt};
-use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder, WorkerSign};
+use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder};
 
 use crate::crowding::{
     NO_ROOM, SMALL, TOTAL, assert_asked_alone, embedder, free, loading_beside_a_small_one, nowhere_and_why,
     out_of_memory, reader, sized, unable,
 };
 use crate::rig::{
-    CARD, CPU, LOAD, Lane, Rig, Tariff, call, called, crops, device, end, facts_told, joined_with, load_order, loaded,
-    order, package, quiet_sign, signed, start, tell, waits, worker,
+    CARD, CPU, Lane, Rig, Tariff, call, called, crops, device, end, facts_told, joined_with, load_order, loaded, order,
+    package, signed, start, tell, waits, worker,
 };
 
 const UNREAD: u64 = u64::MAX >> 1;
@@ -125,25 +127,17 @@ fn of_two_loads_that_ran_at_once_and_failed_neither_is_struck_before_it_was_trie
 }
 
 #[test]
-fn of_two_loads_that_ran_at_once_and_whose_workers_ended_neither_is_struck_before_it_was_tried_alone() {
+fn of_two_loads_that_ran_at_once_and_whose_workers_ended_each_is_tried_again_after_its_pause() {
     let mut rig = both_loading();
     for worker in [reader(), embedder()] {
-        assert_eq!(rig.feed(AgentEvent::Ended { worker, why: "it crashed".to_owned() }), [end(worker)]);
+        let effects = rig.feed(AgentEvent::Ended { worker, why: "it crashed".to_owned() });
+        assert_eq!(effects.first(), Some(&end(worker)));
     }
-    assert_each_tried_alone(&mut rig, "card 0 could not load it: it crashed");
-}
-
-#[test]
-fn of_two_loads_that_ran_at_once_and_took_too_long_neither_is_struck_before_it_was_tried_alone() {
-    let mut rig = both_loading();
-    rig.pass(LOAD * 11);
-    for worker in [reader(), embedder()] {
-        rig.news(worker, WorkerNews::Sign(WorkerSign::default()));
-    }
-    assert_eq!(rig.tick(), [end(embedder()), end(reader()), quiet_sign(1)]);
-    let why = "card 0 could not load it: the load took ten times as long as a load of this model ever took here, and \
-         the model worker was ended";
-    assert_each_tried_alone(&mut rig, why);
+    rig.pass(Duration::from_secs(10));
+    let owed = rig.tick();
+    assert!(owed.contains(&load_order(embedder(), EMBEDDING, &embedding())), "{owed:?}");
+    let asked = rig.ask(1, call(101, 8, Lane::Bulk, crops()));
+    assert!(asked.contains(&load_order(reader(), READING, &reading())), "{asked:?}");
 }
 
 #[test]

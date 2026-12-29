@@ -94,7 +94,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/greeting.rs admit",
         kind: "let Ok else",
-        hash: "1b767253be0b31a9e29be01526b4b9d3",
+        hash: "77a78777fe30c54ed4c1ed6da78c7206",
         reason: "an accept that failed is tried again after SIGN_EVERY: the engine that called says on its side that it could not connect",
     },
     Allowed {
@@ -118,7 +118,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/workers.rs ProgramStarter::start",
         kind: "drop",
-        hash: "45535811e69769509831abefea4589f0",
+        hash: "165663b3dc940a16abdb058ad655da7c",
         reason: "a process that cannot be killed has ended already, and await_end() asks right after whether it did",
     },
     Allowed {
@@ -184,7 +184,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/door.rs end",
         kind: "Err(_)",
-        hash: "5f877f8a35b988e5de4443efa9bcc08d",
+        hash: "7dc7c776c0793f175b82b533ee343686",
         reason: "the agent answers a close with what it held or with a refusal: any other end of the link, an older agent that hangs up without a word among them, leaves that untold, and ended() watches the door file and the lock and says so where the agent stays",
     },
     Allowed {

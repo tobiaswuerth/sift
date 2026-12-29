@@ -4,7 +4,7 @@ use sift_core::num::wide;
 use sift_core::time::{Moment, millis};
 use sift_model::gpu::gigabytes;
 use sift_plan::hosting::{DevicePlace, Hosting, ModelId};
-use sift_plan::planner::{Reason, held_at};
+use sift_plan::planner::{Reason, held_at, load_began, load_turn};
 use sift_plan::situation::Situation;
 use sift_proto::agent::{
     AgentHeld, AgentSign, AgentTold, DeviceFacts, HostingStands, HostingTold, MOST_HOSTINGS_TOLD, MachineState,
@@ -14,9 +14,10 @@ use sift_proto::worker::{CallAt, LoadAt, MOST_SIGNED};
 
 use crate::able::{AND, Verdict, coming, driver_told, judge, processor_told, remarks, why};
 use crate::calls::unanswered;
-use crate::known::{SEATS_AHEAD, decodes};
-use crate::machine::{AgentEffect, HostedAt, Machine, Stands};
+use crate::known::{SEATS_AHEAD, WorkerKey, decodes};
+use crate::machine::{AgentEffect, HostedAt, Machine, Stands, first_in_turn};
 
+const QUEUED: &str = "it waits in the model worker until the load of another model there has ended";
 const FILES_COMING: &str = "its files are being fetched to the agent's machine";
 const CALLS_AHEAD: u32 = 2;
 
@@ -64,6 +65,15 @@ pub(crate) fn facts_told(machine: &Machine, model: ModelId) -> Vec<AgentEffect> 
     machine.users(model).into_iter().map(tell).collect()
 }
 
+fn queued(machine: &Machine, worker: WorkerKey, model: ModelId) -> bool {
+    let at = Hosting { model, device: worker.device };
+    load_turn(&machine.planner, at).is_some() && first_in_turn(machine, worker) != Some(model)
+}
+
+fn begun(machine: &Machine, at: Hosting) -> Option<Moment> {
+    load_turn(&machine.planner, at).filter(|turn| turn.place > 0).and_then(|_| load_began(&machine.planner, at))
+}
+
 fn loading(machine: &Machine, now: Moment, engine: u32) -> Vec<ModelLoading> {
     let Some(seat) = machine.engines.get(&engine) else { return Vec::new() };
     let mut told = Vec::new();
@@ -73,6 +83,8 @@ fn loading(machine: &Machine, now: Moment, engine: u32) -> Vec<ModelLoading> {
             let LoadAt { step, steps, .. } =
                 worker.steps.get(&model.0).copied().unwrap_or(LoadAt { model: model.0, step: 0, steps: 0 });
             let list = machine.registry.model(*model).and_then(|known| known.list(key.device));
+            let at = Hosting { model: *model, device: key.device };
+            let since = if queued(machine, *key, *model) { now } else { begun(machine, at).unwrap_or(since) };
             let left = list.map_or_default(|list| list.load.saturating_sub(now.since(since)));
             told.push(ModelLoading { model: number, step, steps, left_ms: millis(left) });
         }
@@ -102,9 +114,8 @@ fn demanded(situation: &Situation) -> BTreeSet<ModelId> {
     situation.wanted.iter().copied().chain(owed).collect()
 }
 
-pub(crate) fn awaits_room(machine: &Machine, now: Moment) -> bool {
-    let held = |model: &ModelId| !remarks(&judge(machine, *model, now)).is_empty();
-    demanded(&machine.planner.situation(now)).iter().any(held)
+pub(crate) fn awaits_place(machine: &Machine, now: Moment) -> bool {
+    demanded(&machine.planner.situation(now)).iter().any(|model| standing(machine, *model).is_none())
 }
 
 fn ordered_for(reason: &Reason) -> String {
@@ -132,6 +143,7 @@ fn lodged(machine: &Machine, now: Moment) -> Vec<HostingTold> {
                 DevicePlace::Card(_) => driver_told(machine),
                 DevicePlace::Processor => processor_told(machine),
             });
+            said.extend(queued(machine, *key, *model).then(|| QUEUED.to_owned()));
             let stands = match hosted.stands {
                 Stands::Loading { .. } => HostingStands::Loading,
                 Stands::In => HostingStands::In,

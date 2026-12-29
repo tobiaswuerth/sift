@@ -1,6 +1,3 @@
-use std::time::Duration;
-
-use sift_core::num::real;
 use sift_core::time::Moment;
 use sift_plan::backlog::Backlog;
 use sift_plan::hosting::{DeviceId, Hosting, ModelId};
@@ -65,10 +62,6 @@ fn pool(machine: &mut Machine, now: Moment, device: DeviceId, out: &mut Vec<Agen
     }
 }
 
-fn forecast(each: f64, units: u64) -> Duration {
-    Duration::try_from_secs_f64(each * real(units)).unwrap_or(Duration::ZERO)
-}
-
 struct CallSending {
     worker: WorkerKey,
     at: Hosting,
@@ -78,19 +71,17 @@ struct CallSending {
 struct CallHanded {
     agent: u64,
     search: bool,
-    units: u64,
 }
 
 fn begin(machine: &mut Machine, now: Moment, sending: &CallSending, handed: &CallHanded) {
     let CallSending { worker, at, place } = *sending;
-    let CallHanded { agent, search, units } = *handed;
+    let CallHanded { agent, search } = *handed;
     machine.planner.hear(now, Happening::Began { hosting: at });
     if let Some(hosted) = machine.hosted(at).filter(|_| place == HeldAt::Pool) {
         hosted.pooled = hosted.pooled.saturating_add(1);
         return;
     }
-    let late = machine.hosted(at).map_or(now, |hosted| hosted.late(now, forecast(hosted.slowest, units)));
-    machine.hands.insert(at.device, Hand::Call { agent, model: at.model, search, late });
+    machine.hands.insert(at.device, Hand::Call { agent, model: at.model, search, since: now });
     machine.workers.entry(worker).and_modify(|seat| seat.heard = now);
 }
 
@@ -109,7 +100,7 @@ fn send(
         rebacklog(machine, now, at.model);
         return true;
     }
-    let (search, units, mut work) = (call.search, call.units, call.work.clone());
+    let (search, mut work) = (call.search, call.work.clone());
     if let CallWork::Outline { lines, .. } = &mut work {
         *lines = machine.registry.model(at.model).and_then(|known| known.beside).map(|beside| beside.0);
     }
@@ -122,7 +113,7 @@ fn send(
             return false;
         }
     };
-    begin(machine, now, sending, &CallHanded { agent, search, units });
+    begin(machine, now, sending, &CallHanded { agent, search });
     let head = CallHead { id: agent, model: at.model.0, search };
     out.push(AgentEffect::Order { worker, order: WorkerOrder::Call(ModelCall { head, work }) });
     rebacklog(machine, now, at.model);
@@ -161,11 +152,8 @@ fn run(machine: &mut Machine, now: Moment, device: DeviceId, out: &mut Vec<Agent
     let Some(one) = ready.iter().find(|one| one.model == next.model) else { return };
     let at = Hosting { model: one.model, device };
     if one.decoder {
-        let late = machine.hosted(at).map_or(now, |hosted| {
-            hosted.waits = false;
-            hosted.late(now, hosted.longest_turn)
-        });
-        machine.hands.insert(device, Hand::Turn { model: one.model, late });
+        machine.hosted(at).into_iter().for_each(|hosted| hosted.waits = false);
+        machine.hands.insert(device, Hand::Turn { model: one.model, since: now });
         machine.planner.hear(now, Happening::Began { hosting: at });
         machine.workers.entry(one.worker).and_modify(|seat| seat.heard = now);
         let order = WorkerOrder::Turn { model: one.model.0 };

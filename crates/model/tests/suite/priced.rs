@@ -339,12 +339,47 @@ fn the_prepared_form_is_kept_when_there_are_more_engines_than_forms_are_told() -
     Ok(())
 }
 
+const READ_IN_A_MILLISECOND: usize = 268_436;
+
+fn read_for(milliseconds: usize) -> Vec<u8> {
+    vec![0; READ_IN_A_MILLISECOND.saturating_mul(milliseconds)]
+}
+
+const fn guessed(milliseconds: u64) -> Duration {
+    Duration::from_secs(4).saturating_add(Duration::from_millis(milliseconds))
+}
+
 #[test]
-fn a_load_is_also_guessed_the_time_to_read_the_largest_form() -> Tested {
+fn a_load_on_a_card_is_guessed_the_time_to_read_its_longest_plan_and_not_what_the_engine_holds() -> Tested {
+    for (kind, purpose) in ROWED {
+        let shelf = Shelf::new();
+        for (rows, milliseconds) in [(4, 3), (16, 2)] {
+            shelf.built(rows)?;
+            shelf.lay(&format!("engines/{BUILT}/{rows}x4096/engine.plan"), &read_for(milliseconds))?;
+        }
+        let priced = shelf.carded(kind)?;
+        let held: Vec<u64> = priced.forms.iter().map(|form| form.bytes).collect();
+        assert_eq!((held, priced.load), (vec![reckoned(4, purpose), reckoned(16, purpose)], guessed(3)));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_load_on_the_processor_is_guessed_the_time_to_read_the_weights_of_its_graph() -> Tested {
+    let shelf = Shelf::new();
+    shelf.lay(CARD_GRAPH, &read_for(9))?;
+    shelf.lay("graphs.cpu/weights.safetensors", &read_for(100))?;
+    assert_eq!(shelf.bare(ModelKind::Embedding, 8, 4)?.load, guessed(100));
+    Ok(())
+}
+
+#[test]
+fn a_load_of_the_prepared_form_is_guessed_the_time_to_read_the_weights_of_the_cards_graph() -> Tested {
     let shelf = Shelf::new();
     shelf.built(4)?;
-    let bytes = reckoned(4, Purpose::Embedding);
-    let load = shelf.carded(ModelKind::Embedding)?.load;
-    assert_eq!((bytes, load), (1_712_006_912, Duration::from_secs(4 + 6)));
+    shelf.lay(&format!("engines/{BUILT}/4x4096/engine.plan"), &read_for(3))?;
+    shelf.lay(CARD_GRAPH, &read_for(7))?;
+    let loads = [shelf.carded(ModelKind::Embedding)?.load, shelf.readied(ModelKind::Embedding)?.load];
+    assert_eq!(loads, [guessed(3), guessed(7)]);
     Ok(())
 }

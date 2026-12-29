@@ -3,7 +3,7 @@ use std::time::Duration;
 use sift_core::num::real;
 use sift_core::time::Moment;
 use sift_plan::hosting::{Hosting, ModelId};
-use sift_plan::hung::silent;
+use sift_plan::hung::LoadNews;
 use sift_plan::lodgings::Supply;
 use sift_plan::planner::Happening;
 use sift_plan::sizes::CallSizes;
@@ -15,17 +15,13 @@ use crate::asks::rebacklog;
 use crate::calls::{HeldAt, InHandCall, QueuedCall};
 use crate::folders::supply;
 use crate::known::{LoadTried, WorkerKey, folders_of};
-use crate::machine::{AgentEffect, Hand, LoadCompany, Machine, Stale, Stands};
+use crate::machine::{AgentEffect, Hand, LoadCompany, Machine, Stale, Stands, begin_loads, first_in_turn};
 use crate::telling::facts_told;
 
 const WORKER_OTHER_RELEASE: &str = "the model worker is of another release of sift than its agent";
+const HUNG_BESIDE: &str = "the model worker was ended because the load of another model beside it took too long";
 const LOST_BEFORE_FAILED: u32 = 2;
 const SECOND: f64 = 1_000_000.0;
-const HUNG: &str = "the model worker gave no sign for ten seconds and was ended";
-const CALL_OVERDUE: &str =
-    "a call took ten times as long as calls of this model take here, and the model worker was ended";
-const LOAD_OVERDUE: &str =
-    "the load took ten times as long as a load of this model ever took here, and the model worker was ended";
 
 const fn hosting(worker: WorkerKey, model: u32) -> Hosting {
     Hosting { model: ModelId(model), device: worker.device }
@@ -33,11 +29,9 @@ const fn hosting(worker: WorkerKey, model: u32) -> Hosting {
 
 fn settle(machine: &mut Machine, now: Moment, at: Hosting, out: &mut Vec<AgentEffect>) {
     let Some(hosted) = machine.hosted(at) else { return };
-    let Stands::Loading { since } = hosted.stands else { return };
-    if !hosted.beside || hosted.facts.is_none() {
+    if !matches!(hosted.stands, Stands::Loading { .. }) || !hosted.beside || hosted.facts.is_none() {
         return;
     }
-    hosted.loaded_in = now.since(since);
     hosted.stands = Stands::In;
     machine.planner.hear(now, Happening::Loaded { hosting: at });
     out.extend(facts_told(machine, at.model));
@@ -140,15 +134,16 @@ fn lose(machine: &mut Machine, now: Moment, at: Hosting, reason: &str, out: &mut
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum LoadBlame {
-    Worker,
-    Load,
+enum LoadEnd {
+    Failed,
+    Refused,
+    CutOff,
 }
 
 struct LoadLost<'a> {
     at: Hosting,
     reason: &'a str,
-    blame: LoadBlame,
+    end: LoadEnd,
 }
 
 #[derive(Clone, Copy)]
@@ -158,17 +153,20 @@ struct LoadHeld {
 }
 
 fn judge(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, held: LoadHeld) {
-    let LoadLost { at, reason, blame } = *lost;
+    let LoadLost { at, reason, end } = *lost;
     let LoadHeld { size, company } = held;
-    let lost_before = machine.registry.model(at.model).and_then(|known| known.tried.get(&at.device));
-    let lost_before = lost_before.is_some_and(|there| there.lost);
-    let tried = if blame == LoadBlame::Worker && !lost_before {
-        LoadTried::Lost
-    } else if company == LoadCompany::Alone {
-        LoadTried::Refused { size, reason }
-    } else {
-        machine.planner.supply(now, Supply::Crowded { hosting: at, size });
-        LoadTried::Crowded { reason }
+    let reason = reason.to_owned();
+    let tried = match (end, company) {
+        (LoadEnd::CutOff, _) => return,
+        (LoadEnd::Failed, _) => {
+            machine.planner.hear(now, Happening::Load { hosting: at, news: LoadNews::Failed });
+            LoadTried::Failed { reason }
+        }
+        (LoadEnd::Refused, LoadCompany::Alone) => LoadTried::Refused { size, reason },
+        (LoadEnd::Refused, LoadCompany::Beside) => {
+            machine.planner.supply(now, Supply::Crowded { hosting: at, size });
+            LoadTried::Crowded { reason }
+        }
     };
     machine.registry.record(at, tried);
 }
@@ -198,7 +196,6 @@ fn clock(machine: &mut Machine, now: Moment, ran: &Ran, out: &mut Vec<AgentEffec
     let Some(hosted) = machine.hosted(at).filter(|_| units > 0) else { return };
     let each = real(micros) / SECOND / real(units);
     hosted.each = each;
-    hosted.slowest = hosted.slowest.max(each);
     let Some(sizes) = hosted.sizes.as_mut() else { return };
     let before = sizes.asked();
     sizes.take(units, each);
@@ -243,7 +240,6 @@ fn end_turn(machine: &mut Machine, now: Moment, over: &TurnOver, out: &mut Vec<A
     machine.hands.remove(&at.device);
     let Some(hosted) = machine.hosted(at) else { return };
     hosted.waits = waits;
-    hosted.longest_turn = hosted.longest_turn.max(Duration::from_micros(micros));
     hosted.spent = hosted.spent.saturating_add(micros);
     let (done, spent) = (hosted.turned, hosted.spent);
     if done > 0 {
@@ -287,7 +283,10 @@ fn land_refusal(machine: &mut Machine, now: Moment, refused: CallRefused, out: &
 fn hear_aside(machine: &mut Machine, now: Moment, worker: WorkerKey, news: WorkerNews, out: &mut Vec<AgentEffect>) {
     let Some(seat) = machine.workers.get_mut(&worker) else { return };
     match news {
-        WorkerNews::Sign(sign) => seat.steps = sign.loading.into_iter().map(|step| (step.model, step)).collect(),
+        WorkerNews::Sign(sign) => {
+            seat.steps = sign.loading.iter().map(|step| (step.model, *step)).collect();
+            begin_loads(machine, now, worker.device, &sign.loading);
+        }
         WorkerNews::More { model, .. } => {
             out.push(AgentEffect::Order { worker, order: WorkerOrder::Grant { model, bytes: 0 } });
         }
@@ -297,7 +296,9 @@ fn hear_aside(machine: &mut Machine, now: Moment, worker: WorkerKey, news: Worke
         WorkerNews::Turned { model, micros, waits } => {
             end_turn(machine, now, &TurnOver { at: hosting(worker, model), micros, waits }, out);
         }
-        WorkerNews::Greeted { version } if version != VERSION => end(machine, now, worker, WORKER_OTHER_RELEASE, out),
+        WorkerNews::Greeted { version } if version != VERSION => {
+            end(machine, now, &WorkerLost { worker, how: WorkerEnd::Failed, why: WORKER_OTHER_RELEASE }, out);
+        }
         WorkerNews::Greeted { .. }
         | WorkerNews::Loaded { .. }
         | WorkerNews::Unloaded { .. }
@@ -324,11 +325,13 @@ pub(crate) fn hear(
             supply(machine, now, at);
         }
         WorkerNews::Answer(answer) => land_answer(machine, now, answer, out),
-        WorkerNews::Failed { call: 0, model: 0, reason } => end(machine, now, worker, &reason, out),
+        WorkerNews::Failed { call: 0, model: 0, reason } => {
+            end(machine, now, &WorkerLost { worker, how: WorkerEnd::Failed, why: &reason }, out);
+        }
         WorkerNews::Failed { model, reason, .. } => {
             let owner = owning(machine, worker, ModelId(model));
             let at = Hosting { model: owner, device: worker.device };
-            unload(machine, now, &LoadLost { at, reason: &reason, blame: LoadBlame::Load }, out);
+            unload(machine, now, &LoadLost { at, reason: &reason, end: LoadEnd::Refused }, out);
         }
         WorkerNews::Refused { call, reason } => land_refusal(machine, now, CallRefused { call, reason }, out),
         aside @ (WorkerNews::Greeted { .. }
@@ -345,50 +348,36 @@ fn owning(machine: &Machine, worker: WorkerKey, model: ModelId) -> ModelId {
     seat.hosted.keys().find(beside).copied().unwrap_or(model)
 }
 
-pub(crate) fn end(machine: &mut Machine, now: Moment, worker: WorkerKey, why: &str, out: &mut Vec<AgentEffect>) {
-    let Some(seat) = machine.workers.get(&worker) else { return };
-    let hosted: Vec<Hosting> =
-        seat.hosted.keys().map(|model| Hosting { model: *model, device: worker.device }).collect();
-    let in_hand = machine.hands.get(&worker.device).is_some_and(|hand| seat.hosted.contains_key(&hand.model()));
-    let at_work = in_hand || seat.hosted.values().any(|held| held.pooled > 0);
-    let loads = seat.hosted.values().filter(|held| matches!(held.stands, Stands::Loading { .. })).count();
-    let blame = if loads == 1 && !at_work { LoadBlame::Load } else { LoadBlame::Worker };
-    for at in hosted {
-        unload(machine, now, &LoadLost { at, reason: why, blame }, out);
-    }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WorkerEnd {
+    Failed,
+    TooLong { load: ModelId },
+    Aside,
 }
 
-fn end_overdue(machine: &mut Machine, now: Moment, loading: Hosting, out: &mut Vec<AgentEffect>) {
-    let Some(worker) = machine.key(loading) else { return };
-    let beside: Vec<ModelId> =
-        machine.workers.get(&worker).map_or_default(|seat| seat.hosted.keys().copied().collect());
-    for model in beside.into_iter().filter(|model| *model != loading.model) {
-        let at = Hosting { model, device: worker.device };
-        unload(machine, now, &LoadLost { at, reason: LOAD_OVERDUE, blame: LoadBlame::Worker }, out);
-    }
-    unload(machine, now, &LoadLost { at: loading, reason: LOAD_OVERDUE, blame: LoadBlame::Load }, out);
-    end(machine, now, worker, LOAD_OVERDUE, out);
+pub(crate) struct WorkerLost<'a> {
+    pub(crate) worker: WorkerKey,
+    pub(crate) how: WorkerEnd,
+    pub(crate) why: &'a str,
 }
 
-pub(crate) fn watch(machine: &mut Machine, now: Moment, out: &mut Vec<AgentEffect>) {
-    let at_work = |key: &WorkerKey, seat: &crate::machine::WorkerSeat| {
-        let loading = seat.hosted.values().any(|hosted| matches!(hosted.stands, Stands::Loading { .. }));
-        let model = machine.hands.get(&key.device).map(Hand::model);
-        loading || model.is_some_and(|model| seat.hosted.contains_key(&model))
+fn how_ended<'a>(machine: &Machine, lost: &WorkerLost<'a>, own: ModelId) -> LoadLost<'a> {
+    let WorkerLost { worker, how, why } = *lost;
+    let beside = matches!(how, WorkerEnd::TooLong { load } if load != own);
+    let judged = match how {
+        WorkerEnd::Failed => first_in_turn(machine, worker) == Some(own),
+        WorkerEnd::TooLong { .. } => !beside,
+        WorkerEnd::Aside => false,
     };
-    let slow = machine.planner.overdue(now);
-    let late = machine.hands.iter().filter(|(_, hand)| hand.late() <= now);
-    let late = late.filter_map(|(device, hand)| machine.key(Hosting { model: hand.model(), device: *device }));
-    let late: Vec<WorkerKey> = late.collect();
-    let silenced = machine.workers.iter().filter(|(key, seat)| at_work(key, seat) && silent(seat.heard, now));
-    let hung: Vec<WorkerKey> = silenced.map(|(key, _)| *key).collect();
-    for loading in slow {
-        end_overdue(machine, now, loading, out);
-    }
-    for worker in late {
-        end(machine, now, worker, CALL_OVERDUE, out);
-    }
-    for worker in hung {
-        end(machine, now, worker, HUNG, out);
+    let at = Hosting { model: own, device: worker.device };
+    let end = if judged { LoadEnd::Failed } else { LoadEnd::CutOff };
+    LoadLost { at, reason: if beside { HUNG_BESIDE } else { why }, end }
+}
+
+pub(crate) fn end(machine: &mut Machine, now: Moment, lost: &WorkerLost<'_>, out: &mut Vec<AgentEffect>) {
+    let Some(seat) = machine.workers.get(&lost.worker) else { return };
+    let ends: Vec<LoadLost<'_>> = seat.hosted.keys().map(|model| how_ended(machine, lost, *model)).collect();
+    for one in ends {
+        unload(machine, now, &one, out);
     }
 }

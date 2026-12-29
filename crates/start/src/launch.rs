@@ -75,6 +75,10 @@ const SHELL: &str = "/bin/sh";
 const ULIMIT: &str = "ulimit -v";
 #[cfg(not(windows))]
 const EXECUTABLE: u32 = 0o111;
+#[cfg(not(windows))]
+const TIMES_AFTER_THE_NAME: usize = 11;
+#[cfg(not(windows))]
+const TIMES_TOLD: usize = 4;
 
 #[cfg(not(windows))]
 fn rounded_kibibytes(cap: u64) -> Option<u64> {
@@ -137,23 +141,14 @@ pub fn leave(code: u8) -> io::Result<()> {
 }
 
 #[cfg(windows)]
-const QUOTE: u16 = 0x22;
-#[cfg(windows)]
-const BACKSLASH: u16 = 0x5c;
-#[cfg(windows)]
-const SPACE: u16 = 0x20;
-#[cfg(windows)]
-const END: u16 = 0;
-#[cfg(windows)]
-const ZERO_INSIDE: &str = "nul byte found in provided data";
-#[cfg(windows)]
-use std::os::windows::io::AsRawHandle;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 #[cfg(windows)]
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
 #[cfg(windows)]
 use windows_sys::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_JOB_MEMORY, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-    JobObjectExtendedLimitInformation, SetInformationJobObject,
+    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_JOB_MEMORY, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicAccountingInformation, JobObjectExtendedLimitInformation,
+    QueryInformationJobObject, SetInformationJobObject,
 };
 #[cfg(windows)]
 use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
@@ -164,28 +159,10 @@ use windows_sys::Win32::System::Threading::{
 };
 
 #[cfg(windows)]
+use crate::line::Launch;
+
+#[cfg(windows)]
 const APART: u32 = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
-
-#[cfg(windows)]
-struct Launch {
-    path: Vec<u16>,
-    line: Vec<u16>,
-    folder: Vec<u16>,
-}
-
-#[cfg(windows)]
-impl Launch {
-    fn new(program: &Path, arguments: &[OsString]) -> io::Result<Self> {
-        let path = wide(program.as_os_str())?;
-        let mut line = quoted(&path);
-        for argument in arguments {
-            line.push(SPACE);
-            line.extend(quoted(&wide(argument)?));
-        }
-        let directory = ended(wide(folder(program).as_os_str())?);
-        Ok(Self { path: ended(path), line: ended(line), folder: directory })
-    }
-}
 
 #[cfg(windows)]
 struct Capped {
@@ -276,7 +253,7 @@ pub fn spawn(program: &Path, arguments: &[OsString], cap: Option<u64>) -> Result
 
 #[cfg(windows)]
 fn launch(program: &Path, arguments: &[OsString]) -> io::Result<()> {
-    native(&Planned::Detached(Launch::new(program, arguments)?))
+    native(&Planned::Detached(Launch::new(program, folder(program), arguments)?))
 }
 
 #[cfg(windows)]
@@ -344,28 +321,61 @@ fn native(planned: &Planned) -> io::Result<()> {
     }
 }
 
-#[cfg(windows)]
-fn wide(text: &std::ffi::OsStr) -> io::Result<Vec<u16>> {
-    use std::os::windows::ffi::OsStrExt;
-    let units: Vec<u16> = text.encode_wide().collect();
-    if units.contains(&END) { Err(io::Error::new(io::ErrorKind::InvalidInput, ZERO_INSIDE)) } else { Ok(units) }
+#[derive(Debug)]
+pub struct Watched {
+    #[cfg(windows)]
+    job: OwnedHandle,
+    #[cfg(not(windows))]
+    process: u32,
 }
 
 #[cfg(windows)]
-fn ended(mut units: Vec<u16>) -> Vec<u16> {
-    units.push(END);
-    units
+#[expect(
+    unsafe_code,
+    reason = "the standard library cannot put a process into a job; the job is made here and owned at once, and the \
+              process is the child's, which outlives the call"
+)]
+#[must_use]
+pub fn watched(child: &Child) -> Option<Watched> {
+    unsafe {
+        let made = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        let job = (!made.is_null()).then(|| OwnedHandle::from_raw_handle(made))?;
+        let assigned = AssignProcessToJobObject(job.as_raw_handle(), child.as_raw_handle());
+        (assigned != 0).then_some(Watched { job })
+    }
 }
 
 #[cfg(windows)]
-fn escaped(piece: &[u16]) -> Vec<u16> {
-    let trailing = piece.iter().rev().take_while(|unit| **unit == BACKSLASH).count();
-    piece.iter().copied().chain(std::iter::repeat_n(BACKSLASH, trailing)).collect()
+impl Watched {
+    #[expect(
+        unsafe_code,
+        reason = "the standard library cannot read what the processes of a job have used; the one pointer points to a \
+                  value that outlives the call and whose size is said"
+    )]
+    #[must_use]
+    pub fn worked(&self) -> Option<u64> {
+        let mut told = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+        let size = u32::try_from(size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>()).unwrap_or(u32::MAX);
+        let (job, kind) = (self.job.as_raw_handle(), JobObjectBasicAccountingInformation);
+        let read = unsafe { QueryInformationJobObject(job, kind, (&raw mut told).cast(), size, std::ptr::null_mut()) };
+        let used = told.TotalUserTime.saturating_add(told.TotalKernelTime).cast_unsigned();
+        (read != 0).then_some(used)
+    }
 }
 
-#[cfg(windows)]
-fn quoted(argument: &[u16]) -> Vec<u16> {
-    let pieces: Vec<_> = argument.split(|unit| *unit == QUOTE).map(escaped).collect();
-    let body = pieces.join([BACKSLASH, QUOTE].as_slice());
-    [[QUOTE].as_slice(), body.as_slice(), [QUOTE].as_slice()].concat()
+#[cfg(not(windows))]
+#[must_use]
+pub fn watched(child: &Child) -> Option<Watched> {
+    Some(Watched { process: child.id() })
+}
+
+#[cfg(not(windows))]
+impl Watched {
+    #[must_use]
+    pub fn worked(&self) -> Option<u64> {
+        let told = std::fs::read_to_string(format!("/proc/{}/stat", self.process)).ok()?;
+        let (_, after_the_name) = told.rsplit_once(')')?;
+        let used = after_the_name.split_whitespace().skip(TIMES_AFTER_THE_NAME).take(TIMES_TOLD);
+        used.map(|ticks| ticks.parse::<u64>().ok()).try_fold(0, |sum: u64, ticks| Some(sum.saturating_add(ticks?)))
+    }
 }

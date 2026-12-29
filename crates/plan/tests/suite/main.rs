@@ -1,9 +1,12 @@
 mod bounds;
 mod errors;
 mod feeding;
+mod hanging;
 mod limits;
 mod lasting;
 mod marks;
+mod pausing;
+mod heavy;
 mod matrix;
 mod plans;
 mod properties;
@@ -61,6 +64,7 @@ impl Sketch {
             wanted: BTreeSet::new(),
             pressing: BTreeSet::new(),
             untried: BTreeSet::new(),
+            outrun: BTreeSet::new(),
             calls: BTreeMap::new(),
         };
         Self { situation }

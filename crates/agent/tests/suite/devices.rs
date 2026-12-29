@@ -17,7 +17,7 @@ use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
 use sift_testkit::tiny::tokenizer;
 
-use crate::rig::package;
+use crate::rig::{CARD, CPU, Tariff, card_and_processor, joined_with, package, start, worker};
 
 fn listed(number: u32, name: &str, total: u64, free: u64) -> DeviceRead {
     let (total, free) = (total << 20, free << 20);
@@ -144,6 +144,29 @@ fn a_rowed_package_is_priced_by_its_recipe_on_a_card_and_on_the_processor() -> R
     assert_eq!(forms_of(pricer.priced(&at, &card)), Some(vec![ModelForm::Prepared]));
     let processor = processor(1_000, 1_000);
     assert_eq!(forms_of(pricer.priced(&at, &processor)), Some(vec![ModelForm::Graph { threads: 2 }]));
+    Ok(())
+}
+
+#[test]
+fn a_search_from_idle_loads_the_model_on_the_free_card_whose_engine_is_read_sooner_than_the_processors_graph()
+-> Result<(), Failure> {
+    let files = memory();
+    let named = package(1, ModelKind::Embedding);
+    let at = PackageAt { folder: named.hash.to_string(), ..named };
+    let folder = PathBuf::from(&at.folder);
+    files.write(&folder.join("package.json"), RECIPE.as_bytes())?;
+    files.write(&folder.join("tokenizer.json"), tokenizer().as_bytes())?;
+    files.write(&folder.join("graphs.cpu").join("weights.safetensors"), &vec![0; 2 << 20])?;
+    let engine = folder.join("engines").join("card-0-1.0").join("4x512");
+    files.write(&engine.join("engine.json"), b"{\"rows\":4,\"tokens\":512}")?;
+    files.write(&engine.join("engine.plan"), &vec![0; 1 << 20])?;
+    let pricer = pricer(files);
+    let real = Tariff(Box::new(move |package, device| pricer.priced(package, device)));
+    let mut rig = joined_with(card_and_processor(), real);
+    rig.uses(1, 7, &at);
+    let ordered = rig.sought(1, &[7]);
+    let started = [CARD, CPU].map(|place| ordered.contains(&start(worker(ModelKind::Embedding, place))));
+    assert_eq!(started, [true, false], "{ordered:?}");
     Ok(())
 }
 

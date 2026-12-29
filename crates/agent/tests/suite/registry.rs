@@ -6,7 +6,7 @@ use sift_model::unfit::Unfit;
 use sift_proto::agent::{AgentTold, HostingStands};
 use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::calls::CallWork;
-use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder, WorkerSign};
+use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder};
 
 use crate::rig::{
     CARD, CPU, Lane, Rig, Tariff, answer, call, called, card_and_processor, crops, device, embedding_in, end,
@@ -20,8 +20,6 @@ const NO_PACKAGE: &str = "the agent holds no files of that model, and it is none
      `sift agent --end` and start it again";
 const BOTH_REFUSED: &str =
     "card 0 could not load it: out of memory; the processor could not load it: the file is damaged";
-const CALL_OVERDUE: &str =
-    "a call took ten times as long as calls of this model take here, and the model worker was ended";
 
 fn rowed() -> WorkerKey {
     worker(ModelKind::Embedding, CARD)
@@ -294,40 +292,13 @@ fn gone(rig: &mut Rig) -> Vec<AgentEffect> {
 }
 
 #[test]
-fn a_load_lost_with_its_worker_while_a_call_was_in_hand_is_tried_again_and_after_the_second_time_only_alone() {
-    let ranking = package(2, ModelKind::Ranking);
+fn a_load_lost_with_its_worker_goes_to_the_processor_and_the_model_that_lay_beside_it_back_to_the_card() {
+    let (text, ranking) = (package(1, ModelKind::Embedding), package(2, ModelKind::Ranking));
     let mut rig = loading_beside_a_call();
-    assert!(gone(&mut rig).contains(&load_order(rowed(), 2, &ranking)));
-    let text = package(1, ModelKind::Embedding);
-    rig.news(rowed(), loaded(1, &text));
-    rig.ask(1, call(101, 7, Lane::Bulk, rows()));
     let effects = gone(&mut rig);
+    assert!(effects.contains(&load_order(rowed(), 1, &text)), "{effects:?}");
     assert!(!effects.contains(&load_order(rowed(), 2, &ranking)), "{effects:?}");
     assert!(effects.contains(&load_order(worker(ModelKind::Embedding, CPU), 2, &ranking)), "{effects:?}");
-}
-
-#[test]
-fn a_turn_that_takes_ten_times_the_longest_one_ends_its_worker_though_the_worker_signs() {
-    let reading = package(1, ModelKind::Reading);
-    let at = worker(ModelKind::Reading, CARD);
-    let mut rig = joined_with(card_and_processor(), tariff());
-    rig.uses(1, 7, &reading);
-    rig.sought(1, &[7]);
-    rig.news(at, loaded(1, &reading));
-    rig.ask(1, call(100, 7, Lane::Bulk, crops()));
-    rig.news(at, WorkerNews::Waits { model: 1 });
-    rig.news(at, WorkerNews::Turned { model: 1, micros: 2_000_000, waits: true });
-    for _ in 0..3 {
-        rig.pass(Duration::from_secs(6));
-        rig.news(at, WorkerNews::Sign(WorkerSign::default()));
-    }
-    rig.pass(Duration::from_millis(1_999));
-    assert!(!rig.tick().contains(&end(at)));
-    rig.pass(Duration::from_millis(1));
-    let effects = rig.tick();
-    assert!(effects.contains(&end(at)), "{effects:?}");
-    let reason = |effect: &AgentEffect| matches!(effect, AgentEffect::Tell { told: AgentTold::Failed { reason, .. }, .. } if reason == CALL_OVERDUE);
-    assert_eq!(effects.iter().filter(|effect| reason(effect)).count(), 1, "{effects:?}");
 }
 
 #[test]

@@ -6,10 +6,13 @@ use sift_core::time::Moment;
 use crate::backlog::Backlog;
 use crate::demand::{SoughtModels, Stay, WorkDemand};
 use crate::hosting::{DeviceId, Hosting, MOST_HOSTED, ModelId};
+use crate::hung::{Failing, LoadNews, LoadTurn};
 use crate::ledger::FormRoom;
-use crate::lodgings::{Carry, FormWanted, Lodgings, QuartersAt, Supply, held_on, offer, room_on, strained_on};
+use crate::lodgings::{
+    Carry, FormWanted, Lodgings, QuartersAt, Supply, held_on, offer, pauses_over, room_on, strained_on,
+};
 use crate::measure::Measure;
-use crate::prices::{Lodged, Quarters};
+use crate::prices::{Lodged, Quarters, failing_of, put_off, rate, turn_of};
 use crate::reckoning::{Directive, due};
 use crate::shifts::replanned;
 use crate::situation::{Situation, Standings};
@@ -21,6 +24,7 @@ pub enum Happening {
     Waits { model: ModelId, backlog: Backlog },
     Sought { model: ModelId, stay: Duration },
     Unsought { model: ModelId },
+    Load { hosting: Hosting, news: LoadNews },
     Loaded { hosting: Hosting },
     Unloaded { hosting: Hosting },
     Began { hosting: Hosting },
@@ -87,9 +91,58 @@ pub fn form_room(planner: &Planner, form: FormAt, now: Moment) -> FormRoom {
     room_on(&planner.lodgings, &FormWanted { hosting, size, now, horizon: planner.horizon })
 }
 
+fn quarters(planner: &Planner, hosting: Hosting) -> Option<&Quarters> {
+    planner.lodgings.quarters().find(|lodging| lodging.hosting == hosting).map(|lodging| lodging.quarters)
+}
+
+#[must_use]
+pub fn load_turn(planner: &Planner, hosting: Hosting) -> Option<LoadTurn> {
+    quarters(planner, hosting).and_then(turn_of)
+}
+
+#[must_use]
+pub fn load_began(planner: &Planner, hosting: Hosting) -> Option<Moment> {
+    match quarters(planner, hosting)?.lodged() {
+        Lodged::Loading { began, .. } => began,
+        Lodged::Out | Lodged::In { .. } | Lodged::Leaving { .. } => None,
+    }
+}
+
+#[must_use]
+pub fn failing(planner: &Planner, hosting: Hosting) -> Option<Failing> {
+    quarters(planner, hosting).and_then(failing_of)
+}
+
+fn outrun(lodgings: &Lodgings) -> BTreeSet<Hosting> {
+    let on_processor = |card: Hosting| {
+        let there = lodgings.quarters().find(|one| one.hosting.model == card.model && !one.hosting.on_card());
+        there.and_then(|one| rate(one.quarters))
+    };
+    let slower = |card: &QuartersAt<'_>| {
+        rate(card.quarters).zip(on_processor(card.hosting)).is_some_and(|(card, processor)| processor < card)
+    };
+    let cards = lodgings.quarters().filter(|one| one.hosting.on_card());
+    cards.filter(slower).map(|one| one.hosting).collect()
+}
+
 fn margin(error: &Measure) -> f64 {
     let seen = error.whole();
     seen.mean().filter(|_| seen.count() > 1).map_or(FIRST_MARGIN, |mean| mean.abs() + seen.spread())
+}
+
+fn learn(error: &mut Measure, off: Option<f64>) {
+    if let Some(ratio) = off {
+        error.take(ratio - 1.0);
+    }
+}
+
+fn reasoned(situation: &Situation, directives: Vec<Directive>) -> Vec<Reasoned> {
+    let reason = |directive: &Directive| match directive {
+        Directive::Load { hosting, .. } if situation.pressing.contains(&hosting.model) => Reason::Search,
+        Directive::Load { .. } => Reason::Work,
+        Directive::Unload { .. } => Reason::Room,
+    };
+    directives.into_iter().map(|directive| Reasoned { reason: reason(&directive), directive }).collect()
 }
 
 impl Planner {
@@ -119,6 +172,7 @@ impl Planner {
                 self.demand.forget(hosting);
                 return self.lodgings.vacate(hosting, now);
             }
+            Happening::Load { hosting, news } => return self.lodgings.hear_load(hosting, now, news),
             Happening::Loaded { hosting } => {
                 self.sought.stand(hosting.model, now);
                 self.lodgings.settle(hosting, now)
@@ -130,9 +184,7 @@ impl Planner {
                 self.lodgings.clock(hosting, units, took)
             }
         };
-        if let Some(ratio) = off {
-            self.error.take(ratio - 1.0);
-        }
+        learn(&mut self.error, off);
     }
 
     #[must_use]
@@ -141,10 +193,11 @@ impl Planner {
         pressing.extend(self.demand.called());
         let untried = self.lodgings.quarters().filter(|lodging| lodging.quarters.untried(now));
         let footings = |lodging: QuartersAt<'_>| (lodging.hosting, lodging.quarters.footings(now));
+        let open = self.lodgings.quarters().filter(|lodging| !put_off(lodging.quarters));
         Situation {
             now,
             budgets: self.lodgings.ledgers().budgets(now, self.horizon),
-            footings: self.lodgings.quarters().map(footings).collect(),
+            footings: open.map(footings).collect(),
             loaded: self.lodgings.staying(),
             engaged: self.demand.engaged(),
             backlogs: self.demand.backlogs(),
@@ -152,13 +205,8 @@ impl Planner {
             wanted: self.sought.models(now),
             pressing,
             untried: untried.map(|lodging| lodging.hosting).collect(),
+            outrun: outrun(&self.lodgings),
         }
-    }
-
-    #[must_use]
-    pub fn overdue(&self, now: Moment) -> Vec<Hosting> {
-        let late = self.lodgings.quarters().filter(|lodging| lodging.quarters.overdue(now));
-        late.map(|lodging| lodging.hosting).collect()
     }
 
     #[must_use]
@@ -171,7 +219,8 @@ impl Planner {
     }
 
     pub fn lapse(&mut self, now: Moment) -> bool {
-        self.sought.lapse(now)
+        let paused = pauses_over(&mut self.lodgings, now);
+        self.sought.lapse(now) || paused
     }
 
     fn relief(&self, situation: &Situation) -> Vec<Reasoned> {
@@ -200,16 +249,7 @@ impl Planner {
         let planned = replanned(&situation, &self.standings, margin(&self.error));
         self.horizon = Duration::try_from_secs_f64(planned.reckoned.end).unwrap_or(Duration::MAX);
         self.standings = planned.standings;
-        let reasoned = |directive: Directive| {
-            let sought = situation.pressing.contains(&directive.hosting().model);
-            let reason = match directive {
-                Directive::Load { .. } if sought => Reason::Search,
-                Directive::Load { .. } => Reason::Work,
-                Directive::Unload { .. } => Reason::Room,
-            };
-            Reasoned { directive, reason }
-        };
-        let asked: Vec<Reasoned> = due(&situation, &self.standings).into_iter().map(reasoned).collect();
+        let asked = reasoned(&situation, due(&situation, &self.standings));
         self.draining.clear();
         let mut told = self.carried(asked, &situation, now);
         let relief = self.relief(&situation);

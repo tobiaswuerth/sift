@@ -4,7 +4,17 @@ use sift_proto::worker::WorkerOrder;
 
 use crate::folders::Brought;
 use crate::machine::{AgentEffect, AgentEvent, Machine, Stale};
-use crate::{asks, directing, dispatch, folders, news, reading, telling};
+use crate::news::{WorkerEnd, WorkerLost};
+use crate::watching::WorkerSampled;
+use crate::{asks, directing, dispatch, folders, news, reading, telling, watching};
+
+fn look(machine: &mut Machine, now: Moment, process: &AgentEvent, out: &mut Vec<AgentEffect>) {
+    if let AgentEvent::Worked { worker, used } = *process {
+        return watching::sample(machine, now, WorkerSampled { worker, used }, out);
+    }
+    let AgentEvent::ProcessEnded { worker } = process else { return };
+    machine.planner.supply(now, Supply::Moved { device: worker.device });
+}
 
 fn hear(machine: &mut Machine, now: Moment, event: AgentEvent, out: &mut Vec<AgentEffect>) {
     match event {
@@ -12,8 +22,10 @@ fn hear(machine: &mut Machine, now: Moment, event: AgentEvent, out: &mut Vec<Age
         AgentEvent::Asked { engine, ask } => asks::ask(machine, now, engine, ask, out),
         AgentEvent::Left { engine } => asks::leave(machine, now, engine),
         AgentEvent::News { worker, news } => news::hear(machine, now, worker, news, out),
-        AgentEvent::Ended { worker, why } => news::end(machine, now, worker, &why, out),
-        AgentEvent::ProcessEnded { worker } => machine.planner.supply(now, Supply::Moved { device: worker.device }),
+        AgentEvent::Ended { worker, why } => {
+            news::end(machine, now, &WorkerLost { worker, how: WorkerEnd::Failed, why: &why }, out);
+        }
+        process @ (AgentEvent::ProcessEnded { .. } | AgentEvent::Worked { .. }) => look(machine, now, &process, out),
         AgentEvent::Read(sampled) => reading::read(machine, now, sampled, out),
         AgentEvent::Fetching { package, folder } => folders::await_files(machine, package, folder),
         AgentEvent::Fetched { package, failed } => {
@@ -44,9 +56,9 @@ const fn unloads(effect: &AgentEffect) -> bool {
 }
 
 fn tick(machine: &mut Machine, now: Moment, out: &mut Vec<AgentEffect>) {
-    news::watch(machine, now, out);
+    watching::watch(machine, now, out);
     telling::sign(machine, now, out);
-    if machine.planner.lapse(now) || machine.owing() || telling::awaits_room(machine, now) {
+    if machine.planner.lapse(now) || machine.owing() || telling::awaits_place(machine, now) {
         machine.mark(Stale::Soon);
     }
 }

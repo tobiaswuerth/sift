@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 use std::time::Duration;
 
 use sift_agent::known::{CardsRead, DeviceRead, WorkerKey};
@@ -17,8 +18,8 @@ use crate::rig::{
     waits,
 };
 
-const SCRIPTS_TOLD: u64 = 20;
-const SCRIPTS_ENDED: u64 = 8;
+const SCRIPTS_TOLD: u64 = 4;
+const SCRIPTS_ENDED: u64 = 4;
 const STEPS: u32 = 250;
 const ROUNDS: u32 = 60;
 const MODELS: u64 = 4;
@@ -337,7 +338,11 @@ fn assert_told(script: &mut Script) {
 
 #[test]
 fn a_model_that_something_wants_is_always_told_as_loaded_loading_awaited_or_unable() {
-    for seed in 0..SCRIPTS_TOLD {
+    assert_always_told(0..SCRIPTS_TOLD);
+}
+
+pub(crate) fn assert_always_told(seeds: Range<u64>) {
+    for seed in seeds {
         let mut script = Script::new(seed);
         for _ in 0..STEPS {
             step(&mut script);

@@ -3,8 +3,10 @@ use std::time::Duration;
 use sift_core::time::Moment;
 
 pub const WORKER_SILENT: Duration = Duration::from_secs(10);
-pub const OPAQUE_TIMES: u32 = 10;
 pub const PIECE_RUNS: u32 = 3;
+pub const PAUSE_AT_FIRST: Duration = Duration::from_secs(10);
+pub const LONGEST_PAUSE: Duration = Duration::from_mins(5);
+const PAUSE_GROWS: u32 = 2;
 
 #[must_use]
 pub fn silent(heard: Moment, now: Moment) -> bool {
@@ -35,11 +37,31 @@ impl OpaqueStep {
     pub fn usual(&self) -> Duration {
         self.longest.unwrap_or(self.guess)
     }
+}
 
-    #[must_use]
-    pub fn overdue(&self, began: Moment, now: Moment) -> bool {
-        now.since(began) > self.usual().saturating_mul(OPAQUE_TIMES)
-    }
+#[must_use]
+pub fn pause(failures: u32) -> Duration {
+    let doubled = PAUSE_GROWS.saturating_pow(failures.saturating_sub(1));
+    PAUSE_AT_FIRST.saturating_mul(doubled).min(LONGEST_PAUSE)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Failing {
+    pub times: u32,
+    pub until: Option<Moment>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoadNews {
+    Began,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct LoadTurn {
+    pub unbegun: bool,
+    pub since: Moment,
+    pub place: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -12,6 +12,7 @@ use sift_plan::planner::{Happening, Planner, Reason};
 use sift_plan::prices::{Price, Prices};
 use sift_testkit::seeded::Seeded;
 
+use crate::{RANKING, TEXT};
 use queue::{Call, Queue};
 pub(crate) use steps::{free, holding, truth};
 
@@ -68,6 +69,7 @@ impl Default for Pace {
 pub(crate) struct Told {
     pub(crate) loads: Vec<Hosting>,
     pub(crate) unloads: Vec<(Hosting, Reason)>,
+    pub(crate) failed: Vec<(Moment, Hosting)>,
     pub(crate) calls: Vec<(Hosting, bool)>,
     pub(crate) faults: Vec<String>,
     pub(crate) delayed: Vec<String>,
@@ -89,6 +91,8 @@ pub(crate) struct World {
     prices: BTreeMap<Hosting, Prices>,
     pub(crate) held: BTreeMap<Hosting, u64>,
     pub(crate) loading: BTreeMap<Hosting, (Moment, u32)>,
+    turns: BTreeMap<Hosting, Moment>,
+    pub(crate) hangs: BTreeSet<Hosting>,
     pub(crate) ready: BTreeMap<Hosting, u32>,
     pub(crate) leaving: BTreeMap<Hosting, Moment>,
     running: BTreeMap<DeviceId, Call>,
@@ -111,6 +115,8 @@ impl World {
             prices: BTreeMap::new(),
             held: BTreeMap::new(),
             loading: BTreeMap::new(),
+            turns: BTreeMap::new(),
+            hangs: BTreeSet::new(),
             ready: BTreeMap::new(),
             leaving: BTreeMap::new(),
             running: BTreeMap::new(),
@@ -133,7 +139,7 @@ impl World {
         let Guess { searched, off } = guess;
         let price = Price { size: truth.size, bytes: truth.bytes, each: off / truth.a_second, built: true };
         let prices = Prices {
-            group: ModelGroup(hosting.model.0),
+            group: group_of(hosting.model),
             searched,
             sizes: vec![price],
             load: truth.load.mul_f64(off),
@@ -183,6 +189,10 @@ impl World {
     }
 }
 
+pub(crate) fn group_of(model: ModelId) -> ModelGroup {
+    if model == RANKING { ModelGroup(TEXT.0) } else { ModelGroup(model.0) }
+}
+
 fn next(world: &World) -> Moment {
     let calls = world.running.values().map(|call| call.told);
     let ends = calls.chain(world.loading.values().map(|load| load.0)).chain(world.leaving.values().copied());
@@ -207,21 +217,25 @@ pub(crate) fn came(world: &mut World, device: DeviceId, total: u64) {
     world.told.events.push((world.now, Event::Changed));
 }
 
-pub(crate) fn went(world: &mut World, device: DeviceId) {
-    if let Some(call) = world.running.remove(&device) {
-        let queue = world.queues.entry(call.hosting.model).or_default();
-        if call.search {
-            queue.searches = queue.searches.saturating_add(1);
-        } else {
-            queue.add(call.units, 1.0, world.now);
-        }
+pub(super) fn cut_off(world: &mut World, device: DeviceId) {
+    let Some(call) = world.running.remove(&device) else { return };
+    let queue = world.queues.entry(call.hosting.model).or_default();
+    if call.search {
+        queue.searches = queue.searches.saturating_add(1);
+    } else {
+        queue.add(call.units, 1.0, world.now);
     }
+}
+
+pub(crate) fn went(world: &mut World, device: DeviceId) {
+    cut_off(world, device);
     let gone: Vec<Hosting> = world.truths.keys().filter(|hosting| hosting.device == device).copied().collect();
     for hosting in gone {
         if world.held.remove(&hosting).is_some() {
             world.planner.hear(world.now, Happening::Unloaded { hosting });
         }
         world.loading.remove(&hosting);
+        world.turns.remove(&hosting);
         world.ready.remove(&hosting);
         world.leaving.remove(&hosting);
         world.truths.remove(&hosting);

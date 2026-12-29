@@ -180,7 +180,7 @@ impl WorkerStarter for PipedStarter {
         let to = GatedPipe { gate: Arc::clone(&self.gate), to };
         let heeded = ByeHeard { to, held: Vec::new(), group, departures: Arc::clone(&departures) };
         let end = move |leave| locked(&departures).push(Departure::Ended(group, leave));
-        Ok(WorkerWires { to: Box::new(heeded), from: Box::new(from), end: Box::new(end) })
+        Ok(WorkerWires { to: Box::new(heeded), from: Box::new(from), end: Box::new(end), worked: Box::new(|| None) })
     }
 }
 

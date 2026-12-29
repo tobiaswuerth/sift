@@ -22,13 +22,13 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/known.rs Registry",
         kind: "named",
-        hash: "f162b45f4beb43f4803575c9317ab844",
+        hash: "6c3be846a2038a073179e9c684d40347",
         reason: "one name per model, inserted by know() beside it, which refuses past MOST_MODELS",
     },
     Allowed {
         place: "crates/agent/src/known.rs DevicesRead",
         kind: "devices",
-        hash: "f5e0c8d64cc83475b1f34a6ca679281b",
+        hash: "e16002b3cdad3bf8fd2cf4d9283b4b4f",
         reason: "DriverReader reads at most MOST_ANSWERED bytes of the driver's answer, a card a line, and read() truncates to MOST_DEVICES_READ",
     },
     Allowed {
@@ -40,37 +40,37 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs WorkerSeat",
         kind: "hosted",
-        hash: "01139070e86cd78f27bf1a51bee27047",
+        hash: "9f8de7af24a2f1556ca88bc06d6037eb",
         reason: "one entry per model of the registry, at most MOST_MODELS; vacate() takes it out",
     },
     Allowed {
         place: "crates/agent/src/machine.rs WorkerSeat",
         kind: "steps",
-        hash: "6ef7f70cef575d470e8bbb957fcb8f53",
+        hash: "6f5659fb149096b72d6cd29aa94d1abd",
         reason: "replaced by each sign of the worker, whose steps read_sign() refuses past MOST_SIGNED",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "devices",
-        hash: "20b4338976b80f47fffbee332f06faae",
+        hash: "6192b9f487199d6343b73efef1eda8eb",
         reason: "read() truncates a reading to MOST_DEVICES_READ and takes out what it lacks before it adds",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "engines",
-        hash: "f7d1de21cff8491577a944e02ba6d055",
+        hash: "2fbae5854a6488d78639f3be85218729",
         reason: "join() seats no engine once MOST_ENGINES sit, and leave() takes one out",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "workers",
-        hash: "6e56775c05f86e6fb94f23f250ca46ec",
+        hash: "0c3facb25eeddbd22ca8546342f69a1c",
         reason: "load() starts no worker past MOST_WORKERS",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "hands",
-        hash: "05695e66a056df5686dc9ce9bde53c9c",
+        hash: "c239119d9c44d288abc01f5bd31c0d5a",
         reason: "one hand per device of the machine, at most MOST_DEVICES_READ, taken out with its device",
     },
     Allowed {
@@ -82,19 +82,19 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "reasons",
-        hash: "818c66627616bfd66b56b3874f2e00b9",
+        hash: "2f954a27f83bb1fb9c1e8b1c6c8680a3",
         reason: "one reason per model and device, at most MOST_MODELS times MOST_DEVICES_READ: vacate() takes one out with its hosting and go() those of a device that left",
     },
     Allowed {
         place: "crates/agent/src/serving.rs Shell",
         kind: "workers",
-        hash: "4d02f3b9c72f012b325d0f76be00b841",
+        hash: "17d67001ad0e8a2913eff017fcadbeab",
         reason: "one per seat of the machine's workers, which load() holds to MOST_WORKERS; End takes it out",
     },
     Allowed {
         place: "crates/agent/src/serving.rs Shell",
         kind: "owed",
-        hash: "fe4e28d089eb633ef4ecc2f8c9f6e64a",
+        hash: "07cf09db126b25fb98c4c61cfa16c146",
         reason: "emptied by take() before it returns; beside the event taken it holds only what the failed sends and starts since the last take put there",
     },
     Allowed {
@@ -220,13 +220,13 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/model/src/priced.rs ModelPriced",
         kind: "forms",
-        hash: "8dd76688cb5b741f3a151e471e33f6da",
+        hash: "50236a13c5611d2a291e53465e25d754",
         reason: "priced() truncates to MOST_FORMS before it answers",
     },
     Allowed {
         place: "crates/plan/src/prices.rs Quarters",
         kind: "clocks",
-        hash: "5ff84eb6b48965941492f5af4cd2f662",
+        hash: "1bb98c89a2757a9c0b29cc6158b15366",
         reason: "one clock per size of the prices, which priced() and reprice() truncate to MOST_PRICES",
     },
     Allowed {
