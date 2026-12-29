@@ -30,6 +30,9 @@ scans wait until a folder of its packages is set. Marks as in [README.md](README
 Every block keeps where it stood (page, slide, sheet), so a hit names it and `read` can return a page. Decided by
 the owner on 2026-12-20: pictures, plots and tables are read by the model also on pages that hold text.
 
+Not read for the time being: the Word, Excel and PowerPoint files of before 2007, Outlook's data files, archives of
+the 7z and rar kinds, and pictures of the HEIC family.
+
 ## 2. Rules
 
 | Rule | Why | Standing |

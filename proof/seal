@@ -3,7 +3,7 @@ f5b88c64e48c38f54b86cb3f6a27e295 .config/nextest.toml
 754149c58884af65c96203dbdde276df .gitattributes
 c0c7639b32507950facaf58bbdb8bf9c .gitignore
 564d425cd84fa45a429ddc8a0766409c .gitleaks.toml
-5e0a48df5064a12293b6617f3b5a12a5 AGENTS.md
+ba6252c4f06aeef20df4eb66efe23625 AGENTS.md
 8a3a1efeb1b92174208bb1b261b9eeba Cargo.toml
 78d62f50cea103fd8e661f9149a5e270 clippy.toml
 8aacab9a3cccaab8d982823d2fe84ed6 deny.toml
