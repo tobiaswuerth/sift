@@ -36,3 +36,19 @@ pub(crate) fn worked_by_tree(root: u32) -> Option<u64> {
     }
     Some(used)
 }
+
+const KIBIBYTE: u64 = 1 << 10;
+
+pub(crate) struct MemoryTold {
+    pub(crate) total: u64,
+    pub(crate) free: u64,
+}
+
+pub(crate) fn memory_told() -> Option<MemoryTold> {
+    let told = read_to_string("/proc/meminfo").ok()?;
+    let bytes = |name: &str| {
+        let line = told.lines().find_map(|line| line.strip_prefix(name))?;
+        line.split_whitespace().next()?.parse::<u64>().ok()?.checked_mul(KIBIBYTE)
+    };
+    Some(MemoryTold { total: bytes("MemTotal:")?, free: bytes("MemAvailable:")? })
+}

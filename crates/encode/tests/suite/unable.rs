@@ -15,14 +15,14 @@ use crate::standby::{gated, unable};
 
 const PATIENCE: Duration = Duration::from_secs(4);
 
-type Searched = Result<Vec<Vec<f32>>, WorkerFault>;
+pub(crate) type Searched = Result<Vec<Vec<f32>>, WorkerFault>;
 
-struct Joined<const AGENTS: usize> {
-    rig: Rig,
-    ends: [AgentEnd; AGENTS],
+pub(crate) struct Joined<const AGENTS: usize> {
+    pub(crate) rig: Rig,
+    pub(crate) ends: [AgentEnd; AGENTS],
 }
 
-fn joined<const AGENTS: usize>(names: [&str; AGENTS]) -> Result<Joined<AGENTS>, Box<dyn std::error::Error>> {
+pub(crate) fn joined<const AGENTS: usize>(names: [&str; AGENTS]) -> Result<Joined<AGENTS>, Box<dyn std::error::Error>> {
     let (hosts, sites): (Vec<_>, Vec<_>) = names.iter().map(|name| host(name)).unzip();
     let rig = rig(sites, vec![used(1)]);
     let among: Vec<&Host> = hosts.iter().collect();
@@ -265,7 +265,7 @@ fn a_status_waits_for_a_join_under_way() -> Tested {
         later.say(&AgentTold::State(shown.clone()))?;
         Ok(asking.join().map_err(|_broke| "the asker broke")?)
     })?;
-    let states: Vec<_> = told.into_iter().map(|state| state.state).collect();
+    let states: Vec<_> = told.into_iter().map(|state| state.state.map_err(|away| away.fault)).collect();
     assert_eq!(states, [Ok(shown.clone()), Ok(shown)]);
     drop(pending);
     Ok(())
@@ -289,7 +289,7 @@ fn a_model_whose_files_are_being_fetched_is_told_in_the_state_as_it_is() -> Test
         desk.say(&AgentTold::State(shown.clone()))?;
         Ok(asking.join().map_err(|_broke| "the asker broke")?)
     })?;
-    let states: Vec<_> = told.into_iter().map(|state| state.state).collect();
+    let states: Vec<_> = told.into_iter().map(|state| state.state.map_err(|away| away.fault)).collect();
     assert_eq!(states, [Ok(shown)]);
     Ok(())
 }

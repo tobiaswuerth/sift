@@ -18,21 +18,6 @@ pub enum WorkerFault {
     Refused(String),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Absence {
-    Settled,
-    Unsettled,
-    Silent,
-    PutOff,
-    Hindered,
-}
-
-impl Absence {
-    pub(crate) const fn mends_itself(self) -> bool {
-        matches!(self, Self::Silent | Self::PutOff | Self::Hindered)
-    }
-}
-
 impl WorkerFault {
     #[must_use]
     pub const fn is_put_off(&self) -> bool {

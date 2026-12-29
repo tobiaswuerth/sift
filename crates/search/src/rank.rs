@@ -10,7 +10,7 @@ use sift_store::failure::Failure;
 use crate::answer::{Offer, Reasons};
 use crate::asked::Asked;
 use crate::gather::{Candidate, best_first};
-use crate::unserved::{RANKING_LEFT_OUT, Sayings, Unserved};
+use crate::unserved::{Note, Sayings, Unserved};
 
 const DEPTH: usize = 20;
 const PAIRS: usize = 100;
@@ -19,13 +19,12 @@ const UNRANKED: Sayings = Sayings {
     silent: "the hits were not ranked by the model, as it did not answer: search again, and look at `sift status` if this stays",
     crowded: "the hits were not ranked by the model, as it is full of other calls: search again",
     refused: "the hits were not ranked by the model, as it refused them",
-    left_out: RANKING_LEFT_OUT,
     not_now: "the hits were not ranked by the model, as it cannot run just now: search again later",
 };
 
 pub(crate) struct Ranked {
     pub(crate) lists: Vec<Vec<Candidate>>,
-    pub(crate) note: Option<String>,
+    pub(crate) note: Option<Note>,
     pub(crate) ran: bool,
 }
 
@@ -43,13 +42,13 @@ impl From<Lost> for Unranked {
 }
 
 impl Unranked {
-    fn told(&self, reasons: Reasons) -> String {
+    fn told(&self, reasons: Reasons) -> Note {
         let why = match self {
             Self::Model(unserved) => return unserved.told(&UNRANKED, reasons),
             Self::Unread => "a passage could not be read",
             Self::Broke => "the pairing broke off",
         };
-        format!("{RANKING_LEFT_OUT}: {why}")
+        Note::LeftOut(why.to_owned())
     }
 }
 
@@ -70,7 +69,7 @@ pub(crate) fn ranked(
     }
     let ranker = match ranking {
         Offer::Off | Offer::Unencoded => return Ranked { lists, note: None, ran: false },
-        Offer::Unready(why) => return Ranked { lists, note: Some(format!("{RANKING_LEFT_OUT}: {why}")), ran: false },
+        Offer::Unready(why) => return Ranked { lists, note: Some(Note::LeftOut(why.clone())), ran: false },
         Offer::Ready(ranker) => ranker,
     };
     match scored(asked, ranker, queries, &lists) {

@@ -5,7 +5,8 @@ use std::time::Duration;
 use sift_core::num::wide;
 use sift_encode::Encoder;
 use sift_store::failure::Failure;
-use sift_sync::lent::Lent;
+use sift_sync::lent::{CalledBack, Lent};
+use sift_sync::report::RecallCause;
 use sift_sync::{Heard, Plan, Report, watched};
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner, at_hand};
@@ -140,7 +141,8 @@ fn the_loop_looks_again_while_the_files_of_the_last_vectors_are_being_joined() -
 
 fn taken_back(fake: &Arc<Fake>) -> Lent<dyn Encoder> {
     let (model, asked) = (Arc::<Fake>::clone(fake), Arc::clone(fake));
-    let recall = move || (asked.encoded().rows > 0).then(|| TAKEN_BACK.to_owned());
+    let taken_back = || CalledBack { cause: RecallCause::Yielded, said: TAKEN_BACK.to_owned() };
+    let recall = move || (asked.encoded().rows > 0).then(taken_back);
     Lent { model, recall: Arc::new(recall) }
 }
 

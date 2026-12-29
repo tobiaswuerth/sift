@@ -8,7 +8,7 @@ use sift_engine::call::{Call, Wait};
 use sift_engine::engine::{Engine, Options, call_with};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
-use sift_engine::reply::{LeftUndone, Reply, Synced};
+use sift_engine::reply::{LeftUndone, Reply};
 use sift_sched::pool::{Naps, Task};
 use sift_testkit::clock::{Still, until};
 use sift_testkit::kit::VPN;
@@ -150,7 +150,7 @@ fn a_stop_while_a_caller_waits_for_its_sync_tells_the_caller_that_the_engine_sto
         let names: Vec<&str> = told.iter().map(|synced| synced.name.as_str()).collect();
         let faults: Vec<Option<&str>> = told.iter().map(|synced| synced.fault.as_deref()).collect();
         assert_eq!(names, ["notes"]);
-        assert_eq!((faults, told.iter().all(Synced::stopped)), (vec![Some(STOPPED)], true));
+        assert_eq!(faults, vec![Some(STOPPED)]);
     }
     Ok(())
 }
@@ -160,11 +160,11 @@ fn a_sync_asked_for_after_the_stop_is_told_as_stopped_also_to_who_waits_for_noth
     let rig = Rig::new()?;
     let engine = stalled(&rig)?;
     let begun = sync(&engine, &[], Wait::Nothing)?;
-    assert_eq!(begun.first().map(|synced| (synced.fault.as_deref(), synced.stopped())), Some((None, false)));
+    assert_eq!(begun.first().map(|synced| synced.fault.as_deref()), Some(None));
     assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping { note: Some(CUT_OFF.to_owned()) });
     let told = sync(&engine, &[], Wait::Nothing)?;
-    let told: Vec<_> = told.iter().map(|one| (one.name.as_str(), one.fault.as_deref(), one.stopped())).collect();
-    assert_eq!(told, [("notes", Some(STOPPED), true)]);
+    let told: Vec<_> = told.iter().map(|one| (one.name.as_str(), one.fault.as_deref())).collect();
+    assert_eq!(told, [("notes", Some(STOPPED))]);
     Ok(())
 }
 

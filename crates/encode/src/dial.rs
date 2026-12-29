@@ -27,15 +27,14 @@ pub struct AgentAt {
     pub trusted: Option<Trusted>,
 }
 
-fn unconnected(at: &AgentAt, error: &io::Error) -> WorkerFault {
-    let own = || format!("the agent {} that runs the models could not be reached: {error}", at.address);
-    let said = if at.trusted.is_some() { error.to_string() } else { own() };
+fn unconnected(error: &io::Error) -> WorkerFault {
+    let said = error.to_string();
     if UNANSWERED.contains(&error.kind()) { WorkerFault::Unreachable(said) } else { WorkerFault::Ended(said) }
 }
 
 pub fn dialled(dialer: &Dialer, at: &AgentAt, clock: &Arc<dyn Clock>) -> Result<Wires, WorkerFault> {
     let address = at.address.as_str();
-    let refused = |error: io::Error| unconnected(at, &error);
+    let refused = |error: io::Error| unconnected(&error);
     let stream = dialer.connected(address, AGENT_REACH).map_err(refused)?;
     stream.set_nodelay(true).map_err(refused)?;
     let Some(trusted) = &at.trusted else {

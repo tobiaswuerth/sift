@@ -1,5 +1,5 @@
 use sift_core::hash::ContentHash;
-use sift_encode::{Absence, AgentState, WorkerFault, absence_told};
+use sift_encode::{Absence, AgentState, WorkerFault};
 use sift_proto::agent::{HostingStands, HostingTold};
 
 use crate::reply::{AgentStatus, DeviceMemory, DeviceStatus, HostedState, ModelHosted, ModelStatus, device_word};
@@ -77,8 +77,7 @@ fn placed_at(name: &str, status: ModelStatus) -> ModelStatus {
 }
 
 fn silence(state: &AgentState) -> Option<String> {
-    let fault = state.state.as_ref().err()?;
-    absence_told(&state.name, fault, state.absence?)
+    state.state.as_ref().err()?.said()
 }
 
 fn agent_statuses(state: &AgentState, hash: ContentHash) -> Vec<ModelStatus> {
@@ -88,7 +87,7 @@ fn agent_statuses(state: &AgentState, hash: ContentHash) -> Vec<ModelStatus> {
             let told: Vec<ModelStatus> = own.map(hosting_status).collect();
             if told.is_empty() { vec![ModelStatus::Unloaded] } else { told }
         }
-        Err(fault) => vec![ModelStatus::Unanswered(silence(state).unwrap_or_else(|| fault.to_string()))],
+        Err(away) => vec![ModelStatus::Unanswered(away.said().unwrap_or_else(|| away.fault.to_string()))],
     }
 }
 
@@ -111,15 +110,15 @@ pub(crate) fn unloaded_beside(agents: &[AgentState], model: ModelStatus) -> Mode
 }
 
 pub(crate) fn agent_shown(state: AgentState) -> AgentStatus {
-    let AgentState { name, state, absence } = state;
+    let AgentState { name, state } = state;
     let machine = match state {
         Ok(machine) => machine,
-        Err(fault) => {
+        Err(away) => {
             return AgentStatus {
                 agent: name,
-                refused: absence == Some(Absence::Settled) && matches!(fault, WorkerFault::Refused(_)),
-                put_off: absence == Some(Absence::PutOff),
-                fault: Some(fault.to_string()),
+                refused: away.absence == Absence::Lasting && matches!(away.fault, WorkerFault::Refused(_)),
+                put_off: away.absence == Absence::PutOff,
+                fault: Some(away.fault.to_string()),
                 devices: Vec::new(),
                 unplaced: Vec::new(),
             };

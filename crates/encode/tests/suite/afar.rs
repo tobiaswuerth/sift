@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use sift_encode::{
-    Absence, Decoder, Encoder, LinkLost, ModelSeam, Starting, Urgency, WorkerFault, absence_told, awaited_for, rejoin,
+    Absence, AgentAway, Decoder, Encoder, LinkLost, ModelSeam, Starting, Urgency, WorkerFault, awaited_for, rejoin,
 };
 use sift_proto::agent::AgentTold;
 use sift_testkit::clock::Still;
@@ -240,25 +240,25 @@ fn each_link_lost_is_told_apart_from_the_one_before_it() -> Tested {
     Ok(())
 }
 
-fn hindered(starting: Starting) -> Result<(WorkerFault, Option<Absence>), Box<dyn std::error::Error>> {
+fn hindered(starting: Starting) -> Result<AgentAway, Box<dyn std::error::Error>> {
     let (_far, site) = far_host(FAR);
     let agents = made(vec![site], vec![used(1)], Arc::new(Still::default()), starting);
     let state = agents.states().into_iter().next().ok_or("a state")?;
     let waited = WorkerFault::NotNow(awaited_for(&agents, &used(1).package).ok_or("what is waited for")?);
     assert_eq!(decoder(&agents, 1).write(asked_crop(1)?).err(), Some(waited));
-    Ok((state.state.err().ok_or("a fault")?, state.absence))
+    Ok(state.state.err().ok_or("an agent that is away")?)
 }
 
 #[test]
 fn a_fault_of_this_machine_on_the_way_to_an_agent_elsewhere_is_told_as_this_machines() -> Tested {
-    let (fault, absence) = hindered(Arc::new(|_name, _task| Err(io::Error::other("no more threads"))))?;
-    assert_eq!(fault.to_string(), "no thread could be started for the agent's answers: no more threads");
-    let told = absence_told(FAR, &fault, absence.ok_or("an absence")?);
+    let away = hindered(Arc::new(|_name, _task| Err(io::Error::other("no more threads"))))?;
+    assert_eq!(away.fault.to_string(), "no thread could be started for the agent's answers: no more threads");
+    let (absence, told) = (away.absence, away.said());
     let said = format!(
         "this machine could not reach out to the agent at {FAR} and tries again 10 s after each try: no thread could be \
          started for the agent's answers: no more threads"
     );
-    assert_eq!((absence, told), (Some(Absence::Hindered), Some(said)));
+    assert_eq!((absence, told), (Absence::Hindered, Some(said)));
     Ok(())
 }
 

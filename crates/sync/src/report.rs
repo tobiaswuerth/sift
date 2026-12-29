@@ -202,6 +202,7 @@ pub struct Report {
     pub dropped_fields: Vec<Dropped>,
     pub long_files: Vec<LongFile>,
     pub meaning: Option<String>,
+    pub recalled: Option<RecallCause>,
     pub stages: Vec<StageReport>,
     pub waiting: Option<Shortfall>,
     pub reading: ReadingTold,

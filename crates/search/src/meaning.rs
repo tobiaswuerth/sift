@@ -14,22 +14,21 @@ use crate::answer::Offer;
 use crate::asked::{Asked, Pinned};
 use crate::gather::{Barred, ByWords, Gathered, Site};
 use crate::probing::{Shelf, swept};
-use crate::unserved::{MEANING_LEFT_OUT, Sayings, Unserved};
+use crate::unserved::{Note, Sayings, Unserved};
 
 const UNMEANT: Sayings = Sayings {
     silent: "meaning was left out, as the model did not answer: the words were searched; search again, and look at `sift status` if this stays",
     crowded: "meaning was left out, as the model is full of other calls: the words were searched; search again",
     refused: "meaning was left out, as the model refused the question",
-    left_out: MEANING_LEFT_OUT,
     not_now: "meaning was left out, as the model cannot run just now: the words were searched; search again later",
 };
-const UNENCODED: &str = "meaning was left out: no passage is encoded yet: sync to encode them";
-const JUST_ENCODED: &str = "meaning was left out: the first passages were encoded while this was asked: search again";
-const OTHER: &str = "meaning was left out: the vectors come from another model than the one running";
+const UNENCODED: &str = "no passage is encoded yet: sync to encode them";
+const JUST_ENCODED: &str = "the first passages were encoded while this was asked: search again";
+const OTHER: &str = "the vectors come from another model than the one running";
 
 pub(crate) struct Meant {
     pub(crate) found: Vec<Gathered>,
-    pub(crate) note: Option<String>,
+    pub(crate) note: Option<Note>,
     pub(crate) encoded: Moment,
     pub(crate) ran: bool,
 }
@@ -40,29 +39,31 @@ pub(crate) fn meant(
     asked_for: &[Arc<Query>],
     words: &ByWords,
 ) -> Meant {
-    let nothing = |note: Option<String>| {
+    let nothing = |note: Option<Note>| {
         let found = asked_for.iter().map(|_| Gathered::EMPTY).collect();
         Meant { found, note, encoded: asked.clock.now(), ran: false }
     };
     let any = asked.held.iter().flat_map(|held| held.snapshot.parts()).any(|part| !part.vectors.is_empty());
     let encoder = match meaning {
         Offer::Off => return nothing(None),
-        Offer::Unencoded => return nothing(Some((if any { JUST_ENCODED } else { UNENCODED }).to_owned())),
-        Offer::Unready(why) => return nothing(Some(format!("{MEANING_LEFT_OUT}: {why}"))),
+        Offer::Unencoded => {
+            return nothing(Some(Note::LeftOut((if any { JUST_ENCODED } else { UNENCODED }).to_owned())));
+        }
+        Offer::Unready(why) => return nothing(Some(Note::LeftOut(why.clone()))),
         Offer::Ready(encoder) => encoder,
     };
     let key = encoder.told().package;
     if !any {
-        return nothing(coverage(asked, key));
+        return nothing(coverage(asked, key).map(Note::Said));
     }
     if !asked.held.iter().any(|held| held.snapshot.manifest().encoder == Some(key)) {
-        return nothing(Some(OTHER.to_owned()));
+        return nothing(Some(Note::LeftOut(OTHER.to_owned())));
     }
     match encoded(encoder.as_ref(), asked_for) {
         Ok(queries) => {
             let turned = asked.clock.now();
             let found = swept(asked, &shelved(asked, key, &queries, asked_for, &words.barred), &words.found);
-            Meant { found, note: coverage(asked, key), encoded: turned, ran: true }
+            Meant { found, note: coverage(asked, key).map(Note::Said), encoded: turned, ran: true }
         }
         Err(unserved) => nothing(Some(unserved.told(&UNMEANT, asked.reasons))),
     }

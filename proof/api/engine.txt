@@ -387,7 +387,6 @@ crate::reply::Synced.skipped_files field Vec < Skipped >
 crate::reply::Synced.unchanged field u64
 crate::reply::Synced::failed fn failed (name : & str , reason : impl std :: fmt :: Display) -> Self
 crate::reply::Synced::faulted const fn faulted (& self) -> bool
-crate::reply::Synced::stopped fn stopped (& self) -> bool
 crate::reply::Textless type = PageCount < TextlessDocument >
 crate::reply::TextlessDocument # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::TextlessDocument struct

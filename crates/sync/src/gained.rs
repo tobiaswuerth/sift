@@ -7,7 +7,7 @@ use crate::changes::Changes;
 use crate::held_counted::{HoldsCounting, held_counted};
 use crate::holding::count_pages;
 use crate::naming::VectorlessFound;
-use crate::pass::restarts;
+use crate::pass::{recalled_for, restarts};
 use crate::publish::changed;
 use crate::report::{HeldBack, PagesEntered, ReadingTold, Report};
 use crate::run::{Run, drawing};
@@ -73,6 +73,7 @@ impl Gained {
             retaken: self.retaken,
             numberless: self.vectorless.count(),
             numberless_files: self.vectorless.files(),
+            recalled: failed.as_ref().and_then(recalled_for),
             meaning: failed.map(|stopped| stopped.to_string()),
             reading: ReadingTold { entered: self.entered, ..report.reading },
             ..report

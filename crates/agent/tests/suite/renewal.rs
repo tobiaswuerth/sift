@@ -91,6 +91,7 @@ fn a_model_on_the_processor_leaves_for_a_card_that_comes_and_the_status_says_tha
     let landed = rig.news(worker(ModelKind::Embedding, CARD), loaded(1, &text));
     let ordered: Vec<&AgentEffect> = landed.iter().filter(|told| matches!(told, AgentEffect::Order { .. })).collect();
     assert_eq!(ordered, [&unload(worker(ModelKind::Embedding, CPU), 1)]);
+    assert_eq!(calls_ahead(&landed), [2], "the copy on the processor is about to leave and takes no call");
     let served = (HostingStands::In, "work waits for it".to_owned());
     assert_eq!(hostings(&mut rig), [served, (HostingStands::Leaving, "a card serves it".to_owned())]);
 }

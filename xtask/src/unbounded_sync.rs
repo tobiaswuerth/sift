@@ -46,7 +46,7 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/done.rs Done",
         kind: "doubted",
-        hash: "bccee13664fbc0064545ee8d5307f898",
+        hash: "e120b188a993dd3fab3f9867929fd0a6",
         reason: "at most one name for each file of one sync that holds others, where a file inside could not be had for a passing reason: call life",
     },
     Allowed {
@@ -232,43 +232,43 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "skipped_files",
-        hash: "e96f02f20e46185c63173d39d0848404",
+        hash: "6bc0159b4e729ae8344d3c8f2d7ade0b",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "failed",
-        hash: "0e204d227f2b8ef560eae46f43617f1f",
+        hash: "b9325e63e158b9efd0db32e51f13ebb5",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "lost",
-        hash: "88f845f06744b6ba2737fbfe1b1e3c87",
+        hash: "6bfc086fd61f14dae982e9203a4a7d39",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "dropped_fields",
-        hash: "1e2cc7bea3979d77ea27f0aee964e8bb",
+        hash: "7a88591038bb417add92f766334cb38c",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "long_files",
-        hash: "231df00465058f84406510f343f31c33",
+        hash: "d70ee8610158b0371914214d77ef6f9d",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "numberless_files",
-        hash: "30a5d763d99f8fe671ba7d001655fe4c",
+        hash: "c29da6d6d99fe7365efe4f9144c9a725",
         reason: "held to MOST_NAMED_FILES entries where naming.rs gathers them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "stages",
-        hash: "5a1940795d14ac28cf647a9f0960ec6e",
+        hash: "8c06bf3304a21158ab687acef3b2692c",
         reason: "one for each stage of the fixed tables WORD_STAGES and MEANING_STAGES",
     },
     Allowed {

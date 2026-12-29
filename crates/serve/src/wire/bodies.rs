@@ -258,14 +258,20 @@ pub(crate) struct StatusBody {
     pub(crate) model: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) model_note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) model_unanswered: Option<String>,
     #[serde(default)]
     pub(crate) ranker: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) ranker_note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) ranker_unanswered: Option<String>,
     #[serde(default)]
     pub(crate) reader: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) reader_note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) reader_unanswered: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) agents: Vec<AgentBody>,
     #[serde(default)]
@@ -339,9 +345,13 @@ pub(crate) struct LoadedBody {
     pub(crate) model: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) model_note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) model_unanswered: Option<String>,
     pub(crate) ranker: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) ranker_note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) ranker_unanswered: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]

@@ -7,6 +7,27 @@ use crate::report::Skipped;
 
 pub const MOST_NAMED_FILES: usize = 100;
 pub const NO_VECTOR: &str = "the model gave no vector for a passage: words still find it, meaning does not";
+pub const WORKER_ENDED: &str =
+    "the model's worker ended each time a passage was sent to it: words still find it, meaning does not";
+pub const AGENT_LOST: &str =
+    "the agent on another machine was lost each time a passage was with it: words still find it, meaning does not";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LeftOutFor {
+    NoVector,
+    WorkerEnded,
+    AgentLost,
+}
+
+impl LeftOutFor {
+    const fn said(self) -> &'static str {
+        match self {
+            Self::NoVector => NO_VECTOR,
+            Self::WorkerEnded => WORKER_ENDED,
+            Self::AgentLost => AGENT_LOST,
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct PassageStart {
@@ -20,6 +41,7 @@ pub(crate) struct Vectorless {
     pub(crate) row: u32,
     pub(crate) start: PassageStart,
     pub(crate) holder: String,
+    pub(crate) why: LeftOutFor,
 }
 
 #[derive(Default)]
@@ -52,9 +74,9 @@ pub(crate) struct VectorlessFound {
 
 impl VectorlessFound {
     fn extend(&mut self, passages: impl Iterator<Item = Vectorless>) {
-        for Vectorless { start, holder, .. } in passages {
+        for Vectorless { start, holder, why, .. } in passages {
             self.passages.insert(start);
-            self.name(Skipped { path: holder, reason: NO_VECTOR.to_owned() });
+            self.name(Skipped { path: holder, reason: why.said().to_owned() });
         }
     }
 

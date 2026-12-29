@@ -28,19 +28,25 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/known.rs DevicesRead",
         kind: "devices",
-        hash: "e16002b3cdad3bf8fd2cf4d9283b4b4f",
+        hash: "a985b5e1e7fe6a97ca26461d19a12f62",
         reason: "DriverReader reads at most MOST_ANSWERED bytes of the driver's answer, a card a line, and read() truncates to MOST_DEVICES_READ",
     },
     Allowed {
         place: "crates/agent/src/machine.rs EngineSeat",
         kind: "owed",
-        hash: "fd2b75ce63af119804ca420b79a39cb4",
+        hash: "7ae93f7934fb5d4d89577071b4b90220",
         reason: "one backlog per model of the registry that the engine uses, at most MOST_MODELS",
+    },
+    Allowed {
+        place: "crates/agent/src/machine.rs EngineSeat",
+        kind: "sought",
+        hash: "7663de7f6e3525f76f10e8c9b2d4a97e",
+        reason: "the models among the engine's own that it sought, which `seek_all()` takes from those it uses alone: at most MOST_MODELS",
     },
     Allowed {
         place: "crates/agent/src/machine.rs WorkerSeat",
         kind: "hosted",
-        hash: "e5fe5766bb0cd59e69b6ddba4ff80be1",
+        hash: "91a68f7e34cb52026dbd59590411add1",
         reason: "one entry per model of the registry, at most MOST_MODELS; vacate() takes it out",
     },
     Allowed {
@@ -52,19 +58,19 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "devices",
-        hash: "6192b9f487199d6343b73efef1eda8eb",
+        hash: "4f1be1f8e8b433149c742cb3dcb7b29c",
         reason: "read() truncates a reading to MOST_DEVICES_READ and takes out what it lacks before it adds",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "engines",
-        hash: "83820cb4f6a940061ce7a21887cf5dcf",
+        hash: "b9bd04844e19c5f6b4f53fcbbb20504e",
         reason: "join() seats no engine once MOST_ENGINES sit, and leave() takes one out",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "workers",
-        hash: "1e9d1db319144ed5838d04f638811731",
+        hash: "6464bf091d6366a4544af7bfe4ef7335",
         reason: "load() starts no worker past MOST_WORKERS",
     },
     Allowed {
@@ -100,7 +106,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/agents.rs Agents",
         kind: "seats",
-        hash: "e03d726deeb17744f2cca32a76c799e3",
+        hash: "131b04ff6696455a35da2f369e99f695",
         reason: "new() truncates the sites to MOST_AGENTS",
     },
     Allowed {
@@ -112,13 +118,13 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/linked.rs LinkHeld",
         kind: "asked",
-        hash: "36e3350782ce8b54c0099f97e5903bbc",
+        hash: "e7b0b09d0bc8999a8188bad35f18125d",
         reason: "ask() answers Crowded once MOST_PENDING are held; taken() and a receipt's drop take one out",
     },
     Allowed {
         place: "crates/encode/src/linked.rs LinkHeld",
         kind: "models",
-        hash: "87071e9c96831e68e856d542dfa06f2a",
+        hash: "5bdfe22a9c0774b1bf23e8462e36c345",
         reason: "made by joined() from at most MOST_USED models and never grown",
     },
     Allowed {

@@ -1,11 +1,14 @@
 use std::time::Duration;
 
-use sift_encode::{CallShape, LOADS_LONG, ModelSeam, Urgency, WorkerFault};
+use sift_encode::{CallShape, Encoder, LOADS_LONG, ModelSeam, Urgency, WorkerFault};
 use sift_proto::asks::EngineAsk;
 
+use crate::calls::worded;
 use crate::rig::{
     SILENCE, SILENT, Tested, alone, decoder, facts, loading_for, loading_sign, text, used, write, written,
 };
+use crate::standby::unable;
+use crate::unable::{Joined, Searched, joined};
 
 const ALMOST: Duration = Duration::from_millis(9_999);
 
@@ -96,5 +99,24 @@ fn a_searchs_call_waits_for_a_model_that_loads_within_twice_its_usual_time_and_o
         agent.answer(id, written("amber"))?;
         assert_eq!(pending.timely(urgency)?, text("amber"));
     }
+    Ok(())
+}
+
+#[test]
+fn a_search_sent_on_to_an_agent_whose_model_loads_for_over_twice_its_usual_time_gives_up_there_too() -> Tested {
+    let Joined { rig, ends: [mut one, mut other] } = joined(["first", "second"])?;
+    let (_folder, model) = worded(&rig)?;
+    let pending = model.submit(vec![vec![1]], Urgency::Search)?;
+    let found = std::thread::scope(|scope| -> Result<Searched, Box<dyn std::error::Error>> {
+        let finishing = scope.spawn(move || pending.timely(Urgency::Search));
+        let call = one.call()?;
+        unable(&one, call.head.id, "the card is too small")?;
+        let again = other.call()?;
+        other.say(&loading_for(1, 8_001))?;
+        let found = finishing.join().map_err(|_broke| "the search broke")?;
+        assert_eq!(other.asked()?, EngineAsk::Withdraw { id: again.head.id });
+        Ok(found)
+    })?;
+    assert_eq!(found, Err(WorkerFault::NotNow(LOADS_LONG.to_owned())));
     Ok(())
 }

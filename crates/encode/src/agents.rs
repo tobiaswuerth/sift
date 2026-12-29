@@ -9,7 +9,8 @@ use sift_proto::agent::MachineState;
 use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_sched::pool::{Task, unbroken};
 
-use crate::fault::{Absence, WorkerFault};
+use crate::away::{Absence, AgentAway};
+use crate::fault::WorkerFault;
 use crate::link::{AgentLink, AgentPlace, JoinLost, Joining, LinkMade, MOST_USED, ModelUsed, Wires, ask_state};
 use crate::owed::OwedWork;
 use crate::role::WorkOwed;
@@ -36,15 +37,7 @@ pub struct AgentSite {
 
 pub struct AgentState {
     pub name: String,
-    pub state: Result<MachineState, WorkerFault>,
-    pub absence: Option<Absence>,
-}
-
-#[derive(Clone)]
-pub(crate) struct AgentAway {
-    pub(crate) agent: String,
-    pub(crate) fault: WorkerFault,
-    pub(crate) absence: Absence,
+    pub state: Result<MachineState, AgentAway>,
 }
 
 pub(crate) type LinkTried = Result<Arc<AgentLink>, AgentAway>;
@@ -184,7 +177,7 @@ impl AgentSeat {
             LinkState::Joining(lost) => return SeatClaim::Joining(lost.clone()),
             LinkState::Out => None,
         };
-        let lost = lost.filter(|away| away.absence.mends_itself());
+        let lost = lost.filter(AgentAway::waited_for);
         *state = LinkState::Joining(lost.clone());
         SeatClaim::Due(lost)
     }
@@ -210,10 +203,10 @@ impl AgentSeat {
 }
 
 fn away(site: &AgentSite, lost: JoinLost) -> AgentAway {
-    let mending = |absence| if site.place == AgentPlace::Elsewhere { absence } else { Absence::Settled };
+    let mending = |absence| if site.place == AgentPlace::Elsewhere { absence } else { Absence::Lasting };
     let (fault, absence) = match lost {
         JoinLost::Here(why) => (WorkerFault::Ended(why), mending(Absence::Hindered)),
-        JoinLost::There(fault @ WorkerFault::Refused(_)) => (fault, Absence::Settled),
+        JoinLost::There(fault @ WorkerFault::Refused(_)) => (fault, Absence::Lasting),
         JoinLost::There(fault @ WorkerFault::NotNow(_)) => (fault, Absence::PutOff),
         JoinLost::There(fault) => (fault, mending(Absence::Silent)),
     };
@@ -224,7 +217,7 @@ fn being_joined(seat: &AgentSeat, lost: Option<AgentAway>) -> AgentAway {
     lost.unwrap_or_else(|| AgentAway {
         agent: seat.site.name.clone(),
         fault: WorkerFault::Unreachable(BEING_JOINED.to_owned()),
-        absence: Absence::Unsettled,
+        absence: Absence::Unknown,
     })
 }
 
@@ -247,13 +240,17 @@ pub fn name_models(agents: &Agents) {
     }
 }
 
+pub(crate) const fn seated(agents: &Agents) -> usize {
+    agents.seats.len()
+}
+
 pub(crate) fn known_links(agents: &Agents) -> Vec<LinkTried> {
     agents.seats.iter().map(|seat| seat.known()).collect()
 }
 
 pub fn rejoin(agents: &Agents) {
     let now = agents.clock.now();
-    let lost = |seat: &&Arc<AgentSeat>| seat.known().is_err_and(|away| away.absence.mends_itself());
+    let lost = |seat: &&Arc<AgentSeat>| seat.known().is_err_and(|away| away.waited_for());
     for seat in agents.seats.iter().filter(lost) {
         if matches!(seat.claim(now), SeatClaim::Due(_)) {
             seat.join_aside(agents);
@@ -272,7 +269,7 @@ pub(crate) fn may_come(agents: &Agents) -> bool {
     let coming = |seat: &Arc<AgentSeat>| match &*locked(&seat.link) {
         LinkState::Out | LinkState::Joining(None) => true,
         LinkState::Joining(Some(_)) => false,
-        LinkState::Failed { away, at } => silent(*at, now) && !away.absence.mends_itself(),
+        LinkState::Failed { away, at } => silent(*at, now) && !away.waited_for(),
         LinkState::In(link) => link.broken().is_some() && seat.site.place == AgentPlace::Here,
     };
     agents.seats.iter().any(coming)
@@ -280,13 +277,12 @@ pub(crate) fn may_come(agents: &Agents) -> bool {
 
 fn state_of(seat: &AgentSeat, link: LinkTried) -> AgentState {
     let asked = link.and_then(|link| link.state().map_err(|fault| away(&seat.site, JoinLost::There(fault))));
-    let absence = asked.as_ref().err().map(|away| away.absence);
-    AgentState { name: seat.site.name.clone(), state: asked.map_err(|away| away.fault), absence }
+    AgentState { name: seat.site.name.clone(), state: asked }
 }
 
 #[must_use]
 pub fn states_known(agents: &Agents) -> Vec<AgentState> {
-    let settled = |link: &LinkTried| link.as_ref().err().is_none_or(|away| away.absence != Absence::Unsettled);
+    let settled = |link: &LinkTried| link.as_ref().err().is_none_or(|away| !away.unknown());
     let known = agents.seats.iter().map(|seat| (seat, seat.known())).filter(|(_, link)| settled(link));
     known.map(|(seat, link)| state_of(seat, link)).collect()
 }

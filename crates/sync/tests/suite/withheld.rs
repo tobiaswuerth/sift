@@ -5,8 +5,9 @@ use std::time::Duration;
 use sift_encode::Encoder;
 use sift_store::failure::Failure;
 use sift_store::manifest::{Attached, Segment};
-use sift_sync::lent::Lent;
+use sift_sync::lent::{CalledBack, Lent};
 use sift_sync::numberless::{Numberless, PIECES_A_SEGMENT};
+use sift_sync::report::RecallCause;
 use sift_sync::source::Source;
 use sift_sync::{Plan, Report, sync};
 use sift_testkit::clock::until;
@@ -47,7 +48,8 @@ impl Lending {
 
 fn lent(lending: &Arc<Lending>) -> Lent<dyn Encoder> {
     let asked = Arc::clone(lending);
-    Lent { model: Arc::clone(&lending.encoder), recall: Arc::new(move || asked.recalled.get().cloned()) }
+    let recalled = move || asked.recalled.get().cloned().map(|said| CalledBack { cause: RecallCause::Yielded, said });
+    Lent { model: Arc::clone(&lending.encoder), recall: Arc::new(recalled) }
 }
 
 pub(crate) fn lent_to(kit: &Kit, lending: &Arc<Lending>, source: Arc<dyn Source>) -> Result<Report, Failure> {

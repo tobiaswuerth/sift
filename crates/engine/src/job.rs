@@ -1,26 +1,24 @@
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use sift_convert::Converter;
-use sift_core::hash::ContentHash;
-use sift_core::time::{Moment, millis};
+use sift_core::time::Moment;
 use sift_encode::Encoder;
 use sift_sched::chain::StageReport;
 use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
-use sift_store::totals::PageSum;
 use sift_sync::report::RecallCause;
-use sift_sync::{AgentLosses, EnteredLate, Heard, LostWork, ReadingEnd, ReadingsSoFar, Report};
+use sift_sync::{Heard, ReadingEnd, ReadingsSoFar, Report};
 
 use crate::call::Wait;
-use crate::handover::{RoundEnd, RoundEnds, RoundTold, completed, count, further};
-use crate::lending::{ENCODING, Lender};
+use crate::handover::{RoundEnd, RoundEnds, RoundTold, completed, further};
+use crate::lending::Lender;
 use crate::local::Local;
 use crate::models::PagesHindered;
 use crate::page_reply::PagesTold;
-use crate::reading::{PagesCounted, ReadingFacts, ReadingOrder, ReadingStage};
+use crate::reading::{ReadingFacts, ReadingOrder, ReadingStage};
 use crate::reply::{STOPPED_SYNC, SyncPhase, Synced};
+use crate::round_heard::{LossesHeld, RoundFate, RoundHeard, RoundPlan};
 use crate::store_changes::StoreChanges;
 
 #[derive(Clone)]
@@ -35,19 +33,6 @@ pub(crate) struct Order {
     pub(crate) converter: Arc<dyn Converter>,
 }
 
-#[derive(Clone, Default)]
-pub(crate) struct LossesHeld {
-    pub(crate) passages: Option<AgentLosses>,
-    pub(crate) page: Option<AgentLosses>,
-}
-
-impl LossesHeld {
-    pub(crate) fn told(&self) -> impl Iterator<Item = String> {
-        let passages = self.passages.as_ref().map(|losses| losses.over(LostWork::Passages));
-        passages.into_iter().chain(self.page.as_ref().map(|losses| losses.over(LostWork::Page)))
-    }
-}
-
 #[derive(Default)]
 pub(crate) struct Progress {
     pub(crate) stages: Vec<StageReport>,
@@ -57,32 +42,12 @@ pub(crate) struct Progress {
     pub(crate) settled: ReadingFacts,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum RoundFate {
-    Settles,
-    PassesOn,
-    ReadingCut,
-}
-
 #[derive(Default)]
 pub(crate) enum LivePages {
     #[default]
     None,
     Heard(Box<PagesTold>),
     Unheard,
-}
-
-#[derive(Clone)]
-struct RoundHeard {
-    started: Moment,
-    synced: Synced,
-    pages: PagesCounted,
-    reading: ReadingFacts,
-    late: EnteredLate,
-    words: bool,
-    stages: Vec<StageReport>,
-    losses: LossesHeld,
-    unwritten: Option<StoreChanges>,
 }
 
 #[derive(Clone)]
@@ -166,80 +131,6 @@ impl SyncJob {
     }
 }
 
-impl RoundHeard {
-    fn of(name: &str, started: Moment) -> Self {
-        Self {
-            started,
-            synced: Synced::queued(name),
-            pages: PagesCounted::default(),
-            reading: ReadingFacts::default(),
-            late: EnteredLate::default(),
-            words: false,
-            stages: Vec::new(),
-            losses: LossesHeld::default(),
-            unwritten: None,
-        }
-    }
-
-    fn told(&self, now: Moment) -> RoundTold {
-        self.told_with(now, None)
-    }
-
-    fn told_with(&self, now: Moment, hindrance: Option<PagesHindered>) -> RoundTold {
-        let pages = self.pages.clone().with(&ReadingFacts { hindrance, ..self.reading.clone() });
-        let synced = Synced { elapsed_ms: millis(now.since(self.started)), pages, ..self.synced.clone() };
-        RoundTold { synced, late: self.late, counted: self.words }
-    }
-
-    const fn reading_called_back(&self) -> bool {
-        self.pages.told.held.documents > 0 && matches!(self.reading.ended, Some(ReadingEnd::Recalled(_)))
-    }
-
-    fn count(&mut self, report: &Report, round: &RoundPlan) {
-        count(&mut self.synced, report);
-        self.late = report.entered_late;
-        (self.pages.told, self.pages.owed) = (report.reading.clone(), round.owed());
-        self.stages.clone_from(&report.stages);
-        let (ended, unfit) = (report.reading.ended.clone(), round.unfit.clone());
-        let finished = self.reading.finished;
-        self.reading = ReadingFacts { stage: round.stage, finished, ended, unfit, by: round.by, hindrance: None };
-    }
-
-    fn hear(&mut self, report: &Report, round: &RoundPlan) {
-        self.count(report, round);
-        self.words = true;
-        if round.encodes {
-            self.synced.phase = SyncPhase::Meaning;
-        }
-    }
-
-    fn apply(&mut self, report: &Report, round: &RoundPlan, stage: ReadingStage) -> RoundFate {
-        self.count(report, round);
-        self.losses.passages = None;
-        self.reading.stage = stage;
-        let called_back = self.reading_called_back();
-        let synced = &mut self.synced;
-        synced.encoded = report.encoded;
-        synced.restarts = report.restarts;
-        synced.retaken = report.retaken;
-        synced.numberless = report.numberless;
-        synced.numberless_files.clone_from(&report.numberless_files);
-        synced.note = report.waiting.as_ref().map(ToString::to_string);
-        let given_way = |meaning: &String| meaning == ENCODING.yielded;
-        let recalled = called_back || report.meaning.as_ref().is_some_and(given_way);
-        let passes_on = recalled && round.yielded.load(Ordering::SeqCst);
-        let unmeant = report.meaning.as_ref().filter(|meaning| !given_way(meaning)).or(round.unlent.as_ref());
-        synced.fault = unmeant.map(|why| if why == STOPPED_SYNC { why.clone() } else { format!("meaning: {why}") });
-        if passes_on {
-            RoundFate::PassesOn
-        } else if called_back && self.reading.ended == Some(ReadingEnd::Recalled(RecallCause::Stopped)) {
-            RoundFate::ReadingCut
-        } else {
-            RoundFate::Settles
-        }
-    }
-}
-
 pub(crate) fn hear(job: &mut SyncJob, heard: Heard, round: &RoundPlan) {
     let own = &mut job.heard;
     match heard {
@@ -279,7 +170,7 @@ pub(crate) fn answer(job: &mut SyncJob, now: Moment) {
 
 pub(crate) fn refuse_next(job: &mut SyncJob) {
     if job.again.take().is_some() {
-        job.heard.synced.fault = Some(STOPPED_SYNC.to_owned());
+        (job.heard.synced.fault, job.heard.cut_off) = (Some(STOPPED_SYNC.to_owned()), true);
     }
 }
 
@@ -320,35 +211,12 @@ pub(crate) fn progress(job: &SyncJob, now: Moment, hindrance: Option<PagesHinder
 
 pub(crate) fn cuts_a_sync(job: &SyncJob) -> bool {
     let reads_alone = job.heard.synced.phase == SyncPhase::Pages || job.fate == RoundFate::ReadingCut;
-    job.heard.synced.stopped() || job.runs() && (!reads_alone || job.again.is_some())
+    job.heard.cut_off || job.runs() && (!reads_alone || job.again.is_some())
 }
 
 pub(crate) fn cuts_pages(job: &SyncJob) -> bool {
     let reads = job.runs() && job.heard.pages.told.held.pages_left > 0;
     reads || job.heard.synced.phase == SyncPhase::Pages || job.fate == RoundFate::ReadingCut
-}
-
-pub(crate) struct RoundPlan {
-    pub(crate) encodes: bool,
-    pub(crate) unlent: Option<String>,
-    pub(crate) unfit: Option<String>,
-    pub(crate) by: Option<ContentHash>,
-    pub(crate) yielded: Arc<AtomicBool>,
-    pub(crate) stage: ReadingStage,
-    pub(crate) local: Arc<Local>,
-}
-
-impl RoundPlan {
-    pub(crate) const fn over(&self) -> ReadingStage {
-        match self.stage {
-            ReadingStage::Unset => ReadingStage::Unset,
-            ReadingStage::Underway | ReadingStage::Over => ReadingStage::Over,
-        }
-    }
-
-    fn owed(&self) -> PageSum {
-        self.local.collection.snapshot().manifest().totals.owed
-    }
 }
 
 pub(crate) struct Started {

@@ -17,6 +17,7 @@ pub(crate) const TOTAL: u64 = 24 * GIB;
 pub(crate) const SMALL: u64 = GIB;
 const LARGE: u64 = 10 * GIB;
 pub(crate) const NO_ROOM: &str = "card 0 could not load it: out of memory";
+pub(crate) const CARD_LACKS: &str = "card 0 has too little memory free for it: it is loaded once 13.4 GB are free there, with the tenth that stays free, and 1.0 GB are now, counting what sift's own models hold";
 const TIGHT: &str = "card 0 could not load it: out of memory; the processor has too little memory free for it: it is loaded once 13.4 GB are free there, with the \
      tenth that stays free, and 0.0 GB are now, counting what sift's own models hold";
 
@@ -216,7 +217,7 @@ fn a_model_that_left_the_processor_is_told_as_awaited_for_the_card_that_had_no_r
     rig.read(vec![device(CARD, TOTAL, 0), device(CPU, TOTAL, TOTAL)]);
     rig.news(on_processor, loaded(2, &reading));
     rig.news(on_processor, answer(1));
-    assert_eq!(whys(&mut rig).last(), Some(&NO_ROOM.to_owned()));
+    assert_eq!(whys(&mut rig).last(), Some(&format!("{NO_ROOM}; {CARD_LACKS}")));
     rig.read(vec![device(CARD, TOTAL, 0), device(CPU, TOTAL, 0)]);
     rig.news(on_processor, WorkerNews::Unloaded { model: 2 });
     assert_eq!(nowhere_and_why(&mut rig), []);

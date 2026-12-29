@@ -130,7 +130,7 @@ fn an_agent_that_takes_nothing_is_told_with_the_cause() -> Tested {
     let rig =
         rig(vec![AgentSite { name: "desk".to_owned(), place: AgentPlace::Here, join: Box::new(join) }], vec![used(1)]);
     let states = rig.agents.states();
-    let state = states.into_iter().next().ok_or("a state")?.state;
+    let state = states.into_iter().next().ok_or("a state")?.state.map_err(|away| away.fault);
     assert_eq!(state, Err(WorkerFault::Ended(format!("{UNJOINED} (the door is shut)"))));
     Ok(())
 }
@@ -140,7 +140,7 @@ fn a_thread_that_cannot_start_ends_the_join_with_its_cause() -> Tested {
     let (desk, site) = host("desk");
     let starting: Starting = Arc::new(|_name, _task| Err(io::Error::other("no more threads")));
     let agents = made(vec![site], vec![used(1)], Arc::new(Still::default()), starting);
-    let state = agents.states().into_iter().next().ok_or("a state")?.state;
+    let state = agents.states().into_iter().next().ok_or("a state")?.state.map_err(|away| away.fault);
     let said = "no thread could be started for the agent's answers: no more threads";
     assert_eq!(state, Err(WorkerFault::Ended(said.to_owned())));
     let mut agent = desk.next()?;
@@ -231,7 +231,7 @@ fn a_state_is_told_for_each_agent_with_its_name() -> Tested {
         agent.say(&AgentTold::State(shown.clone()))?;
         Ok(asking.join().map_err(|_broke| "the asker broke")?)
     })?;
-    let told: Vec<_> = states.into_iter().map(|state| (state.name, state.state)).collect();
+    let told: Vec<_> = states.into_iter().map(|state| (state.name, state.state.map_err(|away| away.fault))).collect();
     assert_eq!(told, [("desk".to_owned(), Ok(shown))]);
     Ok(())
 }
@@ -247,7 +247,7 @@ fn a_state_asked_of_an_agent_that_hangs_up_is_the_fault() -> Tested {
         agent.cut();
         Ok(asking.join().map_err(|_broke| "the asker broke")?)
     })?;
-    let told: Vec<_> = states.into_iter().map(|state| state.state).collect();
+    let told: Vec<_> = states.into_iter().map(|state| state.state.map_err(|away| away.fault)).collect();
     assert_eq!(told, [Err(WorkerFault::Ended(GONE.to_owned()))]);
     Ok(())
 }
@@ -305,7 +305,7 @@ fn joined_after_the_join_was_heard(
         let joining = scope.spawn(|| {
             let states = rig.agents.states();
             drop(rig);
-            states.into_iter().next().and_then(|state| state.state.err())
+            states.into_iter().next().and_then(|state| state.state.err()).map(|away| away.fault)
         });
         let mut agent = desk.next()?;
         agent.assert_joining(&[])?;
@@ -363,7 +363,7 @@ fn an_agent_that_greets_with_another_release_is_refused_and_hears_of_no_model() 
 fn a_model_that_cannot_be_named_after_the_greeting_ends_the_link_with_its_reason() -> Tested {
     let (desk, rig) = alone();
     desk.set(Door { takes: Some(1), ..Door::default() });
-    let state = rig.agents.states().into_iter().next().ok_or("a state")?.state;
+    let state = rig.agents.states().into_iter().next().ok_or("a state")?.state.map_err(|away| away.fault);
     assert_eq!(state, Err(WorkerFault::Ended(format!("{GONE} (the agent no longer listens)"))));
     let mut agent = desk.next()?;
     agent.assert_joining(&[])?;

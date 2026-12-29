@@ -6,6 +6,7 @@ use sift_core::held::locked;
 use sift_encode::{Encoder, LinkLost, WorkerFault};
 use sift_proto::page::Picture;
 use sift_store::failure::Failure;
+use sift_sync::naming::AGENT_LOST;
 use sift_sync::{AgentLosses, Heard, PagesEntered, Plan, Report, watched};
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Manner, at_hand};
@@ -74,6 +75,8 @@ fn a_passage_lost_with_an_agent_three_times_and_once_more_alone_is_left_out_and_
         let judging: Judging = Box::new(move |call, _| turn(lost(u64::try_from(call).unwrap_or(u64::MAX))));
         let model = Faltering::over(fake(Manner::default()), judging);
         let report = listened(&kit, &model, &LossesHeard::default())?;
+        let reasons: Vec<&str> = report.numberless_files.iter().map(|file| file.reason.as_str()).collect();
+        assert_eq!(reasons, [AGENT_LOST]);
         assert_eq!((report.meaning, report.numberless, report.restarts), (None, 1, 4));
         assert_eq!(model.log.sent().len(), 4);
     }

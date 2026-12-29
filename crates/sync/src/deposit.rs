@@ -6,7 +6,7 @@ use sift_sched::chain::Unit;
 use sift_store::failure::Failure;
 
 use crate::control::Judged;
-use crate::naming::{PassageStart, Vectorless};
+use crate::naming::{LeftOutFor, PassageStart, Vectorless};
 use crate::pass::{Pass, Stopped, directed, kept_width};
 use crate::work::{Chunk, Work};
 
@@ -33,8 +33,9 @@ fn keep(run: &Pass, chunk: &Chunk, codes: Vec<u8>) {
     locked(&run.done).entry(chunk.segment.id).or_default().insert(chunk.first, codes);
 }
 
-pub(crate) fn leave_out(run: &Pass, encoder: &dyn Encoder, chunk: &Chunk) -> Result<(), Stopped> {
+pub(crate) fn leave_out(run: &Pass, encoder: &dyn Encoder, chunk: &Chunk, why: LeftOutFor) -> Result<(), Stopped> {
     if let Some(passage) = vectorless(run, &chunk.segment, chunk.first).map_err(Stopped::Store)? {
+        let passage = Vectorless { why, ..passage };
         if !locked(&run.numberless).admitted(passage.segment, passage.row) {
             return Err(Stopped::Numberless);
         }
@@ -57,5 +58,5 @@ fn vectorless(run: &Pass, segment: &Opened, row: u32) -> Result<Option<Vectorles
     let Some(document) = segment.document(io, row)? else { return Ok(None) };
     let start = PassageStart { document, line: span.first_line, from: span.from };
     let holder = run.collection.snapshot().catalog().holders(io, &document, 1)?.pop();
-    Ok(holder.map(|holder| Vectorless { segment: segment.id, row, start, holder }))
+    Ok(holder.map(|holder| Vectorless { segment: segment.id, row, start, holder, why: LeftOutFor::NoVector }))
 }

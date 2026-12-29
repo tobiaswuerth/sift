@@ -121,7 +121,7 @@ fn a_recall_begun_is_told_to_the_model_lent_on_it_until_it_ends() {
     let lent = lent_on(&line, Arc::new(7_u8));
     assert_eq!((lent.recalled(), line.heeded()), (None, false));
     line.begin("a sync was asked for");
-    assert_eq!(lent.recalled().as_deref(), Some("a sync was asked for"));
+    assert_eq!(lent.recalled().map(|recalled| recalled.said).as_deref(), Some("a sync was asked for"));
     line.end();
     assert_eq!((lent.recalled(), line.heeded()), (None, true));
 }

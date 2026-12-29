@@ -148,13 +148,13 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/models.rs ModelAt::ask",
         kind: "ok",
-        hash: "3962944f54e64e4b2395b8bf281131c1",
+        hash: "2e96c8cff37d0d355ca34d911df0a780",
         reason: "a link that did not join takes no call: with none to take it, what the links say is returned just below as the fault, and states() names it for each agent",
     },
     Allowed {
         place: "crates/encode/src/models.rs ModelAt::standing",
         kind: "ok",
-        hash: "fae0a43122b9ad15dfce2be175a4bff9",
+        hash: "ea60ab72fd14cc8e79f4d82a8e4d2e7b",
         reason: "a link that did not join offers nothing: where none can ever take the model the call is let through and ask() returns the fault, and where one may yet come the caller holds its work back",
     },
     Allowed {

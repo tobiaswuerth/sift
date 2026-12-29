@@ -123,11 +123,6 @@ impl Synced {
     }
 
     #[must_use]
-    pub fn stopped(&self) -> bool {
-        self.fault.as_deref() == Some(STOPPED_SYNC)
-    }
-
-    #[must_use]
     pub const fn faulted(&self) -> bool {
         self.fault.is_some() || self.failures > 0 || !self.failed.is_empty()
     }
