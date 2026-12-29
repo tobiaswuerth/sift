@@ -50,7 +50,7 @@ fn a_summary_lists_at_most_64_values_of_the_ones_it_counted() -> Tested {
 #[test]
 fn a_summary_of_more_than_10000_values_keeps_the_frequent_one_and_counts_up_to_10000() -> Tested {
     let mut values = vec!["rep".to_owned(); 500];
-    values.extend(singles(1, 12_000));
+    values.extend(singles(1, 10_100));
     let found = summed(&values)?;
     assert_eq!(found.distinct, 10_000);
     assert_eq!(found.listed.len(), LISTED);
@@ -79,8 +79,8 @@ fn a_value_of_256_bytes_is_listed() -> Tested {
 }
 
 #[test]
-fn a_word_after_20000_numbers_makes_the_column_text() -> Tested {
-    let mut values: Vec<String> = (0..20_000).map(|number| number.to_string()).collect();
+fn a_word_after_more_numbers_than_are_counted_makes_the_column_text() -> Tested {
+    let mut values: Vec<String> = (0..10_050).map(|number| number.to_string()).collect();
     values.push("word".to_owned());
     let found = summed(&values)?;
     assert_eq!(found.kind, ColumnKind::Text);

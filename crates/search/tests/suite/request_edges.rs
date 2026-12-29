@@ -6,6 +6,7 @@ use sift_search::refusal::{Refusal, check};
 use sift_search::search;
 use sift_testkit::kit::Kit;
 
+use crate::buried::one_segment_of;
 use crate::reading::io;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -47,7 +48,7 @@ fn a_field_lists_at_most_ten_thousand_distinct_values() -> Tested {
         writeln!(records, "{{\"id\": \"r{number}\", \"text\": \"body\", \"code\": \"c{number}\"}}")?;
     }
     kit.tree.put("data/codes.jsonl", &records);
-    kit.sync()?;
+    one_segment_of(&kit, 20_000)?;
     let held = fields(&kit.collection.snapshot(), io(&kit), usize::MAX)?.fields;
     let code = held.iter().find(|field| field.name == "code").ok_or("the code field")?;
     assert_eq!(code.values, 10_000);

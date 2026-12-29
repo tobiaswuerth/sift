@@ -140,7 +140,7 @@ pub(crate) fn door_of(home: &Home) -> Result<(String, String), Box<dyn Error>> {
 }
 
 pub(crate) const ANY_PORT: &str = "127.0.0.1:0";
-pub(crate) const BRIEF: Duration = Duration::from_secs(1);
+pub(crate) const BRIEF: Duration = Duration::from_millis(400);
 
 pub(crate) struct Hosted {
     pub(crate) host: Host,

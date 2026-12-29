@@ -11,7 +11,7 @@ use sift_core::text::{Block, Kind};
 use sift_core::wire::Writer;
 use sift_index::rows::Span;
 use sift_index::segment::built;
-use sift_index::texts::Texts;
+use sift_index::texts::{Texts, passages};
 use sift_store::failure::Failure;
 use sift_testkit::kit::drafted;
 
@@ -89,15 +89,16 @@ fn a_passage_is_read_back_from_where_it_starts_to_where_it_ends_inside_its_lines
     let (id, texts) = written(&rig)?;
     let io = rig.io();
     let place = |first_line, last_line, from, to| Span { content: 0, first_line, last_line, from, to };
-    assert_eq!(texts.passage(io, place(2, 2, 1, 4))?, "irs");
-    assert_eq!(texts.passage(io, place(1, 2, 2, 5))?, "Top\nfirst");
-    assert_eq!(texts.passage(io, place(4, 5, 3, 0))?, "Inner\n");
+    let passage = |span: Span| passages(&texts, io, &[span]).map(|cut| cut.concat());
+    assert_eq!(passage(place(2, 2, 1, 4))?, "irs");
+    assert_eq!(passage(place(1, 2, 2, 5))?, "Top\nfirst");
+    assert_eq!(passage(place(4, 5, 3, 0))?, "Inner\n");
     let refused = Err(damaged(id));
-    assert_eq!(texts.passage(io, place(2, 2, 0, 9)), refused);
-    assert_eq!(texts.passage(io, place(2, 2, 6, 5)), refused);
-    assert_eq!(texts.passage(io, Span { content: 1, ..place(1, 1, 0, 0) }), refused);
-    assert_eq!(texts.passage(io, place(5, 6, 0, 0)), refused);
-    assert_eq!(texts.passage(io, place(3, 2, 0, 0)), refused);
+    assert_eq!(passage(place(2, 2, 0, 9)), refused);
+    assert_eq!(passage(place(2, 2, 6, 5)), refused);
+    assert_eq!(passage(Span { content: 1, ..place(1, 1, 0, 0) }), refused);
+    assert_eq!(passage(place(5, 6, 0, 0)), refused);
+    assert_eq!(passage(place(3, 2, 0, 0)), refused);
     assert_eq!(texts.raw(io, 9).err(), Some(damaged(id)));
     Ok(())
 }

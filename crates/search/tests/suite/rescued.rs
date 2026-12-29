@@ -9,7 +9,7 @@ use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
 
 use crate::blanks::row_of;
-use crate::clustering::{Plain, merge_but, refiled, sheet};
+use crate::clustering::{Plain, refiled, sheet, synced_whole};
 use crate::cutting::clustered_by_row;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -40,8 +40,7 @@ fn the_50_best_of_the_words_are_scored_exactly_and_a_row_of_zeros_takes_no_place
     for number in 0..HARBOURS {
         kit.tree.put(&format!("h{number}.txt"), &harbour(number));
     }
-    kit.sync()?;
-    merge_but(&kit, &[])?;
+    synced_whole(&kit)?;
     encode(&kit, &encoder, Duration::from_secs(60))?;
     let by_words: Vec<String> = kit.found("harbour")?;
     assert_eq!(by_words.len(), HARBOURS);

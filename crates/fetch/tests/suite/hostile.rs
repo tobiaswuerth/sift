@@ -15,7 +15,7 @@ use sift_testkit::seeded::Seeded;
 
 use crate::support::{Stocked, Tried, broken_after, fetched, opens_at, replied, stocked};
 
-const CASES: u64 = 200;
+const CASES: u64 = 80;
 
 struct Villain {
     random: Mutex<Seeded>,

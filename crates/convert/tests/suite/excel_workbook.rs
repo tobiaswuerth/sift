@@ -293,6 +293,11 @@ fn excel_bounds_on_cells_and_merges_are_enforced() -> Tested<()> {
     for (merge, said) in merges {
         assert_body_refusal(&format!("<sheetData/>{merge}"), said)?;
     }
+    Ok(())
+}
+
+#[test]
+fn excel_a_sheet_that_merges_more_than_262144_ranges_is_refused() -> Tested<()> {
     let mut many = String::from("<sheetData/><mergeCells>");
     for row in 1..=262_145 {
         write!(&mut many, "<mergeCell ref=\"A{row}:B{row}\"/>")?;

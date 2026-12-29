@@ -11,14 +11,18 @@ use crate::wire::tools::{INSTRUCTIONS, tools};
 const LATEST: &str = "2026-07-28";
 const EARLIER: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const RPC_VERSION: &str = "2.0";
+const CANCELLED: &str = "notifications/cancelled";
+const PROGRESS: &str = "notifications/progress";
 const PARSE_ERROR: i64 = -32_700;
 const INVALID_REQUEST: i64 = -32_600;
 const UNKNOWN_METHOD: i64 = -32_601;
 const UNSUPPORTED_VERSION: i64 = -32_022;
 const CACHE_MS: u64 = 3_600_000;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct Id(Value);
+
+pub(crate) struct ProgressToken(Value);
 
 fn present<'de, D: Deserializer<'de>>(given: D) -> Result<Option<Value>, D::Error> {
     Value::deserialize(given).map(Some)
@@ -49,6 +53,7 @@ struct Params {
     name: Option<String>,
     arguments: Option<Value>,
     version: Option<String>,
+    token: Option<ProgressToken>,
 }
 
 impl Params {
@@ -60,6 +65,10 @@ impl Params {
             name: said(&mut fields, "name")?,
             arguments: fields.remove("arguments").filter(|arguments| !arguments.is_null()),
             version: said(&mut meta, "io.modelcontextprotocol/protocolVersion")?,
+            token: meta
+                .remove("progressToken")
+                .filter(|token| token.is_string() || token.is_number())
+                .map(ProgressToken),
         })
     }
 }
@@ -88,7 +97,8 @@ pub(crate) enum Incoming {
     Initialize { id: Id, version: String },
     Discover(Id),
     Tools(Id),
-    Called { id: Id, call: Result<Call, Fault> },
+    Called { id: Id, call: Result<Call, Fault>, token: Option<ProgressToken> },
+    Cancelled(Id),
     Ping(Id),
     Unknown { id: Id, method: String },
     Unsupported { id: Id, asked: String },
@@ -102,6 +112,11 @@ fn invalid(id: Option<&Value>, reason: &str) -> Incoming {
     Incoming::Invalid { id: Id(readable), reason: reason.to_owned() }
 }
 
+fn notified(method: &str, params: Option<Value>) -> Incoming {
+    let named = params.and_then(|mut params| params.as_object_mut().and_then(|fields| fields.remove("requestId")));
+    named.filter(|_| method == CANCELLED).map_or(Incoming::Quiet, |id| Incoming::Cancelled(Id(id)))
+}
+
 fn requested(envelope: Envelope) -> Result<RpcRequest, Box<Incoming>> {
     if envelope.jsonrpc.as_deref() != Some(RPC_VERSION) {
         return Err(Box::new(invalid(envelope.id.as_ref(), "`jsonrpc` must be \"2.0\"")));
@@ -110,7 +125,7 @@ fn requested(envelope: Envelope) -> Result<RpcRequest, Box<Incoming>> {
         let response = envelope.id.is_some() && (envelope.result.is_some() || envelope.error.is_some());
         return Err(Box::new(if response { Incoming::Quiet } else { invalid(envelope.id.as_ref(), "no method") }));
     };
-    let Some(id) = envelope.id else { return Err(Box::new(Incoming::Quiet)) };
+    let Some(id) = envelope.id else { return Err(Box::new(notified(&method, envelope.params))) };
     if !(id.is_string() || id.is_number()) {
         return Err(Box::new(invalid(None, "the id is neither a string nor a number")));
     }
@@ -133,7 +148,10 @@ fn routed(request: RpcRequest) -> Incoming {
         }
         "server/discover" => Incoming::Discover(id),
         "tools/list" => Incoming::Tools(id),
-        "tools/call" => Incoming::Called { id, call: tool_call(params) },
+        "tools/call" => {
+            let Params { name, arguments, token, .. } = params;
+            Incoming::Called { id, call: tool_call(name, arguments), token }
+        }
         "ping" => Incoming::Ping(id),
         _ => Incoming::Unknown { id, method },
     }
@@ -154,9 +172,9 @@ pub(crate) fn incoming(line: &str) -> Incoming {
     }
 }
 
-fn tool_call(params: Params) -> Result<Call, Fault> {
-    let name = params.name.ok_or_else(|| Fault::Misasked("the call names no tool".to_owned()))?;
-    let arguments = params.arguments.unwrap_or_else(|| json!({}));
+fn tool_call(name: Option<String>, arguments: Option<Value>) -> Result<Call, Fault> {
+    let name = name.ok_or_else(|| Fault::Misasked("the call names no tool".to_owned()))?;
+    let arguments = arguments.unwrap_or_else(|| json!({}));
     match name.as_str() {
         "search" | "read" | "collections" | "sync" => requests::called(&name, arguments),
         other => Err(Fault::Misasked(format!(
@@ -201,6 +219,26 @@ struct ToolResult {
     content: Vec<ToolContent>,
     #[serde(rename = "isError")]
     is_error: bool,
+}
+
+#[derive(Serialize)]
+struct RpcProgress<'a> {
+    #[serde(rename = "progressToken")]
+    token: &'a Value,
+    progress: u64,
+    message: &'a str,
+}
+
+#[derive(Serialize)]
+struct RpcNotice<'a> {
+    jsonrpc: &'static str,
+    method: &'static str,
+    params: RpcProgress<'a>,
+}
+
+pub(crate) fn progressed(token: &ProgressToken, progress: u64, message: &str) -> String {
+    let params = RpcProgress { token: &token.0, progress, message };
+    json!(RpcNotice { jsonrpc: RPC_VERSION, method: PROGRESS, params }).to_string()
 }
 
 fn line(id: &Id, result: Value) -> String {
@@ -262,7 +300,7 @@ pub(crate) fn answer(incoming: &Incoming) -> Option<String> {
         Incoming::Invalid { id, reason } => {
             Some(failure(id, INVALID_REQUEST, format!("Invalid Request: {reason}"), None))
         }
-        Incoming::Called { .. } | Incoming::Quiet => None,
+        Incoming::Called { .. } | Incoming::Cancelled(_) | Incoming::Quiet => None,
     }
 }
 

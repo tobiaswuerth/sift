@@ -26,7 +26,7 @@ use sift_testkit::kit::Kit;
 use sift_testkit::meaning::encode;
 use sift_testkit::memory::Memory;
 
-use crate::clustering::{Plain, merge_but, refiled, sheet};
+use crate::clustering::{Plain, refiled, sheet, synced_whole};
 use crate::learned::ready;
 
 const IN_PART: &str =
@@ -76,8 +76,7 @@ fn sown() -> Result<Field, Box<dyn std::error::Error>> {
     for number in 0..SHEETS {
         kit.tree.put(&format!("a{number}.md"), &sheet(&format!("a{number}x"), SHEET_ROWS));
     }
-    kit.sync()?;
-    merge_but(&kit, &[])?;
+    synced_whole(&kit)?;
     encode(&kit, &encoder, Duration::from_secs(60))?;
     Ok(Field { kit, encoder })
 }

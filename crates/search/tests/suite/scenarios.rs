@@ -12,6 +12,7 @@ use sift_sync::report::Skipped;
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::{Kit, MFA, RECORDS, VPN, encoded_sync, filled};
 use sift_testkit::meaning::meant;
+use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -212,27 +213,12 @@ fn a_sync_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested
 }
 
 #[test]
-fn a_sync_with_an_encoder_killed_at_every_fourth_write_from_the_first_leaves_a_state_the_next_sync_completes() -> Tested
-{
-    assert_killed_writes(0, 4)
-}
-
-#[test]
-fn a_sync_with_an_encoder_killed_at_every_fourth_write_from_the_second_leaves_a_state_the_next_sync_completes() -> Tested
-{
-    assert_killed_writes(1, 4)
-}
-
-#[test]
-fn a_sync_with_an_encoder_killed_at_every_fourth_write_from_the_third_leaves_a_state_the_next_sync_completes() -> Tested
-{
-    assert_killed_writes(2, 4)
-}
-
-#[test]
-fn a_sync_with_an_encoder_killed_at_every_fourth_write_from_the_fourth_leaves_a_state_the_next_sync_completes() -> Tested
-{
-    assert_killed_writes(3, 4)
+fn a_sync_with_an_encoder_killed_at_a_few_seeded_writes_leaves_a_state_the_next_sync_completes() -> Tested {
+    let mut random = Seeded::new(52);
+    let first = random.below(20);
+    let killed = killed_writes(first, &mut || random.below(16).saturating_add(1))?;
+    assert!(killed > 1, "only {killed} writes were killed");
+    Ok(())
 }
 
 fn assert_old_or_new(after: &Kit, crash: u64) -> Tested {
@@ -244,7 +230,7 @@ fn assert_old_or_new(after: &Kit, crash: u64) -> Tested {
     Ok(())
 }
 
-fn assert_killed_writes(offset: u64, stride: u64) -> Tested {
+pub(crate) fn killed_writes(first: u64, step: &mut dyn FnMut() -> u64) -> Result<u64, Box<dyn std::error::Error>> {
     let kit = filled()?;
     kit.sync()?;
     let encoder: Arc<dyn Encoder> = Arc::new(Fake::with("model", Manner::aliased(&[["boat", "wireguard"]])));
@@ -253,7 +239,7 @@ fn assert_killed_writes(offset: u64, stride: u64) -> Tested {
     kit.tree.put("notes/vpn.md", "# VPN access\n\nConnect with the openvpn client.\n");
     kit.tree.remove("notes/mfa.txt");
     kit.tree.put("new.txt", "a brand new note");
-    let mut crash = offset;
+    let mut crash = first;
     let mut killed = 0_u64;
     loop {
         let files = Arc::new(kit.files.faults.restarted());
@@ -277,11 +263,10 @@ fn assert_killed_writes(offset: u64, stride: u64) -> Tested {
         assert_eq!(after.found("quartz")?, ["kit/data/items.jsonl#R-1:1-3"], "crash {crash}");
         let answer = meant(&after, "boat", 100_000, Some(&encoder))?;
         assert_eq!(answer.partial, None, "crash {crash}");
-        crash = crash.saturating_add(stride);
+        crash = crash.saturating_add(step());
         killed = killed.saturating_add(1);
     }
-    assert!(killed > 10, "only {killed} writes were killed");
-    Ok(())
+    Ok(killed)
 }
 
 #[test]

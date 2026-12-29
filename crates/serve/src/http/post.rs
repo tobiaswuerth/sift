@@ -8,7 +8,7 @@ use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
 use sift_reach::dial::Dialer;
 use sift_reach::exchange::{
-    Awaiting, Header, Outgoing, PULSE_EVERY, PULSE_SILENT, Patience, Pulse, Responded, Vouching, awaited, responded,
+    Awaiting, Header, Outgoing, PULSE_SILENT, Patience, Pulse, Responded, Vouching, awaited, responded,
 };
 use sift_reach::unanswered::Unanswered;
 
@@ -97,7 +97,7 @@ pub(crate) fn post(dialer: &Dialer, request: &Post<'_>, wait: CallWait) -> Resul
     };
     let lives = || alive(dialer, request, &vouching);
     let pulse =
-        (wait == CallWait::WhileAlive).then_some(Pulse { every: PULSE_EVERY, silent: PULSE_SILENT, alive: &lives });
+        (wait == CallWait::WhileAlive).then_some(Pulse { every: request.pulse, silent: PULSE_SILENT, alive: &lives });
     let answered =
         awaited(dialer, &asked, &Awaiting { patience, pulse }, &vouching).map_err(|error| waited.posted(error))?;
     if matches!(request.trust, Assurance::Signed) && !signed(&answered) {

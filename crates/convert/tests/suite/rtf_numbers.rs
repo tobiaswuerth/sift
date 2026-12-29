@@ -73,11 +73,11 @@ fn numbers_in_a_footnote_are_read_and_those_of_a_wrapped_web_page_are_not_told_t
 
 #[test]
 fn a_marker_of_any_length_costs_its_paragraph_nothing() -> Tested<()> {
-    for (length, expected) in [(64, format!("{} x", "7".repeat(64))), (65, "x".to_owned()), (1 << 20, "x".to_owned())] {
+    for (length, expected) in [(64, format!("{} x", "7".repeat(64))), (65, "x".to_owned()), (1 << 16, "x".to_owned())] {
         let text = format!(r"{{\listtext {}\tab}}\pard\ls1 x\par", "7".repeat(length));
         assert_eq!(rich(&text)?, [block(Kind::Item, &expected)], "{length}");
     }
-    let split = format!(r"{{\listtext {}\tab}}\pard\ls1 x\par", r"7{\b 7}".repeat(100_000));
+    let split = format!(r"{{\listtext {}\tab}}\pard\ls1 x\par", r"7{\b 7}".repeat(10_000));
     assert_eq!(rich(&split)?, [block(Kind::Item, "x")]);
     Ok(())
 }

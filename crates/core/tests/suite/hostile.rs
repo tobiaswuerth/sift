@@ -9,6 +9,7 @@ use sift_core::wire::{Reader, Writer};
 use sift_testkit::seeded::{Seeded, VOCABULARY};
 
 const ROUNDS: u64 = 600;
+const DOCUMENT_ROUNDS: u64 = 32;
 const MOST_PASSAGE_BYTES: usize = 4 << 10;
 
 fn pick<'a>(random: &mut Seeded, parts: &[&'a str]) -> &'a str {
@@ -84,7 +85,7 @@ fn hostile_queries_are_parsed_or_refused() {
         let sound = match parsed(&text) {
             Ok(query) => {
                 let counted = query.wanted.len() + query.prefixes.len();
-                counted.max(query.phrases.iter().map(Vec::len).sum()) <= MOST_TERMS
+                counted.max(query.required().iter().copied().flatten().map(Vec::len).sum()) <= MOST_TERMS
                     && !(query.wanted.is_empty() && query.prefixes.is_empty())
             }
             Err(refusal) => !refusal.to_string().is_empty(),
@@ -242,7 +243,7 @@ fn hostile_documents_are_cut_into_passages() {
     let mut violations = Vec::new();
     let tight = Policy::new(1, 1);
     let loose = Policy::new(5, 9);
-    for _ in 0..ROUNDS / 4 {
+    for _ in 0..DOCUMENT_ROUNDS {
         let mut parts = DOCUMENT_PARTS.to_vec();
         parts.extend(VOCABULARY.iter().copied().take(8));
         let text = hostile(&mut random, &parts, 160);

@@ -117,10 +117,6 @@ impl Texts {
         Ok(paths(headings, lines))
     }
 
-    pub fn passage(&self, io: Io<'_>, span: Span) -> Result<String, Failure> {
-        Ok(passages(self, io, span.content, &[span])?.concat())
-    }
-
     pub fn lines(&self, io: Io<'_>, content: u32, first: u32, last: u32) -> Result<Vec<String>, Failure> {
         let content = self.content(io, content)?.ok_or_else(|| self.container.damaged())?;
         let (wanted, mut lines) = (first.max(1)..=last.min(content.lines), Vec::new());
@@ -142,10 +138,18 @@ impl Texts {
     }
 }
 
-pub(crate) fn passages(texts: &Texts, io: Io<'_>, number: u32, spans: &[Span]) -> Result<Vec<String>, Failure> {
-    let content = texts.content(io, number)?.ok_or_else(|| texts.container.damaged())?;
-    let mut reader = texts.framed.reader(io, &content);
-    spans.iter().map(|span| reader.cut(span)).collect()
+pub fn passages(texts: &Texts, io: Io<'_>, spans: &[Span]) -> Result<Vec<String>, Failure> {
+    let (mut cut, mut near) = (Vec::with_capacity(spans.len()), None);
+    for run in spans.chunk_by(|one, next| one.content == next.content) {
+        let number = run.first().map_or(0, |span| span.content);
+        let content = texts.content(io, number)?.ok_or_else(|| texts.container.damaged())?;
+        let mut reader = texts.framed.reader(io, &content).after(near.take());
+        for span in run {
+            cut.push(reader.cut(span)?);
+        }
+        near = reader.left();
+    }
+    Ok(cut)
 }
 
 fn tallied(container: &Container, bytes: &[u8]) -> Result<TextTally, Failure> {

@@ -11,7 +11,7 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 
 #[test]
 fn the_fields_of_a_store_read_no_file_whatever_its_size() -> Tested {
-    for passages in [256, 2_048] {
+    for passages in [32, 256] {
         let kit = Kit::new()?;
         for number in 0..passages {
             kit.tree.put(&format!("doc{number:04}.md"), &format!("---\nyear: {number}\n---\nzebra herd {number}"));

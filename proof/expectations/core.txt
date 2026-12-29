@@ -45,6 +45,16 @@ cbf730a04421d2cefd460c41c7078a3f tests/suite/described_text.rs::const FIGURE
 80b39643cf94bfe0378d8e817c393635 tests/suite/described_text.rs::hostile_output_of_the_describer_is_written_without_a_mark_of_a_block
 a67feea9127b2155586b0317350e8b03 tests/suite/described_text.rs::what_was_cut_in_the_middle_loses_the_cell_or_the_mark_that_is_not_whole
 5ae7bb21019eb16ccefee1b71d2a1fdf tests/suite/described_text.rs::words_without_a_block_mark_are_no_description_and_stay_as_they_are
+4b8598b5463c65478a2cf7522921acb1 tests/suite/either.rs::an_or_that_has_no_word_or_quoted_text_on_both_sides_is_read_as_nothing
+3592310eaa6b52d4841eb547c1dae55a tests/suite/either.rs::expected
+34f4233217dbcc65e5c298db3a75f497 tests/suite/either.rs::or_joins_the_words_and_quoted_texts_beside_it_where_one_of_them_is_quoted
+4fb3a38d7c431d64557c4b49100179e1 tests/suite/either.rs::required
+2ef99568aad96baac33e422bf132eb13 tests/suite/either.rs::struct Required
+1babf0800bdc4506c33fff4638e577b4 tests/suite/either.rs::texts
+3ee3d0f8b810a335356f408fd4483c6b tests/suite/either.rs::texts_joined_by_or_are_applied_whole_or_not_at_all_within_the_64_quoted_words
+6b243ace30ecefd1f3648fdd5e99c4bf tests/suite/either.rs::texts_joined_by_or_are_held_once_and_a_text_joined_with_itself_stands_alone
+eea5193f7d9982ec0d1030a4408ee285 tests/suite/either.rs::type Texts
+eee65916c56bf9481c4be1a7c497a65b tests/suite/either.rs::words
 ec5ef7ecca966d6caac3705150b14237 tests/suite/filter_parse.rs::a_bare_field_name_tests_for_presence
 52f75b72871a82b763bd47352cf19e3b tests/suite/filter_parse.rs::a_field_name_in_quotes_may_hold_what_would_end_a_word_and_is_no_keyword
 a6db3e4812ada7df8ab8fc5c50026ff1 tests/suite/filter_parse.rs::a_filter_nested_sixteen_deep_is_read_and_seventeen_deep_is_refused
@@ -193,6 +203,8 @@ a62feaca5ac578323f21493c4ec553aa tests/suite/hash.rs::a_checksum_differs_for_dif
 dcbc7a622672752c1abe7db1bb1a3ee3 tests/suite/hash.rs::nothing_added_hashes_like_empty_bytes_and_done_can_be_asked_twice
 e53e7c9e3cabc04a47b8009dc428829b tests/suite/hash.rs::the_short_form_is_the_first_sixteen_bytes_read_little_endian
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/hash.rs::type Tested
+4066329fdf48689428012fd126b390ed tests/suite/heavy.rs::a_query_of_a_megabyte_is_read_once
+2e05f90c613179e039fe7ba7acfc2a33 tests/suite/heavy.rs::type Outcome
 2f9c8fab42d07e159a2832d86718cae8 tests/suite/held.rs::a_nap_ends_by_itself_and_not_before_its_span
 d6b242347d36b09d7a0ecc5192326980 tests/suite/held.rs::awaited_hands_back_a_state_whose_holder_panicked
 32e9463d0ef8b7200d16a5ba7ab9ea3d tests/suite/held.rs::awaited_returns_after_the_most_when_the_condition_never_clears
@@ -215,6 +227,7 @@ e54fc32c11573a3f3709584a902b6a7d tests/suite/help.rs::struct Failing
 4d914291bc6cb20126b06d00e712d4b9 tests/suite/help.rs::what_the_helpers_say_went_wrong_is_passed_on
 a63b6db0a765d2f5235c71baf6a96846 tests/suite/help.rs::work_shared_with_nobody_runs_in_order_and_gives_its_results_in_order
 10f69bf8507f2849f834025b94b522ed tests/suite/hostile.rs::const DOCUMENT_PARTS
+9ac09bc59028efcbe3eca40b3b4c8a6f tests/suite/hostile.rs::const DOCUMENT_ROUNDS
 1797dda7a12d83d2c014140c380c0a37 tests/suite/hostile.rs::const FILTER_PARTS
 c1c2dd5c8a09aea6e8a2d5e9f55422b3 tests/suite/hostile.rs::const MOST_PASSAGE_BYTES
 0261b6b06cb0efa08058d111b6506c31 tests/suite/hostile.rs::const QUERY_PARTS
@@ -222,9 +235,9 @@ c1c2dd5c8a09aea6e8a2d5e9f55422b3 tests/suite/hostile.rs::const MOST_PASSAGE_BYTE
 38d075931ac6f3afe50a6c29f17bc9b4 tests/suite/hostile.rs::cut_is_whole
 afb505b0fefb390178c2321bd3544b41 tests/suite/hostile.rs::every_truncation_of_a_row_set_frame_and_every_limit_number_is_read_or_refused
 7a409fd1f1a4b609ec526cdceea89475 tests/suite/hostile.rs::hostile
-a75b0584dcdbc9af0b1e6f4374550f6f tests/suite/hostile.rs::hostile_documents_are_cut_into_passages
+1254bb9e41175003fa4d81c6e0d47ec6 tests/suite/hostile.rs::hostile_documents_are_cut_into_passages
 6f4cf51714c597c19c2ce84ca7691e7a tests/suite/hostile.rs::hostile_filters_are_parsed_or_refused
-abc9aa5fe94f7aee5bdb1d117f3213f8 tests/suite/hostile.rs::hostile_queries_are_parsed_or_refused
+777ac13bf717d9d445a91aaae84e7c46 tests/suite/hostile.rs::hostile_queries_are_parsed_or_refused
 bc08bbf41c6f6b8d235bda03b956e9b9 tests/suite/hostile.rs::hostile_wire_bytes_are_read_or_refused
 5cd2a79b11785f88dbb8f392d7d6c00a tests/suite/hostile.rs::leaves
 afbe19179779650c685eda160b6627bf tests/suite/hostile.rs::pick
@@ -255,6 +268,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod counts
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod crossing
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod dates
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod described_text
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod either
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod filter_parse
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod filter_passes
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod filter_quotes
@@ -263,6 +277,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod formats
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod front_matter
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod front_matter_limits
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod hash
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod heavy
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod held
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod help
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod hostile
@@ -383,14 +398,14 @@ aaa86475fef207278c485b8675ec73ee tests/suite/query_marks.rs::a_word_with_an_apos
 fe21c2c5b8bc3d65b8d17f8fd51d139f tests/suite/query_marks.rs::told
 5fcf34bbb01ff7f2ad3a7d51f775aa7d tests/suite/query_marks.rs::wanted
 7c61fa84d343a1ab2d617586247b5279 tests/suite/query_plain.rs::Expected::admits
-657d2efa1dfa90a417ff4f0407d639d0 tests/suite/query_plain.rs::Expected::take
+165c72490a1fd9f89073b253f80d78d3 tests/suite/query_plain.rs::Expected::close
+40d5c1a3deae43e61c7107e5198ee042 tests/suite/query_plain.rs::Expected::take
 e20ec89111962784bd42de7cba10edaa tests/suite/query_plain.rs::Expected::want
 220a899b1b751660c5a8d3649092802c tests/suite/query_plain.rs::a_left_out_word_and_the_or_word_are_dropped
 d8438e13a7931ef38c419eb61821e316 tests/suite/query_plain.rs::a_mark_that_cannot_be_seen_at_the_end_of_a_word_does_not_spoil_its_prefix
 f82259f3c423080a5ac8b1c5c855c13a tests/suite/query_plain.rs::a_prefix_needs_two_letters_before_its_star
 34cdebf9950d1f7ae485dec5eb5b13fc tests/suite/query_plain.rs::a_prefix_stays_as_its_stem
-4066329fdf48689428012fd126b390ed tests/suite/query_plain.rs::a_query_of_a_megabyte_is_read_once
-b8def11b5a887b09e97c6115667d59cb tests/suite/query_plain.rs::a_query_past_the_most_words_is_searched_for_the_first_of_them_and_keeps_what_bounds_nothing
+1d096a1c2d66d9b9d3d8f382fc07ce1e tests/suite/query_plain.rs::a_query_past_the_most_words_is_searched_for_the_first_of_them_and_keeps_what_bounds_nothing
 d87e3feba4f53de6ba1548cab0b2e3df tests/suite/query_plain.rs::a_star_may_only_end_a_prefix
 9e712a2e0a7a40d3e077cf9f511bd9fc tests/suite/query_plain.rs::a_word_of_several_words_cannot_be_left_out
 6cc61ff9f2f2ce3eaba93ee425aadedf tests/suite/query_plain.rs::every_operator_together_leaves_only_the_words
@@ -400,7 +415,8 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/query_plain.rs::impl Expected
 dd6ce37fa9816bbf422aa6c9f4bfbbcb tests/suite/query_plain.rs::plain
 8f5cbcaf5377e98f6474edd99b4b4a1e tests/suite/query_plain.rs::plain_words_stay_as_written
 32bedbff916b9a3f0f1b7532aac07957 tests/suite/query_plain.rs::quotes_are_removed_and_the_phrase_stays
-0f0fcbd2db48d61a9182d80987a54e20 tests/suite/query_plain.rs::struct Expected
+806d70845d9244439ec118187f147a07 tests/suite/query_plain.rs::struct Beside
+7c6d0e18a6b26c1e271d633fbe0bbb8c tests/suite/query_plain.rs::struct Expected
 2e05f90c613179e039fe7ba7acfc2a33 tests/suite/query_plain.rs::type Outcome
 4094372e4a6db6ad6289298a397f48b0 tests/suite/raised_digits.rs::a_question_with_a_raised_digit_is_read_as_it_is_written
 0ef49fb3cee4852bb03e5ecf9b0342d5 tests/suite/raised_digits.rs::a_raised_digit_that_follows_no_letter_joins_nothing

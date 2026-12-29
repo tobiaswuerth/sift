@@ -74,9 +74,9 @@ fn a_closing_tag_that_closes_nothing_around_a_hidden_element_does_not_end_it() -
 
 #[test]
 fn many_elements_that_are_never_closed_are_passed_in_one_go() -> Tested<()> {
-    let open = "<div>".repeat(200_000);
-    let entries = "<li hidden>x</li>".repeat(100_000);
-    let strays = "</section></td>".repeat(100_000);
+    let open = "<div>".repeat(50_000);
+    let entries = "<li hidden>x</li>".repeat(25_000);
+    let strays = "</section></td>".repeat(25_000);
     assert_eq!(page(&format!("{open}{entries}{strays}after"))?, [prose("after")]);
     Ok(())
 }

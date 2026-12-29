@@ -1,24 +1,53 @@
 use std::iter::repeat_n;
 
 use sift_convert::kind;
-use sift_core::num::{at, far, wide};
-use sift_proto::converting::{Message, Sent};
-use sift_proto::reading::SCAN_LONGEST;
+use sift_core::num::at;
+use sift_core::num::far;
+use sift_core::num::wide;
+use sift_proto::converting::Message;
+use sift_proto::converting::Sent;
 use sift_testkit::seeded::Seeded;
 
-use crate::mail_build::{attached, headed, mixed};
-use crate::msg_build::{TOP_HEADER, standard_msg, texts};
+use crate::mail_build::attached;
+use crate::mail_build::headed;
+use crate::mail_build::mixed;
+use crate::msg_build::TOP_HEADER;
+use crate::msg_build::standard_msg;
+use crate::msg_build::texts;
 use crate::office::Tested;
-use crate::pdf_kit::{drawn_of, unanswered, undrawn, wanted};
-use crate::picture_kit::{
-    BLACK, BLUE, Bitmap, GREEN, RED, WHITE, alike, answers, corners, inner_picture, picture, pixel, seen, unhexed,
-    without_text,
-};
-use crate::picture_samples::{
-    FAX_TIFF, GIF, GRAY_JPEG, JPEG, JPEG_TIFF, LOSSLESS_WEBP, PNG, PRINT_JPEG, PROGRESSIVE_JPEG, TIFF, TURNED_JPEG,
-    WEBP,
-};
-use crate::zipped::{archive, listing};
+use crate::pdf_kit::drawn_of;
+use crate::pdf_kit::unanswered;
+use crate::pdf_kit::undrawn;
+use crate::pdf_kit::wanted;
+use crate::picture_kit::BLACK;
+use crate::picture_kit::BLUE;
+use crate::picture_kit::Bitmap;
+use crate::picture_kit::GREEN;
+use crate::picture_kit::RED;
+use crate::picture_kit::WHITE;
+use crate::picture_kit::alike;
+use crate::picture_kit::answers;
+use crate::picture_kit::corners;
+use crate::picture_kit::inner_picture;
+use crate::picture_kit::picture;
+use crate::picture_kit::pixel;
+use crate::picture_kit::seen;
+use crate::picture_kit::unhexed;
+use crate::picture_kit::without_text;
+use crate::picture_samples::FAX_TIFF;
+use crate::picture_samples::GIF;
+use crate::picture_samples::GRAY_JPEG;
+use crate::picture_samples::JPEG;
+use crate::picture_samples::JPEG_TIFF;
+use crate::picture_samples::LOSSLESS_WEBP;
+use crate::picture_samples::PNG;
+use crate::picture_samples::PRINT_JPEG;
+use crate::picture_samples::PROGRESSIVE_JPEG;
+use crate::picture_samples::TIFF;
+use crate::picture_samples::TURNED_JPEG;
+use crate::picture_samples::WEBP;
+use crate::zipped::archive;
+use crate::zipped::listing;
 
 const NO_PAGE: &str = "holds no page of that number: sync again";
 const UNKNOWN: &str = "is no picture of a format sift reads: PNG, JPEG, GIF, WebP, TIFF or BMP";
@@ -153,20 +182,6 @@ fn a_picture_is_made_smaller_to_the_longest_side_asked_for_and_never_larger() ->
     let third = picture("a.bmp", four_corners().bytes()?, 3)?;
     assert_eq!((third.width, third.height), (3, 2));
     assert_eq!(pixel(&third, 1, 0)?, [128, 128, 0]);
-    Ok(())
-}
-
-#[test]
-fn a_picture_too_narrow_at_the_size_asked_for_is_not_drawn_and_a_larger_one_shrinks_to_4194304_pixels() -> Tested<()> {
-    let line = Bitmap::plain(200, 1, 24, vec![0; 600]).bytes()?;
-    let narrow = "is less than one pixel wide at the size asked for";
-    assert_eq!(answers("a.bmp", line.clone(), &[1], 99)?, vec![undrawn(1, narrow)]);
-    assert_eq!(answers("a.bmp", line.clone(), &[1], 0)?, vec![undrawn(1, narrow)]);
-    assert_eq!(picture("a.bmp", line.clone(), 100)?.pixels.len(), 300);
-    assert_eq!(picture("a.bmp", line, 200)?.pixels.len(), 600);
-    let scan = Bitmap::plain(1760, 2432, 1, vec![0; 220 * 2432]).bytes()?;
-    let page = picture("a.bmp", scan, SCAN_LONGEST)?;
-    assert_eq!((page.width, page.height), (1742, 2407));
     Ok(())
 }
 

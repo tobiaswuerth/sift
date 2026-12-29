@@ -4,12 +4,12 @@ use cfb::CompoundFile;
 
 use sift_proto::block::Piece;
 
-use crate::calendar::SECONDS_TO_1970;
+use crate::calendar::{SECONDS_TO_1970, from_1601};
 use crate::codepage::{self, UnreadSet};
 use crate::fault::ConvertFault;
 use crate::html;
 use crate::mail::bodies::{BodyForm, BodySearch};
-use crate::mail::items::{self, DetailText, ItemDetail, ItemSource};
+use crate::mail::items::{self, DetailText, ItemDetail, ItemSource, StoredForm, TIME, WHOLE_NUMBER, YES_OR_NO};
 use crate::mail::letter::{
     Enclosed, Enclosure, Letter, LetterDetail, Party, dated, extension, leaf, suffixed, tell_apart,
 };
@@ -50,11 +50,8 @@ const SENDER_SMTP: u16 = 0x5D01;
 const ATTACHMENT_HIDDEN: u16 = 0x7FFE;
 const WIDE_TEXT: u16 = 0x001F;
 const NARROW_TEXT: u16 = 0x001E;
-const YES_OR_NO: u16 = 0x000B;
 const BINARY: u16 = 0x0102;
 const OBJECT: u16 = 0x000D;
-const WHOLE_NUMBER: u16 = 0x0003;
-const TIME: u16 = 0x0040;
 const PROPERTIES: &str = "__properties_version1.0";
 const RECIPIENT: &str = "__recip_version1.0_#";
 const ATTACHMENT: &str = "__attach_version1.0_#";
@@ -65,7 +62,6 @@ const ENTRY: usize = 16;
 const NAMED_STORAGE: &str = "/__nameid_version1.0";
 const NAMED_SETS: &str = "__substg1.0_00020102";
 const NAMED_ENTRIES: &str = "__substg1.0_00030102";
-const TICKS_PER_SECOND: u64 = 10_000_000;
 const TO: u64 = 1;
 const CC: u64 = 2;
 const BCC: u64 = 3;
@@ -183,6 +179,7 @@ impl OutlookItem<'_, '_> {
         let worded: fn(&str) -> bool = |text| !text.is_empty();
         let read = match source {
             ItemSource::Moment { time, zone } => return Ok(self.moment(time, zone)),
+            ItemSource::Stored { property, form } => return Ok(self.stored(property, form)),
             ItemSource::Own(id) => self.outlook.first(self.within, &[id], worded)?,
             ItemSource::Named(property) => self.outlook.first(self.within, &self.names.ids(&[property]), worded)?,
             ItemSource::Mailbox { address, shown } => {
@@ -192,6 +189,11 @@ impl OutlookItem<'_, '_> {
         let text = self.outlook.notes.legible(ITEM_DETAIL, read);
         let lines: Vec<&str> = text.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
         Ok(DetailText { text: lines.join(", "), in_utc: false })
+    }
+
+    fn stored(&self, property: NamedProperty, form: StoredForm) -> DetailText {
+        let value = self.names.ids(&[property]).into_iter().find_map(|id| fixed(self.fixed, 0, id, form.kind()));
+        DetailText { text: value.and_then(|value| form.told(value)).unwrap_or_default(), in_utc: false }
     }
 
     fn moment(&mut self, time: NamedProperty, zone: NamedProperty) -> DetailText {
@@ -379,10 +381,6 @@ impl Outlook<'_> {
 
 fn readable<T>(read: io::Result<T>) -> Result<T, ConvertFault> {
     read.map_err(|error| ConvertFault::Refused(format!("{NO_OUTLOOK_MESSAGE}: {error}")))
-}
-
-fn from_1601(ticks: u64) -> Option<u64> {
-    ticks.checked_div(TICKS_PER_SECOND).filter(|_| ticks > 0)
 }
 
 fn fixed(properties: &[u8], header: usize, id: u16, kind: u16) -> Option<u64> {

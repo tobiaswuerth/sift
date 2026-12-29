@@ -214,6 +214,8 @@ mod pictures_limits;
 mod pictures_hostile;
 mod pictures_breaking;
 mod mail_shown;
+mod mail_tasks;
+mod heavy;
 mod own_bytes;
 mod checked_reading;
 mod described_pictures;

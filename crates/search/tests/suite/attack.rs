@@ -1,17 +1,13 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use sift_core::filter::Unfiltered;
-use sift_core::passages::Policy;
 use sift_core::query::Refused;
 use sift_search::answer::{LACKING, Learned, MOST_SIZE, Request};
 use sift_search::read::{Excerpt, View, read};
 use sift_search::refusal::{Refusal, check};
 use sift_search::search;
 use sift_store::files::Files;
-use sift_sync::{Plan, sync};
 use sift_testkit::kit::Kit;
-use sift_testkit::tree::Tree;
 
 const BROKEN_OFF: &str = "kit was searched in part, as a step of the search broke off by a fault of sift: search again, and report it if it stays";
 
@@ -142,38 +138,5 @@ fn twenty_phrasings_of_ten_thousand_characters_are_answered_in_one_call() -> Tes
     assert_eq!(answer.hits.len(), 1);
     assert_eq!(answer.partial, None);
     assert_eq!(answer.absent, []);
-    Ok(())
-}
-
-fn capped_store() -> Result<Kit, Box<dyn std::error::Error>> {
-    let kit = Kit::new()?;
-    for number in 0..301 {
-        kit.tree.put(&format!("f{number}.md"), &format!("alpha beta number{number}"));
-    }
-    let plan = Plan {
-        policy: Policy::STANDARD,
-        segment_rows: 302,
-        segment_bytes: u64::MAX,
-        every: Duration::from_secs(600),
-        rooms: [2, 1, 1, 1, 1, 1],
-        source: "tree".to_owned(),
-        converter: None,
-        encoder: None,
-        dimensions: None,
-        readers: None,
-    };
-    sync(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), plan)?;
-    Ok(kit)
-}
-
-#[test]
-fn a_phrase_search_over_a_capped_segment_names_the_cap_once_for_every_phrasing() -> Tested {
-    let kit = capped_store()?;
-    let queries = vec!["\"alpha beta\"".to_owned(); 2];
-    let request = Request { queries, phrase_checks: 300, ..Request::one("zebra", 1_000_000) };
-    let answer = asked(&kit, &request)?;
-    let capped = "more than 300 passages of a segment hold the words of a quoted phrase: only the 300 best \
-                  by those words were checked for it";
-    assert_eq!(answer.partial.as_deref(), Some(capped));
     Ok(())
 }

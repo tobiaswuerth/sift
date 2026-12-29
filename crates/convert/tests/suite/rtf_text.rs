@@ -2,11 +2,13 @@ use sift_convert::ConverterKind;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 
-use crate::html_text::{block, prose};
-use crate::office::{Tested, convert, joined};
+use crate::html_text::block;
+use crate::html_text::prose;
+use crate::office::Tested;
+use crate::office::convert;
+use crate::office::joined;
 
 const MOST_GROUPS: usize = 256;
-const MOST_BLOCKS: usize = 1 << 18;
 const NOT_RICH: &str = "is not rich text that can be read";
 
 pub(crate) fn rich(body: &str) -> Tested<Vec<Piece>> {
@@ -222,14 +224,6 @@ fn groups_nested_up_to_the_limit_are_read() -> Tested<()> {
 fn groups_nested_deeper_than_the_limit_are_refused() -> Tested<()> {
     let said = refused(nested(MOST_GROUPS.saturating_add(1)))?;
     assert_eq!(said, "is not rich text that can be read: it nests deeper than 256 groups");
-    Ok(())
-}
-
-#[test]
-fn a_file_with_more_paragraphs_than_the_converter_returns_is_refused() -> Tested<()> {
-    let body = joined(0..=MOST_BLOCKS, |_| r"a\par ".to_owned());
-    let said = refused(format!("{{\\rtf1 {body}}}").into_bytes())?;
-    assert_eq!(said, "the file holds more blocks than the converter returns");
     Ok(())
 }
 

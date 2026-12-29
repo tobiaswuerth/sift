@@ -1,19 +1,30 @@
 use sift_proto::block::fits;
 use sift_proto::converting::Sent;
 
-use crate::excel::{book, shown};
+use crate::excel::book;
+use crate::excel::shown;
 use crate::html_text::page;
-use crate::office::{Tested, convert, read_sent};
-use crate::open_kit::{body_of, boxed, grid, line, words};
-use crate::zipped::{archive, raw, read};
+use crate::office::Tested;
+use crate::office::convert;
+use crate::office::read_sent;
+use crate::open_kit::body_of;
+use crate::open_kit::boxed;
+use crate::open_kit::grid;
+use crate::open_kit::line;
+use crate::open_kit::words;
+use crate::zipped::archive;
+use crate::zipped::raw;
+use crate::zipped::read;
 
 const PAST_ONE_BLOCK: usize = (1 << 20) + 1;
 const MOST_COLUMNS: usize = 1 << 14;
-const MOST_PIECES: usize = 1 << 18;
+pub(crate) const MOST_PIECES: usize = 1 << 18;
+
 const READERS: &[&str] = &[
     "a.log", "a.html", "a.mht", "a.ipynb", "a.rtf", "a.docx", "a.pptx", "a.xlsx", "a.odt", "a.ods", "a.odp", "a.pdf",
     "a.png",
 ];
+
 const OFFICE_FILES: [&str; 5] = ["a.docx", "a.pptx", "a.odt", "a.ods", "a.odp"];
 const HOLDERS: [&str; 5] = ["a.zip", "a.tar", "a.gz", "a.eml", "a.msg"];
 const HOLDERS_THEMSELVES: u64 = 45;
@@ -76,14 +87,8 @@ fn the_version_of_a_file_that_holds_others_rises_with_that_of_every_reader() {
     }
 }
 
-fn empty_rows(count: usize) -> String {
+pub(crate) fn empty_rows(count: usize) -> String {
     format!("<table>{}</table>", "<tr><td>".repeat(count))
-}
-
-#[test]
-fn a_web_table_of_one_column_with_as_many_empty_rows_as_a_file_may_give_blocks_is_read() -> Tested<()> {
-    assert_eq!(page(&empty_rows(MOST_PIECES))?, Vec::new());
-    Ok(())
 }
 
 #[test]

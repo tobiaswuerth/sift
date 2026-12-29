@@ -1,16 +1,19 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::help::Alone;
 use sift_encode::{Encoder, Ranker, Urgency};
 use sift_encode::{LinkLost, WorkerFault};
-use sift_search::answer::{Answer, LACKING, Learned, Offer, Reasons, Request};
+use sift_index::collection::Collection;
+use sift_search::answer::{Answer, LACKING, Learned, Offer, Reasons, Request, Scope};
 use sift_search::search;
 use sift_store::files::Files;
 use sift_store::manifest::text_name;
 use sift_testkit::encoder::{Fake, Manner};
-use sift_testkit::kit::Kit;
+use sift_testkit::kit::{Kit, NAME};
 use sift_testkit::meaning::{encode, ranked};
+use sift_testkit::memory::Memory;
 use sift_testkit::ranker::{FakeRanker, Taste};
 use sift_testkit::seeded::Seeded;
 
@@ -264,7 +267,10 @@ fn a_text_damaged_at_any_byte_costs_its_segment_and_never_only_the_ranking() -> 
     kit.tree.put("a.txt", "ferry ferry ferry ferry alpha");
     kit.sync()?;
     let lost = kit.collection.snapshot().manifest().segments.first().map(|segment| segment.id).ok_or("a segment")?;
-    let kit = stocked(kit, &trio())?;
+    for (path, text) in trio() {
+        kit.tree.put(&path, &text);
+    }
+    kit.sync()?;
     let path = Path::new("store").join(text_name(lost));
     let told = Some(format!("kit {LACKING}"));
     let ferry = vec!["ferry".to_owned()];
@@ -272,11 +278,17 @@ fn a_text_damaged_at_any_byte_costs_its_segment_and_never_only_the_ranking() -> 
     let mut healed = 0_usize;
     for place in 0..usize::try_from(kit.files.length(&path)?)? {
         let files = Arc::new(kit.files.faults.restarted());
-        let open = kit.again(&files)?;
+        let store = Collection::open(
+            Arc::<Memory>::clone(&files),
+            Arc::clone(&kit.clock),
+            &PathBuf::from("store"),
+            Arc::new(Alone),
+        )?;
+        let scopes = [Scope { name: NAME.to_owned(), collection: Arc::new(store) }];
         files.faults.damage(&path, place);
         let (_, ranker) = pair(FakeRanker::new("rank"));
         let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
-        let answer = search(&open.pool, &open.scopes(), &request, &learned)?;
+        let answer = search(&kit.pool, &scopes, &request, &learned)?;
         let found = places(&answer);
         let whole = answer.partial.is_none() && found == ["a", "b", "c"];
         let without = answer.partial == told && found == ["b", "c"];

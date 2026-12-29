@@ -28,37 +28,37 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "skipped_files",
-        hash: "939ddf343573c534f299bbc9448d4088",
+        hash: "8a0cf49d7fc48fc8edb2cc60074ece47",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it and cut to MOST_NAMED where completed() joins two rounds, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "numberless_files",
-        hash: "78aaea9fca7b5b7f924786a2b93d9c6d",
+        hash: "60086ef59ce5bdd42164c205254ed3db",
         reason: "a clone of the sync report, whose files are held to MOST_NAMED_FILES where naming.rs gathers them and cut to MOST_NUMBERLESS where completed() joins two rounds, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "failed",
-        hash: "7b8d7f6b877cec73d359b34601051ecb",
+        hash: "2b320a2032972600d4b7b3a042d82dff",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "lost",
-        hash: "939ddf343573c534f299bbc9448d4088",
+        hash: "8a0cf49d7fc48fc8edb2cc60074ece47",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it and cut to MOST_NAMED where completed() joins two rounds, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "long_files",
-        hash: "939ddf343573c534f299bbc9448d4088",
+        hash: "8a0cf49d7fc48fc8edb2cc60074ece47",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it and cut to MOST_NAMED where completed() joins two rounds, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "dropped_fields",
-        hash: "939ddf343573c534f299bbc9448d4088",
+        hash: "8a0cf49d7fc48fc8edb2cc60074ece47",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it and cut to MOST_NAMED where completed() joins two rounds, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
@@ -76,7 +76,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/serve/src/http/exchange.rs Inbound",
         kind: "body",
-        hash: "810ec8d10e149010860c9af8a7553c57",
+        hash: "a3a482cfe66dd3f0c9efeeb232965c1d",
         reason: "read through a limit of MOST_BODY, one MiB, in connection.rs, and dropped with its call",
     },
     Allowed {
@@ -106,7 +106,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/search/src/asked.rs Asked",
         kind: "held",
-        hash: "419c6c810d545483a0daa1530ccdee36",
+        hash: "3c12b46d0d592293169b346e7cd8f909",
         reason: "at most one for each collection that the search was asked of",
     },
     Allowed {
@@ -124,19 +124,19 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/serve/src/http/door.rs Listening",
         kind: "entrances",
-        hash: "73a306b137dcf00e3557c8106d60b717",
+        hash: "d92808f3a46c90161ef57dfeb3fe8cee",
         reason: "one for each door that a host opens as it starts: this machine's and at most one for the network",
     },
     Allowed {
         place: "crates/serve/src/http/door.rs Listening",
         kind: "connections",
-        hash: "13e1427ceb39a3a919231bd800ad5dea",
+        hash: "f73dd6643e783361c5359ae14f7b24b3",
         reason: "one for each door that a host opens as it starts: this machine's and at most one for the network",
     },
     Allowed {
         place: "crates/serve/src/http/door.rs Listening",
         kind: "accepting",
-        hash: "7fb57ad20c07db967ef229337591b880",
+        hash: "c2add8b9e7c7c578bb6800ebadfb51a6",
         reason: "one for each door that a host opens as it starts: this machine's and at most one for the network",
     },
     Allowed {

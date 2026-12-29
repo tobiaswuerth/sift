@@ -1,5 +1,6 @@
 use sift_core::fields::FieldValue;
-use sift_core::page::{PageToRead, ReadingCause};
+use sift_core::page::PageToRead;
+use sift_core::page::ReadingCause;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 use sift_proto::converting::Message;
@@ -7,17 +8,31 @@ use sift_proto::readout::Body;
 
 use crate::office::Tested;
 use crate::pdf_kit::undrawn;
-use crate::picture_kit::{
-    BLACK, BLUE, GREEN, RED, TOO_LARGE, TiffPage, TiffTag, WHITE, answers, gray_page, picture, seen, tag, tiff_of,
-    unhexed, unseen, without_text,
-};
-use crate::picture_samples::{JPEG_TIFF, OLD_FAX_TIFF};
+use crate::picture_kit::BLACK;
+use crate::picture_kit::BLUE;
+use crate::picture_kit::GREEN;
+use crate::picture_kit::RED;
+use crate::picture_kit::TOO_LARGE;
+use crate::picture_kit::TiffPage;
+use crate::picture_kit::TiffTag;
+use crate::picture_kit::WHITE;
+use crate::picture_kit::answers;
+use crate::picture_kit::gray_page;
+use crate::picture_kit::picture;
+use crate::picture_kit::seen;
+use crate::picture_kit::tag;
+use crate::picture_kit::tiff_of;
+use crate::picture_kit::unhexed;
+use crate::picture_kit::unseen;
+use crate::picture_kit::without_text;
+use crate::picture_samples::JPEG_TIFF;
+use crate::picture_samples::OLD_FAX_TIFF;
 
 const PLAIN: &[u32] = &[1];
-const REDUCED: &[u32] = &[1];
+pub(crate) const REDUCED: &[u32] = &[1];
 const NO_WIDTH: &str = "cannot be decoded: format error: required tag `ImageWidth` not found";
 
-fn holds(what: &str) -> String {
+pub(crate) fn holds(what: &str) -> String {
     format!("holds {what}, which sift does not read: save it as PNG")
 }
 
@@ -30,7 +45,7 @@ fn drawn(width: u32, tags: Vec<TiffTag>, strip: &[u8]) -> Tested<Vec<[u8; 3]>> {
     Ok(shown.pixels.as_chunks::<3>().0.to_vec())
 }
 
-fn told(bytes: Vec<u8>) -> Option<String> {
+pub(crate) fn told(bytes: Vec<u8>) -> Option<String> {
     seen("a.tif", bytes).err().map(|fault| fault.to_string())
 }
 
@@ -183,18 +198,15 @@ fn a_tiff_whose_pages_run_in_a_ring_or_out_of_the_file_ends_there() -> Tested<()
     Ok(())
 }
 
+pub(crate) fn paged(pages: usize, copies: usize) -> Tested<Vec<u8>> {
+    let shown = (0..pages).map(|_| gray_page(1, 1, Vec::new()));
+    let small = (0..copies).map(|_| gray_page(1, 1, vec![tag(254, REDUCED)]));
+    tiff_of(&shown.chain(small).collect::<Tested<Vec<TiffPage>>>()?)
+}
+
 #[test]
-fn a_tiff_is_read_up_to_the_pages_a_file_may_have() -> Tested<()> {
-    let file = |pages: usize, copies: usize| -> Tested<Vec<u8>> {
-        let shown = (0..pages).map(|_| gray_page(1, 1, Vec::new()));
-        let small = (0..copies).map(|_| gray_page(1, 1, vec![tag(254, REDUCED)]));
-        tiff_of(&shown.chain(small).collect::<Tested<Vec<TiffPage>>>()?)
-    };
-    let refusal = Some("holds more than 20,000 pages: split it");
-    assert_eq!(seen("a.tif", file(20_000, 0)?)?, vec![without_text("", 20_000)]);
-    assert_eq!(told(file(20_001, 0)?).as_deref(), refusal);
-    assert_eq!(seen("a.tif", file(1, 19_999)?)?, vec![without_text("", 1)]);
-    assert_eq!(told(file(1, 20_000)?).as_deref(), refusal);
+fn a_tiff_of_more_than_20000_pages_is_refused() -> Tested<()> {
+    assert_eq!(told(paged(20_001, 0)?).as_deref(), Some("holds more than 20,000 pages: split it"));
     Ok(())
 }
 

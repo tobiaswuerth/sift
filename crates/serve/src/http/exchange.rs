@@ -108,6 +108,7 @@ pub(crate) struct Post<'a> {
     pub(crate) call: &'a Call,
     pub(crate) trust: Assurance<'a>,
     pub(crate) greeting: Duration,
+    pub(crate) pulse: Duration,
 }
 
 pub(crate) fn refused(status: HttpStatus, reason: &str) -> Answered {

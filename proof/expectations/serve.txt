@@ -1,4 +1,4 @@
-0122f3d25085c2b9be1fd26e3ba16df5 golden/tools.txt
+24e871980cafeda2a6d18c20ae7ab2fc golden/tools.txt
 44f9c464ddb17bce95e0faca28b6e234 tests/suite/accept.rs::FailsOnce::arrive
 65be319459584694053e0e8d000f119f tests/suite/accept.rs::GivesOne::arrive
 94b9f566dcb1db3800708213d866c86b tests/suite/accept.rs::Held::call
@@ -83,7 +83,7 @@ d4b941ce6bf5d7b8875bce29dedf0b9d tests/suite/client.rs::names
 8f06968d9088f3bb41cc4134ee802416 tests/suite/crowd.rs::a_call_that_comes_while_another_starts_the_engine_waits_for_the_door_and_not_for_the_others_answer
 58537854b199e0d5d33487a6da062b7a tests/suite/crowd.rs::a_call_whose_caller_hung_up_keeps_its_place_until_it_has_ended
 ba033212288102654793375299d8f3be tests/suite/crowd.rs::a_caller_past_two_hundred_and_fifty_six_connections_is_told_to_try_again_by_a_door_that_shows_its_mark
-b1a4c7e54434e8d563038c5433f36831 tests/suite/crowd.rs::a_caller_that_rests_between_the_parts_of_its_answer_gets_it_whole_however_long_it_takes_in_all
+022f01c33cfb8b3360df357335ae41cb tests/suite/crowd.rs::a_caller_that_rests_between_the_parts_of_its_answer_gets_it_whole_however_long_it_takes_in_all
 5b5e6f08120bbc81a804aabb55930697 tests/suite/crowd.rs::a_caller_that_takes_nothing_of_its_answer_is_cut_off
 3b1222dc3680a11dafea9df211756164 tests/suite/crowd.rs::a_connection_past_twice_two_hundred_and_fifty_six_is_closed_at_once_and_unanswered
 a10bde08c6afbcfffe2f34b28be4aaeb tests/suite/crowd.rs::a_door_with_every_place_taken_still_answers_its_pulse
@@ -94,11 +94,12 @@ b2a0deef0d425f4b276c349c7721c3b0 tests/suite/crowd.rs::a_page_that_a_remote_answ
 0505a92ed39412ebbe816e84e91b3ffb tests/suite/crowd.rs::const MOST_CALLS
 c3dc3b56726dbb5200b3e797750e5c53 tests/suite/crowd.rs::const MOST_CONNECTIONS
 6ddfefacd15e809108246c115f2cf96c tests/suite/crowd.rs::const PART
-67945d9f280d8ff4a4a9ca7fff05bb20 tests/suite/crowd.rs::const RESTS
+85b7b14986472c44de2c75f6cc25c4fc tests/suite/crowd.rs::const REST
+4af0ee3e4e170e19a85044ac9415b74b tests/suite/crowd.rs::const RESTS
 2a82a66abe2e1ee7b484fbd807d1f7f8 tests/suite/crowd.rs::const SECRET
 2b4e76897dbb07a590415450c0c1582c tests/suite/crowd.rs::const SHORT
-e7420915554437ed4aa29f00805bdac6 tests/suite/crowd.rs::const SHOUT
-c106b235541d3a992d0cd9a5bde1accd tests/suite/crowd.rs::const TAKING
+4a368d2589948cee2f48aee7944628af tests/suite/crowd.rs::const SHOUT
+9882a9ab6e2dd8499967ffd0bc376a8a tests/suite/crowd.rs::const TAKING
 5570d169509a5a9aca9f6696ce9f4009 tests/suite/crowd.rs::crowded
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/crowd.rs::impl Far for Gathering
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/crowd.rs::impl Far for Shouting
@@ -246,8 +247,8 @@ e7bdfd0058d45f59a88398bab3872040 tests/suite/joining.rs::a_door_that_cannot_be_r
 d387a95e2bf273290c3b722639a00ab7 tests/suite/joining.rs::const UNSTARTED
 ab879eac815365d3a9710525c8d664c6 tests/suite/joining.rs::opened
 a9ed85be595a41721c507090fb52d80e tests/suite/leaving.rs::a_call_still_open_when_the_doors_have_waited_is_told_of_the_stop_and_starts_no_other_engine
-22fb89a4611823ccaa9d42f06f2e72cd tests/suite/leaving.rs::a_door_closes_though_the_work_of_a_call_never_ends
-4c39ade1387bf79b20da3544f0cb6605 tests/suite/leaving.rs::a_door_waits_as_long_as_the_page_says_unless_told_otherwise
+fd26629e47847a457bff6bf17a06b6aa tests/suite/leaving.rs::a_door_closes_though_the_work_of_a_call_never_ends
+9a89c4b735f58d17033906001d62e1ba tests/suite/leaving.rs::a_door_waits_as_long_as_the_page_says_unless_told_otherwise
 49342f80ccbccd53a5d0b1ed1953dad7 tests/suite/leaving.rs::a_stop_takes_the_door_back_before_it_is_answered_though_another_call_is_still_open
 4fbd112739bd2f13dccab082457f5563 tests/suite/leaving.rs::asked
 e03bc96c77a75e74c1f3369291c44cf1 tests/suite/leaving.rs::const CUT_OFF
@@ -276,6 +277,51 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/lines.rs::impl Write for Refusing
 d26ab71f9ed7e33774deeaaf1dc0503b tests/suite/lines.rs::ping_padded_to
 e644cb02f0432109405ea1c94d3e3762 tests/suite/lines.rs::struct Lasting
 c2176ac974a65bf40b9ed339b47567a4 tests/suite/lines.rs::struct Refusing
+9baef37c35640c51776a01d223e764d5 tests/suite/long_calls.rs::AtEnd::read
+69b4b0f554f66c7cf5459215971a7603 tests/suite/long_calls.rs::Beats::now
+06929bae26332e2cd54dd2d35ae8b2a4 tests/suite/long_calls.rs::Beats::rest
+8c6206c97c24e86503070e794d4946de tests/suite/long_calls.rs::Door::beating
+e599dc49f35e32ec638ad546aac0c71c tests/suite/long_calls.rs::Door::fed
+5f8b0eef26b78d96ef285705741c00a8 tests/suite/long_calls.rs::Door::released
+93a819db326d66cf53f4508945a62b77 tests/suite/long_calls.rs::Door::settled
+f6ad26efd0a99b0ac5c9125ab4a30a4c tests/suite/long_calls.rs::Door::written
+8c0b7587d879d8d5bdf3df754489ecda tests/suite/long_calls.rs::Unheard::flush
+5a0c7f71491718bc5d5be806f8d1e3a3 tests/suite/long_calls.rs::Unheard::write
+75d7ece38be9f6d6e967e6b9cd587c5c tests/suite/long_calls.rs::a_cancel_that_names_no_open_call_changes_nothing
+fc34dd21a87811b963ce3f3f6efb70f1 tests/suite/long_calls.rs::a_cancelled_call_gives_up_its_place_and_gets_no_answer
+570463bd091c36d7faea9cf0595dc93d tests/suite/long_calls.rs::a_request_without_a_token_of_text_or_number_is_told_nothing_but_its_answer
+d5d7ae39d1d2c9ba804760c71a367373 tests/suite/long_calls.rs::a_sync_says_whether_it_waits_for_its_start_or_for_its_pages
+bc33793e508e6ca6e002ed12e9248742 tests/suite/long_calls.rs::a_sync_under_way_says_what_it_waits_for_to_a_number_as_token
+42bf4c7ed4c331e7bfbf50fe2b28da4a tests/suite/long_calls.rs::answering_late
+6cc9e8daad65ca7a8e481edd7af27ac4 tests/suite/long_calls.rs::cancel
+f09b247f71746b0886843ca5f8044686 tests/suite/long_calls.rs::cancelled_calls_that_still_run_are_bounded
+ac0f8c1180dc3209c3452a1a92c2f7e8 tests/suite/long_calls.rs::const BEATS
+3902e3810f78b9011f77708c9295d2f5 tests/suite/long_calls.rs::const HOSTILE_LINES
+e0402c6a8a97caa4a9ed5f52236fea53 tests/suite/long_calls.rs::const MOST_FLIGHT
+5e3709acf02aabf1dd5bc2085cd71913 tests/suite/long_calls.rs::const MOST_HELD
+9fc964e0ed2cdab922ab4a80ba6101d5 tests/suite/long_calls.rs::const MOST_RUNNING
+d2a3a0e007d9e882649eb7b0f6fdc5f6 tests/suite/long_calls.rs::const MOST_WAIT
+a22fd0c0298d18cdcf408e3564f48c2f tests/suite/long_calls.rs::const PROGRESS
+63e27024b11400baadb6358f66b93a47 tests/suite/long_calls.rs::const SEED
+36cf7c4d7f31bc605dba6a85a33a6516 tests/suite/long_calls.rs::hostile_cancel
+eb1b997864e70109ce5e0e2902a180c6 tests/suite/long_calls.rs::hostile_cancels_and_tokens_cancel_no_call_they_do_not_name
+529db924f9560c615bc5726f18b52d0f tests/suite/long_calls.rs::hostile_value
+9c3c550ec11caa37db55e9fa4720b81e tests/suite/long_calls.rs::ids
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/long_calls.rs::impl Clock for Beats
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/long_calls.rs::impl Door
+4ad56dbd942d7feddd2ffb8ac68443cc tests/suite/long_calls.rs::impl Read for AtEnd < Then >
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/long_calls.rs::impl Write for Unheard
+8b184ed10bc85e5beb8d38ff1a8f57c6 tests/suite/long_calls.rs::progress_is_told_with_the_token_while_a_call_is_out_and_nothing_follows_its_answer
+6da21a75252fcf76ddb1bcc8e6b27298 tests/suite/long_calls.rs::progress_that_cannot_be_written_ends_the_session_with_the_fault
+e18171f2c256a92f57168c7374a4a61a tests/suite/long_calls.rs::starter
+e698542b403fbd92adf2f2e1c7a263fe tests/suite/long_calls.rs::struct AtEnd
+894e5941361b8961e46dc500c1585e30 tests/suite/long_calls.rs::struct Beats
+552c69fc9d9fdc499c421df5c489510a tests/suite/long_calls.rs::struct Door
+77c75ce5e2703491693bd708ab2e2602 tests/suite/long_calls.rs::struct Hold
+b63baaf3a439b8daf63093d8401b8a00 tests/suite/long_calls.rs::struct Unheard
+1248328f04b72f5506dbb9f74aef848b tests/suite/long_calls.rs::the_end_of_input_waits_for_no_cancelled_call_and_its_late_answer_is_dropped
+d96df96955c5acdd27428d3a12339d88 tests/suite/long_calls.rs::tokened
+0c2a01495b5037456b43160ca29bb93c tests/suite/long_calls.rs::told
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod accept
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod aged
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod attack
@@ -293,6 +339,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod hostile
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod joining
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod leaving
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod lines
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod long_calls
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod marks
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mcp
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod network
@@ -316,6 +363,8 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod tokens
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod tools
 964a26ac820d1ddbc3d716b91ad2b30d tests/suite/marks.rs::Shared::asked_beside
 df11fb2c176914b69015c01322d68d56 tests/suite/marks.rs::Shared::of
+9eeb280c7ab1003a2cb9782c6176873e tests/suite/marks.rs::Striding::now
+28632548d7dfd172ba5a8cfa49b68059 tests/suite/marks.rs::Striding::rest
 9837a197b50dd5b97e38dff1f7575820 tests/suite/marks.rs::a_call_that_comes_while_an_engine_is_being_started_waits_for_that_start_however_long_it_takes
 2c1c97e596a2818e737fa22ccaaecc58 tests/suite/marks.rs::a_call_that_waited_for_a_start_whose_engine_is_gone_again_starts_one_itself
 4f534241baee4182e4793fd35bd797be tests/suite/marks.rs::a_door_that_another_homes_engine_holds_by_now_is_replaced_and_never_sees_the_token
@@ -324,7 +373,7 @@ a7de5dbe12b09e2784a34ee942484042 tests/suite/marks.rs::a_door_that_speaks_tls_an
 4519ee1c58c2ce33e582748f06cfd9a5 tests/suite/marks.rs::a_program_that_takes_the_call_and_says_nothing_is_given_up_after_the_time_for_a_mark
 85ad3f9cfe9546d6f52d0e8bec0296e3 tests/suite/marks.rs::a_program_that_took_the_port_after_the_mark_was_shown_is_not_taken_for_the_engine
 79a5e3e516a2b20e99a543586cdad7cd tests/suite/marks.rs::a_start_that_fails_is_told_to_the_calls_that_came_meanwhile_and_not_tried_again_for_each
-700bd2363f053bd0cbfce042916cc9e8 tests/suite/marks.rs::an_engine_whose_door_drops_every_call_is_not_taken_for_an_older_sift
+eff11e9a2e610e181424f25eac10bf3c tests/suite/marks.rs::an_engine_whose_door_drops_every_call_is_not_taken_for_an_older_sift
 1ea9b2de488617a1ba03f768b1269be8 tests/suite/marks.rs::calls_of_one_process_wait_for_a_held_home_side_by_side_and_not_one_after_another
 149d3b19bb343b99d92cfa7d1a6f669e tests/suite/marks.rs::const ASKING
 828924636ace6e5c06ac6e4b7c294bc0 tests/suite/marks.rs::const HELD_OPEN
@@ -333,14 +382,17 @@ a7de5dbe12b09e2784a34ee942484042 tests/suite/marks.rs::a_door_that_speaks_tls_an
 2bf5753d73015bb2bf8c747b0ea8be85 tests/suite/marks.rs::const PULSING
 f9627efeba59829fc4fae51fce4d513e tests/suite/marks.rs::const REACH
 2b4e76897dbb07a590415450c0c1582c tests/suite/marks.rs::const SHORT
+9206502d42ac2c18dd2eaf47975f34f7 tests/suite/marks.rs::const STRIDE
 7df385907ecf73f0457387bb91cd0dd1 tests/suite/marks.rs::const UNTRUSTED_PULSING
 1011bfc90ed03417c5a29b773d0b7d0d tests/suite/marks.rs::counted
 ca5479ce958420a31c45bfc5dd369253 tests/suite/marks.rs::each_host_draws_a_mark_of_its_own_and_shows_it_to_who_asks_on_this_machine_alone
 63b9f18d597245364da1ea9d6ee04111 tests/suite/marks.rs::every_door_answers_its_pulse_at_once_and_before_any_token_is_looked_at
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/marks.rs::impl Clock for Striding
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/marks.rs::impl Shared
 b8acc5cc8b6170a2cb12ac1dcb52ce1c tests/suite/marks.rs::relayed
 3a6e74864da1c3db2f9b1a5029b20800 tests/suite/marks.rs::struct Shared
 05f29b0a3f484f3a58f8099bb5ebcb95 tests/suite/marks.rs::struct StartedLate
+ea6e2ded9405524e08c95a643a1e2fbc tests/suite/marks.rs::struct Striding
 a6f5019254a4a124ba836c5903cb2bb4 tests/suite/marks.rs::type Outcome
 5b248c7f9cbc72ed6c9db6a8d5420ddd tests/suite/mcp.rs::a_batch_a_bad_id_a_missing_method_or_version_are_invalid_requests_answered_with_the_id_if_any
 d156c481074507feaffee98ca3463c94 tests/suite/mcp.rs::a_notification_a_request_without_an_id_and_a_response_get_no_answer
@@ -425,9 +477,10 @@ bcc1b574993ffbbfc38c07b969e727b6 tests/suite/pulsing.rs::const LISTED
 9c76d8aca8eedad26e849f134e2e95ec tests/suite/pulsing.rs::const NOT_A_DOOR
 f3297dc202f667f22acafba2657f3f63 tests/suite/pulsing.rs::const OLD_DOOR
 2e37040903314263db78d3eb7382bc74 tests/suite/pulsing.rs::const PAST_SILENT
+3e555fd3bdd1fc596546b7ef894f713f tests/suite/pulsing.rs::const PULSED_EVERY
 2bb548b50de807eb4bbb2d553d4c8307 tests/suite/pulsing.rs::const SILENT_SAID
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/pulsing.rs::impl SlowDoor
-835855893dd0903c750804a363aa1c1f tests/suite/pulsing.rs::slow_door
+61a0ad48e98afc99a0040ca4a0b7df4d tests/suite/pulsing.rs::slow_door
 5ac6e823d3b83ce30a3835644ac3ab4a tests/suite/pulsing.rs::struct CutCall
 035039d1e284033841bfa94abc2d8a56 tests/suite/pulsing.rs::struct SlowDoor
 73bde5c2494bbaa5d833e6e227cca3dd tests/suite/raw.rs::answer
@@ -513,7 +566,7 @@ a5abf67bf7465a20f3eb424a962137ae tests/suite/rig.rs::Rig::notes
 aed0d2c1283abd48a6a60677177682f6 tests/suite/rig.rs::at
 ab20c77c80e939efbfbc8521a2464bff tests/suite/rig.rs::caller
 506d21982f1d0266994f1f02142f7834 tests/suite/rig.rs::const ANY_PORT
-23dafafa7e7817acc583dddaf63ff328 tests/suite/rig.rs::const BRIEF
+345acab400e9e7d2a861c7b1107f674d tests/suite/rig.rs::const BRIEF
 4569e3bc8b8fc97866e1ea5bc2a51109 tests/suite/rig.rs::const MARK
 1315d8e62804b5e2d29deeccb2fc9fb6 tests/suite/rig.rs::const NOW
 00842d45c95e602ba244218ca1843fde tests/suite/rig.rs::const NO_AGENT
@@ -548,11 +601,11 @@ c10ca52db9ed7102d62f630ba408f44d tests/suite/secure.rs::a_caller_that_trusts_the
 0226ae83db86a4315da63ec860fe4abf tests/suite/secure.rs::a_certificate_for_another_name_is_refused_in_one_sentence
 90eb3c3cb41bee763a0ca96b7075cd3f tests/suite/secure.rs::a_certificate_no_trusted_one_issued_is_refused_in_one_sentence
 e84900737a4c7c6be48cdd16040e0c3e tests/suite/secure.rs::a_certificate_past_its_end_is_refused_in_one_sentence
-b3230fa72a592f974d487efe17fb3b95 tests/suite/secure.rs::a_door_on_another_machine_without_a_named_certificate_is_checked_against_this_machines_store
+c4affd9a9d17c28cfdcaee918406e84c tests/suite/secure.rs::a_door_on_another_machine_without_a_named_certificate_is_checked_against_this_machines_store
 15699d60a1bdd5ae27f4bf3b8078599a tests/suite/secure.rs::a_door_that_shows_an_authoritys_own_certificate_is_refused_with_what_its_operator_must_do
 94960b296f3ac1ba83972cfdbec8f556 tests/suite/secure.rs::a_far_door_that_breaks_the_greeting_off_another_way_is_told_with_what_it_said
 12456ee23ff8840e7d42d318b801a984 tests/suite/secure.rs::a_far_door_that_closes_during_the_greeting_is_told_as_closed_not_as_plain
-f051935d056db31175465206168fe10e tests/suite/secure.rs::a_far_door_that_never_answers_the_greeting_ends_the_call_at_its_deadline
+d46227a25443214589e9d1f4e0eef696 tests/suite/secure.rs::a_far_door_that_never_answers_the_greeting_ends_the_call_at_its_deadline
 260049e5949d83b0873572a1e037713c tests/suite/secure.rs::a_far_door_without_tls_1_3_is_told_as_out_of_date
 12c43d892349804386c25f3c313c1542 tests/suite/secure.rs::a_key_on_disk_that_no_longer_fits_is_told_in_status_while_the_door_goes_on
 e96f73b37ab49bd7f2927c2cea2cb56c tests/suite/secure.rs::a_named_certificate_that_is_missing_or_holds_none_is_refused_before_any_call

@@ -2,21 +2,21 @@ use sift_fetch::transport::Served;
 use sift_fetch::unfetched::Unfetched;
 
 use crate::serving::first_pin;
-use crate::support::{Meddled, Tried, address_of, replied, stocked};
+use crate::support::{Meddled, Stocked, Tried, address_of, replied, stocked};
 
-fn assert_astray(to: &'static str) -> Tried<()> {
-    let stock = stocked()?;
-    let first = first_pin(&stock)?;
+fn assert_astray(stock: &Stocked, to: &'static str) -> Tried<()> {
+    let first = first_pin(stock)?;
     let server = Meddled::over(&stock.depot, move |_| Some(Ok(replied(Served::Moved(to.to_owned()), Vec::new()))));
     assert_eq!(stock.fetch(&server), Err(Unfetched::Astray { file: first.name.to_owned(), to: to.to_owned() }));
-    assert_eq!(server.heard(), [format!("{}@0", address_of(&stock, &first))]);
+    assert_eq!(server.heard(), [format!("{}@0", address_of(stock, &first))]);
     Ok(())
 }
 
 #[test]
 fn a_redirect_to_an_unsecured_address_or_to_no_host_is_refused() -> Tried<()> {
+    let stock = stocked()?;
     for to in ["http://mirror.example.org/file", "//mirror.example.org/file", "https://", "https:///file"] {
-        assert_astray(to)?;
+        assert_astray(&stock, to)?;
     }
     Ok(())
 }

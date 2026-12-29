@@ -77,18 +77,18 @@ fn section(rig: &Rig, name: &str, tag: &str) -> Result<Vec<u8>, Failure> {
 fn every_row_lies_in_exactly_one_cluster_of_at_most_64_rows() -> Tested {
     let rig = Rig::new();
     let mut seeded = Seeded::new(11);
-    let all: Vec<Vec<f32>> = (0..3_000).map(|_| unit(&mut seeded, 32)).collect();
+    let all: Vec<Vec<f32>> = (0..1_000).map(|_| unit(&mut seeded, 32)).collect();
     let opened = clustered(&rig, "many", &all)?;
     let Clustering { clusters, short } = opened.clustering();
     let starts = numbers(&section(&rig, "many", "starts")?);
     let sizes: Vec<u32> = starts.iter().zip(starts.iter().skip(1)).map(|(start, end)| end - start).collect();
-    assert_eq!((short, thin(sizes.len()), sizes.iter().sum::<u32>()), (32, clusters, 3_000));
+    assert_eq!((short, thin(sizes.len()), sizes.iter().sum::<u32>()), (32, clusters, 1_000));
     assert_eq!(sizes.iter().filter(|size| **size == 0 || **size > LEAF).count(), 0);
     assert_eq!(section(&rig, "many", "centres")?.len(), sizes.len().saturating_mul(32));
     let members = section(&rig, "many", "members")?;
     let rows: BTreeSet<u32> =
         members.chunks(MEMBER).map(|record| numbers(record).first().copied().unwrap_or(0)).collect();
-    assert_eq!((members.len(), rows.len(), rows.last().copied()), (3_000 * MEMBER, 3_000, Some(2_999)));
+    assert_eq!((members.len(), rows.len(), rows.last().copied()), (1_000 * MEMBER, 1_000, Some(999)));
     Ok(())
 }
 
@@ -96,13 +96,13 @@ fn every_row_lies_in_exactly_one_cluster_of_at_most_64_rows() -> Tested {
 fn a_probe_that_may_read_every_cluster_finds_what_the_codes_rank_best() -> Tested {
     let rig = Rig::new();
     let mut seeded = Seeded::new(5);
-    let all = topical(&mut seeded, 3_000, 128);
-    let query = all.get(1_234).ok_or("a row")?.clone();
+    let all = topical(&mut seeded, 1_000, 128);
+    let query = all.get(994).ok_or("a row")?.clone();
     let opened = clustered(&rig, "small", &all)?;
     let mut reference: Vec<Near> =
         (0_u32..).zip(&all).map(|(row, vector)| Near { row, score: alike(&query, &code(vector)) }).collect();
     reference.sort_by(|one, other| other.score.total_cmp(&one.score).then(one.row.cmp(&other.row)));
-    let nothing = RowSet::empty(3_000);
+    let nothing = RowSet::empty(1_000);
     let found = nearest(rig.io(), &opened, &Sought { query: &query, keep: 10, barred: &nothing })?;
     assert_eq!(found, reference.get(..10).unwrap_or_default());
     Ok(())

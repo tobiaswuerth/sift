@@ -15,7 +15,6 @@ use crate::http::connection::{Admittance, Connection, DoorWaits, Reception};
 
 const MOST_CALLS: usize = 64;
 const MOST_CONNECTIONS: u32 = 256;
-const LINGER: Duration = Duration::from_secs(1);
 const DOOR_THREADS: usize = 2;
 
 pub(crate) struct Listening {
@@ -185,9 +184,9 @@ impl Listening {
             self.drain(self.waits.drain);
         }
         self.leaving.send_replace(true);
-        self.drain(LINGER);
+        self.drain(self.waits.linger);
         if let Some(runtime) = self.runtime.take() {
-            runtime.shutdown_timeout(LINGER);
+            runtime.shutdown_timeout(self.waits.linger);
         }
         stopped
     }

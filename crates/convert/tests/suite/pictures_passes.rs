@@ -1,31 +1,34 @@
 use std::iter::once;
 
 use crate::office::Tested;
-use crate::picture_kit::{gray_page, picture, seen, tag, tiff_of, unhexed, unseen, without_text};
-use crate::picture_samples::{JPEG, PROGRESSIVE_JPEG};
+use crate::picture_kit::picture;
+use crate::picture_kit::seen;
+use crate::picture_kit::unhexed;
+use crate::picture_kit::without_text;
+use crate::picture_samples::JPEG;
+use crate::picture_samples::PROGRESSIVE_JPEG;
 
-const TOO_OFTEN: &str = "is unpacked in too many passes over its pixels: save it anew";
+pub(crate) const TOO_OFTEN: &str = "is unpacked in too many passes over its pixels: save it anew";
 const TWO_FRAMES: &str = "cannot be decoded: its JPEG has two frames";
-const NO_FRAME: &str = "cannot be decoded: its JPEG has no frame";
-const STRIPS_AT: u32 = 122;
 const BASELINE: u8 = 0xc0;
-const PROGRESSIVE: u8 = 0xc2;
-const END: [u8; 2] = [0xff, 0xd9];
+pub(crate) const PROGRESSIVE: u8 = 0xc2;
+pub(crate) const END: [u8; 2] = [0xff, 0xd9];
+
 const NO_SCANS: &[u8] =
     b"\xff\xda\0\x06\0\xff\xda\0\x0a\x01\xff\xda\x01\x08\x01\xff\xda\0\x10\x05\xff\xdb\0\x08\x01\xff\xda\0\x08";
 
-fn segment(mark: u8, held: &[u8]) -> Tested<Vec<u8>> {
+pub(crate) fn segment(mark: u8, held: &[u8]) -> Tested<Vec<u8>> {
     let length = u16::try_from(held.len().saturating_add(2))?;
     Ok([&[0xff, mark], length.to_be_bytes().as_slice(), held].concat())
 }
 
-fn framed(coding: u8, sides: [u16; 2], colours: u8) -> Tested<Vec<u8>> {
+pub(crate) fn framed(coding: u8, sides: [u16; 2], colours: u8) -> Tested<Vec<u8>> {
     let sides = sides.iter().rev().flat_map(|side| side.to_be_bytes());
     let parts = (1..=colours).flat_map(|colour| [colour, 0x11, 0]);
     segment(coding, &once(8).chain(sides).chain([colours]).chain(parts).collect::<Vec<u8>>())
 }
 
-fn scan(colours: &[u8]) -> Tested<Vec<u8>> {
+pub(crate) fn scan(colours: &[u8]) -> Tested<Vec<u8>> {
     let parts = colours.iter().flat_map(|colour| [*colour, 0]);
     let count = u8::try_from(colours.len())?;
     let mut scan = segment(0xda, &once(count).chain(parts).chain([0, 63, 0]).collect::<Vec<u8>>())?;
@@ -33,7 +36,7 @@ fn scan(colours: &[u8]) -> Tested<Vec<u8>> {
     Ok(scan)
 }
 
-fn scanned(frame: Vec<u8>, first: &[u8], more: usize) -> Tested<Vec<u8>> {
+pub(crate) fn scanned(frame: Vec<u8>, first: &[u8], more: usize) -> Tested<Vec<u8>> {
     Ok([vec![0xff, 0xd8], frame, scan(first)?, scan(&[1])?.repeat(more), END.to_vec()].concat())
 }
 
@@ -110,24 +113,5 @@ fn a_progressive_picture_is_drawn_with_all_its_scans() -> Tested<()> {
     let marks = bytes.windows(2).filter(|pair| *pair == [0xff, 0xda]).count();
     assert_eq!(marks, 10);
     assert_eq!(picture("a.jpg", bytes, 100)?.width, picture("a.jpg", unhexed(JPEG)?, 100)?.width);
-    Ok(())
-}
-
-#[test]
-fn the_strips_of_a_tiff_weigh_with_all_their_scans_together() -> Tested<()> {
-    let refusal = |scans: usize| -> Tested<String> {
-        let jpeg = scanned(framed(PROGRESSIVE, [4_096, 1_024], 1)?, &[1], scans.saturating_sub(1))?;
-        let [places, lengths] = [STRIPS_AT, u32::try_from(jpeg.len())?].map(|same| {
-            let mut each = vec![same; 16];
-            each.push(4);
-            each
-        });
-        let shape = vec![tag(259, &[7]), tag(273, &places), tag(278, &[1_024]), tag(279, &lengths)];
-        let mut page = gray_page(4_096, 17 * 1_024, shape)?;
-        page.strip = jpeg;
-        unseen("a.tif", tiff_of(&[page])?)
-    };
-    assert_eq!(refusal(32)?, NO_FRAME);
-    assert_eq!(refusal(33)?, TOO_OFTEN);
     Ok(())
 }

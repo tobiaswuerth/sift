@@ -2,27 +2,32 @@ use std::path::Path;
 
 use sift_convert::Process;
 use sift_core::text::Kind;
-use sift_proto::block::{Piece, fits};
+use sift_proto::block::Piece;
+use sift_proto::block::fits;
 use sift_proto::readout::Readout;
 use sift_testkit::converter::read_whole;
 
-use crate::html_text::{block, prose};
-use crate::office::{Tested, convert, joined};
-use crate::{PATIENCE, clock};
+use crate::PATIENCE;
+use crate::clock;
+use crate::html_text::block;
+use crate::html_text::prose;
+use crate::office::Tested;
+use crate::office::convert;
+use crate::office::joined;
 
-const EMPTIES: usize = 1_000_000;
-const SMALL_CAP: u64 = 64 << 20;
+pub(crate) const EMPTIES: usize = 1_000_000;
+pub(crate) const SMALL_CAP: u64 = 64 << 20;
 const KEPT: usize = 256 << 10;
 const CUT: &str = "[the output goes on: sift keeps the first 256 KiB of a cell's outputs]";
 const LINE: usize = 100;
-const MOST_PIECES: usize = 1 << 18;
-const TOO_MANY: &str = "the file holds more blocks than the converter returns";
+pub(crate) const MOST_PIECES: usize = 1 << 18;
+pub(crate) const TOO_MANY: &str = "the file holds more blocks than the converter returns";
 
-fn empties(written: &str) -> String {
+pub(crate) fn empties(written: &str) -> String {
     vec![written; EMPTIES].join(",")
 }
 
-fn through_the_worker(json: String) -> Tested<Vec<Readout>> {
+pub(crate) fn through_the_worker(json: String) -> Tested<Vec<Readout>> {
     let program = Path::new(env!("CARGO_BIN_EXE_sift-convert"));
     let worker = Process::start(program, PATIENCE, Some(SMALL_CAP), clock()).map_err(|fault| fault.to_string())?;
     let read = read_whole(&worker, "notes.ipynb", json.into_bytes()).map_err(|fault| fault.to_string());
@@ -39,25 +44,8 @@ fn quoted(lines: &[String]) -> String {
     format!("[{}]", each.join(","))
 }
 
-fn notebook(json: &str) -> Tested<Vec<Piece>> {
+pub(crate) fn notebook(json: &str) -> Tested<Vec<Piece>> {
     convert("notes.ipynb", json.as_bytes().to_vec())
-}
-
-#[test]
-fn millions_of_empty_outputs_cost_no_memory() -> Tested<()> {
-    let json = format!(r#"{{"cells":[{{"cell_type":"code","source":"x = 1","outputs":[{}]}}]}}"#, empties("{}"));
-    assert_eq!(through_the_worker(json)?, Readout::whole(vec![block(Kind::Code, "x = 1")]));
-    Ok(())
-}
-
-#[test]
-fn millions_of_empty_cells_and_sheets_cost_no_memory() -> Tested<()> {
-    let last = r#"{"cell_type":"raw","source":"last"}"#;
-    let cells = format!(r#"{{"cells":[{},{last}]}}"#, empties("{}"));
-    assert_eq!(through_the_worker(cells)?, Readout::whole(vec![prose("last")]));
-    let sheets = format!(r#"{{"worksheets":[{},{{"cells":[{last}]}}]}}"#, empties("{}"));
-    assert_eq!(through_the_worker(sheets)?, Readout::whole(vec![prose("last")]));
-    Ok(())
 }
 
 #[test]
@@ -121,17 +109,13 @@ fn a_source_longer_than_a_block_is_kept_whole_in_pieces_that_fit() -> Tested<()>
     Ok(())
 }
 
-fn raw_cells(count: usize) -> String {
+pub(crate) fn raw_cells(count: usize) -> String {
     vec![r#"{"cell_type":"raw","source":"x"}"#; count].join(",")
 }
 
 #[test]
-fn a_notebook_with_more_blocks_than_the_converter_returns_is_refused_in_cells_and_in_worksheets() -> Tested<()> {
-    let most = notebook(&format!(r#"{{"cells":[{}]}}"#, raw_cells(MOST_PIECES)))?;
-    assert_eq!(most.len(), MOST_PIECES);
+fn a_notebook_with_more_blocks_than_the_converter_returns_is_refused_in_cells() {
     let over = raw_cells(MOST_PIECES.saturating_add(1));
-    let said = |json: String| notebook(&json).err().map(|refused| refused.to_string());
-    assert_eq!(said(format!(r#"{{"cells":[{over}]}}"#)), Some(TOO_MANY.to_owned()));
-    assert_eq!(said(format!(r#"{{"worksheets":[{{"cells":[{over}]}}]}}"#)), Some(TOO_MANY.to_owned()));
-    Ok(())
+    let refusal = notebook(&format!(r#"{{"cells":[{over}]}}"#)).err().map(|refused| refused.to_string());
+    assert_eq!(refusal, Some(TOO_MANY.to_owned()));
 }

@@ -95,7 +95,7 @@ fn coverage(asked: &Asked<'_>, key: ContentHash) -> Option<String> {
 struct Phrasing<'a> {
     index: usize,
     query: &'a Arc<Vec<f32>>,
-    phrases: Arc<Vec<Vec<String>>>,
+    quoted: &'a Arc<Query>,
     open: bool,
 }
 
@@ -131,7 +131,7 @@ impl Shelving<'_, '_> {
                 vectors: Arc::clone(vectors),
                 excluded: Arc::clone(&excluded),
                 query: fitted(which.query, vectors.width()),
-                phrases: Arc::clone(&which.phrases),
+                quoted: Arc::clone(which.quoted),
             }));
         }
     }
@@ -158,8 +158,8 @@ fn shelved(
     let shelving = Shelving { asked, key, barred };
     let mut shelves = Vec::new();
     for (index, (query, words)) in queries.iter().zip(asked_for).enumerate() {
-        let open = asked.filter.is_none() && words.unwanted.is_empty() && words.phrases.is_empty();
-        shelving.phrasing(&Phrasing { index, query, phrases: Arc::new(words.phrases.clone()), open }, &mut shelves);
+        let open = asked.filter.is_none() && words.unwanted.is_empty() && words.required().is_empty();
+        shelving.phrasing(&Phrasing { index, query, quoted: words, open }, &mut shelves);
     }
     shelves
 }

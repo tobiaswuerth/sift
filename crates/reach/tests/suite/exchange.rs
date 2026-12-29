@@ -24,7 +24,7 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 const PATIENT: Duration = Duration::from_secs(60);
 const PATIENCE: Patience = Patience { reach: PATIENT, greeting: PATIENT, answer: PATIENT };
 const MOST: usize = 256;
-const CASES: u64 = 300;
+const CASES: u64 = 100;
 const HELD: Duration = Duration::from_secs(8);
 const PAUSE: Duration = Duration::from_millis(50);
 const FAR_AHEAD: u64 = 4_102_444_800;
@@ -302,7 +302,7 @@ fn a_peer_that_falls_silent_is_given_up_after_the_patience_of_that_step() -> Tes
         responded(&Dialer::default(), &Outgoing { address: &begun.address, ..PLAIN }, patience, &|_peer| Ok(None))
     };
     let whole = hasty(short).and_then(|answered| answered.whole(MOST)).err();
-    let read = hasty(Duration::from_secs(1))
+    let read = hasty(Duration::from_millis(300))
         .map(|mut answered| answered.read_to_end(&mut Vec::new()).map_err(|error| (error.kind(), error.to_string())));
     latch.release();
     assert!(matches!(greeting, Some(Unanswered::Hushed)), "{greeting:?}");

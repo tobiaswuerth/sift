@@ -92,16 +92,17 @@ fn doors_that_pause_ask_whether_to_close_only_once_the_open_call_is_answered() -
 
 #[test]
 fn a_door_waits_as_long_as_the_page_says_unless_told_otherwise() {
-    let DoorWaits { pause, greeting, asking, taking, drain } = DoorWaits::default();
+    let DoorWaits { pause, greeting, asking, taking, drain, linger } = DoorWaits::default();
     assert_eq!(pause, Duration::from_millis(100));
-    assert_eq!([greeting, asking, taking, drain], [5, 5, 20, 5].map(Duration::from_secs));
+    assert_eq!([greeting, asking, taking, drain, linger], [5, 5, 20, 5, 1].map(Duration::from_secs));
 }
 
 #[test]
 fn a_door_closes_though_the_work_of_a_call_never_ends() -> Tested {
     let stuck = Stuck::begin()?;
     let engines = Engines::new();
-    let waits = DoorWaits { drain: Duration::from_millis(50), ..DoorWaits::default() };
+    let (drain, linger) = (Duration::from_millis(50), Duration::from_millis(300));
+    let waits = DoorWaits { drain, linger, ..DoorWaits::default() };
     let host = Host::open_given(&stuck.engine, Given { waits, ..Given::loopback()? })?;
     let open = asked(&stuck, &engines)?;
     let (telling, ended) = channel();

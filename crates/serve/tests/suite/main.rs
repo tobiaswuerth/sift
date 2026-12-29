@@ -15,6 +15,7 @@ mod far;
 mod hostile;
 mod leaving;
 mod lines;
+mod long_calls;
 mod marks;
 mod mcp;
 mod network;

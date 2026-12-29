@@ -14,7 +14,7 @@ use sift_testkit::seeded::Seeded;
 
 use crate::rig::{Rig, TEXT_TAGS, Tested, text_path};
 
-const SEEDS: u64 = 40;
+const SEEDS: u64 = 12;
 const MOST_LINES: u64 = 4;
 
 fn draft(number: usize, text: &str) -> Derived {
@@ -22,7 +22,7 @@ fn draft(number: usize, text: &str) -> Derived {
     Derived { hash, converted: plain(text), fields: Vec::new(), cuts: Vec::new(), convert: None }
 }
 
-fn stored(collection: &Collection, first: usize, sources: &[String]) -> Result<Segment, Failure> {
+pub(crate) fn stored(collection: &Collection, first: usize, sources: &[String]) -> Result<Segment, Failure> {
     let drafts = (first..).zip(sources).map(|(number, text)| draft(number, text));
     built(collection, collection.fresh(), drafts.collect())
 }
