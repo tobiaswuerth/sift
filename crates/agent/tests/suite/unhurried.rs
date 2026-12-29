@@ -23,7 +23,7 @@ fn a_search_is_answered_at_once_where_other_programs_leave_too_little_memory_and
     rig.uses(1, 7, &package(1, ModelKind::Embedding));
     assert_eq!(rig.ask(1, call(100, 7, Lane::Bulk, rows())), []);
     rig.sought(1, &[7]);
-    let refused = tell(1, AgentTold::Refused { call: 101, reason: format!("{CROWDED}; {NOT_NOW}") });
+    let refused = tell(1, AgentTold::NotNow { call: 101, reason: format!("{CROWDED}; {NOT_NOW}") });
     assert_eq!(rig.ask(1, call(101, 7, Lane::Search, rows())), [refused]);
     assert_eq!(nowhere_and_why(&mut rig), [(HostingStands::Awaited, CROWDED.to_owned())]);
     rig.pass(Duration::from_secs(1));

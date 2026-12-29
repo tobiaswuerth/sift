@@ -97,7 +97,7 @@ fn an_engine_past_the_bound_is_told_that_the_agent_is_full() -> io::Result<()> {
     }
     let mut late = served.greeted(VERSION, TOKEN)?;
     let reason = "the agent serves as many engines as it can: end one of them first".to_owned();
-    assert_eq!(late.told(), Some(AgentTold::Refused { call: 0, reason }));
+    assert_eq!(late.told(), Some(AgentTold::NotNow { call: 0, reason }));
     drop(seated);
     served.close(late, None);
     Ok(())

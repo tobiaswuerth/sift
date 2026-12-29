@@ -21,7 +21,7 @@ use sift_testkit::clock::{Still, until};
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::memory::Memory;
 use sift_testkit::pdfium;
-use sift_testkit::reader::{PageLot, ReaderFake, page_name, whole};
+use sift_testkit::reader::{PageLot, ReaderFake, whole};
 use sift_testkit::reading_models::lay_stubs;
 use sift_testkit::scan::{copy_folder, one_by_one, scanned};
 use sift_testkit::scripted::WorkerScript;
@@ -119,11 +119,8 @@ impl Scans {
         self.lot(file, PageLot::Held(whole(&text_of(file))))
     }
 
-    pub(crate) fn answer_all(&self, files: &[&str], held: &[String]) -> Result<(), Box<dyn Error>> {
+    pub(crate) fn answer_all(&self, files: &[&str]) -> Result<(), Box<dyn Error>> {
         for file in files {
-            if held.contains(&page_name(file, 1)) {
-                continue;
-            }
             self.lot(file, PageLot::Read(whole(&text_of(file))))?;
         }
         let_go(&self.fake, files);

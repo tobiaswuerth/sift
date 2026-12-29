@@ -57,7 +57,7 @@ fn an_agent_that_could_not_be_reached_is_shown_with_why_and_tried_again_once_ten
     };
     loaded(&engine, PATIENCE)?;
     let why = far()?.ok_or("a fault of that agent")?;
-    assert!(why.contains(&address.to_string()), "{why}");
+    assert_eq!(why, "it closed the connection during the TLS greeting");
     let _served = Serving::on(TcpListener::bind(address)?, "tok", WorkerScript::new(Fake::new("m")))?;
     assert_eq!(far()?, Some(why));
     rig.clock.advance(Duration::from_secs(11));

@@ -32,9 +32,12 @@ fn still() -> Arc<dyn Clock> {
 }
 
 fn refused_by(address: &str, kind: ErrorKind) -> Result<WorkerFault, Box<dyn std::error::Error>> {
+    refused_at(&AgentAt { address: address.to_owned(), trusted: None }, kind)
+}
+
+fn refused_at(at: &AgentAt, kind: ErrorKind) -> Result<WorkerFault, Box<dyn std::error::Error>> {
     let dialer = Dialer::new(Arc::new(Refusing(kind)), still());
-    let at = AgentAt { address: address.to_owned(), trusted: None };
-    Ok(dialled(&dialer, &at, &still()).err().ok_or("a fault")?)
+    Ok(dialled(&dialer, at, &still()).err().ok_or("a fault")?)
 }
 
 #[test]
@@ -50,6 +53,14 @@ fn only_an_address_where_nobody_answers_is_an_agent_that_was_not_reached() -> Te
     }
     let denied = ErrorKind::PermissionDenied;
     assert_eq!(refused_by(address, denied)?, WorkerFault::Ended(said(denied)));
+    Ok(())
+}
+
+#[test]
+fn an_agent_of_another_machine_that_is_not_reached_is_told_by_the_cause_alone() -> Tested {
+    let at = AgentAt { address: "127.0.0.1:7420".to_owned(), trusted: Some(trusted()?) };
+    let kind = ErrorKind::ConnectionRefused;
+    assert_eq!(refused_at(&at, kind)?, WorkerFault::Unreachable(io::Error::from(kind).to_string()));
     Ok(())
 }
 
@@ -115,7 +126,7 @@ fn a_trusted_agent_is_greeted_over_tls_and_hung_up_on() -> Tested {
 }
 
 #[test]
-fn an_agent_that_speaks_no_tls_is_refused_with_its_address_and_what_to_do() -> Tested {
+fn an_agent_that_speaks_no_tls_is_refused_with_why_and_what_to_do() -> Tested {
     let (listener, address) = listened()?;
     let accepting = listener.try_clone()?;
     let plain = std::thread::spawn(move || -> io::Result<TcpStream> {
@@ -123,39 +134,33 @@ fn an_agent_that_speaks_no_tls_is_refused_with_its_address_and_what_to_do() -> T
         stream.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n")?;
         Ok(stream)
     });
-    let at = AgentAt { address: address.clone(), trusted: Some(trusted()?) };
+    let at = AgentAt { address, trusted: Some(trusted()?) };
     let mistrusted = dialled(&Dialer::default(), &at, &still()).err().ok_or("a fault")?;
     assert!(matches!(mistrusted, WorkerFault::Refused(_)), "{mistrusted:?}");
     let spoken = mistrusted.to_string();
-    let ungreeted = format!("the agent {address} was not greeted over TLS: ");
     let plainly = "it does not speak TLS: its operator gives a sift door a certificate and a key with `sift door`, and \
                    an agent with `sift agent --listen`, `--certificate` and `--key`";
-    assert_eq!(spoken, format!("{ungreeted}{plainly}"));
+    assert_eq!(spoken, plainly);
     drop(plain.join().map_err(|_broke| "the plain agent broke off")??);
     Ok(())
-}
-
-fn ungreeted(address: &str) -> String {
-    format!("the agent {address} was not greeted over TLS: ")
 }
 
 #[test]
 fn a_tls_greeting_that_stalled_is_an_agent_that_was_not_reached() -> Tested {
     let (_listener, address) = listened()?;
-    let at = AgentAt { address: address.clone(), trusted: Some(trusted()?) };
+    let at = AgentAt { address, trusted: Some(trusted()?) };
     let ticking = Ticking::default();
     ticking.tick(Duration::from_millis(4_950));
     let hurried: Arc<dyn Clock> = Arc::new(ticking);
     let stalled = dialled(&Dialer::default(), &at, &hurried).err().ok_or("a fault")?;
-    let slow = format!("{}it did not finish the TLS greeting in time: try again", ungreeted(&address));
-    assert_eq!(stalled, WorkerFault::Unreachable(slow));
+    assert_eq!(stalled, WorkerFault::Unreachable("it did not finish the TLS greeting in time".to_owned()));
     Ok(())
 }
 
 #[test]
 fn a_tls_greeting_that_broke_off_is_an_agent_that_was_not_reached() -> Tested {
     let (listener, address) = listened()?;
-    let at = AgentAt { address: address.clone(), trusted: Some(trusted()?) };
+    let at = AgentAt { address, trusted: Some(trusted()?) };
     let closing = std::thread::spawn(move || -> io::Result<()> {
         let (mut stream, _peer) = listener.accept()?;
         let mut greeting = [0; 5];
@@ -167,8 +172,8 @@ fn a_tls_greeting_that_broke_off_is_an_agent_that_was_not_reached() -> Tested {
     });
     let closed = dialled(&Dialer::default(), &at, &still()).err().ok_or("a fault")?;
     closing.join().map_err(|_broke| "the closing agent broke off")??;
-    let begins = ungreeted(&address);
-    assert!(matches!(&closed, WorkerFault::Unreachable(said) if said.starts_with(&begins)), "{closed:?}");
+    let said = "it closed the connection during the TLS greeting";
+    assert_eq!(closed, WorkerFault::Unreachable(said.to_owned()));
     Ok(())
 }
 

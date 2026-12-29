@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::Clock;
-use sift_encode::{AgentSite, Decoder, ModelSeam, Starting, WorkerFault, name_models};
+use sift_encode::{AgentPlace, AgentSite, Decoder, ModelSeam, Starting, WorkerFault, name_models};
 use sift_proto::agent::{AgentTold, MachineState};
 use sift_proto::asks::EngineAsk;
 use sift_proto::worker::VERSION;
@@ -127,7 +127,7 @@ struct HeldJoin {
 }
 
 fn held_join(site: AgentSite) -> HeldJoin {
-    let AgentSite { name, join } = site;
+    let AgentSite { name, place, join } = site;
     let (entered, joining) = mpsc::channel();
     let gate = Arc::new(Latch::default());
     let shut = Arc::clone(&gate);
@@ -136,7 +136,7 @@ fn held_join(site: AgentSite) -> HeldJoin {
         shut.closed_after(HANG);
         join()
     };
-    HeldJoin { site: AgentSite { name, join: Box::new(slow) }, joining, gate }
+    HeldJoin { site: AgentSite { name, place, join: Box::new(slow) }, joining, gate }
 }
 
 #[test]
@@ -182,7 +182,7 @@ fn join_ended_by_the_second_caller(door: Door) -> SharedJoin {
         }
         Err(off())
     };
-    let gone = AgentSite { name: "gone".to_owned(), join: Box::new(failing) };
+    let gone = AgentSite { name: "gone".to_owned(), place: AgentPlace::Here, join: Box::new(failing) };
     SharedJoin { desk, rig: rig(vec![gone, slow], vec![used(1)]), joining }
 }
 

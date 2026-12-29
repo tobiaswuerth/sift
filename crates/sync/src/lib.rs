@@ -16,6 +16,7 @@ pub mod numberless;
 mod attempts;
 mod work;
 mod trials;
+mod losses;
 pub mod pass;
 mod attach;
 mod feed;
@@ -41,6 +42,6 @@ mod reading;
 
 pub use crate::plan::{Drawers, OpenDrawer, Plan, ROOMS, ReadingPlan, SEGMENT_BYTES};
 pub use crate::reading::PagesErrand;
-pub use crate::report::{Heard, PagesHeard, PagesReport, Report, Shortfall};
+pub use crate::report::{AgentLosses, Heard, LostWork, PagesHeard, PagesReport, Report, Shortfall};
 pub use crate::stages::WORD_STAGES;
 pub use crate::sync::{sync, watched};

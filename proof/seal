@@ -18,8 +18,8 @@ b03f521fc93e8ab1dd348d1cea094a0b rust-toolchain.toml
 ef5d632195674b96f2ec883a10cec6d4 supply-chain/imports.lock
 6150de1489faa3531d454612c3731e61 xtask/Cargo.toml
 3e4d6bb23aeb380c1b9ced50418628f0 xtask/src/advisories.rs
-487cdea28744af0156d13cf6a41f51cb xtask/src/allowed.rs
-6af39f42a85154e57291fe0127e0bb3f xtask/src/allowed_models.rs
+0bd71121a3f5037bbace086548ab3805 xtask/src/allowed.rs
+bc4048b83c0d9a9d3f7a8e2d1b5013be xtask/src/allowed_models.rs
 df215d2fbb1d51b5a1f2bd1ebcd3ed08 xtask/src/api.rs
 2b7c8c7ee5b3c6cf84b2d01f1fd89084 xtask/src/approved.rs
 eafb71cd19cc5a4b0e1710d92c7f3034 xtask/src/attendance.rs
@@ -112,7 +112,7 @@ ed6b837146496d558ab22deaf090fdac xtask/src/records.rs
 964734d64a3b12bcca5dd94a8efb6036 xtask/src/shapes.rs
 e9ef9577c784c28fda184cd2d92eced3 xtask/src/shell.rs
 93d1479552c46f19b7c74030436ded4e xtask/src/signs.rs
-f3841fd5792552551aeca92b6ea301ea xtask/src/sized.rs
+9220a63a996c6408f07c07be7a5b3cef xtask/src/sized.rs
 ecbbcff22b3b56351f9343eef3bef8d3 xtask/src/sizes.rs
 391247c789db510231705e7edf37f745 xtask/src/sources.rs
 f7219642b495dfd9606a3be21bc6fddf xtask/src/spreads.rs
@@ -132,10 +132,10 @@ ac378b6887365ea745379ca4da822405 xtask/src/tools.rs
 29181c7abaef85c7fb4dabf4e59eeff5 xtask/src/trials.rs
 fb3b123ef09ef386854ec8348063bc7b xtask/src/tries.rs
 66ddb526beb371c695644f47a166a563 xtask/src/turns.rs
-2ad5233b31698e04e3bcd3a5fddb2106 xtask/src/unbounded.rs
-f87fdf9dff7645efe59d1824d161af8f xtask/src/unbounded_above.rs
-9a2dcec80727125f90be9626dd109c04 xtask/src/unbounded_models.rs
-3a0da6f9508c919d8abeaad7fd15593f xtask/src/unbounded_talks.rs
+ff3ce94392976505bebc71953f77940b xtask/src/unbounded.rs
+a6708c4f1fbd575c8bce15c1e9fea8ff xtask/src/unbounded_above.rs
+9a7facc07c8086e7136a6d16df99f157 xtask/src/unbounded_models.rs
+267dcb2b1550b78171b8430d3c5bfc17 xtask/src/unbounded_talks.rs
 a5f3c4db5af89033ff80ec3a889b4327 xtask/src/unrun.rs
 92834feabd55949e95d6127523130474 xtask/src/verbs.rs
 161493af7514dbbc53ad894f2e4036a3 xtask/src/verdict.rs

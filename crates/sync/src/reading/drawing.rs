@@ -14,7 +14,7 @@ use sift_proto::page::{DrawnPage, PIXEL_BYTES, PagesWanted, Picture};
 use sift_store::records::ReadBy;
 
 use super::at_hand::{DrawerAtHand, undrawn};
-use super::bench::{BenchState, Closing, DrawTask, PageAt, PageBench, PageDrawn, PageSight, PageWindow};
+use super::bench::{BenchState, Closing, DrawTask, PageAt, PageBench, PageDrawn, PageRuns, PageSight, PageWindow};
 use super::halt::ReadingHalt;
 use super::picking::{PageFile, Picker};
 use crate::converting::rewritten;
@@ -42,7 +42,7 @@ pub(super) struct Drawing<'a> {
 struct PagesLeft {
     file: Arc<PageFile>,
     pages: VecDeque<PageView>,
-    tries: u32,
+    runs: PageRuns,
     doubted: Option<PageView>,
 }
 
@@ -68,8 +68,8 @@ impl Drawing<'_> {
     }
 
     fn window(&self, at_hand: &mut DrawerAtHand<'_>, window: PageWindow) -> Result<(), ReadingHalt> {
-        let PageWindow { file, pages, tries } = window;
-        let mut sheet = PagesLeft { file: Arc::clone(&file), pages, tries, doubted: None };
+        let PageWindow { file, pages, runs } = window;
+        let mut sheet = PagesLeft { file: Arc::clone(&file), pages, runs, doubted: None };
         let mut reason = None;
         for holder in &file.holders {
             match self.drawn_from(at_hand, holder, &mut sheet)? {
@@ -173,7 +173,7 @@ impl Drawing<'_> {
     }
 
     fn put(&self, sheet: &PagesLeft, view: PageView, sight: PageSight) {
-        let at = PageAt { file: Arc::clone(&sheet.file), view, tries: sheet.tries };
+        let at = PageAt { file: Arc::clone(&sheet.file), view, runs: sheet.runs };
         self.bench.put(PageDrawn { at, sight });
     }
 

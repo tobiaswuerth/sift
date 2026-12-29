@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use sift_encode::Decoder;
 use sift_encode::{
-    AgentSite, FIRST_SHAPE, MOST_AGENTS, MOST_USED, ModelSeam, ModelUsed, Reached, Starting, Wires, WorkerFault,
+    AgentPlace, AgentSite, FIRST_SHAPE, MOST_AGENTS, MOST_USED, ModelSeam, ModelUsed, Reached, Starting, Wires,
+    WorkerFault,
 };
 use sift_proto::agent::{AgentTold, MachineState};
 use sift_proto::asks::EngineAsk;
@@ -17,7 +18,7 @@ use crate::rig::{
     written,
 };
 
-const UNJOINED: &str = "the agent that runs the models did not greet: run `sift agent` by hand to see why";
+const UNJOINED: &str = "the agent did not greet: run `sift agent` by hand on its machine to see why";
 const OTHER_RELEASE: &str = "the agent that runs the models is of another release of sift: end it on its machine with `sift agent --end`; \
      sift's own agent is started anew by the next call, one that listens is started there by hand";
 const NO_AGENT: &str = "no agent runs the models: name one in the settings, or let sift start its own";
@@ -126,7 +127,8 @@ fn an_agent_that_takes_nothing_is_told_with_the_cause() -> Tested {
         let wires = Wires { to: Box::new(Closed), from: Box::new(io::empty()), hang_up: Box::new(|| {}) };
         Ok(Reached { wires, token: TOKEN.to_owned() })
     };
-    let rig = rig(vec![AgentSite { name: "desk".to_owned(), join: Box::new(join) }], vec![used(1)]);
+    let rig =
+        rig(vec![AgentSite { name: "desk".to_owned(), place: AgentPlace::Here, join: Box::new(join) }], vec![used(1)]);
     let states = rig.agents.states();
     let state = states.into_iter().next().ok_or("a state")?.state;
     assert_eq!(state, Err(WorkerFault::Ended(format!("{UNJOINED} (the door is shut)"))));
@@ -188,7 +190,7 @@ fn no_more_than_the_most_agents_are_kept() {
             counted.fetch_add(1, Ordering::SeqCst);
             Err(WorkerFault::Unreachable(ENGINE.to_owned()))
         };
-        AgentSite { name: format!("desk-{number}"), join: Box::new(join) }
+        AgentSite { name: format!("desk-{number}"), place: AgentPlace::Here, join: Box::new(join) }
     });
     let rig = rig(sites.collect(), vec![used(1)]);
     let names: Vec<String> = rig.agents.states().into_iter().map(|state| state.name).collect();

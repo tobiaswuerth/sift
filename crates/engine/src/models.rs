@@ -9,8 +9,8 @@ use sift_encode::models::{CropKind, ModelAt, PageWork};
 use sift_encode::paging::PageLooker;
 use sift_encode::words::RowWords;
 use sift_encode::{
-    AgentSite, AgentState, Agents, AgentsMade, Decoder, Encoder, JOIN_WAIT, ModelTold, ModelUsed, Outliner, Ranker,
-    Reached, WorkerFault, name_models,
+    AgentPlace, AgentSite, AgentState, Agents, AgentsMade, Decoder, Encoder, JOIN_WAIT, ModelTold, ModelUsed, Outliner,
+    Ranker, Reached, WorkerFault, awaited_for, name_models,
 };
 use sift_model::describing_package::DescribingPackage;
 use sift_model::formula::Purpose;
@@ -28,7 +28,7 @@ use crate::certificate::{PemFile, vouching};
 use crate::config::{AgentNamed, Config, ModelChoice};
 use crate::fault::Fault;
 use crate::home::Home;
-use crate::hosting::{OWN_AGENT, agent_shown, told_status};
+use crate::hosting::{OWN_AGENT, agent_shown, told_status, unloaded_beside};
 use crate::reply::{AgentStatus, ModelStatus};
 use crate::starter::Starter;
 
@@ -82,7 +82,8 @@ pub(crate) struct ModelsHeld {
     pub(crate) encoders: Option<Result<Arc<dyn Encoder>, Fault>>,
     pub(crate) rankers: Option<Result<Arc<dyn Ranker>, Fault>>,
     pub(crate) readers: Option<Result<Arc<PagesRead>, Fault>>,
-    hashes: [Option<ContentHash>; 3],
+    packages: [Option<PackageAt>; 3],
+    read_by: [Option<PackageAt>; 3],
     searched: u32,
 }
 
@@ -150,12 +151,12 @@ fn remote(home: &Home, worker: &AgentNamed, certificate: Option<&PathBuf>) -> Ag
         let wires = dialled(&Dialer::timed(Arc::clone(&held.clock)), &reached, &held.clock)?;
         Ok(Reached { wires, token: token.clone() })
     };
-    AgentSite { name: worker.address.clone(), join: Box::new(join) }
+    AgentSite { name: worker.address.clone(), place: AgentPlace::Elsewhere, join: Box::new(join) }
 }
 
 fn sites(home: &Home, own: &OwnAgent, config: &Config) -> Vec<AgentSite> {
     let own = Arc::clone(own);
-    let here = AgentSite { name: OWN_AGENT.to_owned(), join: Box::new(move || own()) };
+    let here = AgentSite { name: OWN_AGENT.to_owned(), place: AgentPlace::Here, join: Box::new(move || own()) };
     let far = config.agent.as_ref().map(|agent| remote(home, agent, config.agent_certificate.as_ref()));
     std::iter::once(here).chain(far).collect()
 }
@@ -202,12 +203,11 @@ impl ModelsHeld {
         let ranking = config.ranker.package().map(|folder| rows(home, folder, Purpose::Ranking));
         let reading = config.reader.package().map(|folder| pages(home, folder));
         let rowed: Vec<&Result<RowsUsed, Fault>> = encoding.iter().chain(&ranking).collect();
-        let hash = |used: Option<&Result<RowsUsed, Fault>>| Some(used?.as_ref().ok()?.package.hash);
-        let hashes = [
-            hash(encoding.as_ref()),
-            hash(ranking.as_ref()),
-            reading.as_ref().and_then(|used| used.as_ref().ok()).map(|used| used.reader.hash),
-        ];
+        let package = |used: Option<&Result<RowsUsed, Fault>>| Some(used?.as_ref().ok()?.package.clone());
+        let paged = reading.as_ref().and_then(|used| used.as_ref().ok());
+        let reader = paged.map(|used| used.reader.clone());
+        let packages = [package(encoding.as_ref()), package(ranking.as_ref()), reader.clone()];
+        let read_by = [paged.map(|used| used.layout.clone()), reader, paged.and_then(|used| used.describer.clone())];
         let agents = Agents::new(AgentsMade {
             sites: sites(home, own, config),
             uses: uses(&rowed, reading.as_ref()),
@@ -225,35 +225,51 @@ impl ModelsHeld {
             rankers: ranking.map(|used| used.and_then(|rows| linked.ranker(rows))),
             readers: reading.map(|used| used.and_then(|read| linked.pages(&read))),
             agents: set.then_some(agents),
-            hashes,
+            packages,
+            read_by,
             searched,
         }
     }
 
-    fn status(states: &[AgentState], hash: Option<ContentHash>, failed: Option<&Fault>) -> ModelStatus {
+    fn status(states: &[AgentState], package: Option<&PackageAt>, failed: Option<&Fault>) -> ModelStatus {
         if let Some(why) = failed {
             return ModelStatus::Failed(why.to_string());
         }
-        let Some(hash) = hash else { return ModelStatus::Unset };
-        told_status(states, hash)
+        let Some(package) = package else { return ModelStatus::Unset };
+        told_status(states, package.hash)
     }
 
     pub(crate) fn statuses(&self) -> [ModelStatus; 3] {
-        self.shown().models
+        self.told(&self.states())
     }
 
-    pub(crate) fn shown(&self) -> ModelsShown {
-        let states = self.agents.as_ref().map_or_default(|agents| agents.states());
+    fn states(&self) -> Vec<AgentState> {
+        self.agents.as_ref().map_or_default(|agents| agents.states())
+    }
+
+    fn told(&self, states: &[AgentState]) -> [ModelStatus; 3] {
         let failed = [
             self.encoders.as_ref().and_then(|held| held.as_ref().err()),
             self.rankers.as_ref().and_then(|held| held.as_ref().err()),
             self.readers.as_ref().and_then(|held| held.as_ref().err()),
         ];
-        let mut places = self.hashes.iter().zip(failed);
-        let models = std::array::from_fn(|_| {
-            places.next().map_or(ModelStatus::Unset, |(hash, why)| Self::status(&states, *hash, why))
-        });
+        let mut places = self.packages.iter().zip(failed);
+        std::array::from_fn(|_| {
+            let next = places.next();
+            next.map_or(ModelStatus::Unset, |(package, why)| Self::status(states, package.as_ref(), why))
+        })
+    }
+
+    pub(crate) fn shown(&self) -> ModelsShown {
+        let states = self.states();
+        let models = self.told(&states).map(|status| unloaded_beside(&states, status));
         ModelsShown { models, agents: states.into_iter().map(agent_shown).collect() }
+    }
+
+    pub(crate) fn awaited(&self) -> [Option<String>; 3] {
+        let awaited = |package: &Option<PackageAt>| awaited_for(self.agents.as_ref()?, package.as_ref()?);
+        let [encoder, ranker, _] = &self.packages;
+        [awaited(encoder), awaited(ranker), self.read_by.iter().find_map(awaited)]
     }
 
     pub(crate) fn name_again(&self) {

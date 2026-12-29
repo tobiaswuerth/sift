@@ -14,12 +14,14 @@ use crate::answer::Offer;
 use crate::asked::{Asked, Pinned};
 use crate::gather::{Barred, ByWords, Gathered, Site};
 use crate::probing::{Shelf, swept};
-use crate::unserved::{Sayings, Unserved};
+use crate::unserved::{MEANING_LEFT_OUT, Sayings, Unserved};
 
 const UNMEANT: Sayings = Sayings {
     silent: "meaning was left out, as the model did not answer: the words were searched; search again, and look at `sift status` if this stays",
     crowded: "meaning was left out, as the model is full of other calls: the words were searched; search again",
     refused: "meaning was left out, as the model refused the question",
+    left_out: MEANING_LEFT_OUT,
+    not_now: "meaning was left out, as the model cannot run just now: the words were searched; search again later",
 };
 const UNENCODED: &str = "meaning was left out: no passage is encoded yet: sync to encode them";
 const JUST_ENCODED: &str = "meaning was left out: the first passages were encoded while this was asked: search again";
@@ -46,7 +48,7 @@ pub(crate) fn meant(
     let encoder = match meaning {
         Offer::Off => return nothing(None),
         Offer::Unencoded => return nothing(Some((if any { JUST_ENCODED } else { UNENCODED }).to_owned())),
-        Offer::Unready(why) => return nothing(Some(format!("meaning was left out: {why}"))),
+        Offer::Unready(why) => return nothing(Some(format!("{MEANING_LEFT_OUT}: {why}"))),
         Offer::Ready(encoder) => encoder,
     };
     let key = encoder.told().package;

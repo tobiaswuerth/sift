@@ -3,17 +3,28 @@ use std::fmt;
 pub const CROWDED: &str = "too many calls wait for the model: try again when some of them are answered";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkLost {
+    pub agent: String,
+    pub link: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WorkerFault {
     Unreachable(String),
     Ended(String),
     Crowded,
+    NotNow(String),
+    Lost(LinkLost),
     Refused(String),
 }
 
 impl fmt::Display for WorkerFault {
     fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unreachable(reason) | Self::Ended(reason) | Self::Refused(reason) => shown.write_str(reason),
+            Self::Unreachable(reason) | Self::Ended(reason) | Self::NotNow(reason) | Self::Refused(reason) => {
+                shown.write_str(reason)
+            }
+            Self::Lost(LinkLost { agent, .. }) => write!(shown, "the connection to the agent at {agent} was lost"),
             Self::Crowded => shown.write_str(CROWDED),
         }
     }

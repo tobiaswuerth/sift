@@ -263,8 +263,8 @@ fn the_command_ends_with_success_where_nobody_listens_at_the_agent_yet() -> Test
     assert_eq!((at(start, "/state"), set.status.code()), (json!("awaited"), Some(0)), "{told:?}");
     let status = json_of(&sift(&kit.home, &["status"])?)?;
     assert_eq!(at(&status, "/agents/1/agent"), json!(address));
-    let shown = format!("the agent {address} that runs the models could not be reached: ");
-    assert!(at(&status, "/agents/1/fault").as_str().is_some_and(|said| said.starts_with(&shown)), "{status}");
+    let fault = at(&status, "/agents/1/fault");
+    assert!(fault.as_str().is_some_and(|said| said.contains("refused") && !said.contains(&address)), "{status}");
     Ok(())
 }
 

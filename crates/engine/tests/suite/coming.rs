@@ -70,8 +70,7 @@ fn while_the_files_of_a_model_are_fetched_work_waits_and_a_search_says_why_and_a
     until(|| agent.heard().iter().any(|ask| matches!(ask, EngineAsk::Call(call) if !call.head.search)));
     let found = answered(&engine, &searching(&["nectar orchid"], &[], 4_000))?;
     assert_eq!(found.hits.first().map(|hit| hit.at.as_str()), Some("notes/d.md:1-1"));
-    let note = found.partial.ok_or("a note")?;
-    assert!(note.contains(FETCHING), "{note}");
+    assert_eq!(found.partial, Some(format!("meaning was left out: {FETCHING}")));
     let loaded = std::thread::scope(|scope| {
         let before = statuses_asked(&agent);
         let waiting = scope.spawn(|| engine.call(&Call::Load(Duration::from_secs(1))));

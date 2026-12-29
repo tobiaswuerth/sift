@@ -87,7 +87,7 @@ pub(crate) fn whys(rig: &mut Rig) -> Vec<String> {
 }
 
 fn refused_as_fetching(engine: u32, id: u64) -> [AgentEffect; 1] {
-    [tell(engine, AgentTold::Refused { call: id, reason: FETCHING.to_owned() })]
+    [tell(engine, AgentTold::NotNow { call: id, reason: FETCHING.to_owned() })]
 }
 
 fn assert_loaded_from(rig: &mut Rig, folder: &str) {

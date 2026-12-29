@@ -17,8 +17,10 @@ use sift_index::vectors::code;
 use sift_store::failure::Failure;
 
 use crate::lent::Lent;
+use crate::losses::LossesTold;
 use crate::naming::VectorlessNotes;
 use crate::numberless::{MOST_NUMBERLESS, Numberless};
+use crate::report::{AgentLosses, LostWork};
 
 const ANOTHER_MODEL: &str = "its vectors come from another model: set that model again, or build the collection anew with `sift stop`, `sift remove` and `sift add`";
 
@@ -89,6 +91,7 @@ pub(crate) struct Pass {
     pub(crate) encoded: AtomicU64,
     restarts: AtomicU64,
     pub(crate) retaken: AtomicU64,
+    pub(crate) losses: Mutex<LossesTold>,
     pub(crate) dimensions: Option<u32>,
 }
 
@@ -126,6 +129,7 @@ pub enum Stopped {
     Store(Failure),
     Broken(String),
     Tried { fault: WorkerFault, tries: u32 },
+    Lost(AgentLosses),
     Numberless,
 }
 
@@ -145,6 +149,11 @@ impl fmt::Display for Stopped {
                 shown,
                 "the model failed on the same batch {tries} times, though it was started anew in between: what is encoded is \
                  kept and the next sync goes on from there ({fault})"
+            ),
+            Self::Lost(losses) => write!(
+                shown,
+                "{}: what is encoded is kept and the next sync goes on from there",
+                losses.over(LostWork::Passages)
             ),
         }
     }
@@ -178,6 +187,7 @@ impl Pass {
             life: AtomicU8::new(Life::Running.rank()),
             encoded: AtomicU64::new(0),
             restarts: AtomicU64::new(0),
+            losses: Mutex::default(),
             retaken: AtomicU64::new(0),
             dimensions,
         }

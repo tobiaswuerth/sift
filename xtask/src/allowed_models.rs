@@ -58,13 +58,13 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "let Ok else",
-        hash: "e0fd9363332d8b09ea25d26876e501a2",
+        hash: "eb62da8dd2cc585bd2d99aeec3505654",
         reason: "a caller whose greeting fails, as one that does not finish the TLS greeting within ENGINE_GREETING, is let go and the door goes on: its own side of the greeting fails and says why to its person",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "drop",
-        hash: "cd9c33dce3c0bbd9ecbd71fbee39c8c6",
+        hash: "360e7c496a683f57c2cf2f696637a8ad",
         reason: "the send fails only where the loop of serve() has ended, which is what the caller asked for",
     },
     Allowed {
@@ -76,7 +76,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "send",
-        hash: "cd9c33dce3c0bbd9ecbd71fbee39c8c6",
+        hash: "360e7c496a683f57c2cf2f696637a8ad",
         reason: "the thread of a caller waits with its arrival, or with its asking to close, while EVENTS_AHEAD events lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
     },
     Allowed {
@@ -124,13 +124,13 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/link.rs AgentLink::owe",
         kind: "drop",
-        hash: "5b7e7fa9e52b5968744647d6c937baff",
+        hash: "9332ea7486b7a7e71ee2250fa8e970cd",
         reason: "tell() keeps the fault as the link's broken state before it returns it: every call that waits on the link gets it, and the next one joins anew",
     },
     Allowed {
         place: "crates/encode/src/link.rs AgentLink::say",
         kind: "drop",
-        hash: "d7e804f9fa678e8d6998d209f98de882",
+        hash: "70eb9af326659baba7cb0ad7890838b2",
         reason: "tell() keeps the fault as the link's broken state before it returns it: what is said to an agent that is gone needs no answer, and the next call joins anew",
     },
     Allowed {
@@ -142,20 +142,20 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/link.rs Receipt::drop",
         kind: "drop",
-        hash: "9f93291255c44db702887b77ebbc8b11",
+        hash: "b95bb9eb9d6bd5e445659fa2f52d4ea0",
         reason: "a drop cannot pass an error on: tell() keeps the fault in the link, where every other call gets it, and an agent that is gone has nothing left to withdraw",
     },
     Allowed {
         place: "crates/encode/src/models.rs ModelAt::ask",
         kind: "ok",
-        hash: "873149dc0abdbfa4d3e9cce8e86600dd",
-        reason: "a link that did not join takes no call: with none joined its fault is returned just below, and states() names it for each agent",
+        hash: "969a6d7a16edec06d5bc0c9481b3035a",
+        reason: "a link that did not join takes no call: with none to take it, what the links say is returned just below as the fault, and states() names it for each agent",
     },
     Allowed {
         place: "crates/encode/src/models.rs ModelAt::standing",
         kind: "ok",
-        hash: "f1172f536ac3ddc6453c18ad01789492",
-        reason: "a link that did not join offers nothing: with none joined the call is let through and ask() returns its fault",
+        hash: "5595723d46ed27a5b4c392e909b77adc",
+        reason: "a link that did not join offers nothing: where none can ever take the model the call is let through and ask() returns the fault, and where one may yet come the caller holds its work back",
     },
     Allowed {
         place: "crates/infer/src/work/serving.rs hear",
@@ -190,8 +190,8 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/greeting.rs refuse",
         kind: "drop",
-        hash: "0f95af41fbf5fd23ea2d12302bcdf22e",
-        reason: "a goodbye to a caller that is hung up on right after: one that does not hear why is refused all the same, and its link reports that the connection ended",
+        hash: "4bf943f049ab9983d2aea73576388194",
+        reason: "a goodbye to a caller that is hung up on right after: one that does not hear why is turned away all the same, refused or put off, and its link reports that the connection ended",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::placed",
@@ -214,8 +214,14 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/agents.rs AgentSeat::join_aside",
         kind: "drop",
-        hash: "6c3c9ecdb7159dd2d61452e58d3b67ed",
+        hash: "5165552bb08850445d0f829aabfad70d",
         reason: "join() has settled the seat with the link or with its fault before it returns: the next call reads it there",
+    },
+    Allowed {
+        place: "crates/encode/src/agents.rs look_again",
+        kind: "drop",
+        hash: "67614125f7a55da4b1529a51ab48424d",
+        reason: "the answer comes through the link's reader and is kept there: only the asking can fail, and tell() keeps that fault as the link's broken state, where the next call finds it",
     },
     Allowed {
         place: "crates/infer/src/work/serving.rs serve",

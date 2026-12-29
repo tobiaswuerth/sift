@@ -1,10 +1,13 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread::scope;
+use std::time::Duration;
 
-use sift_encode::WorkerFault;
+use sift_core::held::locked;
+use sift_encode::{ModelSeam, WorkerFault};
 use sift_proto::page::Picture;
-
 use sift_sync::PagesReport;
+use sift_testkit::clock::{Still, until};
 use sift_testkit::reader::{PageLot, READER_GONE, pictured, whole};
 
 use crate::nested::Tested;
@@ -12,6 +15,7 @@ use crate::reading_ends::{begun, ended};
 use crate::reading_rig::{ReadingRig, pages_of, reading_rig, texts_of};
 
 const UNPROVEN: &str = "the reading model ended on every page it had to write for, so no page is blamed and all wait: ";
+const MANY_TURNS: usize = 50;
 const GONE: &str = "the agent at host.example:7000 cannot be reached";
 const WITHOUT_WORDS: &str = "the reading model no longer writes the text of a page it had read, so no page is blamed: ";
 
@@ -104,26 +108,68 @@ fn a_model_that_ends_on_a_page_it_had_read_ends_the_reading_with_its_reason() ->
     Ok(())
 }
 
-fn worn_with_the_witness_turned_away(fault: WorkerFault) -> Tested<PagesReport> {
+fn worn_with_the_witness_turned_away(fault: WorkerFault, times: usize) -> Tested<PagesReport> {
     let rig = rig(1, 3, &[])?;
     let first = pictured("a.aa", 1).map_err(|_damaged| "a picture of a page")?;
     let looks = AtomicUsize::new(0);
     let again = move |page: &Picture| page.pixels() == first.pixels() && looks.fetch_add(1, Ordering::SeqCst) > 0;
-    rig.line.outliner.turn_away(fault, usize::MAX, again);
+    rig.line.outliner.turn_away(fault, times, again);
     worn_on(&rig, PageLot::Ends)
 }
 
 #[test]
 fn a_witness_that_cannot_be_reached_ends_the_reading_with_that_reason() -> Tested {
-    let told = worn_with_the_witness_turned_away(WorkerFault::Unreachable(GONE.to_owned()))?;
+    let told = worn_with_the_witness_turned_away(WorkerFault::Unreachable(GONE.to_owned()), usize::MAX)?;
     assert_eq!((said(&told), told.read, told.refused), (GONE, 1, 0));
     Ok(())
 }
 
 #[test]
-fn a_witness_turned_away_for_want_of_room_blames_no_page() -> Tested {
-    let told = worn_with_the_witness_turned_away(WorkerFault::Crowded)?;
-    assert!(said(&told).starts_with(UNPROVEN), "{told:?}");
-    assert_eq!((told.read, told.refused), (1, 0));
+fn a_witness_turned_away_for_want_of_room_is_asked_again_and_blames_no_page_till_it_answers() -> Tested {
+    let told = worn_with_the_witness_turned_away(WorkerFault::Crowded, 5)?;
+    assert_eq!((said(&told), told.read, told.refused), (READER_GONE, 1, 0));
+    Ok(())
+}
+
+#[test]
+fn a_witness_is_not_looked_at_while_the_model_has_no_room_and_once_when_it_has() -> Tested {
+    let clock = Arc::new(Still::default());
+    let rig = ReadingRig::timed(1, Arc::<Still>::clone(&clock))?;
+    rig.scanned("a.aa", 2)?;
+    rig.kit.sync()?;
+    let shown = |number| pictured("a.aa", number).map_err(|_damaged| "a picture of a page");
+    let (witness, doubted) = (shown(1)?, shown(2)?);
+    let (looks, collected) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+    let (looked, shut, early) = (Arc::clone(&looks), Arc::clone(&collected), doubted.clone());
+    let outliner = &rig.line.outliner;
+    outliner.turn_away(WorkerFault::Crowded, usize::MAX, move |page| {
+        looked.fetch_add(usize::from(page.pixels() == witness.pixels()), Ordering::SeqCst);
+        page.pixels() == early.pixels() && !shut.load(Ordering::SeqCst)
+    });
+    let (seen, losses) = (Arc::clone(outliner), AtomicUsize::new(0));
+    outliner.turn_away(WorkerFault::Ended(GONE.to_owned()), 3, move |page| {
+        let lost = page.pixels() == doubted.pixels();
+        if lost && losses.fetch_add(1, Ordering::SeqCst) == 2 {
+            seen.seam().crowd();
+        }
+        lost
+    });
+    let while_full = AtomicUsize::new(0);
+    let told = scope(|scope| {
+        let reading = begun(scope, &rig);
+        until(|| {
+            clock.advance(Duration::from_secs(1));
+            locked(&rig.heard).last().is_some_and(|heard| heard.read == 1)
+        });
+        collected.store(true, Ordering::SeqCst);
+        until(|| !outliner.standing().roomy);
+        let stood = outliner.stood();
+        until(|| outliner.stood() > stood + MANY_TURNS || reading.is_finished());
+        while_full.store(looks.load(Ordering::SeqCst), Ordering::SeqCst);
+        outliner.seam().relieve();
+        ended(reading)
+    })?;
+    assert_eq!((while_full.into_inner(), looks.load(Ordering::SeqCst)), (1, 2));
+    assert_eq!((told.read, told.refused, told.ended), (1, 1, None));
     Ok(())
 }

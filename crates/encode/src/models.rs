@@ -6,10 +6,11 @@ use sift_proto::calls::{AnswerWork, CallWork, CropAsked, OutlinedRegion};
 use sift_proto::page::Picture;
 use sift_proto::reading::PageText;
 
-use crate::agents::{AgentAway, Agents, Joins, LinkTried, MOST_AGENTS, NO_AGENT, seat_names};
+use crate::agents::{Agents, Joins, LinkTried, MOST_AGENTS, known_links, may_come};
 use crate::fault::WorkerFault;
-use crate::link::{AgentLink, CallAsked, Receipt, UnableHeard};
+use crate::link::{AgentLink, CallAsked, Receipt, UnableHeard, lost_afar};
 use crate::linked::FIRST_SHAPE;
+use crate::reasons::{MarksRead, Prospect, named, outlook, untaken};
 use crate::role::{
     CallShape, Decoder, Encoder, Forthcoming, ModelSeam, ModelStanding, ModelTold, Outliner, Ranker, Submitted,
     TextRole, Urgency, WorkOwed,
@@ -58,28 +59,24 @@ impl<Answer: 'static> Forthcoming<Answer> for Outstanding<Answer> {
 
     fn finish(self: Box<Self>) -> Result<Answer, WorkerFault> {
         let Self { receipt, read, count, at, again } = *self;
-        let (mut asked, mut tried) = (receipt, Vec::new());
+        let (mut asked, mut tried, mut put_off) = (receipt, Vec::new(), None);
         loop {
             let link = asked.asked();
             let fault = match asked.answer() {
                 Ok(work) => return read(work, count),
                 Err(fault) => fault,
             };
-            if !declined(&link, at.model, &fault) {
-                return Err(fault);
+            let Some(work) = again.clone() else { return Err(at.lost(&link, fault)) };
+            if let (WorkerFault::NotNow(why), None) = (&fault, link.broken()) {
+                put_off
+                    .get_or_insert_with(|| WorkerFault::NotNow(named(&known_links(&at.agents), &link.made.agent, why)));
+            } else if !declined(&link, at.model, &fault) {
+                return Err(put_off.unwrap_or(fault));
             }
             tried.push(link);
-            let links = at.agents.links(Joins::Aside);
-            if let Some(given_up) = at.given_up(&links) {
-                return Err(given_up);
-            }
-            let Some(work) = again.clone() else { return Err(WorkerFault::Crowded) };
-            let asked_all = links.iter().flatten().all(|one| asked_before(&tried, one));
-            if tried.len() > MOST_AGENTS || (asked_all && !at.agents.may_serve(at.model)) {
-                return Err(at.reasons(&links).unwrap_or(fault));
-            }
             let measure = CallShape { size: work.units(), rows: work.pieces() };
-            asked = at.ask(work, Urgency::Search, measure, &tried)?;
+            let next = at.ask(work, Urgency::Search, measure, &tried);
+            asked = next.map_err(|told| put_off.clone().unwrap_or(told))?;
         }
     }
 }
@@ -130,15 +127,6 @@ fn written(work: AnswerWork, _count: usize) -> Result<PageText, WorkerFault> {
     texts.next().filter(|_| texts.len() == 0).ok_or_else(|| refused(CROP_UNWRITTEN))
 }
 
-fn none_joined(away: &[AgentAway]) -> WorkerFault {
-    let said: Vec<String> = match away {
-        [] => vec![NO_AGENT.to_owned()],
-        [one] => vec![one.fault.to_string()],
-        several => several.iter().map(AgentAway::told).collect(),
-    };
-    WorkerFault::Unreachable(said.join("; "))
-}
-
 impl ModelAt {
     #[must_use]
     pub const fn new(agents: Arc<Agents>, model: u32, told: ModelTold) -> Self {
@@ -152,7 +140,8 @@ impl ModelAt {
 
     fn offers(&self, links: &[LinkTried], fitting: Option<CallShape>) -> Vec<LinkOffer> {
         let absent = LinkOffer { taking: Uptake::Unable, stands: false, outstanding: 0, each: None };
-        let hope = self.agents.may_serve(self.model);
+        let unmarked = |link: &LinkTried| link.as_ref().is_ok_and(|link| link.unable(self.model).is_none());
+        let hope = may_come(&self.agents) || links.iter().any(unmarked);
         let offered = |link: &Arc<AgentLink>| {
             let passed = link.unable(self.model).is_some_and(|unable| hope || !unable.stale);
             let offer = link.offer(self.model, fitting);
@@ -161,34 +150,29 @@ impl ModelAt {
         links.iter().map(|link| link.as_ref().map_or(absent, offered)).collect()
     }
 
-    fn reasons(&self, links: &[LinkTried]) -> Option<WorkerFault> {
-        let named = |name: &str, reason: String| if links.len() < 2 { reason } else { format!("{name}: {reason}") };
-        let (mut said, mut away) = (Vec::new(), Vec::new());
-        for (name, link) in seat_names(&self.agents).zip(links) {
-            match link {
-                Ok(link) => said.extend(link.unable(self.model).map(|unable| named(name, unable.reason))),
-                Err(absent) => away.push(absent.told()),
-            }
-        }
-        if said.is_empty() {
-            return None;
-        }
-        said.extend(away);
-        Some(WorkerFault::Unreachable(said.join("; ")))
+    fn judged(&self, links: &[LinkTried], tried: &[Arc<AgentLink>]) -> Prospect {
+        outlook(&self.agents, links, self.model, MarksRead::AfterCalls(tried))
     }
 
-    fn given_up(&self, links: &[LinkTried]) -> Option<WorkerFault> {
-        let stale = links.iter().flatten().filter_map(|link| link.unable(self.model)).any(|unable| unable.stale);
-        if self.agents.may_serve(self.model) || stale {
-            return None;
-        }
-        self.reasons(links)
+    fn unserved(&self, links: &[LinkTried], tried: &[Arc<AgentLink>]) -> bool {
+        let passed = |link: &LinkTried| link.as_ref().is_ok_and(|link| asked_before(tried, link));
+        let mut offers = links.iter().zip(self.offers(links, None));
+        offers.all(|(link, offer)| offer.taking == Uptake::Unable || passed(link))
     }
 
-    fn untaken(links: Vec<LinkTried>) -> WorkerFault {
-        let joined = links.iter().any(Result::is_ok);
-        let away: Vec<AgentAway> = links.into_iter().filter_map(Result::err).collect();
-        if joined { WorkerFault::Crowded } else { none_joined(&away) }
+    fn lost(&self, link: &AgentLink, fault: WorkerFault) -> WorkerFault {
+        if let Some(lost) = lost_afar(link, &fault) {
+            return WorkerFault::Lost(lost);
+        }
+        self.unsent(link, fault)
+    }
+
+    fn unsent(&self, link: &AgentLink, fault: WorkerFault) -> WorkerFault {
+        if lost_afar(link, &fault).is_none() && !declined(link, self.model, &fault) {
+            return fault;
+        }
+        let links = self.agents.links(Joins::Aside);
+        untaken(&links, self.judged(&links, &[]))
     }
 
     fn ask(
@@ -199,11 +183,11 @@ impl ModelAt {
         tried: &[Arc<AgentLink>],
     ) -> Result<Receipt, WorkerFault> {
         let found = self.agents.links(Joins::Aside);
-        let unserved =
-            urgency == Urgency::Search && self.offers(&found, None).iter().all(|one| one.taking == Uptake::Unable);
-        let links = if unserved { self.agents.links(Joins::Awaited) } else { found };
+        let unserved = urgency == Urgency::Search && self.unserved(&found, tried);
+        let links = if unserved { self.agents.links(Joins::AwaitedFirst) } else { found };
         let taker = if urgency == Urgency::Search {
-            let unasked = |link: &LinkTried| link.as_ref().is_ok_and(|link| !asked_before(tried, link));
+            let more = tried.len() < MOST_AGENTS;
+            let unasked = |link: &LinkTried| more && link.as_ref().is_ok_and(|link| !asked_before(tried, link));
             let joined: Vec<usize> = (0..links.len()).filter(|at| links.get(*at).is_some_and(unasked)).collect();
             let among: Vec<LinkOffer> = self.offers(&links, None);
             let among: Vec<LinkOffer> = joined.iter().filter_map(|at| among.get(*at).copied()).collect();
@@ -213,11 +197,10 @@ impl ModelAt {
             bulk_taker(&offers, measure.size, self.agents.owed.backlog(self.model))
         };
         let Some(link) = taker.and_then(|at| links.get(at)).and_then(|link| link.as_ref().ok()) else {
-            let declined = unserved || !tried.is_empty();
-            let told = if declined { self.reasons(&links) } else { self.given_up(&links) };
-            return Err(told.unwrap_or_else(|| Self::untaken(links)));
+            return Err(untaken(&links, self.judged(&links, tried)));
         };
-        link.ask(CallAsked { model: self.model, urgency, units: measure.size, work })
+        let asked = link.ask(CallAsked { model: self.model, urgency, units: measure.size, work });
+        asked.map_err(|fault| if urgency == Urgency::Bulk { self.unsent(link, fault) } else { fault })
     }
 
     fn standing(&self) -> ModelStanding {
@@ -226,10 +209,9 @@ impl ModelAt {
         let bulk = bulk_taker(&offers, 1, self.agents.owed.backlog(self.model));
         let taker = bulk.or_else(|| search_taker(&offers, 1));
         let link = taker.and_then(|at| links.get(at)).and_then(|link| link.as_ref().ok());
-        let unjoined = links.iter().all(Result::is_err);
         ModelStanding {
             shape: link.map_or(FIRST_SHAPE, |link| link.shape(self.model)),
-            roomy: bulk.is_some() || unjoined || self.given_up(&links).is_some(),
+            roomy: bulk.is_some() || matches!(self.judged(&links, &[]), Prospect::Never(_)),
         }
     }
 

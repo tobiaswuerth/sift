@@ -13,7 +13,7 @@ use sift_proto::agent::{AgentTold, HostingStands, HostingTold, MachineState};
 use sift_proto::asks::EngineAsk;
 use sift_proto::calls::{AnswerWork, ModelAnswer, ModelCall};
 use sift_proto::stream::{receive, send};
-use sift_proto::worker::VERSION;
+use sift_proto::worker::{ModelKind, VERSION};
 use sift_testkit::vouched::received;
 use sift_tls::link::Link;
 
@@ -27,6 +27,7 @@ const FAR_WRITE: Duration = Duration::from_secs(20);
 struct Unfitness {
     reason: String,
     announced: bool,
+    only: Option<ModelKind>,
 }
 
 #[derive(Clone)]
@@ -45,7 +46,8 @@ struct Telling {
     threads: Mutex<Vec<JoinHandle<()>>>,
     listening: Mutex<Option<String>>,
     waiting: Mutex<Vec<WaitingCall>>,
-    called_on: AtomicBool,
+    put_off: Mutex<Option<String>>,
+    over: AtomicBool,
 }
 
 impl Default for Telling {
@@ -58,7 +60,8 @@ impl Default for Telling {
             threads: Mutex::default(),
             listening: Mutex::default(),
             waiting: Mutex::default(),
-            called_on: AtomicBool::new(false),
+            put_off: Mutex::default(),
+            over: AtomicBool::new(false),
         }
     }
 }
@@ -112,13 +115,14 @@ fn fetching(telling: &Telling, asked: &ModelCall, to: &Answering) {
     let call = asked.head.id;
     let rows = asked.work.pieces();
     let rows = usize::try_from(rows).unwrap_or_default();
+    let mut waiting = locked(&telling.waiting);
     let here = locked(&telling.state).hostings.iter().all(|hosting| hosting.stands == HostingStands::In);
     if here {
         answer_rows(to, call, rows);
     } else if asked.head.search {
-        answer(to, &AgentTold::Refused { call, reason: FETCHING.to_owned() });
+        answer(to, &AgentTold::NotNow { call, reason: FETCHING.to_owned() });
     } else {
-        locked(&telling.waiting).push(WaitingCall { call, rows, to: Arc::clone(to) });
+        waiting.push(WaitingCall { call, rows, to: Arc::clone(to) });
     }
 }
 
@@ -126,7 +130,7 @@ fn called(telling: &Arc<Telling>, joined: usize, asked: &ModelCall, to: &Answeri
     let call = asked.head.id;
     let how = locked(&telling.calls).clone();
     match how {
-        Calls::Unanswered => {}
+        Calls::Unanswered | Calls::Unable(Unfitness { only: Some(_), .. }) => {}
         Calls::Fetching(_) => fetching(telling, asked, to),
         Calls::Unable(Unfitness { reason, .. }) => {
             answer(to, &AgentTold::Unable { call, model: asked.head.model, reason });
@@ -143,11 +147,28 @@ fn called(telling: &Arc<Telling>, joined: usize, asked: &ModelCall, to: &Answeri
     }
 }
 
-fn announce(telling: &Telling, model: u32, to: &Answering) {
+fn announce(telling: &Telling, model: u32, kind: ModelKind, to: &Answering) {
     let how = locked(&telling.calls).clone();
-    if let Calls::Unable(Unfitness { reason, announced: true }) = how {
+    if let Calls::Unable(Unfitness { reason, announced: true, only }) = how
+        && only.is_none_or(|only| only == kind)
+    {
         answer(to, &AgentTold::Unable { call: 0, model, reason });
     }
+}
+
+fn greet(telling: &Telling, to: &Answering) {
+    let put_off = locked(&telling.put_off).clone();
+    let joined = || AgentTold::Joined { version: VERSION, devices: Vec::new() };
+    answer(to, &put_off.map_or_else(joined, |reason| AgentTold::NotNow { call: 0, reason }));
+}
+
+pub(crate) fn unable_for(agent: &ToldAgent, kind: ModelKind, reason: &str) {
+    let unfit = Unfitness { reason: reason.to_owned(), announced: true, only: Some(kind) };
+    *locked(&agent.telling.calls) = Calls::Unable(unfit);
+}
+
+pub(crate) fn put_off(agent: &ToldAgent, reason: Option<&str>) {
+    *locked(&agent.telling.put_off) = reason.map(str::to_owned);
 }
 
 fn answering(telling: &Arc<Telling>, mut from: impl Read, to: &Answering) -> std::io::Result<()> {
@@ -159,14 +180,14 @@ fn answering(telling: &Arc<Telling>, mut from: impl Read, to: &Answering) -> std
     while let Some(ask) = receive::<EngineAsk>(&mut from)? {
         locked(&telling.heard).push(ask.clone());
         match ask {
-            EngineAsk::Join { .. } => answer(to, &AgentTold::Joined { version: VERSION, devices: Vec::new() }),
+            EngineAsk::Join { .. } => greet(telling, to),
             EngineAsk::Status => {
                 let state = locked(&telling.state).clone();
                 answer(to, &AgentTold::State(state));
             }
             EngineAsk::Bye => break,
             EngineAsk::Call(asked) => called(telling, joined, &asked, to),
-            EngineAsk::Uses { model, .. } => announce(telling, model, to),
+            EngineAsk::Uses { model, package, .. } => announce(telling, model, package.kind, to),
             EngineAsk::Waits(_)
             | EngineAsk::Works { .. }
             | EngineAsk::Sought { .. }
@@ -192,11 +213,13 @@ impl ToldAgent {
     }
 
     pub(crate) fn unable(&self, reason: &str) {
-        *locked(&self.telling.calls) = Calls::Unable(Unfitness { reason: reason.to_owned(), announced: true });
+        *locked(&self.telling.calls) =
+            Calls::Unable(Unfitness { reason: reason.to_owned(), announced: true, only: None });
     }
 
     pub(crate) fn unable_once_asked(&self, reason: &str) {
-        *locked(&self.telling.calls) = Calls::Unable(Unfitness { reason: reason.to_owned(), announced: false });
+        *locked(&self.telling.calls) =
+            Calls::Unable(Unfitness { reason: reason.to_owned(), announced: false, only: None });
     }
 
     pub(crate) fn fetching(&self, package: ContentHash) {
@@ -206,9 +229,9 @@ impl ToldAgent {
 
     pub(crate) fn files_are_here(&self) {
         let Calls::Fetching(package) = locked(&self.telling.calls).clone() else { return };
+        let mut waiting = locked(&self.telling.waiting);
         self.tell(hosting(package, HostingStands::In, ""));
-        let waiting = std::mem::take(&mut *locked(&self.telling.waiting));
-        for WaitingCall { call, rows, to } in waiting {
+        for WaitingCall { call, rows, to } in waiting.drain(..) {
             answer_rows(&to, call, rows);
         }
     }
@@ -248,8 +271,8 @@ impl ToldAgent {
         *locked(&self.telling.listening) = Some(address.clone());
         let telling = Arc::clone(&self.telling);
         let thread = std::thread::spawn(move || {
-            if let Ok((stream, _)) = listener.accept() {
-                telling.called_on.store(true, Ordering::SeqCst);
+            let calls = listener.incoming().flatten();
+            for stream in calls.take_while(|_| !telling.over.load(Ordering::SeqCst)) {
                 drop(greeted(&telling, stream));
             }
         });
@@ -260,8 +283,8 @@ impl ToldAgent {
 
 impl Drop for ToldAgent {
     fn drop(&mut self) {
-        let waiting =
-            locked(&self.telling.listening).clone().filter(|_| !self.telling.called_on.load(Ordering::SeqCst));
+        self.telling.over.store(true, Ordering::SeqCst);
+        let waiting = locked(&self.telling.listening).clone();
         if let Some(address) = waiting {
             drop(TcpStream::connect(address));
         }

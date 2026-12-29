@@ -14,14 +14,14 @@ use sift_proto::worker::{SIGN_EVERY, VERSION};
 use sift_sched::pool::Spawn;
 use sift_tls::link::Link;
 
-use crate::fault::WorkerFault;
-use crate::linked::{CallSlot, FIRST_SHAPE, GONE, LinkHeld, ModelHeard, SILENT, StatesHeard, call_fault};
+use crate::fault::{LinkLost, WorkerFault};
+use crate::linked::{CallSlot, FIRST_SHAPE, GONE, LinkHeld, ModelHeard, StatesHeard, call_fault, no_sign};
 use crate::role::{CallShape, Urgency, WorkOwed};
 use crate::sharing::{LinkOffer, Uptake};
 
 pub const MOST_PENDING: usize = 128;
 pub const MOST_USED: usize = 16;
-const UNJOINED: &str = "the agent that runs the models did not greet: run `sift agent` by hand to see why";
+const UNJOINED: &str = "the agent did not greet: run `sift agent` by hand on its machine to see why";
 const AGENT_OTHER_RELEASE: &str = "the agent that runs the models is of another release of sift: end it on its machine with `sift agent --end`; \
      sift's own agent is started anew by the next call, one that listens is started there by hand";
 const ANSWERS_UNSTARTED: &str = "no thread could be started for the agent's answers";
@@ -46,7 +46,26 @@ impl Wires {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AgentPlace {
+    Here,
+    Elsewhere,
+}
+
+#[derive(Clone)]
+pub(crate) struct LinkMade {
+    pub(crate) agent: String,
+    pub(crate) place: AgentPlace,
+    pub(crate) number: u64,
+}
+
+pub(crate) enum JoinLost {
+    Here(String),
+    There(WorkerFault),
+}
+
 pub(crate) struct Joining<'a> {
+    pub(crate) made: LinkMade,
     pub(crate) token: &'a str,
     pub(crate) engine: &'a str,
     pub(crate) uses: &'a [ModelUsed],
@@ -77,8 +96,8 @@ impl LinkShared {
     fn tell(&self, ask: &EngineAsk) -> Result<(), WorkerFault> {
         let sent = send(&mut *locked(&self.to), ask);
         sent.map_err(|error| {
-            let fault = WorkerFault::Ended(format!("{GONE} ({error})"));
-            locked(&self.held).broken.get_or_insert_with(|| fault.clone());
+            let cause = || WorkerFault::Ended(format!("{GONE} ({error})"));
+            let fault = locked(&self.held).broken.get_or_insert_with(cause).clone();
             self.changed.notify_all();
             fault
         })
@@ -116,18 +135,35 @@ impl LinkShared {
 pub(crate) struct AgentLink {
     shared: Arc<LinkShared>,
     hang_up: Box<dyn Fn() + Send + Sync>,
+    pub(crate) made: LinkMade,
+}
+
+pub(crate) fn ask_state(link: &AgentLink) -> Result<u64, WorkerFault> {
+    let mine = locked(&link.shared.held).states.ask();
+    link.shared.tell(&EngineAsk::Status).map(|()| mine)
+}
+
+pub(crate) fn serves(link: &AgentLink, model: u32) -> bool {
+    link.offer(model, None).stands && link.unable(model).is_none()
+}
+
+pub(crate) fn lost_afar(link: &AgentLink, fault: &WorkerFault) -> Option<LinkLost> {
+    let LinkMade { agent, place, number } = &link.made;
+    let broken = matches!(fault, WorkerFault::Ended(_)) && link.broken().as_ref() == Some(fault);
+    let afar = broken && *place == AgentPlace::Elsewhere;
+    afar.then(|| LinkLost { agent: agent.clone(), link: *number })
 }
 
 impl AgentLink {
-    pub(crate) fn joined(wires: Wires, joining: &Joining<'_>) -> Result<Self, WorkerFault> {
+    pub(crate) fn joined(wires: Wires, joining: &Joining<'_>) -> Result<Self, JoinLost> {
         let Wires { mut to, from, hang_up } = wires;
         let join =
             EngineAsk::Join { version: VERSION, token: joining.token.to_owned(), engine: joining.engine.to_owned() };
-        let unjoined = |error: std::io::Error| WorkerFault::Ended(format!("{UNJOINED} ({error})"));
+        let unjoined = |error: std::io::Error| JoinLost::There(WorkerFault::Ended(format!("{UNJOINED} ({error})")));
         send(&mut to, &join).map_err(unjoined)?;
         let now = joining.clock.now();
         let used = || (1_u32..).zip(joining.uses.iter().take(MOST_USED));
-        let models = used().map(|(model, _)| (model, ModelHeard::new(now))).collect();
+        let models = used().map(|(model, used)| (model, ModelHeard::new(used.package.hash, now))).collect();
         let held = LinkHeld {
             next: 1,
             asked: HashMap::new(),
@@ -145,11 +181,12 @@ impl AgentLink {
         });
         let hearing = Arc::clone(&shared);
         let started = (joining.spawn)("sift-agent-answers".to_owned(), Box::new(move || hearing.hear(from)));
-        let link = Self { shared, hang_up };
-        started.map_err(|error| WorkerFault::Ended(format!("{ANSWERS_UNSTARTED}: {error}")))?;
-        link.shared.await_greeting()?;
+        let link = Self { shared, hang_up, made: joining.made.clone() };
+        started.map_err(|error| JoinLost::Here(format!("{ANSWERS_UNSTARTED}: {error}")))?;
+        link.shared.await_greeting().map_err(JoinLost::There)?;
         for (model, ModelUsed { package, beside }) in used() {
-            link.shared.tell(&EngineAsk::Uses { model, package: package.clone(), beside: beside.clone() })?;
+            let named = EngineAsk::Uses { model, package: package.clone(), beside: beside.clone() };
+            link.shared.tell(&named).map_err(JoinLost::There)?;
         }
         Ok(link)
     }
@@ -232,8 +269,7 @@ impl AgentLink {
     }
 
     pub(crate) fn state(&self) -> Result<MachineState, WorkerFault> {
-        let mine = locked(&self.shared.held).states.ask();
-        self.shared.tell(&EngineAsk::Status)?;
+        let mine = ask_state(self)?;
         let asked = self.shared.clock.now();
         loop {
             let pending = |held: &mut LinkHeld| held.states.since(mine).is_none() && held.broken.is_none();
@@ -242,7 +278,7 @@ impl AgentLink {
                 return Ok(state);
             }
             if silent(asked.max(held.heard), self.shared.clock.now()) {
-                held.broken.get_or_insert_with(|| WorkerFault::Ended(SILENT.to_owned()));
+                held.broken.get_or_insert_with(no_sign);
             }
             if let Some(fault) = &held.broken {
                 return Err(fault.clone());

@@ -1,7 +1,5 @@
-use std::collections::VecDeque;
-use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -12,10 +10,10 @@ use sift_core::page::{DecoderTask, PageEnd};
 use sift_core::time::Clock;
 use sift_encode::models::{CropKind, LinkedModel, ModelAt, PageWork};
 use sift_encode::{
-    AgentSite, Agents, AgentsMade, Decoder, JOIN_WAIT, ModelSeam, ModelTold, ModelUsed, Outliner, Reached, Starting,
-    Submitted, Wires, WorkerFault,
+    AgentPlace, AgentSite, Agents, AgentsMade, Decoder, JOIN_WAIT, ModelSeam, ModelTold, ModelUsed, Outliner, Reached,
+    Starting, Submitted, Wires, WorkerFault,
 };
-use sift_proto::agent::{AgentSign, AgentTold, MachineState, ModelLoading};
+use sift_proto::agent::{AgentSign, AgentTold, HostingStands, HostingTold, MachineState, ModelLoading};
 use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::calls::{AnswerWork, CropAsked, ModelAnswer, ModelCall, OutlinedRegion};
 use sift_proto::page::{PIXEL_BYTES, Picture};
@@ -24,71 +22,24 @@ use sift_proto::stream::{frame, receive};
 use sift_proto::worker::{ModelFacts, ModelKind, VERSION};
 use sift_testkit::clock::Still;
 
+use crate::pipes::{Feed, Mouth};
+
 pub(crate) type Tested = Result<(), Box<dyn std::error::Error>>;
 
 pub(crate) const HANG: Duration = Duration::from_secs(8);
 pub(crate) const TOKEN: &str = "s3cret";
 pub(crate) const ENGINE: &str = "engine.example";
-pub(crate) const GONE: &str = "the agent that runs the models ended the connection: the call is asked anew";
-pub(crate) const SILENT: &str = "the agent that runs the models gave no sign for ten seconds: the call is asked anew";
+pub(crate) const GONE: &str = "the connection to the agent ended";
+pub(crate) const SILENT: &str = "the agent gave no sign for 10 s";
 pub(crate) const SILENCE: Duration = Duration::from_secs(10);
 
 type Voice = Arc<Mutex<Option<Sender<Vec<u8>>>>>;
 
-pub(crate) struct Feed {
-    from: Receiver<Vec<u8>>,
-    held: VecDeque<u8>,
-    patience: Option<Duration>,
-}
-
-impl Feed {
-    const fn new(from: Receiver<Vec<u8>>, patience: Option<Duration>) -> Self {
-        Self { from, held: VecDeque::new(), patience }
-    }
-}
-
-impl Read for Feed {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if self.held.is_empty() {
-            let chunk = match self.patience {
-                Some(patience) => match self.from.recv_timeout(patience) {
-                    Ok(chunk) => Some(chunk),
-                    Err(RecvTimeoutError::Disconnected) => None,
-                    Err(RecvTimeoutError::Timeout) => return Err(io::ErrorKind::TimedOut.into()),
-                },
-                None => self.from.recv().ok(),
-            };
-            let Some(chunk) = chunk else { return Ok(0) };
-            self.held.extend(chunk);
-        }
-        self.held.read(buf)
-    }
-}
-
-struct Mouth {
-    sender: Sender<Vec<u8>>,
-    takes: Option<usize>,
-}
-
-impl Write for Mouth {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let unheard = || io::Error::other("the agent no longer listens");
-        if self.takes == Some(0) {
-            return Err(unheard());
-        }
-        self.sender.send(buf.to_vec()).map_err(|_lost| unheard())?;
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.takes = self.takes.map(|left| left.saturating_sub(1));
-        Ok(())
-    }
-}
-
 pub(crate) struct AgentEnd {
     heard: Option<Feed>,
     voice: Voice,
+    named: Vec<ContentHash>,
+    pub(crate) lodged: Mutex<Vec<u32>>,
 }
 
 impl AgentEnd {
@@ -113,6 +64,7 @@ impl AgentEnd {
             let (package, beside) = (used.package.clone(), used.beside.clone());
             assert_eq!(self.asked()?, EngineAsk::Uses { model: number, package, beside });
         }
+        self.named = uses.iter().map(|used| used.package.hash).collect();
         Ok(())
     }
 
@@ -122,7 +74,24 @@ impl AgentEnd {
         }
     }
 
+    pub(crate) fn state(&self) -> MachineState {
+        let lies = |package: &ContentHash| HostingTold {
+            package: *package,
+            card: None,
+            stands: HostingStands::In,
+            size: 1,
+            bytes: 1,
+            why: String::new(),
+        };
+        let lodged = locked(&self.lodged).clone();
+        let named = (1..).zip(&self.named).filter(|(model, _)| lodged.contains(model));
+        MachineState { devices: Vec::new(), hostings: named.map(|(_, package)| lies(package)).collect() }
+    }
+
     pub(crate) fn say(&self, told: &AgentTold) -> Tested {
+        if let AgentTold::Facts { model, .. } = told {
+            locked(&self.lodged).push(*model);
+        }
         let mut bytes = Vec::new();
         frame(&mut bytes, told)?;
         self.say_bytes(bytes);
@@ -190,7 +159,12 @@ fn arrival(door: &Mutex<Door>, ends: &Sender<AgentEnd>) -> Result<Reached, Worke
     }
     let voice: Voice = Arc::new(Mutex::new((!door.hangs_up).then_some(said)));
     let hanging = Arc::clone(&voice);
-    drop(ends.send(AgentEnd { heard: Some(Feed::new(heard, Some(HANG))), voice }));
+    drop(ends.send(AgentEnd {
+        heard: Some(Feed::new(heard, Some(HANG))),
+        voice,
+        named: Vec::new(),
+        lodged: Mutex::default(),
+    }));
     let wires = Wires {
         to: Box::new(Mouth { sender: to, takes: door.takes }),
         from: Box::new(Feed::new(from, None)),
@@ -200,6 +174,14 @@ fn arrival(door: &Mutex<Door>, ends: &Sender<AgentEnd>) -> Result<Reached, Worke
 }
 
 pub(crate) fn host(name: &str) -> (Host, AgentSite) {
+    host_at(name, AgentPlace::Here)
+}
+
+pub(crate) fn far_host(name: &str) -> (Host, AgentSite) {
+    host_at(name, AgentPlace::Elsewhere)
+}
+
+fn host_at(name: &str, place: AgentPlace) -> (Host, AgentSite) {
     let door = Arc::new(Mutex::new(Door::default()));
     let joins = Arc::new(AtomicUsize::new(0));
     let (sender, ends) = mpsc::channel();
@@ -208,7 +190,7 @@ pub(crate) fn host(name: &str) -> (Host, AgentSite) {
         counted.fetch_add(1, Ordering::SeqCst);
         arrival(&opened, &sender)
     };
-    (Host { door, ends, joins }, AgentSite { name: name.to_owned(), join: Box::new(join) })
+    (Host { door, ends, joins }, AgentSite { name: name.to_owned(), place, join: Box::new(join) })
 }
 
 const JOINING: &str = "sift-agent-join";
@@ -279,7 +261,7 @@ impl Rig {
             let mut asked = Vec::new();
             for agent in agents.iter_mut() {
                 asked.push(agent.asked()?);
-                agent.say(&AgentTold::State(MachineState { devices: Vec::new(), hostings: Vec::new() }))?;
+                agent.say(&AgentTold::State(agent.state()))?;
             }
             asking.join().map_err(|_broke| "the asker broke")?;
             Ok::<_, Box<dyn std::error::Error>>(asked)

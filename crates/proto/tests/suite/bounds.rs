@@ -212,11 +212,12 @@ fn news_of(reason: &str) -> [WorkerNews; 2] {
     [WorkerNews::Failed { call: 1, model: 2, reason: reason() }, WorkerNews::Refused { call: 1, reason: reason() }]
 }
 
-fn told_of(reason: &str) -> [AgentTold; 3] {
+fn told_of(reason: &str) -> [AgentTold; 4] {
     let reason = || reason.to_owned();
     [
         AgentTold::Failed { call: 1, model: 2, reason: reason() },
         AgentTold::Refused { call: 1, reason: reason() },
+        AgentTold::NotNow { call: 1, reason: reason() },
         AgentTold::Unable { call: 1, model: 2, reason: reason() },
     ]
 }

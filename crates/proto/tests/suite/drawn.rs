@@ -15,7 +15,7 @@ use sift_testkit::seeded::Seeded;
 pub(crate) const ORDERS: u64 = 7;
 pub(crate) const NEWS: u64 = 10;
 pub(crate) const ASKS: u64 = 12;
-pub(crate) const TELLINGS: u64 = 9;
+pub(crate) const TELLINGS: u64 = 10;
 pub(crate) const CLOSINGS: u64 = 10;
 pub(crate) const WORKS: u64 = 5;
 pub(crate) const ANSWERS: u64 = 4;
@@ -284,6 +284,7 @@ pub(crate) fn telling(seeded: &mut Seeded, kind: u64) -> AgentTold {
         5 => AgentTold::Sign(agent_sign(seeded)),
         6 => AgentTold::Crowded { call: seeded.draw() },
         7 => AgentTold::Unable { call: seeded.draw(), model: small(seeded), reason: text(seeded) },
+        8 => AgentTold::NotNow { call: seeded.draw(), reason: text(seeded) },
         _ => AgentTold::State(machine_state(seeded)),
     }
 }

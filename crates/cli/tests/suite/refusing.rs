@@ -10,11 +10,22 @@ const REFUSAL: &str = "the token of the agent is wrong";
 
 fn silent_at(address: &str) -> AgentStatus {
     let fault = Some("nothing answers there".to_owned());
-    AgentStatus { agent: address.to_owned(), fault, refused: false, devices: Vec::new(), unplaced: Vec::new() }
+    AgentStatus {
+        agent: address.to_owned(),
+        fault,
+        refused: false,
+        put_off: false,
+        devices: Vec::new(),
+        unplaced: Vec::new(),
+    }
 }
 
 fn refusing_at(address: &str) -> AgentStatus {
     AgentStatus { fault: Some(REFUSAL.to_owned()), refused: true, ..silent_at(address) }
+}
+
+fn full_at(address: &str) -> AgentStatus {
+    AgentStatus { fault: Some(REFUSAL.to_owned()), put_off: true, ..silent_at(address) }
 }
 
 const HERE: Loading = |_patience| Ok(away(ModelStatus::Ready { device: PROCESSOR_WORD.to_owned(), note: None }));
@@ -105,4 +116,14 @@ fn an_agent_that_cannot_be_reached_is_awaited_where_no_model_runs_at_all() -> Te
         ..Scene::begin()?
     };
     assert_start_step(&scene, &json!([]), "awaited", Some(&awaited_why()))
+}
+
+#[test]
+fn an_agent_that_puts_this_engine_off_fails_the_start_with_its_own_words_and_is_not_told_as_down() -> Tested {
+    let nowhere: Loading = |_| Ok(away(ModelStatus::Unanswered(UNREACHED.to_owned())));
+    for loading in [HERE, nowhere] {
+        let scene = Scene { agents: || vec![full_at(ADDRESS)], loading, ..Scene::begin()? };
+        assert_start_step(&scene, &json!([OFFERED_NAME]), "failed", Some(&refused_why()))?;
+    }
+    Ok(())
 }

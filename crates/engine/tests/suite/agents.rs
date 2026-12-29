@@ -83,7 +83,14 @@ fn a_status_shows_each_device_of_the_agent_with_its_memory_and_the_models_it_hol
         },
     ];
     let unplaced = vec![held(other, HostedState::Out, "no memory is free")];
-    let shown = AgentStatus { agent: "this machine".to_owned(), fault: None, refused: false, devices, unplaced };
+    let shown = AgentStatus {
+        agent: "this machine".to_owned(),
+        fault: None,
+        refused: false,
+        put_off: false,
+        devices,
+        unplaced,
+    };
     let seen = status(&engine)?;
     assert_eq!(seen.agents, [shown]);
     assert_eq!(seen.model, ModelStatus::Ready { device: "GPU 1".to_owned(), note: None });
@@ -150,6 +157,7 @@ fn an_agent_that_cannot_be_reached_is_shown_with_the_reason_and_a_search_says_me
         agent: "this machine".to_owned(),
         fault: Some(NO_OWN_AGENT.to_owned()),
         refused: false,
+        put_off: false,
         devices: Vec::new(),
         unplaced: Vec::new(),
     };

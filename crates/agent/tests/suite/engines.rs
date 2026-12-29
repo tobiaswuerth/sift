@@ -69,14 +69,14 @@ fn an_agent_that_holds_a_worker_is_not_idle_after_the_engine_left() {
 }
 
 #[test]
-fn an_engine_past_the_bound_is_refused_and_parted() {
+fn an_engine_past_the_bound_is_put_off_and_parted() {
     let mut rig = Rig::new(tariff());
     let bound = u32::try_from(MOST_ENGINES).unwrap_or(0);
     for engine in 1..=bound {
         assert_eq!(rig.join(engine).len(), 1);
     }
     let reason = "the agent serves as many engines as it can: end one of them first".to_owned();
-    let refused = tell(bound + 1, AgentTold::Refused { call: 0, reason });
+    let refused = tell(bound + 1, AgentTold::NotNow { call: 0, reason });
     assert_eq!(rig.join(bound + 1), [refused, AgentEffect::Part { engine: bound + 1 }]);
 }
 

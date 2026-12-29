@@ -1,10 +1,11 @@
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::help::Helpers;
 use sift_core::time::{Clock, Moment};
+use sift_encode::{look_again, rejoin};
 use sift_index::collection::note_doubts;
 use sift_sched::pool::{Naps, Pool};
 use sift_store::clock::Calendar;
@@ -18,7 +19,7 @@ use crate::fault::Fault;
 use crate::halt::Halt;
 use crate::handle::Handling;
 use crate::home::{Home, Standing, standing, stood};
-use crate::jobs::{Jobs, running};
+use crate::jobs::{Jobs, let_go, unfinished};
 use crate::models::{Outfit, OwnAgent};
 use crate::orders::Orders;
 use crate::reading::{Readings, given_up};
@@ -27,7 +28,7 @@ use crate::setup::Setup;
 use crate::starter::Starter;
 use crate::veil::told;
 
-const READING_END: Duration = Duration::from_millis(500);
+const THREADS_END: Duration = Duration::from_millis(500);
 const REOPEN_AFTER: Duration = Duration::from_secs(30);
 const COMMAND: &str = "sift";
 const ONLY_AGENT: &str = "this token reaches search, read, collections and sync only, not ";
@@ -57,6 +58,7 @@ pub struct Engine {
     readings: Arc<Readings>,
     far: Arc<dyn Far>,
     usage: Mutex<Usage>,
+    parted: OnceLock<()>,
     _lock: Lock,
 }
 
@@ -74,7 +76,18 @@ impl Engine {
         let orders = Arc::new(Orders { live: setup, pool: Arc::new(pool) });
         let readings = Arc::new(Readings::new(Arc::clone(&jobs), Arc::clone(&orders), clock, starter));
         let usage = Mutex::new(Usage { underway: 0, last: home.clock.now() });
-        Ok(Self { home, halt: Halt::default(), options, orders, jobs, readings, far, usage, _lock: lock })
+        Ok(Self {
+            home,
+            halt: Halt::default(),
+            options,
+            orders,
+            jobs,
+            readings,
+            far,
+            usage,
+            parted: OnceLock::new(),
+            _lock: lock,
+        })
     }
 
     #[must_use]
@@ -101,12 +114,15 @@ impl Engine {
         setup.converters.rest();
         if let Some(agents) = setup.models.agents.as_ref() {
             agents.rest(|| self.jobs.quiet(Duration::ZERO) && !self.readings.attended());
+            rejoin(agents);
+            look_again(agents);
         }
     }
 
     pub fn close(&self) -> Result<LeftUndone, Fault> {
-        let collections = running(&self.jobs);
-        let read_out = self.readings.stop(READING_END) && !given_up(&self.readings);
+        let collections = unfinished(&self.jobs);
+        let read_out = self.readings.stop(THREADS_END) && !given_up(&self.readings);
+        part(self);
         let closed = self.orders.pool.close();
         let setup = Arc::clone(&locked(&self.orders.live));
         let noted = setup.local.values().flatten().map(|held| note_doubts(&held.collection)).fold(Ok(()), Result::and);
@@ -179,6 +195,7 @@ fn outfit<'a>(options: &'a Options, helpers: &'a Arc<dyn Helpers>) -> Outfit<'a>
 impl Drop for Engine {
     fn drop(&mut self) {
         self.readings.stop(Duration::ZERO);
+        part(self);
         self.orders.pool.close().ok();
     }
 }
@@ -210,8 +227,12 @@ pub fn call_with(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply,
     told(reach, answered(engine, call, reach))
 }
 
+fn part(engine: &Engine) {
+    engine.parted.get_or_init(|| let_go(&engine.jobs, THREADS_END));
+}
+
 fn underway(engine: &Engine) -> LeftUndone {
-    let collections = running(&engine.jobs);
+    let collections = unfinished(&engine.jobs);
     match (collections.is_empty(), given_up(&engine.readings)) {
         (true, false) => LeftUndone::Nothing,
         (true, true) => LeftUndone::Pages,

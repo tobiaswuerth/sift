@@ -143,7 +143,7 @@ fn a_greeting_that_trickles_is_cut_after_five_seconds_of_the_agents_clock() -> i
     let served = served(Program::There);
     let trickle = TrickleReader { now: Arc::clone(&served.now), left: 30 };
     let (mut told, hung_up) = knocked(&served, Box::new(trickle))?;
-    let expected = AgentTold::Refused { call: 0, reason: UNGREETED_IN_TIME.to_owned() };
+    let expected = AgentTold::NotNow { call: 0, reason: UNGREETED_IN_TIME.to_owned() };
     assert_eq!(receive::<AgentTold>(&mut told).ok().flatten(), Some(expected));
     until(|| hung_up.load(Ordering::SeqCst));
     assert_eq!(Moment::at(served.now.load(Ordering::SeqCst)), Moment::at(0).after(Duration::from_secs(5)));

@@ -216,6 +216,7 @@ crate::reply::AgentStatus struct
 crate::reply::AgentStatus.agent field String
 crate::reply::AgentStatus.devices field Vec < DeviceStatus >
 crate::reply::AgentStatus.fault field Option < String >
+crate::reply::AgentStatus.put_off field bool
 crate::reply::AgentStatus.refused field bool
 crate::reply::AgentStatus.unplaced field Vec < ModelHosted >
 crate::reply::CertificateState # [derive (Clone , Debug , PartialEq , Eq)]

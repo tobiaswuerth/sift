@@ -4,9 +4,19 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::{Clock, Moment};
+use sift_store::clock::SystemClock;
+
+const UNTIL_AT_MOST: Duration = Duration::from_secs(9);
 
 pub fn until(holds: impl Fn() -> bool) {
+    until_within(UNTIL_AT_MOST, holds);
+}
+
+pub fn until_within(most: Duration, holds: impl Fn() -> bool) {
+    let system = SystemClock::default();
+    let began = system.now();
     while !holds() {
+        assert!(system.now().since(began) < most, "what the test waits for did not come to hold in time");
         std::thread::sleep(Duration::from_millis(1));
     }
 }

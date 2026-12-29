@@ -11,7 +11,7 @@ crate::agent::AgentSign struct
 crate::agent::AgentSign.calls field Vec < CallAt >
 crate::agent::AgentSign.loading field Vec < ModelLoading >
 crate::agent::AgentTold # [derive (Clone , Debug , PartialEq)]
-crate::agent::AgentTold enum {Joined { version : u32 , devices : Vec < DeviceFacts > }, Facts { model : u32 , facts : ModelFacts , size : u64 , ahead : u32 }, Answer (ModelAnswer), Refused { call : u64 , reason : String }, Failed { call : u64 , model : u32 , reason : String }, Sign (AgentSign), State (MachineState), Crowded { call : u64 }, Unable { call : u64 , model : u32 , reason : String }}
+crate::agent::AgentTold enum {Joined { version : u32 , devices : Vec < DeviceFacts > }, Facts { model : u32 , facts : ModelFacts , size : u64 , ahead : u32 }, Answer (ModelAnswer), Refused { call : u64 , reason : String }, Failed { call : u64 , model : u32 , reason : String }, Sign (AgentSign), State (MachineState), Crowded { call : u64 }, NotNow { call : u64 , reason : String }, Unable { call : u64 , model : u32 , reason : String }}
 crate::agent::CloseAnswer # [derive (Clone , Debug , PartialEq)]
 crate::agent::CloseAnswer enum {Held (AgentHeld), Told (AgentTold)}
 crate::agent::DeviceFacts # [derive (Clone , Debug , PartialEq , Eq)]

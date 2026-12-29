@@ -37,6 +37,15 @@ pub(super) fn packed(seen: &PageText) -> Result<PictureText, Failure> {
     Ok(PictureText { end: seen.end, packed: crate::placing::packed(&seen.text)? })
 }
 
+pub(super) fn count_loss(keeping: &Keeping<'_>) {
+    let mut told = locked(keeping.told);
+    told.restarts = told.restarts.saturating_add(1);
+}
+
+pub(super) fn losses_counted(keeping: &Keeping<'_>) -> u64 {
+    locked(keeping.told).restarts
+}
+
 impl<'a> Keeping<'a> {
     pub(super) fn new(collection: &'a Collection, by: ReadBy, drawing: u64, told: &'a Mutex<PagesReport>) -> Self {
         let published = collection.clock().now();

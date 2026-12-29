@@ -31,9 +31,9 @@ fn a_search_is_encoded_by_an_agent_that_has_the_token() -> Tested {
 #[test]
 fn an_agent_refuses_an_engine_with_a_wrong_token() -> Tested {
     let serving = Serving::start(TOKEN, Fake::new("a fictional key"))?;
-    let AgentSite { name, join } = serving.site("desk");
+    let AgentSite { name, place, join } = serving.site("desk");
     let wrong = move || join().map(|Reached { wires, .. }| Reached { wires, token: "another".to_owned() });
-    let rig = rig(vec![AgentSite { name, join: Box::new(wrong) }], vec![used(1)]);
+    let rig = rig(vec![AgentSite { name, place, join: Box::new(wrong) }], vec![used(1)]);
     let state = rig.agents.states().into_iter().next().ok_or("a state")?.state;
     let said = "the token is not the agent's: its own lies in the file agent.token of the agent's folder";
     assert_eq!(state, Err(WorkerFault::Refused(said.to_owned())));

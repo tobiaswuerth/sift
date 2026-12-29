@@ -13,7 +13,7 @@ use sift_agent::serving::{AgentMeans, AgentStay, serve};
 use sift_agent::workers::{WorkerStarter, WorkerWires};
 use sift_core::held::locked;
 use sift_core::time::{Clock, Moment};
-use sift_encode::{AgentSite, Reached, Wires, WorkerFault};
+use sift_encode::{AgentPlace, AgentSite, Reached, Wires, WorkerFault};
 use sift_proto::agent::AgentTold;
 use sift_proto::asks::EngineAsk;
 use sift_proto::calls::CallHead;
@@ -269,7 +269,7 @@ impl Serving {
             let wires = wired(&address, over).map_err(|error| WorkerFault::Unreachable(error.to_string()))?;
             Ok(Reached { wires, token: token.clone() })
         };
-        AgentSite { name: name.to_owned(), join: Box::new(join) }
+        AgentSite { name: name.to_owned(), place: AgentPlace::Here, join: Box::new(join) }
     }
 }
 

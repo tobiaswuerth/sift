@@ -98,6 +98,72 @@ fn a_search_whose_link_breaks_or_is_refused_gives_its_own_fault_and_is_not_asked
     assert_asked_nothing_more(&rig, &mut [other])
 }
 
+fn put_off(agent: &AgentEnd, call: u64, reason: &str) -> Tested {
+    agent.say(&AgentTold::NotNow { call, reason: reason.to_owned() })
+}
+
+#[test]
+fn a_search_an_agent_puts_off_is_answered_by_the_next_within_the_same_ask() -> Tested {
+    let Joined { rig, ends: [mut one, mut other] } = joined(["first", "second"])?;
+    let found = searched(&rig, || {
+        let call = one.call()?;
+        put_off(&one, call.head.id, "too little memory is free")?;
+        let again = other.call()?;
+        assert_eq!((again.head.search, again.work), (true, call.work));
+        other.answer(again.head.id, vector())
+    })?;
+    assert_eq!(found, Ok(vec![vec![1.0, 0.0, 0.0]]));
+    assert_asked_nothing_more(&rig, &mut [one, other])
+}
+
+#[test]
+fn a_search_that_one_agent_puts_off_and_no_other_answers_ends_with_the_first_reason() -> Tested {
+    type Second = fn(&AgentEnd, u64) -> Tested;
+    let seconds: [Second; 3] = [
+        |agent, call| put_off(agent, call, "its files are being fetched"),
+        |agent, call| unable(agent, call, "the card is too small"),
+        |agent, _call| {
+            agent.cut();
+            Ok(())
+        },
+    ];
+    for second in seconds {
+        let Joined { rig, ends: [mut one, mut other] } = joined(["first", "second"])?;
+        let found = searched(&rig, || {
+            let id = one.call()?.head.id;
+            put_off(&one, id, "too little memory is free")?;
+            let again = other.call()?.head.id;
+            second(&other, again)
+        })?;
+        assert_eq!(found, Err(WorkerFault::NotNow("first: too little memory is free".to_owned())));
+        assert_asked_nothing_more(&rig, &mut [one])?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_search_put_off_while_another_agent_is_joined_for_the_first_time_waits_for_it() -> Tested {
+    let (first, desk) = host("first");
+    let (second, bench) = host("second");
+    let (gate, bench) = gated(bench);
+    let rig = rig(vec![desk, bench], vec![used(1)]);
+    let mut later = None;
+    let found = searched(&rig, || {
+        gate.entered.recv_timeout(HANG)?;
+        let mut agent = first.next()?;
+        agent.assert_joining(&[used(1)])?;
+        let id = agent.call()?.head.id;
+        put_off(&agent, id, "too little memory is free")?;
+        gate.release.send(())?;
+        let joined = later.insert(second.next()?);
+        joined.assert_joining(&[used(1)])?;
+        let again = joined.call()?.head.id;
+        joined.answer(again, vector())
+    })?;
+    assert_eq!(found, Ok(vec![vec![1.0, 0.0, 0.0]]));
+    Ok(())
+}
+
 #[test]
 fn a_search_answered_as_unable_while_another_agent_is_being_joined_waits_for_it() -> Tested {
     let (first, desk) = host("first");
@@ -134,6 +200,7 @@ fn a_search_that_waited_for_a_join_that_failed_names_every_reason_however_old_th
         let mut agent = first.next()?;
         agent.assert_joining(&[used(1)])?;
         let id = agent.call()?.head.id;
+        rig.settle();
         rig.clock.advance(Duration::from_secs(11));
         unable(&agent, id, "the card is too small")?;
         gate.entered.recv_timeout(HANG)?;
@@ -278,9 +345,11 @@ fn a_search_refused_or_crowded_by_an_agent_with_an_old_mark_ends_with_that_after
             let id = desk.call()?.head.id;
             desk.say(&match expected {
                 WorkerFault::Crowded => AgentTold::Crowded { call: id },
-                WorkerFault::Refused(_) | WorkerFault::Unreachable(_) | WorkerFault::Ended(_) => {
-                    AgentTold::Refused { call: id, reason: "too long".to_owned() }
-                }
+                WorkerFault::Refused(_)
+                | WorkerFault::Unreachable(_)
+                | WorkerFault::Ended(_)
+                | WorkerFault::NotNow(_)
+                | WorkerFault::Lost(_) => AgentTold::Refused { call: id, reason: "too long".to_owned() },
             })
         })?;
         assert_eq!(found, Err(expected));

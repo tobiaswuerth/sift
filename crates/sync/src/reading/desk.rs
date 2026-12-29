@@ -9,17 +9,18 @@ use sift_core::page::PageEnd;
 use sift_core::time::Moment;
 use sift_core::wire::Damaged;
 use sift_encode::paging::PageLooker;
-use sift_encode::{Submitted, WorkerFault};
+use sift_encode::{LinkLost, Submitted, WorkerFault};
 use sift_proto::page::{PIXEL_BYTES, Picture};
 use sift_proto::reading::PageText;
 use sift_store::failure::Failure;
 
 use super::bench::{BenchState, PAGE_LOOK, PAGE_TRIES, PageAt, PageBench, PageDrawn, PageSight};
 use super::halt::ReadingHalt;
-use super::keeping::{Keeping, packed};
+use super::keeping::{Keeping, count_loss, losses_counted, packed};
 use super::witness::{Witness, WrittenPage};
 use crate::lent::Recall;
-use crate::report::PagesHeard;
+use crate::losses::PageLosses;
+use crate::report::{AgentLosses, LostWork, PagesHeard};
 
 const HEARD_EVERY: Duration = Duration::from_secs(1);
 const CONTROL_SIDE: u32 = 64;
@@ -27,6 +28,7 @@ const CONTROL_SHADE: u8 = u8::MAX;
 const ENDED_BY_A_PAGE: &str = "ended the reading model";
 const ENDED_BY_ANY: &str = "the reading model ends on a blank page too, so no page is blamed";
 const UNPROVEN: &str = "the reading model ended on every page it had to write for, so no page is blamed and all wait";
+const UNREAD_SINCE: &str = "no page was read since, so none is blamed and all wait";
 const WITHOUT_WORDS: &str = "the reading model no longer writes the text of a page it had read, so no page is blamed";
 const WORDLESS: &str = "it answers without a letter";
 const MOST_UNPROVEN: usize = 8;
@@ -50,6 +52,7 @@ struct LostPages {
 pub(super) struct Doubts {
     witness: Witness,
     unproven: Vec<LostPages>,
+    put_off: bool,
 }
 
 pub(super) struct ReadingDesk<'a> {
@@ -60,6 +63,7 @@ pub(super) struct ReadingDesk<'a> {
     pub(super) hear: &'a (dyn Fn(PagesHeard) + Sync),
     pub(super) at_reader: Vec<AtReader>,
     pub(super) doubts: Doubts,
+    pub(super) losses: PageLosses,
     pub(super) heard: Moment,
 }
 
@@ -92,13 +96,15 @@ impl ReadingDesk<'_> {
                 return Ok(Some(why));
             }
             self.recover(lost)?;
-            self.keeping.publish_due()?;
-            if self.keeping.now().since(self.heard) >= HEARD_EVERY {
+            if self.losses.eased() || self.keeping.now().since(self.heard) >= HEARD_EVERY {
                 self.tell();
             }
+            self.keeping.publish_due()?;
             match self.bench.state() {
                 BenchState::Closed => return Ok(None),
-                BenchState::Over if self.at_reader.is_empty() => return Ok(self.doubts.unproven.first().map(unproven)),
+                BenchState::Over if self.at_reader.is_empty() && !self.doubts.put_off => {
+                    return Ok(self.doubts.unproven.first().map(|one| unproven(&one.fault)));
+                }
                 BenchState::Bare | BenchState::Laden | BenchState::Over => {}
             }
             patience = self.go_on()?;
@@ -110,7 +116,7 @@ impl ReadingDesk<'_> {
         let page = if crowded { None } else { self.bench.take(self.at_reader.len()) };
         match page {
             Some(page) => self.begin(page)?,
-            None if crowded && self.at_reader.is_empty() => nap(PAGE_LOOK),
+            None if (crowded || self.doubts.put_off) && self.at_reader.is_empty() => nap(PAGE_LOOK),
             None if self.awaits_the_bench() => self.bench.rest(),
             None => return Ok(PAGE_LOOK),
         }
@@ -124,7 +130,12 @@ impl ReadingDesk<'_> {
                 self.at_reader.push(AtReader { pages, picture, looked });
                 continue;
             }
-            match looked.and_then(Submitted::finish) {
+            let looked = looked.and_then(Submitted::finish);
+            note_loss(self, &looked);
+            if matches!(looked, Ok(_) | Err(WorkerFault::Refused(_))) {
+                self.losses.answer(pages.iter().map(PageAt::key));
+            }
+            match looked {
                 Ok(seen) => {
                     self.doubts.witness.hear(&picture, Some(&seen));
                     self.keeping.keep(&pages, picture, &packed(&seen)?);
@@ -143,21 +154,29 @@ impl ReadingDesk<'_> {
     }
 
     fn recover(&mut self, lost: Vec<LostPages>) -> Result<(), ReadingHalt> {
+        if std::mem::replace(&mut self.doubts.put_off, false) {
+            self.judge()?;
+        }
         for LostPages { pages, fault } in lost {
-            if let WorkerFault::Unreachable(reason) = fault {
-                return Err(ReadingHalt::Said(reason));
-            }
-            let crowded = fault == WorkerFault::Crowded;
-            for page in pages.iter().filter(|_| crowded) {
-                self.bench.repeat(page.clone());
-            }
-            if crowded {
-                continue;
+            match &fault {
+                WorkerFault::Unreachable(reason) => return Err(ReadingHalt::Said(reason.clone())),
+                WorkerFault::Crowded | WorkerFault::NotNow(_) => {
+                    put_back(self.bench, pages);
+                    continue;
+                }
+                WorkerFault::Ended(_) | WorkerFault::Lost(_) | WorkerFault::Refused(_) => {}
             }
             self.doubts.witness.end();
-            let (blamed, again): (Vec<PageAt>, Vec<PageAt>) = pages.into_iter().partition(PageAt::alone);
-            for page in again {
-                self.bench.repeat(PageAt { tries: page.tries.saturating_add(1), ..page });
+            let run = |page: PageAt| PageAt { runs: page.runs.after(&fault), ..page };
+            let (blamed, again): (Vec<PageAt>, Vec<PageAt>) =
+                pages.into_iter().map(run).partition(|page| page.runs.reach(PAGE_TRIES));
+            for page in again.iter().filter(|page| page.runs.lost > 0) {
+                self.losses.hold(page.key(), page.runs.lost);
+            }
+            self.losses.answer(blamed.iter().map(PageAt::key));
+            put_back(self.bench, again);
+            if matches!(fault, WorkerFault::Lost(_)) {
+                self.tell();
             }
             if !blamed.is_empty() {
                 self.prove(&fault)?;
@@ -166,6 +185,7 @@ impl ReadingDesk<'_> {
             }
         }
         if self.doubts.witness.wrote_since_a_page_began_to_fail() {
+            self.losses.answer_witness();
             refuse(&mut self.keeping, std::mem::take(&mut self.doubts.unproven));
         }
         Ok(())
@@ -175,28 +195,44 @@ impl ReadingDesk<'_> {
         if self.doubts.witness.wrote_since_a_page_began_to_fail() {
             return Ok(());
         }
-        let Some(WrittenPage { picture, hash }) = self.doubts.witness.page() else {
+        let Some(page) = self.doubts.witness.page() else {
             let full = self.doubts.unproven.first().filter(|_| self.doubts.unproven.len() >= MOST_UNPROVEN);
-            return full.map_or(Ok(()), |lost| Err(ReadingHalt::Said(unproven(lost))));
+            return full.map_or(Ok(()), |lost| Err(ReadingHalt::Said(unproven(&lost.fault))));
         };
+        if !self.looker.outliner.standing().roomy {
+            self.doubts.put_off = true;
+            return Ok(());
+        }
+        let WrittenPage { picture, hash } = page.clone();
         let wordless = |why: &dyn Display| ReadingHalt::Said(format!("{WITHOUT_WORDS}: {why}"));
-        let seen = match answered(self.recall, self.looker.look(picture))? {
+        let looked = answered(self.recall, self.looker.look(picture))?;
+        note_loss(self, &looked);
+        let seen = match looked {
             Ok(seen) => seen,
             Err(WorkerFault::Unreachable(reason) | WorkerFault::Ended(reason)) => {
                 return Err(ReadingHalt::Said(reason));
             }
-            Err(WorkerFault::Crowded) => return Ok(()),
+            Err(WorkerFault::Crowded | WorkerFault::NotNow(_)) => {
+                self.doubts.put_off = true;
+                return Ok(());
+            }
+            Err(fault @ WorkerFault::Lost(_)) => return lose_witness(self, &fault),
             Err(fault @ WorkerFault::Refused(_)) => return Err(wordless(&fault)),
         };
         self.doubts.witness.hear(&hash, Some(&seen));
         if seen.lettered() { Ok(()) } else { Err(wordless(&WORDLESS)) }
     }
 
-    fn prove(&self, fault: &WorkerFault) -> Result<(), ReadingHalt> {
+    fn prove(&mut self, fault: &WorkerFault) -> Result<(), ReadingHalt> {
         let unblamed = || ReadingHalt::Said(format!("{ENDED_BY_ANY}: {fault}"));
         let control = control().map_err(|Damaged| unblamed())?;
-        match answered(self.recall, self.looker.look(control))? {
-            Ok(_) | Err(WorkerFault::Refused(_) | WorkerFault::Crowded) => Ok(()),
+        let looked = answered(self.recall, self.looker.look(control))?;
+        note_loss(self, &looked);
+        match looked {
+            Ok(_)
+            | Err(WorkerFault::Refused(_) | WorkerFault::Crowded | WorkerFault::NotNow(_) | WorkerFault::Lost(_)) => {
+                Ok(())
+            }
             Err(WorkerFault::Unreachable(reason)) => Err(ReadingHalt::Said(reason)),
             Err(WorkerFault::Ended(_)) => Err(unblamed()),
         }
@@ -208,10 +244,12 @@ impl ReadingDesk<'_> {
             PageSight::Shown { picture, hash } => (picture, hash),
             PageSight::Blank(hash) => {
                 let nothing = PageText { text: String::new(), end: PageEnd::Whole };
+                self.losses.answer(std::iter::once(at.key()));
                 self.keeping.keep(&[at], hash, &packed(&nothing)?);
                 return Ok(());
             }
             PageSight::Undrawn(reason) => {
+                self.losses.answer(std::iter::once(at.key()));
                 self.keeping.refuse(&[at], ContentHash::default(), &reason);
                 return Ok(());
             }
@@ -221,6 +259,7 @@ impl ReadingDesk<'_> {
             return Ok(());
         }
         if let Some(known) = self.keeping.known(&hash)? {
+            self.losses.answer(std::iter::once(at.key()));
             self.keeping.keep(&[at], hash, &known);
             return Ok(());
         }
@@ -237,18 +276,53 @@ impl ReadingDesk<'_> {
 
     fn tell(&mut self) {
         self.heard = self.keeping.now();
-        (self.hear)(PagesHeard { read: self.keeping.count(), at_work: wide(self.at_reader.len()) });
+        let (read, at_work) = (self.keeping.count(), wide(self.at_reader.len()));
+        let restarts = losses_counted(&self.keeping);
+        (self.hear)(PagesHeard { read, at_work, restarts, losses: self.losses.held() });
+    }
+}
+
+fn note_loss(desk: &mut ReadingDesk<'_>, looked: &Result<PageText, WorkerFault>) {
+    if let Err(WorkerFault::Lost(link)) = looked
+        && desk.losses.part(link)
+    {
+        count_loss(&desk.keeping);
+    }
+}
+
+fn lose_witness(desk: &mut ReadingDesk<'_>, fault: &WorkerFault) -> Result<(), ReadingHalt> {
+    if desk.losses.lose_witness() >= PAGE_TRIES {
+        return Err(ReadingHalt::Said(unproven(fault)));
+    }
+    desk.doubts.put_off = true;
+    desk.tell();
+    Ok(())
+}
+
+fn put_back(bench: &PageBench, pages: Vec<PageAt>) {
+    for page in pages {
+        bench.repeat(page);
     }
 }
 
 fn refuse(keeping: &mut Keeping<'_>, unproven: Vec<LostPages>) {
     for LostPages { pages, fault } in unproven {
-        keeping.refuse(&pages, keeping.by().model, &format!("{ENDED_BY_A_PAGE} {PAGE_TRIES} times: {fault}"));
+        keeping.refuse(&pages, keeping.by().model, &given_up(&fault));
     }
 }
 
-fn unproven(lost: &LostPages) -> String {
-    format!("{UNPROVEN}: {}", lost.fault)
+fn unproven(fault: &WorkerFault) -> String {
+    if matches!(fault, WorkerFault::Lost(_)) {
+        return format!("{}: {UNREAD_SINCE}", given_up(fault));
+    }
+    format!("{UNPROVEN}: {fault}")
+}
+
+fn given_up(fault: &WorkerFault) -> String {
+    if let WorkerFault::Lost(LinkLost { agent, .. }) = fault {
+        return AgentLosses { agent: agent.clone(), times: PAGE_TRIES }.over(LostWork::Page);
+    }
+    format!("{ENDED_BY_A_PAGE} {PAGE_TRIES} times: {fault}")
 }
 
 fn full(at_reader: &[AtReader], looker: &PageLooker) -> bool {

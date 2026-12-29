@@ -3,12 +3,13 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use sift_engine::call::Wait;
-use sift_engine::config::ModelChoice;
+use sift_engine::config::{Config, ModelChoice};
 use sift_engine::engine::Engine;
 use sift_engine::reply::{ModelStatus, SyncPhase, Synced};
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::scripted::WorkerScript;
+use sift_testkit::tiny::{TinyModel, packaged};
 use sift_testkit::worker::Serving;
 
 use crate::loading::UNSET;
@@ -20,6 +21,8 @@ pub(crate) const NOTES: [(&str, &str); 3] = [
     ("c.md", "juniper kelp lantern meadow"),
 ];
 const REPLACED: &str = "meaning: another model was set: sync again to encode with it";
+const MOVED: &str = "meaning: the settings name another agent or reach it in another way: sync again to encode with it";
+const BESIDE: &str = "meaning: another of the models in the settings was changed: sync again to encode what is left";
 
 struct Held {
     rig: Rig,
@@ -79,15 +82,33 @@ fn unsetting_the_model_ends_a_round_that_encodes_and_says_why() -> Tested {
 }
 
 #[test]
-fn another_model_set_while_a_round_encodes_ends_that_round_and_says_to_sync_again() -> Tested {
+fn another_agent_set_while_a_round_encodes_ends_that_round_and_says_to_sync_again() -> Tested {
     let Held { rig, engine, served, .. } = held()?;
     let other = Serving::start("tok", Fake::new("m"))?;
     served_by(&rig, &other)?;
     let last = finished(&engine)?;
-    assert_eq!((last.phase, last.encoded, last.fault.as_deref()), (SyncPhase::Done, 0, Some(REPLACED)));
+    assert_eq!((last.phase, last.encoded, last.fault.as_deref()), (SyncPhase::Done, 0, Some(MOVED)));
     let again = sync(&engine, &[], Wait::Meaning)?;
     assert_eq!(again.first().map(|one| (one.fault.clone(), one.encoded)), Some((None, 3)));
     served.resume();
+    Ok(())
+}
+
+#[test]
+fn a_change_of_a_model_while_a_round_encodes_says_whether_it_was_the_one_that_encodes() -> Tested {
+    type Change = fn(&mut Config, PathBuf);
+    let changes: [(Change, &str); 2] = [
+        (|config, folder| config.model = ModelChoice::Package(folder), REPLACED),
+        (|config, folder| config.reader = ModelChoice::Package(folder), BESIDE),
+    ];
+    for (change, said) in changes {
+        let Held { rig, engine, served, .. } = held()?;
+        let another = packaged(&rig.dir.path().join("another"), TinyModel::Qwen3)?;
+        rig.configure(|config| change(config, another))?;
+        let last = finished(&engine)?;
+        assert_eq!((last.phase, last.fault.as_deref()), (SyncPhase::Done, Some(said)));
+        served.resume();
+    }
     Ok(())
 }
 

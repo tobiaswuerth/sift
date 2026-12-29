@@ -55,6 +55,7 @@ pub(crate) fn agent_body(agent: &AgentStatus) -> AgentBody {
         agent: agent.agent.clone(),
         fault: agent.fault.clone(),
         refused: agent.refused,
+        put_off: agent.put_off,
         devices: agent.devices.iter().map(device_body).collect(),
         unplaced: agent.unplaced.iter().map(hosted_body).collect(),
     }
@@ -65,6 +66,7 @@ pub(crate) fn agent(body: AgentBody) -> AgentStatus {
         agent: body.agent,
         fault: body.fault,
         refused: body.refused,
+        put_off: body.put_off,
         devices: body.devices.into_iter().map(device).collect(),
         unplaced: body.unplaced.into_iter().map(hosted).collect(),
     }

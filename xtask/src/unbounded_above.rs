@@ -4,79 +4,79 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "collections",
-        hash: "05d4297ee3f8f6984cdb2d2eae924481",
+        hash: "1a382bd8c96bf71df838ab71a2141b7a",
         reason: "one entry per collection in sift.toml, the size of the configuration read at start, each name at most MOST_NAME",
     },
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "dimensions",
-        hash: "029d75e04169110e0fd70fcc3f68a091",
+        hash: "5fafa6a2643417a36b88cdd4ac9fd216",
         reason: "at most one entry per collection in sift.toml, read from that collection's own section",
     },
     Allowed {
         place: "crates/engine/src/jobs.rs SyncJob",
         kind: "stages",
-        hash: "37f200c241686aa94ab0795fb684ddff",
+        hash: "b17c166aa52e0bafc979bd1fb45cb0a9",
         reason: "one report per stage of the sync and meaning chains, fixed by WORD_STAGES and MEANING_STAGES while the job lives",
     },
     Allowed {
         place: "crates/engine/src/jobs.rs Jobs",
         kind: "held",
-        hash: "e7b3f9a9fe1d8ca0247d16775b12a437",
+        hash: "ac12cf90aac972cdf17813a3c24b9689",
         reason: "one job per collection a sync named since the engine began, at most the names sift.toml held, reused across syncs",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "skipped_files",
-        hash: "08f114b2d22bc059784b0108f71a0248",
+        hash: "ac1da0f5b086766e2300878fa6600655",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "numberless_files",
-        hash: "f3718ad5e6275d09f6f366933a45eb8a",
+        hash: "15197e5bf00fb5a79c9b54fba34aba21",
         reason: "a clone of the sync report, whose files are held to MOST_NAMED_FILES where naming.rs gathers them and cut to MOST_NUMBERLESS where completed() joins two rounds, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "failed",
-        hash: "ba6fabc0b6a4e1598d17ec9dfcb91491",
+        hash: "5d21eb8e86694ab6305e8f2f8839076a",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "lost",
-        hash: "08f114b2d22bc059784b0108f71a0248",
+        hash: "ac1da0f5b086766e2300878fa6600655",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "long_files",
-        hash: "08f114b2d22bc059784b0108f71a0248",
+        hash: "ac1da0f5b086766e2300878fa6600655",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "dropped_fields",
-        hash: "08f114b2d22bc059784b0108f71a0248",
+        hash: "ac1da0f5b086766e2300878fa6600655",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/setup.rs Setup",
         kind: "leaving",
-        hash: "40cf3341d09dac396d491882d03c302f",
+        hash: "dd149c661358c2756a648d1509495df1",
         reason: "collections served no more, as removed, turned remote or refused, while a sync or a reading still writes their stores, at most the names that sift.toml held; one goes with the first change after its holder has ended",
     },
     Allowed {
         place: "crates/engine/src/turns.rs TurnBook",
         kind: "turns",
-        hash: "afc4e7fb099ee4c9da247ec445332465",
+        hash: "fc5e64c84bc5ed9e6cbabcef45c20c45",
         reason: "one turn per collection a sync named since the engine began, at most the names sift.toml held, as the jobs beside it",
     },
     Allowed {
         place: "crates/engine/src/setup.rs Setup",
         kind: "local",
-        hash: "0ccc5ecd903dd5e0b3788ae2ba0e3de0",
+        hash: "56c51f6140d66542169782c4cb660834",
         reason: "one opened collection per configured folder collection in sift.toml, the size of the configuration, rebuilt when it changes",
     },
     Allowed {
@@ -88,7 +88,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/pass.rs Pass",
         kind: "done",
-        hash: "ea49db68f5926ac9e93e115f25046e78",
+        hash: "bfb2afd3dfecc776d3814b247fcd25ba",
         reason: "one entry per passage that one sync encoded or took over from an older vector file and that no vector file of its segment holds yet, bounded by the rows of the snapshot without vectors: call life",
     },
     Allowed {
@@ -178,7 +178,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/search/src/asked.rs Asked",
         kind: "held",
-        hash: "5125ab68e6c92c6e28a1d5d70f26765e",
+        hash: "49ffd3d5cdf492f6df22f8aed8d94a4e",
         reason: "at most one for each collection that the search was asked of",
     },
     Allowed {
@@ -232,19 +232,19 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/reading/bench.rs Tray",
         kind: "drawn",
-        hash: "0bf37edae5060c4b3ff488f8a97b17e2",
+        hash: "2d8cfffdace083914e1039292f39f5a6",
         reason: "every page that is drawn or waits for another try weighs at least PAGE_LEAST, and while something drawn lies here a page that would take the weight over PICTURE_ROOM waits",
     },
     Allowed {
         place: "crates/sync/src/reading/bench.rs Tray",
         kind: "again",
-        hash: "6b9aa0328c1e428ef591a2a0642d88db",
+        hash: "db8cf237d91a351b238bc99b91053a3c",
         reason: "every page that is drawn or waits for another try weighs at least PAGE_LEAST, and while something drawn lies here a page that would take the weight over PICTURE_ROOM waits",
     },
     Allowed {
         place: "crates/sync/src/reading/bench.rs Tray",
         kind: "planned",
-        hash: "341b831c95e638fecafe78297428c395",
+        hash: "2c166e130b0863b7b3932c035ee29076",
         reason: "one pick brings at most PICKED_AT_ONCE documents, and the next is made only when none of them is left",
     },
     Allowed {
@@ -262,7 +262,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/reading/picking.rs PageFile",
         kind: "holders",
-        hash: "d5f46d6f370bd677306bef082f324850",
+        hash: "7e9bb973d767471bd6e998b010dcc8e6",
         reason: "at most MOST_HOLDERS files for one document, as `holders` in placing.rs takes them",
     },
     Allowed {
@@ -280,49 +280,49 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "skipped_files",
-        hash: "e391c153bfdecced252e87d8458c4163",
+        hash: "d8ae2a47037ff18d6f2393a7c7269704",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "failed",
-        hash: "26631542f93f26df4b7ea646a35c6469",
+        hash: "e005f58bc9544317ba02bb85277f9364",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "lost",
-        hash: "40cc2b6767a9129cebb10ee5be15aef8",
+        hash: "8e259c13700cf36cfb5b76877f266638",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "dropped_fields",
-        hash: "9bc066debe324f1cbc0795730442c6f1",
+        hash: "639eee296930aabb76eddce17666dd75",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "long_files",
-        hash: "5bc62fe4ed8ca67e62114980abc80454",
+        hash: "622f399ea5365a8ecb86674466d7b5f7",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "numberless_files",
-        hash: "29be2a5bfc561061ed6a0a7968918f9f",
+        hash: "4e33c789c07de206d4aa55cac5f7328e",
         reason: "held to MOST_NAMED_FILES entries where naming.rs gathers them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "stages",
-        hash: "6b2578a82d6c09d5d1c20faa9638a041",
+        hash: "65ffd2e3c4a9811401347744cd6083e5",
         reason: "one for each stage of the fixed tables WORD_STAGES and MEANING_STAGES",
     },
     Allowed {
         place: "crates/sync/src/report.rs Heard",
         kind: "Stages.0",
-        hash: "a11939bde10462953753e0809775308e",
+        hash: "85fae1e285dc7f5953e37300b220fa69",
         reason: "one for each stage of the fixed tables WORD_STAGES and MEANING_STAGES",
     },
     Allowed {
@@ -358,13 +358,13 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/search/src/answer.rs Answer",
         kind: "left_out",
-        hash: "6bf1d8b7c60262b815acc9d07d2eb6ff",
+        hash: "9da76a9709659de571c165fc39c8f315",
         reason: "one pointer for each hit left out, paid from the same size, at most MOST_SIZE",
     },
     Allowed {
         place: "crates/search/src/answer.rs Answer",
         kind: "steps",
-        hash: "b395588d63ae417fefc926a9ca6f5e7d",
+        hash: "5df5ec3f53e47985fdf8c4743a4fac39",
         reason: "one time for each name in STEPS, as timed here or as read from a reply",
     },
 ];

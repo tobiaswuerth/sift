@@ -3,7 +3,7 @@ e38a4946584f9e539b47a45d83dada35 golden/asks.txt
 5587f52207624e4f9f61b178fa5d4902 golden/frames.txt
 b103f2f0365fdf3ab30257bfc9dadf1b golden/news.txt
 d4d9240c5187ef29e2786feed15281de golden/orders.txt
-fd1bc948cabcbc5609f16b5ddac8d09e golden/told.txt
+d20501e912369ec70befe242139c1868 golden/told.txt
 0485558f56892bf6ce1f995f50304fc4 tests/suite/blocks.rs::a_block_count_beyond_the_bound_is_refused
 98b538e52f27cab4afb83260549e9d2c tests/suite/blocks.rs::a_block_length_beyond_the_bound_is_refused
 4b0ceafd5689d3f5f8645db67dba5d88 tests/suite/blocks.rs::a_framed_readout_without_blocks_is_read
@@ -50,7 +50,7 @@ c9db68272095bd06ee34d5284effb556 tests/suite/bounds.rs::load
 ea88c68e836c83b29391e8770e7e9dfd tests/suite/bounds.rs::news_of
 a482b1ad97ee780dd3ad08019cde8c48 tests/suite/bounds.rs::region
 4357aa6a839f35ed2525860839d22f83 tests/suite/bounds.rs::state
-9e0524277eea8e10d84a16d929197a1c tests/suite/bounds.rs::told_of
+d43b8c58b54c47dc90557be67206ee24 tests/suite/bounds.rs::told_of
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/bounds.rs::type Tested
 56baa4dc2558417418285c14ce9e424e tests/suite/calls.rs::a_box_past_the_edges_of_a_picture_is_cut_at_them
 50e2d4ca6d6767a1dc5229b96e839274 tests/suite/calls.rs::a_box_with_a_side_under_four_pixels_or_without_corners_gives_no_picture
@@ -60,7 +60,7 @@ e5174e34102bcf58de4a1fbf6ea8fd1d tests/suite/calls.rs::a_call_of_pictures_weighs
 becdaea229a741d774ca65847a572ae4 tests/suite/calls.rs::a_picture_is_cut_to_the_box_around_its_corners_widened_to_whole_pixels
 142887042e3e5a54e6ce1c8a1bc8d575 tests/suite/calls.rs::inside
 6d14dce673e64f8bb393919763cd1ef1 tests/suite/calls.rs::picture
-05ca482cc2974ef91ff683a1e517e58b tests/suite/calls.rs::the_bounds_of_the_conversations_keep_their_values
+d399a788cec5b94192d640b30751fc12 tests/suite/calls.rs::the_bounds_of_the_conversations_keep_their_values
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/calls.rs::type Tested
 05639ec1cf8e2995a889b7f5091321b1 tests/suite/conversations.rs::a_message_of_no_known_kind_or_none_at_all_is_refused_in_every_conversation
 3e4b34a639bd331a06e05aa0c8b7c8f8 tests/suite/conversations.rs::altered
@@ -68,7 +68,7 @@ d6eb465976d3b12043b76371f2bdfe33 tests/suite/calls.rs::type Tested
 b521c838dd869371d919afa7a0dcaf3f tests/suite/conversations.rs::assert_crosses_and_refuses_damage
 9bf8af08a5ac0ebae7b65a200e80aa29 tests/suite/conversations.rs::assert_read_or_refused_and_stable
 9b2ccb683c304095d7a1433875180e80 tests/suite/conversations.rs::const ROUNDS
-2b2cb35354a3363cac57b5954cb52c08 tests/suite/conversations.rs::each_conversation_keeps_its_bytes
+ff7876f38a4c8bd56bdfba98146d9cb3 tests/suite/conversations.rs::each_conversation_keeps_its_bytes
 802619b639376339a191c760e4f4ed74 tests/suite/conversations.rs::every_answer_to_a_close_crosses_and_is_refused_cut_short_or_with_a_byte_more
 cac3d93f46256f49aa0045cbdd3e8abf tests/suite/conversations.rs::every_ask_of_an_engine_crosses_and_is_refused_cut_short_or_with_a_byte_more
 33be7e0e98eff7b629984dfcc0ceaba9 tests/suite/conversations.rs::every_news_of_a_worker_crosses_and_is_refused_cut_short_or_with_a_byte_more
@@ -121,7 +121,7 @@ a03d70e3365e472eaca466bb7af1b52e tests/suite/drawn.rs::const KINDS
 46113c067741438118475641d38f5828 tests/suite/drawn.rs::const ORDERS
 d1cef6fbd814c0a1ffaf22c764c4538c tests/suite/drawn.rs::const STANDS
 0091d9f4a2e305ce0c2d492d8f9f224d tests/suite/drawn.rs::const TASKS
-30bb5ea0ded5cab7794a0b9dc3591ae1 tests/suite/drawn.rs::const TELLINGS
+5a46e604e0bea2c4f3e97de69158bca0 tests/suite/drawn.rs::const TELLINGS
 8111c4bba2eb5116326379d7bdae6ffc tests/suite/drawn.rs::const WORKS
 67264c49deb5964d4ed298192e9d1291 tests/suite/drawn.rs::crop
 4d66d6b6d7ca05369658b3aa9cebb8ee tests/suite/drawn.rs::devices
@@ -145,7 +145,7 @@ a7af99122de88239d3be1ca93278908f tests/suite/drawn.rs::picture
 d7e9416eac0a66dd351cf900f60af8ba tests/suite/drawn.rs::share
 16bf2c5bc0d64af622c26b1265acc0c5 tests/suite/drawn.rs::sign
 2870390dbee935bd5a4d916f72214f26 tests/suite/drawn.rs::small
-677cec09ad5bdd69a2bc334af6bcc60f tests/suite/drawn.rs::telling
+d4f905610615ec2390ee33115a9e71ad tests/suite/drawn.rs::telling
 051c8a3a1c2477b9b65910e7caf393e9 tests/suite/drawn.rs::text
 fc2072b1a11f13cdca890c5097a2e509 tests/suite/drawn.rs::waits
 ebf1b8a4a036f98ffce75157772ce56d tests/suite/drawn.rs::work

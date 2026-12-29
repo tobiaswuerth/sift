@@ -57,6 +57,7 @@ impl Tally {
         let call = match told {
             AgentTold::Answer(answer) => answer.id,
             AgentTold::Refused { call, .. }
+            | AgentTold::NotNow { call, .. }
             | AgentTold::Failed { call, .. }
             | AgentTold::Unable { call, .. }
             | AgentTold::Crowded { call } => *call,

@@ -15,6 +15,7 @@ use sift_testkit::vouched::hang_up_on;
 use sift_testkit::vouched::papers_in;
 use sift_testkit::worker::Serving;
 
+use crate::both::unanswering;
 use crate::meaning::{fault_of, meant, working};
 use crate::rig::{
     NO_OWN_AGENT, PATIENCE, Rig, Tested, abandoned, answered, modelled_ranker, places, searching, settled, status, sync,
@@ -71,7 +72,8 @@ fn a_failed_ranking_model_is_kept_when_another_setting_changes_and_rebuilt_when_
     rig.configure(|config| config.agent = Some(agent))?;
     let seen = status(&engine)?;
     let far = seen.agents.iter().find(|each| each.agent == address).and_then(|each| each.fault.clone());
-    let both = format!("this machine: {NO_OWN_AGENT}; {address}: {}", far.ok_or("the far agent's fault")?);
+    let silent = unanswering(&address, &far.ok_or("the far agent's fault")?);
+    let both = format!("{silent}; this machine: {NO_OWN_AGENT}");
     assert_eq!(seen.ranker, ModelStatus::Unanswered(both));
     Ok(())
 }

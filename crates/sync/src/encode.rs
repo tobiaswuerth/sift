@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use sift_core::held::{locked, nap};
 use sift_core::num::{at, far, wide};
-use sift_encode::{Encoder, Encoding, TextRole, Urgency, WorkerFault, undivided, unwhole};
+use sift_encode::{Encoder, Encoding, LinkLost, TextRole, Urgency, WorkerFault, undivided, unwhole};
 use sift_index::blanks::blank;
 use sift_index::snapshot::Snapshot;
 use sift_index::vectors::Vectors;
@@ -17,8 +17,10 @@ use sift_store::files::Io;
 
 use crate::control::{CallCut, Judged, Unasked, control, vouched};
 use crate::deposit::{JudgedRows, deposit, leave_out, take_over};
+use crate::losses::several;
 use crate::pass::{Pass, Stopped, count_restart, finished, heed_recall, kept_width};
 use crate::plan::WORD_COUNT;
+use crate::report::AgentLosses;
 use crate::work::{Chunk, Work};
 
 pub const MEANING_STAGES: [&str; 3] = ["passages", "tokenize", "encode"];
@@ -138,6 +140,7 @@ struct InFlight {
 struct Batch {
     lease: Lease<Work>,
     tries: u32,
+    lost: u32,
     doubted: Vec<usize>,
 }
 
@@ -167,6 +170,7 @@ struct Flights<'a> {
     halted: VecDeque<Partway>,
     again: VecDeque<Batch>,
     suspects: VecDeque<Batch>,
+    lost_with: Option<LinkLost>,
 }
 
 pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>) {
@@ -181,6 +185,7 @@ pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>) {
             halted: VecDeque::new(),
             again: VecDeque::new(),
             suspects: VecDeque::new(),
+            lost_with: None,
         };
         while !run.stopped() {
             flights.turn();
@@ -254,7 +259,7 @@ impl Flights<'_> {
                 self.flight.push_back(InFlight { partway, out, cut: call.cut });
                 true
             }
-            Err(WorkerFault::Crowded) => {
+            Err(WorkerFault::Crowded | WorkerFault::NotNow(_)) => {
                 if self.flight.is_empty() {
                     nap(FLIGHT_LOOK);
                 }
@@ -287,7 +292,7 @@ impl Flights<'_> {
         let lease = self.chain.lease(ENCODE, LEASE_PATIENCE, &fits)?;
         let tokens = lease.units().iter().map(|unit| unit.weight).fold(0, u64::saturating_add);
         self.run.tally.lease(wide(lease.units().len()), tokens);
-        Some(Batch { lease, tries: 0, doubted: Vec::new() })
+        Some(Batch { lease, tries: 0, lost: 0, doubted: Vec::new() })
     }
 
     fn settle(&mut self, one: InFlight) {
@@ -306,7 +311,10 @@ impl Flights<'_> {
     }
 
     fn finish(&mut self, partway: Partway) {
-        let Partway { batch, judged, .. } = partway;
+        let Partway { mut batch, judged, .. } = partway;
+        if std::mem::take(&mut batch.lost) > 0 {
+            tell_losses(self);
+        }
         let encoder = Arc::clone(&self.encoder);
         let places = batch.places();
         let without =
@@ -327,13 +335,8 @@ impl Flights<'_> {
         let Unsent { batch, fault } = unsent;
         let tries = batch.tries.saturating_add(1);
         match fault {
-            WorkerFault::Crowded => {
-                if self.flight.is_empty() {
-                    nap(FLIGHT_LOOK);
-                }
-                let waiting = if batch.suspected() { &mut self.suspects } else { &mut self.again };
-                waiting.push_front(batch);
-            }
+            WorkerFault::Crowded | WorkerFault::NotNow(_) => self.put_back(batch),
+            WorkerFault::Lost(link) => lose(self, batch, link),
             WorkerFault::Refused(_) => self.run.fail(Stopped::Model(fault)),
             WorkerFault::Unreachable(reason) => self.run.fail(Stopped::Unready(reason)),
             WorkerFault::Ended(_) if judged(tries) == Retrial::Refused => {
@@ -347,6 +350,34 @@ impl Flights<'_> {
             }
         }
     }
+
+    fn put_back(&mut self, batch: Batch) {
+        if self.flight.is_empty() {
+            nap(FLIGHT_LOOK);
+        }
+        let waiting = if batch.suspected() { &mut self.suspects } else { &mut self.again };
+        waiting.push_front(batch);
+    }
+}
+
+fn lose(flights: &mut Flights<'_>, batch: Batch, link: LinkLost) {
+    if flights.lost_with.as_ref() != Some(&link) {
+        count_restart(flights.run);
+    }
+    let losses = AgentLosses { agent: link.agent.clone(), times: batch.lost.saturating_add(1) };
+    flights.lost_with = Some(link);
+    if judged(losses.times) == Retrial::Refused {
+        return flights.run.fail(Stopped::Lost(losses));
+    }
+    flights.put_back(Batch { lost: losses.times, ..batch });
+    tell_losses(flights);
+}
+
+fn tell_losses(flights: &Flights<'_>) {
+    let partway = flights.flight.iter().map(|one| &one.partway).chain(&flights.halted).map(|one| &one.batch);
+    let held = partway.chain(&flights.again).chain(&flights.suspects).map(|batch| batch.lost).max();
+    let losses = flights.lost_with.as_ref().and_then(|lost| several(&lost.agent, held?));
+    locked(&flights.run.losses).note(losses);
 }
 
 struct Unsent {

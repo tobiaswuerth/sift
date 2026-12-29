@@ -91,12 +91,16 @@ pub(crate) fn run_there(worker: &str) -> String {
     format!("`sift agent --listen HOST:{port} --certificate FILE --key FILE`")
 }
 
+fn turned_away(agent: &AgentStatus) -> Option<&str> {
+    agent.fault.as_deref().filter(|_| agent.refused || agent.put_off)
+}
+
 fn awaited(one: &Startable, started: &ModelStarted<'_>) -> Option<String> {
     let worker = one.worker.as_ref()?;
     let reason = match (started.status, started.named(worker)) {
-        (_, Some(AgentStatus { refused: true, .. }))
-        | (ModelStatus::Unanswered(_), Some(AgentStatus { fault: None, .. })) => None,
-        (ModelStatus::Unanswered(reason), _) => Some(reason.clone()),
+        (_, Some(agent)) if turned_away(agent).is_some() => None,
+        (ModelStatus::Unanswered(_), Some(AgentStatus { fault: None, .. })) => None,
+        (ModelStatus::Unanswered(reason), None) => Some(reason.clone()),
         (_, named) => named.and_then(|agent| agent.fault.clone()),
     }?;
     let command = run_there(worker);
@@ -107,7 +111,7 @@ fn awaited(one: &Startable, started: &ModelStarted<'_>) -> Option<String> {
 
 fn refused(one: &Startable, started: &ModelStarted<'_>) -> Option<String> {
     let worker = one.worker.as_ref()?;
-    let reason = started.named(worker).filter(|agent| agent.refused)?.fault.as_ref()?;
+    let reason = started.named(worker).and_then(turned_away)?;
     Some(format!("the agent at {worker} cannot be joined: {reason}"))
 }
 

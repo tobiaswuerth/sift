@@ -22,8 +22,12 @@ fn unreadable_as() -> String {
     receive::<EngineAsk>(&mut &UNREADABLE[..]).err().map_or_else(String::new, |error| error.to_string())
 }
 
-fn assert_told_then_hung_up(served: Served, mut engine: Engine, reason: String) {
-    assert_eq!(engine.told(), Some(AgentTold::Refused { call: 0, reason }));
+fn assert_refused_then_hung_up(served: Served, engine: Engine, reason: String) {
+    assert_told_then_hung_up(served, engine, AgentTold::Refused { call: 0, reason });
+}
+
+fn assert_told_then_hung_up(served: Served, mut engine: Engine, told: AgentTold) {
+    assert_eq!(engine.told(), Some(told));
     assert_eq!(engine.told(), None);
     until(|| engine.hung_up.load(Ordering::SeqCst));
     served.close(engine, None);
@@ -35,7 +39,7 @@ fn assert_caller_told(sent: &[u8], reason: String) -> io::Result<()> {
     asks.write_all(sent)?;
     drop(asks);
     let (_kept, spare) = io::pipe()?;
-    assert_told_then_hung_up(served, Engine { asks: spare, told, hung_up }, reason);
+    assert_refused_then_hung_up(served, Engine { asks: spare, told, hung_up }, reason);
     Ok(())
 }
 
@@ -44,7 +48,7 @@ fn a_caller_that_asks_something_before_joining_is_told_it_did_not_greet() -> io:
     let served = served(Program::There);
     let mut engine = served.connect(Settled::Ready)?;
     engine.ask(&EngineAsk::Status);
-    assert_told_then_hung_up(served, engine, UNGREETED.to_owned());
+    assert_refused_then_hung_up(served, engine, UNGREETED.to_owned());
     Ok(())
 }
 
@@ -63,7 +67,8 @@ fn an_engine_whose_link_cannot_be_settled_after_its_greeting_is_told_why() -> io
     let served = served(Program::There);
     let mut engine = served.connect(Settled::Broken)?;
     engine.ask(&EngineAsk::Join { version: VERSION, token: TOKEN.to_owned(), engine: "the test".to_owned() });
-    assert_told_then_hung_up(served, engine, format!("{UNSETTLED}: no such option"));
+    let reason = format!("{UNSETTLED}: no such option");
+    assert_told_then_hung_up(served, engine, AgentTold::NotNow { call: 0, reason });
     Ok(())
 }
 
@@ -116,7 +121,7 @@ fn assert_joined_engine_told(sent: &[u8], reason: String) -> io::Result<()> {
     asks.write_all(sent)?;
     drop(asks);
     let (_kept, spare) = io::pipe()?;
-    assert_told_then_hung_up(served, Engine { asks: spare, told, hung_up }, reason);
+    assert_refused_then_hung_up(served, Engine { asks: spare, told, hung_up }, reason);
     Ok(())
 }
 
@@ -149,7 +154,7 @@ fn assert_told_of(kind: io::ErrorKind, words: &str) -> io::Result<()> {
     assert!(matches!(receive::<AgentTold>(&mut told)?, Some(AgentTold::Joined { .. })));
     let (_kept, spare) = io::pipe()?;
     let reason = format!("{words}: {}", io::Error::from(kind));
-    assert_told_then_hung_up(served, Engine { asks: spare, told, hung_up }, reason);
+    assert_refused_then_hung_up(served, Engine { asks: spare, told, hung_up }, reason);
     Ok(())
 }
 

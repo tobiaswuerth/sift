@@ -52,19 +52,19 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/asks.rs EngineAsk",
         kind: "Sought.models",
-        hash: "55446dc0612592bc4058e83fc2c049a5",
+        hash: "a0e44ba27940221310493087edb3b0ea",
         reason: "read_ask() refuses more than MOST_SOUGHT",
     },
     Allowed {
         place: "crates/proto/src/agent.rs MachineState",
         kind: "devices",
-        hash: "5a91a359734c06d4a98276343ef73f88",
+        hash: "ef46f5642b5043afb330b059274768e6",
         reason: "read_state() refuses more than MOST_DEVICES_TOLD devices",
     },
     Allowed {
         place: "crates/proto/src/agent.rs MachineState",
         kind: "hostings",
-        hash: "d4b5f1f34d5e460024743dd6c8380eaa",
+        hash: "d1320929ce98abb1cb0e396cbb01b6f4",
         reason: "read_state() refuses more than MOST_HOSTINGS_TOLD hostings",
     },
     Allowed {
@@ -160,7 +160,7 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/agent.rs AgentTold",
         kind: "Joined.devices",
-        hash: "c7e0e94bb71c89ba91d9b82eeb956407",
+        hash: "77a292570900c79f61c385e169e8608e",
         reason: "read_told() refuses more than MOST_DEVICES_TOLD devices",
     },
 ];

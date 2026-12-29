@@ -16,10 +16,36 @@ impl std::fmt::Display for Shortfall {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentLosses {
+    pub agent: String,
+    pub times: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LostWork {
+    Passages,
+    Page,
+}
+
+impl AgentLosses {
+    #[must_use]
+    pub fn over(&self, work: LostWork) -> String {
+        let Self { agent, times } = self;
+        let held = match work {
+            LostWork::Passages => "passages",
+            LostWork::Page => "page",
+        };
+        format!("the agent at {agent} was lost {times} times while it held the same {held}")
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PagesHeard {
     pub read: u64,
     pub at_work: u64,
+    pub restarts: u64,
+    pub losses: Option<AgentLosses>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -27,6 +53,7 @@ pub struct PagesReport {
     pub read: u64,
     pub cut: u64,
     pub refused: u64,
+    pub restarts: u64,
     pub left: Option<String>,
     pub ended: Option<String>,
 }
@@ -86,4 +113,5 @@ pub struct Report {
 pub enum Heard {
     Words(Box<Report>),
     Stages(Vec<StageReport>),
+    Losses(Option<AgentLosses>),
 }

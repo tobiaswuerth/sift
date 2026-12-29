@@ -52,7 +52,7 @@ impl Witness {
         self.wrote.is_some_and(|wrote| wrote >= first)
     }
 
-    pub(super) fn page(&self) -> Option<WrittenPage> {
-        if let WitnessState::Written(page) = &self.state { Some(page.clone()) } else { None }
+    pub(super) const fn page(&self) -> Option<&WrittenPage> {
+        if let WitnessState::Written(page) = &self.state { Some(page) } else { None }
     }
 }

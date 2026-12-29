@@ -14,11 +14,11 @@ use sift_sched::pool::{Pool, unbroken};
 use sift_store::failure::Failure;
 use sift_sync::folder::Folder;
 use sift_sync::merge::merges;
-use sift_sync::{Heard, Plan, ROOMS, Report, SEGMENT_BYTES, watched};
+use sift_sync::{AgentLosses, Heard, Plan, ROOMS, Report, SEGMENT_BYTES, watched};
 
 use crate::call::Wait;
 use crate::fault::Fault;
-use crate::handover::{Progress, RoundEnd, RoundEnds, completed, further};
+use crate::handover::{Progress, RoundEnd, RoundEnds, completed, count, further};
 use crate::lending::{Borrower, Lender, YIELDED, lent};
 use crate::local::Local;
 use crate::reply::{STOPPED_SYNC, SyncPhase, Synced};
@@ -26,17 +26,17 @@ use crate::starter::Starter;
 const SEGMENT_ROWS: usize = 1 << 15;
 const EVERY: Duration = Duration::from_secs(2);
 
-pub(crate) const UNSET: &str = "no model is set any more: this sync encodes no further";
-pub(crate) const REMOVED: &str = "its collection was removed: this sync encodes no further";
-
 struct SyncBorrower {
     jobs: Arc<Jobs>,
     name: String,
 }
 
 impl Borrower for SyncBorrower {
-    fn overtaken(&self) -> bool {
-        self.jobs.asked_again(&self.name)
+    fn overtaken(&self) -> Option<&'static str> {
+        if self.jobs.stopped() {
+            return Some(STOPPED_SYNC);
+        }
+        self.jobs.asked_again(&self.name).then_some(YIELDED)
     }
 }
 
@@ -50,13 +50,14 @@ struct SyncJob {
     passes_on: bool,
     endings: RoundEnds,
     stages: Vec<StageReport>,
+    losses: Option<AgentLosses>,
 }
 
 impl SyncJob {
     fn first(name: &str, started: Moment) -> Self {
         let synced = Synced::queued(name);
         let (passes_on, endings, stages) = (false, RoundEnds::default(), Vec::new());
-        Self { round: 1, again: None, started, synced, words: false, passes_on, endings, stages }
+        Self { round: 1, again: None, started, synced, words: false, passes_on, endings, stages, losses: None }
     }
 
     fn next(&self, now: Moment) -> Self {
@@ -236,6 +237,7 @@ impl Jobs {
         held.get(name).map_or_else(Progress::default, |job| Progress {
             stages: job.stages.clone(),
             last: job.endings.last().cloned(),
+            losses: job.losses.clone().filter(|_| job.runs()),
         })
     }
 
@@ -249,8 +251,15 @@ impl Jobs {
     }
 }
 
-pub(crate) fn running(jobs: &Jobs) -> Vec<String> {
-    locked(&jobs.held).iter().filter(|(_, job)| job.runs()).map(|(name, _)| name.clone()).collect()
+pub(crate) fn unfinished(jobs: &Jobs) -> Vec<String> {
+    let left = |job: &SyncJob| job.runs() || job.synced.stopped();
+    locked(&jobs.held).iter().filter(|(_, job)| left(job)).map(|(name, _)| name.clone()).collect()
+}
+
+pub(crate) fn let_go(jobs: &Jobs, patience: Duration) {
+    let runs = |held: &mut BTreeMap<String, SyncJob>| held.values().any(SyncJob::runs);
+    let held = awaited(&jobs.changed, locked(&jobs.held), patience, runs);
+    drop(held);
 }
 
 fn run_rounds(jobs: &Arc<Jobs>, first: Order) {
@@ -265,7 +274,10 @@ fn run_rounds(jobs: &Arc<Jobs>, first: Order) {
 fn followed(jobs: &Jobs, name: &str) -> Option<Order> {
     let mut held = locked(&jobs.held);
     let job = held.get_mut(name)?;
-    let next = job.again.take();
+    let mut next = job.again.take();
+    if jobs.stopped() && next.take().is_some() {
+        job.synced.fault = Some(STOPPED_SYNC.to_owned());
+    }
     if next.is_some() {
         *job = job.next(jobs.clock.now());
     } else {
@@ -329,7 +341,8 @@ impl SyncRound<'_> {
             }
         });
         self.answer();
-        let (step, merged) = if failed { ("clearing", Ok(0)) } else { ("merging", merges(&order.local.collection)) };
+        let rests = failed || self.jobs.stopped();
+        let (step, merged) = if rests { ("clearing", Ok(0)) } else { ("merging", merges(&order.local.collection)) };
         let cleared = order.local.collection.files().clear();
         if let Err(failure) = merged.and(cleared) {
             self.update(|job| job.note_failure(step, &failure));
@@ -347,6 +360,7 @@ impl SyncRound<'_> {
                 }
             }),
             Heard::Stages(stages) => self.update(|job| job.stages.clone_from(&stages)),
+            Heard::Losses(losses) => self.update(|job| job.losses.clone_from(&losses)),
         }
     }
 
@@ -363,6 +377,7 @@ impl SyncRound<'_> {
 
 fn apply(job: &mut SyncJob, report: &Report) {
     count(&mut job.synced, report);
+    job.losses = None;
     job.synced.encoded = report.encoded;
     job.synced.restarts = report.restarts;
     job.synced.retaken = report.retaken;
@@ -375,24 +390,7 @@ fn apply(job: &mut SyncJob, report: &Report) {
     if let Some(why) = report.meaning.as_ref().map(ToString::to_string) {
         job.passes_on = why.ends_with(YIELDED);
         if !job.passes_on {
-            job.synced.fault = Some(format!("meaning: {why}"));
+            job.synced.fault = Some(if why == STOPPED_SYNC { why } else { format!("meaning: {why}") });
         }
     }
-}
-
-fn count(synced: &mut Synced, report: &Report) {
-    synced.added = report.added;
-    synced.changed = report.changed;
-    synced.removed = report.removed;
-    synced.unchanged = report.unchanged;
-    synced.skipped = report.skipped;
-    synced.skipped_files.clone_from(&report.skipped_files);
-    synced.passages = report.passages;
-    synced.failed.clone_from(&report.failed);
-    synced.failures = report.failures;
-    synced.lost.clone_from(&report.lost);
-    synced.losses = report.losses;
-    synced.dropped = report.dropped;
-    synced.dropped_fields.clone_from(&report.dropped_fields);
-    synced.long_files.clone_from(&report.long_files);
 }
