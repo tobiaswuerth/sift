@@ -780,16 +780,21 @@ d6eb465976d3b12043b76371f2bdfe33 tests/suite/unheld.rs::type Tested
 df459926a3f13e1aac67daf8104aa1da tests/suite/unknown.rs::a_collection_that_was_never_synced_says_so_in_the_answer_of_the_search_itself
 34ec478af27c3740eba32dd386fe6ce4 tests/suite/unknown.rs::a_damaged_file_waits_for_the_turn_of_no_collection_but_its_own
 c26e8708e183ba1eaf41d8c062706370 tests/suite/unknown.rs::a_filter_on_a_field_whose_first_look_fails_is_answered_from_the_segments_that_hold_it
-c2e8f7247d08405d3f7bdecd4deddca3 tests/suite/unknown.rs::a_filter_on_a_field_whose_first_look_is_late_is_not_refused
+3fcc7a16441bd60f860d86568bfffac5 tests/suite/unknown.rs::a_filter_on_a_field_whose_first_look_is_late_is_not_refused
+5695b63461f8f930129bfb836c5ac455 tests/suite/unknown.rs::a_part_left_unread_says_whether_the_read_was_late_denied_or_barred_and_names_no_cause_to_a_caller_on_a_network
 8fb5ee83da0c20f5546e9fd97cde6801 tests/suite/unknown.rs::a_read_with_fields_is_not_failed_by_a_file_of_another_collection
 575d4a814b0c67f3aa65f0d97f39b1f6 tests/suite/unknown.rs::beginnings
 3e56646129f04ecdbed02db7d53b28f8 tests/suite/unknown.rs::coloured
+ed162238eb5aa06a7ecb88ad1f42b8d9 tests/suite/unknown.rs::const BARRED_IN_PART
+77cc70e165984e34e79b601c9f53b6c3 tests/suite/unknown.rs::const DENIED_IN_PART
+e766fd05bb65934b890b29268c75e23d tests/suite/unknown.rs::const LATE_IN_PART
 32619a1afb65a37c9a8c5f39ea23dbde tests/suite/unknown.rs::damage_met_while_a_question_is_refused_is_handed_on_and_the_question_is_asked_anew
 76e9532f8788512f6cfef880114bec5c tests/suite/unknown.rs::fields_that_could_not_be_read_are_not_said_to_be_none
 955444ba13dc6b054883aa5eb7f35547 tests/suite/unknown.rs::five_missing_fields_are_named_shortened_and_the_rest_are_counted
 d3d0ebde122f224096c347c9de955513 tests/suite/unknown.rs::five_wide_beginnings_are_named_and_the_rest_are_counted
 c53a75779f5154bd27e237718a5bd769 tests/suite/unknown.rs::half_lost
 ba5ca146b94f4a4aa4effaba1ecf43a7 tests/suite/unknown.rs::nothing_is_called_absent_while_a_part_of_a_searched_collection_is_lost
+7f35fb790723cb9ce65d49e2a8dac78c tests/suite/unknown.rs::type Cause
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/unknown.rs::type Tested
 e9c2b4049474d57c0621bfd338567d52 tests/suite/unknown.rs::where_not_one_field_could_be_read_none_is_named
 394d8d29cc6a4ef29a49b70d37007ff8 tests/suite/unknown.rs::within
@@ -804,7 +809,7 @@ d6eb465976d3b12043b76371f2bdfe33 tests/suite/unread.rs::type Tested
 1ea4ccb0716ba8146a129a7e95a73df0 tests/suite/unreadable.rs::Refusing::link
 2c8cc8d285828a6cabd8e2a52c1083ec tests/suite/unreadable.rs::Refusing::list
 f3b0fdaba630247be32e6159957dcad4 tests/suite/unreadable.rs::Refusing::read
-8099846d593b39d14f93a918f490afcd tests/suite/unreadable.rs::Refusing::refused
+1db1aecae10fe0548e6f67303c3050aa tests/suite/unreadable.rs::Refusing::refused
 79733d529f67e86138345b7afa5812fa tests/suite/unreadable.rs::Refusing::remove
 ab6270d530de2721df60e23fd89def36 tests/suite/unreadable.rs::Refusing::rename
 5ae4ab70d7b9e90c8c4dc683055ee3c5 tests/suite/unreadable.rs::Refusing::settle
@@ -813,7 +818,7 @@ ab6270d530de2721df60e23fd89def36 tests/suite/unreadable.rs::Refusing::rename
 6995f6bbe6eeefee4962411280a5a27f tests/suite/unreadable.rs::a_field_that_cannot_be_looked_up_is_told_as_a_store_read_in_part_and_no_file_is_named
 d46422279a6e1d0680ccac3923f0ec68 tests/suite/unreadable.rs::a_passage_that_cannot_be_read_for_ranking_leaves_the_order_and_names_no_file
 b02049185fa561c91a7496987b30aa3d tests/suite/unreadable.rs::const IN_PART
-3aea2840dc3f9610665b855254e5be21 tests/suite/unreadable.rs::enum Fate
+ccc8ee770c6067d7be4bc188b5ddd640 tests/suite/unreadable.rs::enum Fate
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/unreadable.rs::impl Files for Refusing
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/unreadable.rs::impl Refusing
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/unreadable.rs::impl Space for Refusing

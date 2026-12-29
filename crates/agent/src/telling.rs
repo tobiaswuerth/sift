@@ -12,10 +12,10 @@ use sift_proto::agent::{
 };
 use sift_proto::worker::{CallAt, LoadAt, MOST_SIGNED};
 
-use crate::able::{AND, Verdict, coming, driver_told, judge, processor_told, remarks, why};
+use crate::able::{AND, Verdict, cards_hindered, coming, driver_told, judge, processor_told, remarks, why};
 use crate::calls::{asked_for, unanswered};
 use crate::known::{SEATS_AHEAD, WorkerKey, decodes};
-use crate::machine::{AgentEffect, HostedAt, Machine, Stands, first_in_turn};
+use crate::machine::{AgentEffect, HostedAt, Machine, Stands, WorkerSeat, first_in_turn};
 
 const QUEUED: &str = "it waits in the model worker until the load of another model there has ended";
 const FILES_COMING: &str = "its files are being fetched to the agent's machine";
@@ -38,20 +38,32 @@ pub(crate) fn devices_told(machine: &Machine) -> Vec<DeviceFacts> {
     machine.devices.values().map(told).collect()
 }
 
+struct HostedCopy<'a> {
+    on_card: bool,
+    hosted: &'a HostedAt,
+}
+
+fn served_by<'a>(key: &WorkerKey, seat: &'a WorkerSeat, model: ModelId) -> Option<HostedCopy<'a>> {
+    let hosted = seat.hosted.get(&model).filter(|hosted| hosted.stands == Stands::In)?;
+    Some(HostedCopy { on_card: matches!(key.device.place, DevicePlace::Card(_)), hosted })
+}
+
+fn serving(machine: &Machine, model: ModelId) -> Vec<&HostedAt> {
+    let all: Vec<HostedCopy<'_>> =
+        machine.workers.iter().filter_map(|(key, seat)| served_by(key, seat, model)).collect();
+    let card_serves = all.iter().any(|one| one.on_card);
+    all.into_iter().filter(|one| one.on_card || !card_serves).map(|one| one.hosted).collect()
+}
+
 fn standing(machine: &Machine, model: ModelId) -> Option<&HostedAt> {
-    let hosted = machine.workers.values().filter_map(|seat| seat.hosted.get(&model));
-    hosted
-        .filter(|hosted| hosted.stands == Stands::In)
-        .min_by_key(|hosted| hosted.sizes.as_ref().map_or(1, sift_plan::sizes::CallSizes::asked))
+    let served = serving(machine, model).into_iter();
+    served.min_by_key(|hosted| hosted.sizes.as_ref().map_or(1, sift_plan::sizes::CallSizes::asked))
 }
 
 pub(crate) fn facts_told(machine: &Machine, model: ModelId) -> Vec<AgentEffect> {
     let Some(hosted) = standing(machine, model) else { return Vec::new() };
     let Some(mut facts) = hosted.facts.clone() else { return Vec::new() };
-    let lodged = || {
-        let held = machine.workers.values().filter_map(|seat| seat.hosted.get(&model));
-        held.filter(|one| one.stands == Stands::In)
-    };
+    let lodged = || serving(machine, model).into_iter();
     let rows = lodged().filter_map(|one| Some(one.facts.as_ref()?.most_rows));
     facts.most_rows = rows.min().unwrap_or(facts.most_rows);
     let decoder = machine.registry.model(model).is_some_and(|known| decodes(known.package.kind));
@@ -149,11 +161,17 @@ fn lodged(machine: &Machine, now: Moment) -> Vec<HostingTold> {
         for (model, hosted) in &worker.hosted {
             let Some(known) = machine.registry.model(*model) else { continue };
             let at = Hosting { model: *model, device: key.device };
-            let mut said = remarks(&judge(machine, *model, now));
+            let judged = judge(machine, *model, now);
+            let mut said = remarks(&judged);
             said.extend(match key.device.place {
                 DevicePlace::Card(_) => driver_told(machine),
                 DevicePlace::Processor => processor_told(machine),
             });
+            if key.device.place == DevicePlace::Processor {
+                let fresh: Vec<String> =
+                    cards_hindered(&judged).into_iter().filter(|one| !said.contains(one)).collect();
+                said.extend(fresh);
+            }
             said.extend(queued(machine, *key, *model).then(|| QUEUED.to_owned()));
             let stands = match hosted.stands {
                 Stands::Loading { .. } => HostingStands::Loading,

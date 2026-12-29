@@ -6,10 +6,10 @@ use sift_proto::calls::{AnswerWork, CallWork, CropAsked, OutlinedRegion};
 use sift_proto::page::Picture;
 use sift_proto::reading::PageText;
 
-use crate::agents::{Agents, Joins, LinkTried, MOST_AGENTS, known_links, may_come};
+use crate::agents::{Agents, Joins, LinkTried, MOST_AGENTS, may_come, seated};
 use crate::fault::WorkerFault;
 use crate::link::{AgentLink, CallAsked, Receipt, UnableHeard, lost_afar};
-use crate::linked::FIRST_SHAPE;
+use crate::linked::{CallFault, FIRST_SHAPE};
 use crate::reasons::{MarksRead, Prospect, named, outlook, untaken};
 use crate::role::{
     Bell, CallShape, Decoder, Encoder, Forthcoming, LOAD_LOOK, ModelSeam, ModelStanding, ModelTold, Outliner, Ranker,
@@ -44,6 +44,18 @@ pub struct LinkedModel<Doing> {
     doing: Doing,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Waiting {
+    WhateverItTakes,
+    WhileInTime,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Dispatched {
+    Sent,
+    Unsent,
+}
+
 struct Outstanding<Answer> {
     receipt: Receipt,
     read: fn(AnswerWork, usize) -> Result<Answer, WorkerFault>,
@@ -62,18 +74,31 @@ impl<Answer: 'static> Forthcoming<Answer> for Outstanding<Answer> {
     }
 
     fn finish(self: Box<Self>) -> Result<Answer, WorkerFault> {
-        let Self { receipt, read, count, at, again } = *self;
+        self.waited_out(Waiting::WhateverItTakes)
+    }
+
+    fn timely(self: Box<Self>) -> Result<Answer, WorkerFault> {
+        self.waited_out(Waiting::WhileInTime)
+    }
+}
+
+impl<Answer: 'static> Outstanding<Answer> {
+    fn waited_out(self, waiting: Waiting) -> Result<Answer, WorkerFault> {
+        let Self { receipt, read, count, at, again } = self;
         let (mut asked, mut tried, mut put_off) = (receipt, Vec::new(), None);
         loop {
+            while waiting == Waiting::WhileInTime && !asked.arrived(LOAD_LOOK) {
+                asked.in_time()?;
+            }
             let link = asked.asked();
-            let fault = match asked.answer() {
+            let lost = match asked.answer() {
                 Ok(work) => return read(work, count),
-                Err(fault) => fault,
+                Err(lost) => lost,
             };
-            let Some(work) = again.clone() else { return Err(at.lost(&link, fault)) };
+            let Some(work) = again.clone() else { return Err(at.failed_bulk(&link, lost, Dispatched::Sent)) };
+            let fault = lost.fault;
             if let (WorkerFault::NotNow(why), None) = (&fault, link.broken()) {
-                put_off
-                    .get_or_insert_with(|| WorkerFault::NotNow(named(&known_links(&at.agents), &link.made.agent, why)));
+                put_off.get_or_insert_with(|| WorkerFault::NotNow(named(seated(&at.agents), &link.made.agent, why)));
             } else if !declined(&link, at.model, &fault) {
                 return Err(put_off.unwrap_or(fault));
             }
@@ -82,13 +107,6 @@ impl<Answer: 'static> Forthcoming<Answer> for Outstanding<Answer> {
             let next = at.ask(work, Urgency::Search, measure, &tried);
             asked = next.map_err(|told| put_off.clone().unwrap_or(told))?;
         }
-    }
-
-    fn timely(self: Box<Self>) -> Result<Answer, WorkerFault> {
-        while !self.receipt.arrived(LOAD_LOOK) {
-            self.receipt.in_time()?;
-        }
-        self.finish()
     }
 }
 
@@ -171,16 +189,13 @@ impl ModelAt {
         offers.all(|(link, offer)| offer.taking == Uptake::Unable || passed(link))
     }
 
-    fn lost(&self, link: &AgentLink, fault: WorkerFault) -> WorkerFault {
-        if let Some(lost) = lost_afar(link, &fault) {
-            return WorkerFault::Lost(lost);
+    fn failed_bulk(&self, link: &AgentLink, lost: CallFault, sending: Dispatched) -> WorkerFault {
+        let afar = lost_afar(link, &lost);
+        if let Some(with_its_link) = afar.clone().filter(|_| sending == Dispatched::Sent) {
+            return WorkerFault::Lost(with_its_link);
         }
-        self.unsent(link, fault)
-    }
-
-    fn unsent(&self, link: &AgentLink, fault: WorkerFault) -> WorkerFault {
-        if lost_afar(link, &fault).is_none() && !declined(link, self.model, &fault) {
-            return fault;
+        if afar.is_none() && !declined(link, self.model, &lost.fault) {
+            return lost.fault;
         }
         let links = self.agents.links(Joins::Aside);
         untaken(&links, self.judged(&links, &[]))
@@ -211,7 +226,9 @@ impl ModelAt {
             return Err(untaken(&links, self.judged(&links, tried)));
         };
         let asked = link.ask(CallAsked { model: self.model, urgency, units: measure.size, work });
-        asked.map_err(|fault| if urgency == Urgency::Bulk { self.unsent(link, fault) } else { fault })
+        asked.map_err(|lost| {
+            if urgency == Urgency::Bulk { self.failed_bulk(link, lost, Dispatched::Unsent) } else { lost.fault }
+        })
     }
 
     fn standing(&self) -> ModelStanding {

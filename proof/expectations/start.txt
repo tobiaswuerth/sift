@@ -23,6 +23,7 @@ a5a4ba3292f6ad6007f12945e7e3f0d3 tests/suite/caps.rs::const GIBIBYTE
 b11caed3a36d96d45119c7fd6d4bbcdc tests/suite/caps.rs::const LIMITED
 8d5d88ee42c55def2834e532de80e05b tests/suite/caps.rs::const LIMITED_FLAG
 95aec4c2990d3dbe7224c9d390d18e1e tests/suite/caps.rs::limited_starter
+3707349d0546b899c505ebc73ec7c45a tests/suite/caps.rs::the_memory_of_the_machine_is_read_as_a_total_and_no_more_free_than_that
 2ce9e0c1c126510203f602754c6274ee tests/suite/caps.rs::what_is_written_to_a_child_is_read_by_it_and_what_it_says_is_heard
 25aa682b76dd36ba31d8af175f255741 tests/suite/consulting.rs::Attended::advance
 9f3a793c08cad768d0bfdc90fa7c7335 tests/suite/consulting.rs::Attended::now

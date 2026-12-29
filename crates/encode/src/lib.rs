@@ -1,4 +1,5 @@
 pub mod fault;
+pub mod away;
 pub mod role;
 pub mod checked;
 pub mod sharing;
@@ -17,11 +18,12 @@ pub use agents::{
     AgentSite, AgentState, Agents, AgentsMade, JOIN_WAIT, Joiner, MOST_AGENTS, Reached, Starting, look_again,
     name_models, rejoin, states_known,
 };
+pub use away::{Absence, AgentAway};
 pub use checked::{Encoding, encoding, parted, scores, undivided, unwhole, vectors};
-pub use fault::{Absence, CROWDED, LinkLost, WorkerFault};
+pub use fault::{CROWDED, LinkLost, WorkerFault};
 pub use link::{AgentPlace, MOST_PENDING, MOST_USED, ModelUsed, Wires};
 pub use linked::FIRST_SHAPE;
-pub use reasons::{absence_told, awaited_for};
+pub use reasons::awaited_for;
 pub use role::{
     Bell, CallShape, Decoder, Encoder, LOADS_LONG, ModelSeam, ModelStanding, ModelTold, Outliner, Ranker, Submitted,
     TextRole, Urgency, WorkOwed,

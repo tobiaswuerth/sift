@@ -3,9 +3,10 @@ use std::fs;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use sift_engine::call::Call;
 use sift_engine::config::ModelChoice;
 use sift_engine::engine::Options;
-use sift_engine::reply::{Reply, SyncPhase, Synced};
+use sift_engine::reply::{ModelStatus, Reply, Status, SyncPhase, Synced};
 use sift_serve::host::DoorWaits;
 use sift_serve::wire::printed::shown;
 use sift_testkit::encoder::Fake;
@@ -16,7 +17,8 @@ use sift_testkit::scan::{one_by_one, scanned};
 use sift_testkit::scripted::WorkerScript;
 use sift_testkit::worker::Serving;
 
-use crate::replies::synced;
+use crate::far::through;
+use crate::replies::{status, synced};
 use crate::rig::{Rig, Tested, at, far, folders, hosted, options};
 
 fn reading_agent(fake: ReaderFake) -> std::io::Result<Serving> {
@@ -97,6 +99,7 @@ fn a_status_over_the_door_says_that_an_agent_cannot_be_reached_and_why() -> Test
         (200, Some(&json!([{ "agent": "this machine", "fault": "no agent in this test", "devices": [] }])))
     );
     assert_eq!(at(&status, "/reader"), "no answer yet: no agent in this test");
+    assert_eq!(at(&status, "/reader_unanswered"), "no agent in this test");
     Ok(())
 }
 
@@ -109,5 +112,25 @@ fn a_sync_report_names_the_files_of_passages_without_a_vector_and_omits_both_whe
     let quiet = serde_json::from_str::<Value>(&shown(&Reply::Synced(vec![sound])))?;
     assert_eq!(quiet.pointer("/synced/0/numberless"), None);
     assert_eq!(quiet.pointer("/synced/0/numberless_files"), None);
+    Ok(())
+}
+
+#[test]
+fn a_model_whose_agent_has_not_answered_is_read_from_a_field_of_its_own_and_not_from_how_its_words_begin() -> Tested {
+    let awaited = Status { reader: ModelStatus::Unanswered("nobody listens".to_owned()), ..status() };
+    let written: Value = serde_json::from_str(&shown(&Reply::Status(Box::new(awaited))))?;
+    let fields = ["/reader", "/reader_unanswered", "/model_unanswered"].map(|field| written.pointer(field));
+    assert_eq!(fields, [Some(&json!("no answer yet: nobody listens")), Some(&json!("nobody listens")), None]);
+    let read = |body: &str| -> Result<ModelStatus, Box<dyn std::error::Error>> {
+        let Reply::Status(status) = through("/v1/status", 200, body, &Call::Status)?? else {
+            return Err("no status".into());
+        };
+        Ok(status.reader)
+    };
+    let by_its_field =
+        r#"{"home": "h", "reader": "anything", "reader_unanswered": "nobody listens", "collections": []}"#;
+    assert_eq!(read(by_its_field)?, ModelStatus::Unanswered("nobody listens".to_owned()));
+    let by_words_alone = r#"{"home": "h", "reader": "no answer yet: nobody listens", "collections": []}"#;
+    assert_eq!(read(by_words_alone)?, ModelStatus::Failed("no answer yet: nobody listens".to_owned()));
     Ok(())
 }

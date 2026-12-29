@@ -686,7 +686,7 @@ f6b487cf24cdedc669ccf8a3ad1a7692 src/recall.rs::LineRecall::heeded
 af1349b9f5f9a1a6a0404dea36dcc949 src/recall.rs::impl LineRecall
 4c18dac6387a8ad99613609c52ba76d7 src/recall.rs::lent_on
 5438ec20e915dfc56d84ccc4a2641de7 src/recall.rs::reading_recall_of
-2a340700de2a7e5202adb377d29b7c05 src/recall.rs::recall_of
+fc8792ead9b05e070f741654228ad433 src/recall.rs::recall_of
 4f26942a862a8dbbff0c8cac51d67841 src/recall.rs::struct LineRecall
 aa82ea56a718d4d88b519d6de0226a52 src/recited.rs::applied
 44eaec69b356ee83619035a17add4256 src/recited.rs::dot
@@ -1311,7 +1311,7 @@ f4d10d878da3ba6c2cfbe61d5e560aa2 tests/suite/reader.rs::a_held_page_gives_its_pl
 3efeeba13c25d1999c3ade8dbb19dd8e tests/suite/reader.rs::a_looked_at_page_is_answered_as_its_lot_says
 1b0be5d1c0f8ac03a6141fb8b99f7d99 tests/suite/reader.rs::a_page_of_no_file_is_refused_unless_strangers_are_read_and_a_figure_is_read_as_told
 f59f85e1eaef95363546950e973ceeab tests/suite/reader.rs::a_page_that_ends_its_reader_once_ends_it_at_its_words_too_and_is_written_when_asked_again
-d0d8fe93712a0acdb52953d4328c226d tests/suite/reader.rs::a_recall_begun_is_told_to_the_model_lent_on_it_until_it_ends
+76bdc5d9908b42bfc3b2bbe37ce9c81e tests/suite/reader.rs::a_recall_begun_is_told_to_the_model_lent_on_it_until_it_ends
 9945aea3179ad215971ac6aaa694dfa5 tests/suite/reader.rs::a_silent_page_is_answered_only_when_its_reader_is_ended
 3afd32103fbf1df57a1f7ec0211ef503 tests/suite/reader.rs::read
 a9b20adce594061a29e0ba0fd64a47ae tests/suite/reader.rs::the_picture_of_a_fake_page_tells_its_file_and_its_number

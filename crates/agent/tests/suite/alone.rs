@@ -9,7 +9,7 @@ use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder};
 
 use crate::crowding::{
-    NO_ROOM, SMALL, TOTAL, assert_asked_alone, embedder, free, loading_beside_a_small_one, nowhere_and_why,
+    CARD_LACKS, NO_ROOM, SMALL, TOTAL, assert_asked_alone, embedder, free, loading_beside_a_small_one, nowhere_and_why,
     out_of_memory, reader, sized, unable,
 };
 use crate::rig::{
@@ -175,6 +175,20 @@ fn a_model_without_room_is_told_as_awaited_while_an_engine_seeks_it_and_no_longe
 }
 
 #[test]
+fn a_model_that_only_the_engine_that_left_sought_is_no_longer_awaited_though_another_engine_uses_it() {
+    let mut rig = loading_beside_a_small_one();
+    rig.news(reader(), out_of_memory());
+    rig.ask(1, EngineAsk::Withdraw { id: 100 });
+    rig.sought(1, &[8]);
+    rig.join(2);
+    rig.uses(2, 8, &package(2, ModelKind::Reading));
+    assert_eq!(nowhere_and_why(&mut rig), [awaited(NO_ROOM)]);
+    rig.feed(AgentEvent::Left { engine: 1 });
+    rig.join(1);
+    assert_eq!(nowhere_and_why(&mut rig), []);
+}
+
+#[test]
 fn a_model_that_is_only_sought_is_tried_alone_at_the_next_tick_though_no_reading_changed() {
     let mut rig = loading_beside_a_small_one();
     rig.ask(1, EngineAsk::Withdraw { id: 100 });
@@ -190,7 +204,8 @@ fn a_model_that_the_processor_struck_is_still_told_as_awaited_for_the_card() {
     let mut rig = loading_beside_a_small_one();
     rig.news(reader(), out_of_memory());
     assert!(rig.read(devices(0)).contains(&load_order(on_processor, READING, &reading())));
-    assert_eq!(told(&mut rig).get(1), Some(&(HostingStands::Loading, NO_ROOM.to_owned())));
+    let why_not_the_card = format!("{NO_ROOM}; {CARD_LACKS}");
+    assert_eq!(told(&mut rig).get(1), Some(&(HostingStands::Loading, why_not_the_card)));
     assert_eq!(rig.news(on_processor, out_of_memory()), [end(on_processor)]);
     let struck = "the processor could not load it: out of memory";
     let short = "card 0 has too little memory free for it: it is loaded once 13.4 GB are free there, with the \

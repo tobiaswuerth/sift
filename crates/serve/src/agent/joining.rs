@@ -11,6 +11,7 @@ use sift_store::failure::Failure;
 
 use crate::agent::door::{DOOR_LOOK, tended};
 
+const OWN_UNREACHED: &str = "that runs the models could not be reached";
 const AGENT_UNSTARTED: &str = "sift's agent, which runs the models, did not open its door within ten seconds: run \
      `sift agent` by hand to see why";
 
@@ -21,7 +22,7 @@ fn reached(home: &Home, folder: &Path) -> Result<Option<Reached>, WorkerFault> {
     match dialled(&Dialer::timed(Arc::clone(&home.clock)), &at, &home.clock) {
         Ok(wires) => Ok(Some(Reached { wires, token })),
         Err(WorkerFault::Unreachable(_)) => Ok(None),
-        Err(fault) => Err(fault),
+        Err(fault) => Err(WorkerFault::Ended(format!("the agent {} {OWN_UNREACHED}: {fault}", at.address))),
     }
 }
 

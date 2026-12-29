@@ -14,9 +14,9 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
         reason: "at most one entry per collection in sift.toml, read from that collection's own section",
     },
     Allowed {
-        place: "crates/engine/src/job.rs RoundHeard",
+        place: "crates/engine/src/round_heard.rs RoundHeard",
         kind: "stages",
-        hash: "d65a78549c9005a8502d89c063d65805",
+        hash: "123be4b29acd0c4f7bf7fbd0029ca97d",
         reason: "one for each stage of the fixed tables WORD_STAGES and MEANING_STAGES, as the sync of one round tells them",
     },
     Allowed {
@@ -28,37 +28,37 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "skipped_files",
-        hash: "8a0cf49d7fc48fc8edb2cc60074ece47",
+        hash: "18fad5316a011c24c2c6fd1e02110783",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it and cut to MOST_NAMED where completed() joins two rounds, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "numberless_files",
-        hash: "60086ef59ce5bdd42164c205254ed3db",
+        hash: "900caa4673fe2e8fc27a63e45cae453b",
         reason: "a clone of the sync report, whose files are held to MOST_NAMED_FILES where naming.rs gathers them and cut to MOST_NUMBERLESS where completed() joins two rounds, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "failed",
-        hash: "2b320a2032972600d4b7b3a042d82dff",
+        hash: "6f009d68f7626c7c3f60b7b824e5caa6",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "lost",
-        hash: "8a0cf49d7fc48fc8edb2cc60074ece47",
+        hash: "18fad5316a011c24c2c6fd1e02110783",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it and cut to MOST_NAMED where completed() joins two rounds, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "long_files",
-        hash: "8a0cf49d7fc48fc8edb2cc60074ece47",
+        hash: "18fad5316a011c24c2c6fd1e02110783",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it and cut to MOST_NAMED where completed() joins two rounds, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "dropped_fields",
-        hash: "8a0cf49d7fc48fc8edb2cc60074ece47",
+        hash: "18fad5316a011c24c2c6fd1e02110783",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it and cut to MOST_NAMED where completed() joins two rounds, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
@@ -70,7 +70,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/setup.rs Setup",
         kind: "local",
-        hash: "d2c561e56b34a8fd5e9b05ade71c0fdd",
+        hash: "47c5b27a1375d625af6d6d0e46dc0183",
         reason: "one opened collection per configured folder collection in sift.toml, the size of the configuration, rebuilt when it changes",
     },
     Allowed {
@@ -106,19 +106,19 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/search/src/asked.rs Asked",
         kind: "held",
-        hash: "3c12b46d0d592293169b346e7cd8f909",
+        hash: "f577741924ef55a88fc2b8ca40bebaa1",
         reason: "at most one for each collection that the search was asked of",
     },
     Allowed {
         place: "crates/search/src/asked.rs Asked",
         kind: "unread",
-        hash: "f7c2bc67d7b6f606e8cee317401519d7",
+        hash: "25090030194b87c3be91c9051b1416d0",
         reason: "at most one for each collection that the search was asked of",
     },
     Allowed {
         place: "crates/search/src/asked.rs Asked",
         kind: "broken",
-        hash: "8476a703190ffde24fdb9c2eaaf74c95",
+        hash: "402cde4dd7d3164dd9ad4d62b9d91884",
         reason: "at most one for each collection that the search was asked of",
     },
     Allowed {
@@ -142,7 +142,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/search/src/asked.rs Asked",
         kind: "wounds",
-        hash: "ceed3990e7e9cff6b4ce9de43728c67c",
+        hash: "83644120069b7b0053144162cb23ff40",
         reason: "one failure for each file that one attempt found damaged, out of the files that the searched stores name, taken out when the attempt ends",
     },
 ];

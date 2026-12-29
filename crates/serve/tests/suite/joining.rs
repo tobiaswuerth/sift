@@ -76,3 +76,14 @@ fn a_door_that_cannot_be_read_is_told_and_no_agent_is_started() -> Tested {
     assert_eq!(failed, Some(WorkerFault::Ended(unread.to_string())));
     Ok(())
 }
+
+#[test]
+fn a_living_agent_whose_door_names_no_address_is_told_as_not_reached_with_the_address_and_the_cause() -> Tested {
+    let Rig { home, dir: _dir, .. } = Rig::new()?;
+    opened(&home, "nowhere", None)?;
+    let _alive = Lock::hold(&home.folder)?;
+    let failed = reached_or_started(&home, &home.folder, &|| Err(WorkerFault::Crowded)).err();
+    let said = "the agent nowhere that runs the models could not be reached: invalid socket address";
+    assert_eq!(failed, Some(WorkerFault::Ended(said.to_owned())));
+    Ok(())
+}

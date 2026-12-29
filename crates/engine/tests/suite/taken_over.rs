@@ -164,7 +164,8 @@ fn a_stop_tells_who_waits_on_that_the_engine_stopped_and_what_its_sync_did() -> 
     let Failed { shelf: _shelf, served, engine, first } = failed_merges(1)?;
     engine.call(&Call::Stop)?;
     let told = heard(first)?;
-    assert_eq!((told.stopped(), told.phase, told.changed, told.encoded), (true, SyncPhase::Meaning, 1, 0));
+    let stopped = told.fault.as_deref() == Some(crate::rig::STOPPED_SYNC);
+    assert_eq!((stopped, told.phase, told.changed, told.encoded), (true, SyncPhase::Meaning, 1, 0));
     served.resume();
     settled(&engine);
     Ok(())

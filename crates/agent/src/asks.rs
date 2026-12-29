@@ -226,6 +226,7 @@ fn seek_all(machine: &mut Machine, now: Moment, engine: u32, numbers: &[u32]) {
     let uses = machine.engines.get(&engine).map_or_default(|seat| seat.uses.clone());
     for model in numbers.iter().filter_map(|number| uses.get(number)) {
         seek(machine, now, *model);
+        machine.engines.entry(engine).and_modify(|seat| seat.sought.extend([*model]));
     }
 }
 
@@ -296,7 +297,9 @@ pub(crate) fn leave(machine: &mut Machine, now: Moment, engine: u32) {
     }
     for model in seat.uses.values() {
         rebacklog(machine, now, *model);
-        if machine.users(*model).is_empty() {
+        let alone_sought =
+            seat.sought.contains(model) && !machine.engines.values().any(|other| other.sought.contains(model));
+        if alone_sought || machine.users(*model).is_empty() {
             machine.planner.hear(now, Happening::Unsought { model: *model });
         }
     }

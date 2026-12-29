@@ -19,13 +19,14 @@ use sift_sync::{Plan, ROOMS, ReaderGiven, ReadingModels, SEGMENT_BYTES, watched}
 use crate::call::Syncing;
 use crate::fault::Fault;
 use crate::job::{
-    Follower, LossesHeld, Order, Progress, RoundPlan, Started, SyncJob, answer, cuts_a_sync, cuts_pages, end, go_on,
-    hear, losses, phase, progress, refuse_next, unwritten,
+    Follower, Order, Progress, Started, SyncJob, answer, cuts_a_sync, cuts_pages, end, go_on, hear, losses, phase,
+    progress, refuse_next, unwritten,
 };
 use crate::lending::{ENCODING, Unlent, WantedBack, encoder_lent};
 use crate::models::PagesHindered;
 use crate::reading::{ReadingStage, page_readers};
 use crate::reply::{LeftUndone, STOPPED_SYNC, SyncPhase, Synced};
+use crate::round_heard::{LossesHeld, RoundPlan};
 use crate::starter::Starter;
 
 const SEGMENT_ROWS: usize = 1 << 15;

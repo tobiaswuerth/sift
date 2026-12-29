@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sift_encode::Encoder;
-use sift_sync::lent::{Lent, ReadingRecall};
+use sift_sync::lent::{CalledBack, Lent, ReadingRecall};
 use sift_sync::report::RecallCause;
 
 use crate::config::{AgentNamed, Config, ModelChoice};
@@ -122,5 +122,8 @@ where
 
 pub(crate) fn encoder_lent(lender: Lender<dyn Encoder>, wanted_back: WantedBack) -> Result<Lent<dyn Encoder>, Unlent> {
     let LentOut { model, recall } = lent_out(lender, wanted_back)?;
-    Ok(Lent { model, recall: Arc::new(move || recall().map(|cause| ENCODING.said(&cause))) })
+    Ok(Lent {
+        model,
+        recall: Arc::new(move || recall().map(|cause| CalledBack { said: ENCODING.said(&cause), cause })),
+    })
 }

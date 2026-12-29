@@ -79,14 +79,18 @@ crate::held_counted::HoldsCounting.until field Option < Deadline >
 crate::held_counted::held_counted fn held_counted (collection : & Collection , asked : & HoldsCounting) -> Result < HeldCounted , Failure >
 crate::lent impl < M : ? Sized > Clone for Lent < M >
 crate::lent mod
+crate::lent::CalledBack # [derive (Clone , Debug , PartialEq , Eq)]
+crate::lent::CalledBack struct
+crate::lent::CalledBack.cause field RecallCause
+crate::lent::CalledBack.said field String
 crate::lent::Lent impl < M : ? Sized >
 crate::lent::Lent struct < M : ? Sized >
 crate::lent::Lent.model field Arc < M >
 crate::lent::Lent.recall field Arc < Recall >
 crate::lent::Lent::kept fn kept (model : Arc < M >) -> Self
-crate::lent::Lent::recalled fn recalled (& self) -> Option < String >
+crate::lent::Lent::recalled fn recalled (& self) -> Option < CalledBack >
 crate::lent::ReadingRecall type = dyn Fn () -> Option < RecallCause > + Send + Sync
-crate::lent::Recall type = dyn Fn () -> Option < String > + Send + Sync
+crate::lent::Recall type = dyn Fn () -> Option < CalledBack > + Send + Sync
 crate::lent::never fn never < T : 'static > () -> Arc < dyn Fn () -> Option < T > + Send + Sync >
 crate::marks mod
 crate::marks::Marks struct
@@ -109,8 +113,10 @@ crate::merge::folded fn folded (collection : & Arc < Collection > , fold : & Fol
 crate::merge::joins fn joins (collection : & Arc < Collection >) -> Result < () , Failure >
 crate::merge::merges fn merges (collection : & Arc < Collection >) -> Result < u64 , Failure >
 crate::naming mod
+crate::naming::AGENT_LOST const & str
 crate::naming::MOST_NAMED_FILES const usize
 crate::naming::NO_VECTOR const & str
+crate::naming::WORKER_ENDED const & str
 crate::numberless mod
 crate::numberless::MOST_NUMBERLESS const usize
 crate::numberless::Numberless # [derive (Default)]
@@ -127,7 +133,7 @@ crate::numberless::PieceRange::worth const fn worth (& self , ready : u32) -> bo
 crate::pass impl fmt :: Display for Stopped
 crate::pass mod
 crate::pass::Stopped # [derive (Clone , Debug , PartialEq , Eq)]
-crate::pass::Stopped enum {Unready (String), Model (WorkerFault), Store (Failure), Broken (String), Numberless}
+crate::pass::Stopped enum {Unready (String), Recalled (CalledBack), Model (WorkerFault), Store (Failure), Broken (String), Numberless}
 crate::plan mod
 crate::plan::Drawers # [derive (Clone)]
 crate::plan::Drawers struct
@@ -259,6 +265,7 @@ crate::report::Report.numberless field u64
 crate::report::Report.numberless_files field Vec < Skipped >
 crate::report::Report.passages field u64
 crate::report::Report.reading field ReadingTold
+crate::report::Report.recalled field Option < RecallCause >
 crate::report::Report.removed field u64
 crate::report::Report.restarts field u64
 crate::report::Report.retaken field u64

@@ -348,7 +348,10 @@ fn a_state_answers_one_ask_and_not_the_one_made_after_it() -> Tested {
     let agent = ends.first_mut().ok_or("an agent")?;
     let shown = MachineState { devices: Vec::new(), hostings: Vec::new() };
     let told = std::thread::scope(|scope| -> Result<_, Box<dyn std::error::Error>> {
-        let ask = || rig.agents.states().into_iter().map(|state| state.state).collect::<Vec<_>>();
+        let ask = || {
+            let states = rig.agents.states().into_iter();
+            states.map(|state| state.state.map_err(|away| away.fault)).collect::<Vec<_>>()
+        };
         let asking = [scope.spawn(ask), scope.spawn(ask)];
         let asked = (agent.asked()?, agent.asked()?);
         agent.say(&AgentTold::State(shown.clone()))?;
@@ -387,7 +390,7 @@ fn the_states_that_are_known_leave_out_an_agent_that_is_still_being_joined_and_n
         agent.say(&AgentTold::State(shown.clone()))?;
         Ok(asking.join().map_err(|_broke| "the asker broke")?)
     })?;
-    let told: Vec<_> = told.into_iter().map(|state| (state.name, state.state)).collect();
+    let told: Vec<_> = told.into_iter().map(|state| (state.name, state.state.map_err(|gone| gone.fault))).collect();
     assert_eq!(told, [("third".to_owned(), Err(away)), ("first".to_owned(), Ok(shown))]);
     gate.release.send(())?;
     drop(pending);

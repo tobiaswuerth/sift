@@ -30,6 +30,8 @@ use sift_testkit::tiny::{TinyModel, packaged};
 use sift_testkit::vouched::papers_in;
 use sift_testkit::worker::Serving;
 
+pub(crate) const STOPPED_SYNC: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
+
 pub(crate) type Tested = Result<(), Box<dyn Error>>;
 
 pub(crate) const PATIENCE: Duration = Duration::from_secs(30);

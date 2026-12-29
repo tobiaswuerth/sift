@@ -16,10 +16,11 @@ use sift_index::snapshot::Snapshot;
 use sift_index::vectors::code;
 use sift_store::failure::Failure;
 
-use crate::lent::Lent;
+use crate::lent::{CalledBack, Lent};
 use crate::losses::LossesTold;
 use crate::naming::VectorlessNotes;
 use crate::numberless::{MOST_NUMBERLESS, Numberless};
+use crate::report::RecallCause;
 
 const ANOTHER_MODEL: &str = "its vectors come from another model: set that model again, or build the collection anew with `sift stop`, `sift remove` and `sift add`";
 
@@ -124,6 +125,7 @@ impl Drop for Ending<'_> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stopped {
     Unready(String),
+    Recalled(CalledBack),
     Model(WorkerFault),
     Store(Failure),
     Broken(String),
@@ -134,6 +136,7 @@ impl fmt::Display for Stopped {
     fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unready(reason) => shown.write_str(reason),
+            Self::Recalled(recalled) => shown.write_str(&recalled.said),
             Self::Model(fault) => fault.fmt(shown),
             Self::Store(failure) => failure.fmt(shown),
             Self::Broken(reason) => write!(shown, "the encoding stopped on an internal error: {reason}"),
@@ -254,9 +257,13 @@ pub(crate) const fn ending(pass: &Pass) -> Ending<'_> {
     Ending { pass }
 }
 
+pub(crate) fn recalled_for(stopped: &Stopped) -> Option<RecallCause> {
+    if let Stopped::Recalled(recalled) = stopped { Some(recalled.cause.clone()) } else { None }
+}
+
 pub(crate) fn heed_recall(pass: &Pass) {
     if let Some(why) = pass.lent.recalled().filter(|_| !pass.stopped()) {
-        pass.fail(Stopped::Unready(why));
+        pass.fail(Stopped::Recalled(why));
     }
 }
 

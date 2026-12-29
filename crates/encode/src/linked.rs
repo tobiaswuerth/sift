@@ -142,6 +142,19 @@ impl StatesHeard {
     }
 }
 
+pub(crate) struct CallFault {
+    pub(crate) fault: WorkerFault,
+    pub(crate) with_link: bool,
+}
+
+pub(crate) const fn unbroken(fault: WorkerFault) -> CallFault {
+    CallFault { fault, with_link: false }
+}
+
+pub(crate) fn with_link(broken: &WorkerFault) -> CallFault {
+    CallFault { fault: call_fault(broken), with_link: matches!(broken, WorkerFault::Ended(_)) }
+}
+
 pub(crate) fn call_fault(broken: &WorkerFault) -> WorkerFault {
     match broken {
         WorkerFault::Refused(reason) => WorkerFault::Unreachable(reason.clone()),
@@ -183,14 +196,14 @@ impl LinkHeld {
         }
     }
 
-    pub(crate) fn taken(&mut self, id: u64) -> Option<Result<AnswerWork, WorkerFault>> {
+    pub(crate) fn taken(&mut self, id: u64) -> Option<Result<AnswerWork, CallFault>> {
         let answered = self.asked.get(&id).is_none_or(|slot| slot.answer.is_some());
         if !answered && self.broken.is_none() {
             return None;
         }
-        let slot = self.asked.remove(&id);
-        let ended = || self.broken.as_ref().map_or_else(|| WorkerFault::Ended(GONE.to_owned()), call_fault);
-        Some(slot.and_then(|slot| slot.answer).unwrap_or_else(|| Err(ended())))
+        let own = self.asked.remove(&id).and_then(|slot| slot.answer);
+        let ended = || self.broken.as_ref().map_or_else(|| unbroken(WorkerFault::Ended(GONE.to_owned())), with_link);
+        Some(own.map_or_else(|| Err(ended()), |answer| answer.map_err(unbroken)))
     }
 
     pub(crate) fn settle(&mut self, id: u64, answer: Result<AnswerWork, WorkerFault>, now: Moment) {

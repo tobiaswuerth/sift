@@ -12,6 +12,7 @@ use sift_sched::pool::unbroken;
 use crate::control::{CallCut, Judged, Unasked, control, vouched};
 use crate::deposit::{JudgedRows, deposit, leave_out};
 use crate::losses::{MOST_RUNS, WorkRuns, several};
+use crate::naming::LeftOutFor;
 use crate::pass::{Pass, Stopped, count_restart, finished, heed_recall, kept_width};
 use crate::plan::WORD_COUNT;
 use crate::unencoded::{cut, read};
@@ -148,7 +149,7 @@ impl Flights<'_> {
         let first = || self.flight.front().is_some_and(|one| one.out.arrived(FLIGHT_LOOK)).then_some(0);
         match answered.or_else(first).and_then(|at| self.flight.remove(at)) {
             Some(one) => self.settle(one),
-            None if self.flight.is_empty() => nap(FLIGHT_LOOK),
+            None if self.flight.is_empty() && !self.encoder.standing().roomy => nap(FLIGHT_LOOK),
             None => {}
         }
     }
@@ -255,7 +256,7 @@ impl Flights<'_> {
         let mended = batch.doubted.len().saturating_sub(without.len());
         self.run.retaken.fetch_add(wide(mended), Ordering::SeqCst);
         let mut left_out = without.iter().filter_map(|place| batch.chunk(*place));
-        match left_out.try_for_each(|chunk| leave_out(self.run, encoder.as_ref(), chunk)) {
+        match left_out.try_for_each(|chunk| leave_out(self.run, encoder.as_ref(), chunk, LeftOutFor::NoVector)) {
             Ok(()) => go_on(self, batch),
             Err(why) => self.run.fail(why),
         }
@@ -312,8 +313,9 @@ fn give_up(flights: &mut Flights<'_>, mut batch: Batch) {
         narrowed.extend(Some(later).filter(|later| !later.is_empty()));
         return flights.suspects.push_back(batch.part(places, narrowed));
     }
+    let cause = if batch.runs.lost() > batch.runs.ended() { LeftOutFor::AgentLost } else { LeftOutFor::WorkerEnded };
     let left = places.first().and_then(|place| batch.chunk(*place));
-    match left.map_or(Ok(()), |chunk| leave_out(flights.run, flights.encoder.as_ref(), chunk)) {
+    match left.map_or(Ok(()), |chunk| leave_out(flights.run, flights.encoder.as_ref(), chunk, cause)) {
         Ok(()) => go_on(flights, batch),
         Err(why) => flights.run.fail(why),
     }

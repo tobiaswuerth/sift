@@ -224,6 +224,12 @@ pub const ALLOWED: &[Allowed] = &[
         reason: "where the processes cannot be listed there is no sample, and a name that is no number is no process: the agent then judges the worker by its signs and by the ceiling alone",
     },
     Allowed {
+        place: "crates/start/src/procs.rs memory_told",
+        kind: "ok",
+        hash: "270de976c639f226656f71b6fff112d6",
+        reason: "where the kernel's table of memory cannot be read, the memory of the machine is not read: `memory()` then says so and the agent goes by what the devices tell",
+    },
+    Allowed {
         place: "crates/engine/src/models.rs uses",
         kind: "ok",
         hash: "2f36fd5df4bb7a1ebadbd4da86ee0c04",

@@ -6,6 +6,7 @@ use sift_encode::{Encoder, WorkerFault};
 use sift_store::failure::Failure;
 use sift_sync::control::CONTROL;
 use sift_sync::encode::MOST_FLIGHTS;
+use sift_sync::naming::WORKER_ENDED;
 use sift_sync::{Plan, Report, watched};
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner, at_hand, times};
@@ -126,6 +127,8 @@ fn a_passage_that_ends_its_worker_every_time_is_left_out_alone_and_no_later_sync
     let report = synced(&kit, &model)?;
     let (ends, all) = (poisoned.load(Ordering::SeqCst), rows(&kit));
     assert_eq!((report.meaning.as_deref(), report.numberless, vectors(&kit)), (None, 1, all));
+    let reasons: Vec<&str> = report.numberless_files.iter().map(|file| file.reason.as_str()).collect();
+    assert_eq!(reasons, [WORKER_ENDED]);
     assert!(ends > 3, "the batch was given up whole after {ends} ends");
     assert_eq!(report.restarts, u64::try_from(ends)?);
     assert_eq!(times(&whole, "poison ferry cargo amber cedar")?, 0);

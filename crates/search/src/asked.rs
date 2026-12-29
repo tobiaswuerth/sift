@@ -20,6 +20,42 @@ const UNSYNCED: &str = "holds nothing yet: sync fills it";
 const STEP_BROKE: &str = "was searched in part, as a step of the search broke off by a fault of sift: search again, and report it if it stays";
 const READ_IN_PART: &str =
     "was searched in part, as some of its store could not be read: search again, and sync it if this stays";
+const READ_LATE: &str = "was searched in part, as reading some of its store took too long: search again";
+const READ_DENIED: &str =
+    "was searched in part, as sift may not read some of its store: see who may read the folder of the store";
+const READ_BARRED: &str = "was searched in part, as another program held a file of its store: search again";
+
+#[derive(Clone, Copy)]
+enum UnreadCause {
+    Late,
+    Denied,
+    Barred,
+    Otherwise,
+}
+
+impl UnreadCause {
+    const fn of(failure: &Failure) -> Self {
+        match failure {
+            Failure::Late(_) => Self::Late,
+            Failure::Denied(_) => Self::Denied,
+            Failure::Barred { .. } => Self::Barred,
+            Failure::Missing(_)
+            | Failure::Exists(_)
+            | Failure::Owned(_)
+            | Failure::Damaged(_)
+            | Failure::Refused { .. } => Self::Otherwise,
+        }
+    }
+
+    const fn said(self, reasons: Reasons) -> &'static str {
+        match (self, reasons) {
+            (Self::Late, Reasons::Told) => READ_LATE,
+            (Self::Denied, Reasons::Told) => READ_DENIED,
+            (Self::Barred, Reasons::Told) => READ_BARRED,
+            (Self::Otherwise, _) | (_, Reasons::Withheld) => READ_IN_PART,
+        }
+    }
+}
 
 pub(crate) struct Pinned {
     pub(crate) name: String,
@@ -69,7 +105,7 @@ pub(crate) struct Asked<'a> {
     pub(crate) reasons: Reasons,
     pub(crate) lacking: bool,
     wounds: Mutex<BTreeMap<PathBuf, Failure>>,
-    unread: Mutex<BTreeSet<u32>>,
+    unread: Mutex<BTreeMap<u32, UnreadCause>>,
     broken: Mutex<BTreeSet<u32>>,
 }
 
@@ -98,7 +134,7 @@ impl<'a> Asked<'a> {
     }
 
     pub(crate) fn note_unread(&self, scope: u32, failure: &Failure) {
-        locked(&self.unread).insert(scope);
+        locked(&self.unread).entry(scope).or_insert_with(|| UnreadCause::of(failure));
         let Some(path) = failure.unusable() else { return };
         locked(&self.wounds).entry(path.to_owned()).or_insert_with(|| failure.clone());
     }
@@ -122,12 +158,11 @@ impl<'a> Asked<'a> {
     }
 
     pub(crate) fn unread(&self) -> Vec<String> {
-        let named = |scopes: &Mutex<BTreeSet<u32>>, told: &str| -> Vec<String> {
-            let scopes = locked(scopes);
-            let held = scopes.iter().filter_map(|scope| self.held.get(at(*scope)));
-            held.map(|held| format!("{} {told}", held.name)).collect()
-        };
-        [named(&self.unread, READ_IN_PART), named(&self.broken, STEP_BROKE)].concat()
+        let named = |scope: &u32, told: &str| Some(format!("{} {told}", self.held.get(at(*scope))?.name));
+        let unread = locked(&self.unread);
+        let in_part = unread.iter().filter_map(|(scope, why)| named(scope, why.said(self.reasons)));
+        let broken = locked(&self.broken);
+        in_part.chain(broken.iter().filter_map(|scope| named(scope, STEP_BROKE))).collect()
     }
 
     pub(crate) fn standing(&self) -> Vec<String> {

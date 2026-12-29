@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use sift_core::help::Alone;
 use sift_index::collection::Collection;
-use sift_search::answer::{Answer, LACKING, Learned, Missing, Request, Scope};
+use sift_search::answer::{Answer, LACKING, Learned, Missing, Reasons, Request, Scope};
 use sift_search::read::{Excerpt, View, read};
 use sift_search::refusal::Refusal;
 use sift_search::{search, search_beside};
@@ -15,7 +15,13 @@ use sift_testkit::memory::Memory;
 use crate::buried::{buried, fielded};
 use crate::unreadable::{Fate, IN_PART, refusing};
 
+const LATE_IN_PART: &str = "shut was searched in part, as reading some of its store took too long: search again";
+const DENIED_IN_PART: &str =
+    "shut was searched in part, as sift may not read some of its store: see who may read the folder of the store";
+const BARRED_IN_PART: &str = "shut was searched in part, as another program held a file of its store: search again";
+
 type Tested = Result<(), Box<dyn std::error::Error>>;
+type Cause = fn() -> Fate;
 
 pub(crate) fn within(kit: &Kit, request: &Request, scopes: &[Scope], learned: &Learned) -> Result<Answer, Refusal> {
     search(&kit.pool, scopes, request, learned)
@@ -71,7 +77,7 @@ fn a_filter_on_a_field_whose_first_look_is_late_is_not_refused() -> Tested {
         let filter = filter.map(str::to_owned);
         let request = Request { filter, fields: fields.to_vec(), ..Request::one("common", 4_000) };
         let answer = within(&kit, &request, &[late], &Learned::default())?;
-        assert_eq!((answer.hits.len(), answer.partial.as_deref()), (count, Some(IN_PART)));
+        assert_eq!((answer.hits.len(), answer.partial.as_deref()), (count, Some(LATE_IN_PART)));
     }
     Ok(())
 }
@@ -238,5 +244,25 @@ fn damage_met_while_a_question_is_refused_is_handed_on_and_the_question_is_asked
         forsaken += usize::from(lost);
     }
     assert!(forsaken > 0, "no byte of the file was met by the refusal");
+    Ok(())
+}
+
+#[test]
+fn a_part_left_unread_says_whether_the_read_was_late_denied_or_barred_and_names_no_cause_to_a_caller_on_a_network()
+-> Tested {
+    let kit = coloured()?;
+    let causes: [(Cause, &str); 3] = [
+        (|| Fate::LateOnce, LATE_IN_PART),
+        (|| Fate::DeniedOnce, DENIED_IN_PART),
+        (|| Fate::BarredOnce, BARRED_IN_PART),
+    ];
+    for (fate, said) in causes {
+        for (reasons, told) in [(Reasons::Told, said), (Reasons::Withheld, IN_PART)] {
+            let unread = Scope { name: "shut".to_owned(), collection: refusing(&kit, ".lex", fate())? };
+            let request = Request { reasons, fields: vec!["colour".to_owned()], ..Request::one("common", 4_000) };
+            let answer = within(&kit, &request, &[unread], &Learned::default())?;
+            assert_eq!(answer.partial.as_deref(), Some(told));
+        }
+    }
     Ok(())
 }

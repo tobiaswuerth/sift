@@ -248,6 +248,11 @@ fn reasons(judged: &ModelJudged<'_>) -> Vec<String> {
     said
 }
 
+pub(crate) fn cards_hindered(judged: &ModelJudged<'_>) -> Vec<String> {
+    let cards = judged.devices.iter().filter(|one| matches!(one.device.place, DevicePlace::Card(_)));
+    cards.filter_map(|one| hindered(one).or_else(|| lacked(one))).collect()
+}
+
 fn awaiting(judged: &ModelJudged<'_>) -> Vec<String> {
     let mut said = remarks(judged);
     said.extend(judged.cards_awaited.then(|| CARDS_AWAITED.to_owned()));

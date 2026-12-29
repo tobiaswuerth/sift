@@ -28,7 +28,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/snapshot.rs Part",
         kind: "vectors",
-        hash: "41e91d1bab7be97a1501059922c530f9",
+        hash: "62c1169ce761631b004cc77182f05d2e",
         reason: "one entry per vector file attached to a segment part in the manifest: input size",
     },
     Allowed {
@@ -232,7 +232,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/naming.rs VectorlessFound",
         kind: "passages",
-        hash: "030c16945b72a85c42d98316de0ae0ec",
+        hash: "e424940fd8f4e462fc25e13858ea7bb1",
         reason: "one place of 40 bytes for each passage that one sync published without a vector, which its report counts, at most the passages it encoded: input size",
     },
     Allowed {

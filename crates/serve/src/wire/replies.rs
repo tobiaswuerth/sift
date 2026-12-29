@@ -213,18 +213,23 @@ fn loaded(status: &ModelStatus) -> String {
     }
 }
 
-fn model(said: &str, note: Option<String>) -> ModelStatus {
+fn unanswered(status: &ModelStatus) -> Option<String> {
+    if let ModelStatus::Unanswered(reason) = status { Some(reason.clone()) } else { None }
+}
+
+fn model(said: &str, note: Option<String>, unanswered: Option<String>) -> ModelStatus {
+    if let Some(reason) = unanswered {
+        return ModelStatus::Unanswered(reason);
+    }
     match said {
         SAID_UNSET | "" => ModelStatus::Unset,
         SAID_UNLOADED => ModelStatus::Unloaded,
         SAID_LOADING => ModelStatus::Loading,
         said => {
             let ready = |device: &str| ModelStatus::Ready { device: device.to_owned(), note };
-            let unanswered = |reason: &str| ModelStatus::Unanswered(reason.to_owned());
             let waiting = |reason: &str| ModelStatus::Waiting(reason.to_owned());
             let known = said.strip_prefix(SAID_READY_ON).map(ready);
             known
-                .or_else(|| said.strip_prefix(SAID_UNANSWERED).map(unanswered))
                 .or_else(|| said.strip_prefix(SAID_WAITING).map(waiting))
                 .unwrap_or_else(|| ModelStatus::Failed(said.to_owned()))
         }
@@ -236,10 +241,13 @@ fn stated(status: &Status) -> StatusBody {
         home: status.home.clone(),
         model: loaded(&status.model),
         model_note: status.model.note().map(str::to_owned),
+        model_unanswered: unanswered(&status.model),
         ranker: loaded(&status.ranker),
         ranker_note: status.ranker.note().map(str::to_owned),
+        ranker_unanswered: unanswered(&status.ranker),
         reader: loaded(&status.reader),
         reader_note: status.reader.note().map(str::to_owned),
+        reader_unanswered: unanswered(&status.reader),
         agents: status.agents.iter().map(agent_body).collect(),
         door: status.door.clone(),
         certificate: status.certificate.as_ref().map(vouching),
@@ -254,9 +262,9 @@ fn stated(status: &Status) -> StatusBody {
 
 fn status(body: StatusBody) -> Status {
     Status {
-        model: model(&body.model, body.model_note),
-        ranker: model(&body.ranker, body.ranker_note),
-        reader: model(&body.reader, body.reader_note),
+        model: model(&body.model, body.model_note, body.model_unanswered),
+        ranker: model(&body.ranker, body.ranker_note, body.ranker_unanswered),
+        reader: model(&body.reader, body.reader_note, body.reader_unanswered),
         agents: body.agents.into_iter().map(agent).collect(),
         home: body.home,
         door: body.door,
@@ -279,8 +287,10 @@ fn bodied(reply: &Reply) -> Value {
         Reply::Loaded(Models { model, ranker }) => json!(LoadedBody {
             model: loaded(model),
             model_note: model.note().map(str::to_owned),
+            model_unanswered: unanswered(model),
             ranker: loaded(ranker),
             ranker_note: ranker.note().map(str::to_owned),
+            ranker_unanswered: unanswered(ranker),
         }),
         Reply::Status(status) => json!(stated(status)),
         Reply::Stopping { note } => json!(StoppingBody { stopping: true, note: note.clone() }),
@@ -352,8 +362,8 @@ pub(crate) fn settled(call: &Call, code: u16, body: &[u8]) -> Result<Reply, Faul
         Call::Load(_) => {
             let body = parsed::<LoadedBody>(body)?;
             Reply::Loaded(Models {
-                model: model(&body.model, body.model_note),
-                ranker: model(&body.ranker, body.ranker_note),
+                model: model(&body.model, body.model_note, body.model_unanswered),
+                ranker: model(&body.ranker, body.ranker_note, body.ranker_unanswered),
             })
         }
         Call::Status => Reply::Status(Box::new(status(parsed(body)?))),

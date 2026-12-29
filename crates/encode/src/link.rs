@@ -15,7 +15,9 @@ use sift_sched::pool::Spawn;
 use sift_tls::link::Link;
 
 use crate::fault::{LinkLost, WorkerFault};
-use crate::linked::{CallSlot, FIRST_SHAPE, GONE, LinkHeld, ModelHeard, StatesHeard, call_fault, loads_long, no_sign};
+use crate::linked::{
+    CallFault, CallSlot, FIRST_SHAPE, GONE, LinkHeld, ModelHeard, StatesHeard, loads_long, no_sign, unbroken, with_link,
+};
 use crate::role::{Bell, CallShape, LOADS_LONG, Urgency, WorkOwed};
 use crate::sharing::{LinkOffer, Uptake};
 
@@ -152,10 +154,9 @@ pub(crate) fn serves(link: &AgentLink, model: u32) -> bool {
     link.offer(model, None).stands && link.unable(model).is_none()
 }
 
-pub(crate) fn lost_afar(link: &AgentLink, fault: &WorkerFault) -> Option<LinkLost> {
+pub(crate) fn lost_afar(link: &AgentLink, lost: &CallFault) -> Option<LinkLost> {
     let LinkMade { agent, place, number } = &link.made;
-    let broken = matches!(fault, WorkerFault::Ended(_)) && link.broken().as_ref() == Some(fault);
-    let afar = broken && *place == AgentPlace::Elsewhere;
+    let afar = lost.with_link && *place == AgentPlace::Elsewhere;
     afar.then(|| LinkLost { agent: agent.clone(), link: *number })
 }
 
@@ -225,16 +226,16 @@ impl AgentLink {
         locked(&self.shared.held).models.get(&model).map_or(FIRST_SHAPE, |heard| heard.shape)
     }
 
-    pub(crate) fn ask(self: &Arc<Self>, asked: CallAsked) -> Result<Receipt, WorkerFault> {
+    pub(crate) fn ask(self: &Arc<Self>, asked: CallAsked) -> Result<Receipt, CallFault> {
         let CallAsked { model, urgency, units, work } = asked;
         let now = self.shared.clock.now();
         let id = {
             let mut held = locked(&self.shared.held);
             if let Some(fault) = &held.broken {
-                return Err(call_fault(fault));
+                return Err(with_link(fault));
             }
             if held.asked.len() >= MOST_PENDING {
-                return Err(WorkerFault::Crowded);
+                return Err(unbroken(WorkerFault::Crowded));
             }
             if !held.owing() {
                 held.heard = now;
@@ -247,10 +248,8 @@ impl AgentLink {
             id
         };
         let receipt = Receipt { link: Arc::clone(self), id };
-        self.shared.tell(&EngineAsk::Call(ModelCall {
-            head: CallHead { id, model, search: urgency == Urgency::Search },
-            work,
-        }))?;
+        let call = ModelCall { head: CallHead { id, model, search: urgency == Urgency::Search }, work };
+        self.shared.tell(&EngineAsk::Call(call)).map_err(|broken| with_link(&broken))?;
         Ok(receipt)
     }
 
@@ -332,7 +331,7 @@ impl Receipt {
         if long { Err(WorkerFault::NotNow(LOADS_LONG.to_owned())) } else { Ok(()) }
     }
 
-    pub(crate) fn answer(self) -> Result<AnswerWork, WorkerFault> {
+    pub(crate) fn answer(self) -> Result<AnswerWork, CallFault> {
         let shared = &self.link.shared;
         loop {
             let mut held = awaited(&shared.changed, locked(&shared.held), SIGN_EVERY, |held| held.waits(self.id));

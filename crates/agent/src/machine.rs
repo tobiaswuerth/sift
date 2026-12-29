@@ -49,6 +49,7 @@ pub enum AgentEffect {
 #[derive(Default)]
 pub(crate) struct EngineSeat {
     pub(crate) uses: BTreeMap<u32, ModelId>,
+    pub(crate) sought: BTreeSet<ModelId>,
     pub(crate) owed: BTreeMap<ModelId, Backlog>,
     pub(crate) busy: bool,
 }

@@ -1,11 +1,10 @@
 use std::sync::Arc;
 
-use sift_core::time::spanned;
-use sift_plan::hung::WORKER_SILENT;
 use sift_proto::asks::PackageAt;
 
-use crate::agents::{AgentAway, Agents, LinkTried, known_links, may_come};
-use crate::fault::{Absence, WorkerFault};
+use crate::agents::{Agents, LinkTried, known_links, may_come};
+use crate::away::AgentAway;
+use crate::fault::WorkerFault;
 use crate::link::{AgentLink, UnableHeard};
 
 const NO_AGENT: &str = "no agent runs the models: name one in the settings, or let sift start its own";
@@ -34,52 +33,35 @@ impl MarksRead<'_> {
     }
 }
 
-#[must_use]
-pub fn absence_told(agent: &str, fault: &WorkerFault, absence: Absence) -> Option<String> {
-    let pause = spanned(WORKER_SILENT);
-    match absence {
-        Absence::Settled | Absence::Unsettled => None,
-        Absence::Silent => {
-            Some(format!("the agent at {agent} does not answer and is tried again {pause} after each try: {fault}"))
-        }
-        Absence::PutOff => Some(format!(
-            "the agent at {agent} cannot take this engine just now and is tried again {pause} after each try: {fault}"
-        )),
-        Absence::Hindered => Some(format!(
-            "this machine could not reach out to the agent at {agent} and tries again {pause} after each try: {fault}"
-        )),
-    }
+pub(crate) fn named(agents: usize, agent: &str, reason: &str) -> String {
+    if agents < 2 { reason.to_owned() } else { format!("{agent}: {reason}") }
 }
 
-pub(crate) fn named(links: &[LinkTried], agent: &str, reason: &str) -> String {
-    if links.len() < 2 { reason.to_owned() } else { format!("{agent}: {reason}") }
-}
-
-fn gone(away: &[&AgentAway]) -> WorkerFault {
+fn gone(away: &[&AgentAway]) -> String {
     let said: Vec<String> = match away {
         [] => vec![NO_AGENT.to_owned()],
         [one] => vec![one.fault.to_string()],
         several => several.iter().map(|one| format!("{}: {}", one.agent, one.fault)).collect(),
     };
-    WorkerFault::Unreachable(said.join(REASON_BREAK))
+    said.join(REASON_BREAK)
 }
 
 pub(crate) fn outlook(agents: &Agents, links: &[LinkTried], model: u32, asking: MarksRead<'_>) -> Prospect {
     let any = links.iter().any(Result::is_ok);
     let hopeful = |link: &LinkTried| match link {
         Ok(link) => !asking.closes(link, link.unable(model).as_ref()),
-        Err(away) => away.absence == Absence::Unsettled,
+        Err(away) => away.unknown(),
     };
     if (any && may_come(agents)) || links.iter().any(hopeful) {
         return Prospect::Open;
     }
-    let unfit = |link: &Arc<AgentLink>| Some(named(links, &link.made.agent, &link.unable(model)?.reason));
+    let unfit = |link: &Arc<AgentLink>| Some(named(links.len(), &link.made.agent, &link.unable(model)?.reason));
     let unable: Vec<String> = links.iter().flatten().filter_map(unfit).collect();
     let away: Vec<&AgentAway> = links.iter().filter_map(|link| link.as_ref().err()).collect();
-    let told = |one: &&AgentAway| absence_told(&one.agent, &one.fault, one.absence);
+    let told = |one: &&AgentAway| one.said();
     let mending: Vec<String> = away.iter().filter_map(told).collect();
     if mending.is_empty() && unable.is_empty() {
-        return if any { Prospect::Open } else { Prospect::Never(gone(&away)) };
+        return if any { Prospect::Open } else { Prospect::Never(WorkerFault::Unreachable(gone(&away))) };
     }
     let settled = away.iter().filter(|one| told(one).is_none()).map(|one| format!("{}: {}", one.agent, one.fault));
     let waits = !mending.is_empty();
@@ -94,7 +76,7 @@ pub(crate) fn untaken(links: &[LinkTried], outlook: Prospect) -> WorkerFault {
         Prospect::Open if links.iter().any(Result::is_ok) => WorkerFault::Crowded,
         Prospect::Open => {
             let away: Vec<&AgentAway> = links.iter().filter_map(|link| link.as_ref().err()).collect();
-            WorkerFault::NotNow(gone(&away).to_string())
+            WorkerFault::NotNow(gone(&away))
         }
     }
 }

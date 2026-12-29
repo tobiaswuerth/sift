@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use sift_core::held::locked;
-use sift_sync::lent::{Lent, ReadingRecall, Recall};
+use sift_sync::lent::{CalledBack, Lent, ReadingRecall, Recall};
 use sift_sync::report::RecallCause;
 
 use crate::clock::Occurrence;
@@ -51,7 +51,7 @@ impl LineRecall {
 #[must_use]
 pub fn recall_of(line: &Arc<LineRecall>) -> Arc<Recall> {
     let line = Arc::clone(line);
-    Arc::new(move || line.told())
+    Arc::new(move || line.told().map(|said| CalledBack { cause: RecallCause::Yielded, said }))
 }
 
 #[must_use]

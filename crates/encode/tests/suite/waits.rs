@@ -100,7 +100,8 @@ fn a_state_that_does_not_come_within_ten_seconds_of_silence_ends_the_link() -> T
     let mut agent = linked(&watched)?;
     let clock = Arc::clone(&watched.clock);
     watched.clock.arm(3, move || clock.still.advance(SILENCE));
-    let told: Vec<_> = watched.kept.agents.states().into_iter().map(|state| state.state).collect();
+    let told: Vec<_> =
+        watched.kept.agents.states().into_iter().map(|state| state.state.map_err(|away| away.fault)).collect();
     assert_eq!(told, [Err::<MachineState, _>(WorkerFault::Ended(SILENT.to_owned()))]);
     assert_eq!(agent.asked()?, EngineAsk::Status);
     Ok(())
@@ -134,7 +135,8 @@ fn a_join_still_under_way_when_the_wait_ends_is_told_and_the_call_after_it_finds
     std::thread::scope(|scope| -> Tested {
         let first = scope.spawn(|| model.write(crop));
         joining.recv_timeout(HANG)?;
-        let told: Vec<_> = rig.agents.states().into_iter().map(|state| (state.name, state.state)).collect();
+        let told: Vec<_> =
+            rig.agents.states().into_iter().map(|state| (state.name, state.state.map_err(|away| away.fault))).collect();
         let away = WorkerFault::Unreachable(BEING_JOINED.to_owned());
         assert_eq!(told, [("desk".to_owned(), Err(away))]);
         gate.release();
@@ -178,7 +180,8 @@ fn off() -> WorkerFault {
 
 fn assert_both_callers_told(shared: &SharedJoin, expected: &Result<MachineState, WorkerFault>) -> Tested {
     let SharedJoin { desk, rig, joining } = shared;
-    let states = || rig.agents.states().into_iter().map(|state| state.state).collect::<Vec<_>>();
+    let state_of = |state: sift_encode::AgentState| state.state.map_err(|away| away.fault);
+    let states = || rig.agents.states().into_iter().map(state_of).collect::<Vec<_>>();
     std::thread::scope(|scope| -> Tested {
         let first = scope.spawn(states);
         joining.recv_timeout(HANG)?;
@@ -236,7 +239,7 @@ fn a_join_that_gets_no_thread_is_a_failed_join_with_its_reason() -> Tested {
         agent.say(&AgentTold::State(shown.clone()))?;
         Ok(asking.join().map_err(|_broke| "the asker broke")?)
     })?;
-    let states: Vec<_> = told.into_iter().map(|state| state.state).collect();
+    let states: Vec<_> = told.into_iter().map(|state| state.state.map_err(|away| away.fault)).collect();
     assert_eq!(states, [Ok(shown), Err(WorkerFault::Ended(UNSTARTED.to_owned()))]);
     assert_eq!(second.joins(), 0);
     Ok(())

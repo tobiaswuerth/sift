@@ -202,8 +202,9 @@ pub struct SystemMemory {
 
 #[cfg(not(windows))]
 #[must_use]
-pub const fn memory() -> Option<SystemMemory> {
-    None
+pub fn memory() -> Option<SystemMemory> {
+    let told = crate::procs::memory_told()?;
+    Some(SystemMemory { total: told.total, free: told.free })
 }
 
 #[cfg(windows)]

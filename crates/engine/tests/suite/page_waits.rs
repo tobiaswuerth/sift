@@ -77,7 +77,8 @@ fn a_stop_while_pages_wait_for_the_agent_elsewhere_ends_the_wait_at_once_and_kee
     );
     assert_eq!(afar.engine.call(&Call::Stop)?, Reply::Stopping { note: Some(PAGES_CUT.to_owned()) });
     let cut_off = waiting.join().map_err(|_broke| "the caller broke off")??;
-    assert_eq!((cut_off.stopped(), cut_off.restarts), (true, 2), "each lost link that held the page is counted");
+    let stopped = cut_off.fault.as_deref() == Some(crate::rig::STOPPED_SYNC);
+    assert_eq!((stopped, cut_off.restarts), (true, 2), "each lost link that held the page is counted");
     assert_eq!(afar.engine.close(), Ok(LeftUndone::Pages));
     let Afar { engine, relay, scans, served } = afar;
     drop(engine);

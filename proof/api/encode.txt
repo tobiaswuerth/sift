@@ -1,9 +1,10 @@
 crate use agents :: { AgentSite , AgentState , Agents , AgentsMade , JOIN_WAIT , Joiner , MOST_AGENTS , Reached , Starting , look_again , name_models , rejoin , states_known , }
+crate use away :: { Absence , AgentAway }
 crate use checked :: { Encoding , encoding , parted , scores , undivided , unwhole , vectors }
-crate use fault :: { Absence , CROWDED , LinkLost , WorkerFault }
+crate use fault :: { CROWDED , LinkLost , WorkerFault }
 crate use link :: { AgentPlace , MOST_PENDING , MOST_USED , ModelUsed , Wires }
 crate use linked :: FIRST_SHAPE
-crate use reasons :: { absence_told , awaited_for }
+crate use reasons :: awaited_for
 crate use role :: { Bell , CallShape , Decoder , Encoder , LOADS_LONG , ModelSeam , ModelStanding , ModelTold , Outliner , Ranker , Submitted , TextRole , Urgency , WorkOwed , }
 crate::agents mod
 crate::agents::AgentSite struct
@@ -11,9 +12,8 @@ crate::agents::AgentSite.join field Joiner
 crate::agents::AgentSite.name field String
 crate::agents::AgentSite.place field AgentPlace
 crate::agents::AgentState struct
-crate::agents::AgentState.absence field Option < Absence >
 crate::agents::AgentState.name field String
-crate::agents::AgentState.state field Result < MachineState , WorkerFault >
+crate::agents::AgentState.state field Result < MachineState , AgentAway >
 crate::agents::Agents struct
 crate::agents::Agents::begin fn begin (& self)
 crate::agents::Agents::model fn model (& self , package : & PackageAt) -> Option < u32 >
@@ -39,6 +39,15 @@ crate::agents::look_again fn look_again (agents : & Agents)
 crate::agents::name_models fn name_models (agents : & Agents)
 crate::agents::rejoin fn rejoin (agents : & Agents)
 crate::agents::states_known fn states_known (agents : & Agents) -> Vec < AgentState >
+crate::away mod
+crate::away::Absence # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::away::Absence enum {Lasting, Unknown, Silent, PutOff, Hindered}
+crate::away::AgentAway # [derive (Clone , Debug , PartialEq , Eq)]
+crate::away::AgentAway struct
+crate::away::AgentAway.absence field Absence
+crate::away::AgentAway.agent field String
+crate::away::AgentAway.fault field WorkerFault
+crate::away::AgentAway::said fn said (& self) -> Option < String >
 crate::checked mod
 crate::checked::Encoding struct
 crate::checked::Encoding::arrived fn arrived (& self , patience : Duration) -> bool
@@ -58,8 +67,6 @@ crate::dial::dialled fn dialled (dialer : & Dialer , at : & AgentAt , clock : & 
 crate::fault impl fmt :: Display for WorkerFault
 crate::fault impl std :: error :: Error for WorkerFault
 crate::fault mod
-crate::fault::Absence # [derive (Clone , Copy , Debug , PartialEq , Eq)]
-crate::fault::Absence enum {Settled, Unsettled, Silent, PutOff, Hindered}
 crate::fault::CROWDED const & str
 crate::fault::LinkLost # [derive (Clone , Debug , PartialEq , Eq)]
 crate::fault::LinkLost struct
@@ -121,7 +128,6 @@ crate::paging::RegionWritten struct
 crate::paging::RegionWritten.described field bool
 crate::paging::RegionWritten.text field PageText
 crate::reasons mod
-crate::reasons::absence_told fn absence_told (agent : & str , fault : & WorkerFault , absence : Absence) -> Option < String >
 crate::reasons::awaited_for fn awaited_for (agents : & Agents , package : & PackageAt) -> Option < String >
 crate::role mod
 crate::role::Bell type = Arc < dyn Fn () + Send + Sync >

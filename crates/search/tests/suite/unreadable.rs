@@ -30,6 +30,8 @@ pub(crate) enum Fate {
     Shut,
     ShutOnce,
     LateOnce,
+    DeniedOnce,
+    BarredOnce,
     Changed(Occurrence),
 }
 
@@ -51,6 +53,8 @@ impl Refusing {
         match fate {
             Fate::ShutOnce => Some(shut()),
             Fate::LateOnce => Some(Failure::Late(path.to_owned())),
+            Fate::DeniedOnce => Some(Failure::Denied(path.to_owned())),
+            Fate::BarredOnce => Some(Failure::Barred { path: path.to_owned(), tries: 3 }),
             Fate::Shut => {
                 *locked(&self.armed) = Some(Armed { ending, fate: Fate::Shut });
                 Some(shut())

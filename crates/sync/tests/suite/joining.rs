@@ -10,8 +10,9 @@ use sift_index::scan::covered;
 use sift_index::vectors::{Extent, bits, code};
 use sift_store::failure::Failure;
 use sift_store::manifest::vector_name;
-use sift_sync::lent::Lent;
+use sift_sync::lent::{CalledBack, Lent};
 use sift_sync::merge::{due_join, merges};
+use sift_sync::report::RecallCause;
 use sift_sync::source::{Extract, Listing, Source};
 use sift_sync::{Heard, Plan, watched};
 use sift_testkit::clock::until;
@@ -270,7 +271,7 @@ fn lent(recalling: &Arc<Recalling>) -> Lent<dyn Encoder> {
         let begun = asked.published.begun.load(Ordering::SeqCst) > 0;
         let recalled = begun && encoded_rows(&asked.collection) >= RECALLED_FROM;
         asked.recalled.fetch_or(recalled, Ordering::SeqCst);
-        recalled.then(|| RECALLED.to_owned())
+        recalled.then(|| CalledBack { cause: RecallCause::Yielded, said: RECALLED.to_owned() })
     };
     Lent { model: Arc::clone(&recalling.encoder), recall: Arc::new(recall) }
 }

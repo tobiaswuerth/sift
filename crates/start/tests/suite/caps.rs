@@ -182,3 +182,10 @@ fn a_program_that_passes_the_look_and_cannot_run_ends_at_once_with_a_failure() -
     assert_eq!((output.status.success(), output.stdout), (false, Vec::new()));
     Ok(())
 }
+
+#[test]
+fn the_memory_of_the_machine_is_read_as_a_total_and_no_more_free_than_that() -> Tested {
+    let memory = sift_start::memory().ok_or("the memory of this machine")?;
+    assert!(memory.free > 0 && memory.free <= memory.total, "{memory:?}");
+    Ok(())
+}

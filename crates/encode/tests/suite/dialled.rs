@@ -43,9 +43,7 @@ fn refused_at(at: &AgentAt, kind: ErrorKind) -> Result<WorkerFault, Box<dyn std:
 #[test]
 fn only_an_address_where_nobody_answers_is_an_agent_that_was_not_reached() -> Tested {
     let address = "127.0.0.1:7420";
-    let said = |kind: ErrorKind| {
-        format!("the agent {address} that runs the models could not be reached: {}", io::Error::from(kind))
-    };
+    let said = |kind: ErrorKind| io::Error::from(kind).to_string();
     for kind in
         [ErrorKind::ConnectionRefused, ErrorKind::TimedOut, ErrorKind::HostUnreachable, ErrorKind::NetworkUnreachable]
     {
@@ -65,11 +63,13 @@ fn an_agent_of_another_machine_that_is_not_reached_is_told_by_the_cause_alone() 
 }
 
 #[test]
-fn an_address_without_a_port_names_the_address() -> Tested {
+fn an_address_without_a_port_is_a_fault_with_its_bare_cause() -> Tested {
     for address in ["127.0.0.1", "no port here"] {
         let fault = refused_by(address, ErrorKind::ConnectionRefused)?;
-        let begins = format!("the agent {address} that runs the models could not be reached: ");
-        assert!(matches!(&fault, WorkerFault::Ended(said) if said.starts_with(&begins)), "{fault:?}");
+        assert!(
+            matches!(&fault, WorkerFault::Ended(said) if !said.is_empty() && !said.contains("the agent")),
+            "{fault:?}"
+        );
     }
     Ok(())
 }

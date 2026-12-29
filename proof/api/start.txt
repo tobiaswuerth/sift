@@ -47,7 +47,6 @@ crate::launch::attempts fn attempts (create : impl Fn (u32) -> io :: Result < ()
 crate::launch::await_end fn await_end (clock : & dyn Clock , lives : & mut dyn FnMut () -> bool)
 crate::launch::end fn end (child : Option < & Child > , code : u8) -> io :: Result < () >
 crate::launch::leave fn leave (code : u8) -> io :: Result < () >
-crate::launch::memory const fn memory () -> Option < SystemMemory >
 crate::launch::memory fn memory () -> Option < SystemMemory >
 crate::launch::spawn fn spawn (program : & Path , arguments : & [OsString] , cap : Option < u64 >) -> Result < Child , StartFault >
 crate::launch::spawn_beside fn spawn_beside (program : & Path , arguments : & [OsString] , sought : LibraryPath < '_ >) -> Result < Child , StartFault >

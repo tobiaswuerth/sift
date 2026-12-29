@@ -2,7 +2,13 @@ use std::sync::Arc;
 
 use crate::report::RecallCause;
 
-pub type Recall = dyn Fn() -> Option<String> + Send + Sync;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CalledBack {
+    pub cause: RecallCause,
+    pub said: String,
+}
+
+pub type Recall = dyn Fn() -> Option<CalledBack> + Send + Sync;
 pub type ReadingRecall = dyn Fn() -> Option<RecallCause> + Send + Sync;
 
 #[must_use]
@@ -28,7 +34,7 @@ impl<M: ?Sized> Lent<M> {
     }
 
     #[must_use]
-    pub fn recalled(&self) -> Option<String> {
+    pub fn recalled(&self) -> Option<CalledBack> {
         (self.recall)()
     }
 }
