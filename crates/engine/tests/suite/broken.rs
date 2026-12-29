@@ -2,6 +2,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::time::Duration;
 
+use sift_core::held::Asker;
 use sift_engine::access::Granted;
 use sift_engine::call::{Call, Searched, Wait};
 use sift_engine::engine::call_with;
@@ -225,7 +226,7 @@ fn a_status_lists_a_hundred_unusable_store_files_and_counts_the_rest() -> Tested
     assert_eq!(fault.matches("seg/").count(), 100, "{fault}");
     assert!(fault.ends_with("and 30 more"), "{fault}");
     let named = Granted::Scoped { collections: ["notes".to_owned()].into(), sync: false };
-    let Reply::Collections(told) = call_with(&engine, &Call::Collections, &named)? else {
+    let Reply::Collections(told) = call_with(&engine, &Call::Collections, &named, &Asker::default())? else {
         return Err("a listing".into());
     };
     assert_eq!(told.first().and_then(|one| one.fault.as_deref()), Some(LACKING), "a token learns no file");

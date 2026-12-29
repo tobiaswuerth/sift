@@ -10,6 +10,7 @@ use hyper::body::{Body, Bytes, Incoming};
 use hyper::header::HOST;
 use hyper::{Method, Request, Response};
 use hyper_util::rt::TokioIo;
+use sift_core::held::Asker;
 use sift_core::time::{Clock, Deadline};
 use sift_plan::hung::WORKER_SILENT;
 use sift_tls::mistrust::Mistrust;
@@ -57,6 +58,7 @@ pub struct Pulse<'a> {
 pub struct Awaiting<'a> {
     pub patience: Patience,
     pub pulse: Option<Pulse<'a>>,
+    pub asker: Option<&'a Asker>,
 }
 
 pub type Vouching<'a> = dyn Fn(IpAddr) -> Result<Option<Trusted>, Mistrust> + 'a;
@@ -96,7 +98,7 @@ pub fn responded(
     patience: Patience,
     vouching: &Vouching<'_>,
 ) -> Result<Responded, Unanswered> {
-    awaited(dialer, asked, &Awaiting { patience, pulse: None }, vouching)
+    awaited(dialer, asked, &Awaiting { patience, pulse: None, asker: None }, vouching)
 }
 
 pub fn awaited(
@@ -138,6 +140,8 @@ pub fn awaited(
         };
         if let Ok(answered) = waited {
             break answered?;
+        } else if awaiting.asker.is_some_and(Asker::left) {
+            return Err(Unanswered::Withdrawn);
         } else if (pulse.alive)() {
             heard = dialer.clock.now();
         } else if dialer.clock.now().since(heard) >= pulse.silent {

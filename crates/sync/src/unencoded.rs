@@ -10,9 +10,9 @@ use sift_sched::chain::Emit;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
+use crate::asked_again::Asks;
 use crate::deposit::take_over;
 use crate::pass::{Pass, Stopped, donors};
-use crate::plan::LeftOutPassages;
 use crate::work::{Chunk, Work};
 
 pub(crate) fn read(run: &Pass, mut work: Chunk, emit: &mut Emit<Work>) {
@@ -32,11 +32,15 @@ struct Unencoded {
 fn unencoded(run: &Pass, work: &Chunk) -> Result<Unencoded, Failure> {
     let (io, donors) = (run.collection.bulk(), donors(run));
     let (mut rows, mut places) = (Vec::new(), Vec::new());
-    let again = run.left_out == LeftOutPassages::AskedAgain;
+    let mut answers = locked(&run.asked).answers(work.segment.id);
     let end = work.first.saturating_add(work.count);
     for (row, keyed) in (work.first..).zip(work.segment.rows.keyed(io, work.first..end)?) {
-        let held = kept(&Donated { donors: &donors, io }, &keyed.key)?;
-        if let Some(codes) = held.filter(|codes| !(again && blank(codes))) {
+        let held = match (work.asks, answers.remove(&row)) {
+            (Asks::Again, _) => None,
+            (Asks::First, Some(answer)) => Some(answer),
+            (Asks::First, None) => kept(&Donated { donors: &donors, io }, &keyed.key)?,
+        };
+        if let Some(codes) = held {
             if blank(&codes) {
                 take_over(run, &work.segment, row)?;
             }
@@ -82,7 +86,8 @@ pub(crate) fn cut(run: &Pass, work: &Chunk, emit: &mut Emit<Work>) {
         let weight = wide(ids.len());
         run.tally.queue(weight, run.collection.clock().now());
         let (segment, encoder) = (Arc::clone(&work.segment), Arc::clone(&work.encoder));
-        let chunk = Chunk { segment, first, count: 1, rows: Vec::new(), texts: Vec::new(), ids, encoder };
+        let chunk =
+            Chunk { segment, first, count: 1, rows: Vec::new(), texts: Vec::new(), ids, encoder, asks: work.asks };
         emit.on(Work::Chunk(chunk), weight);
     }
 }

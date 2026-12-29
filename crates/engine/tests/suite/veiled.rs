@@ -1,6 +1,7 @@
 use std::fs;
 use std::sync::Arc;
 
+use sift_core::held::Asker;
 use sift_engine::access::{Granted, Rights};
 use sift_engine::call::{Call, Wait};
 use sift_engine::config::{ModelChoice, Origin, Remote, Secret};
@@ -27,7 +28,7 @@ struct Barred {
 }
 
 impl Far for Barred {
-    fn call(&self, _remote: &Remote, _call: &Call, _wait: CallWait) -> Result<Reply, Fault> {
+    fn call(&self, _remote: &Remote, _call: &Call, _wait: CallWait, _: &Asker) -> Result<Reply, Fault> {
         Err(Fault::Refused(self.said.clone()))
     }
 }
@@ -125,7 +126,7 @@ fn no_answer_to_a_token_names_a_place_of_the_serving_machine_however_its_home_is
         let rig = Rig::new()?;
         let Told { reach, engine } = served(&rig, before, after)?;
         for call in calls() {
-            let told = format!("{:?}", call_with(&engine, &call, &reach));
+            let told = format!("{:?}", call_with(&engine, &call, &reach, &Asker::default()));
             if named(&rig, &told) {
                 leaks.push(format!("{way}, {}: {told}", call.name()));
             }
@@ -140,17 +141,19 @@ fn no_answer_to_a_token_names_a_place_of_the_serving_machine_however_its_home_is
 fn a_token_is_told_what_was_wrong_with_its_call_and_of_the_rest_only_that_it_did_not_work() -> Tested {
     let rig = Rig::new()?;
     let Told { reach, engine } = served(&rig, of_another_format, |_| Ok(()))?;
-    let Reply::Documents(read) = call_with(&engine, &reading(&["notes/vpn.md", "far/a.md"], 1_000), &reach)? else {
+    let Reply::Documents(read) =
+        call_with(&engine, &reading(&["notes/vpn.md", "far/a.md"], 1_000), &reach, &Asker::default())?
+    else {
         return Err("no read".into());
     };
     assert_eq!(read.failed.iter().map(|missed| missed.reason.as_str()).collect::<Vec<_>>(), [UNTOLD, UNTOLD]);
-    let asked = |call: &Call| call_with(&engine, call, &reach).err().map(|fault| fault.to_string());
+    let asked = |call: &Call| call_with(&engine, call, &reach, &Asker::default()).err().map(|fault| fault.to_string());
     assert_eq!(asked(&reading(&[], 100)).as_deref(), Some("give between 1 and 20 pointers, not 0"));
     let unknown = asked(&searching(&["amber"], &["mail"], 4_000));
     assert_eq!(unknown.as_deref(), Some("there is no collection `mail`: the collections are far, notes"));
-    let own = call_with(&engine, &reading(&["notes/vpn.md"], 1_000), &Granted::Everything)?;
+    let own = call_with(&engine, &reading(&["notes/vpn.md"], 1_000), &Granted::Everything, &Asker::default())?;
     assert!(!named(&rig, &format!("{own:?}")), "an answer names no store: {own:?}");
-    let listed = call_with(&engine, &Call::Collections, &Granted::Everything)?;
+    let listed = call_with(&engine, &Call::Collections, &Granted::Everything, &Asker::default())?;
     assert!(named(&rig, &format!("{listed:?}")), "the listing does: {listed:?}");
     Ok(())
 }
@@ -166,7 +169,9 @@ fn why_a_file_could_not_be_read_at_its_sync_is_told_here_and_not_to_a_token() ->
     let asked = reading(&["notes/quay.pdf"], 1_000);
     let mut told = Vec::new();
     for caller in [&reach, &Granted::Everything] {
-        let Reply::Documents(read) = call_with(&engine, &asked, caller)? else { return Err("no read".into()) };
+        let Reply::Documents(read) = call_with(&engine, &asked, caller, &Asker::default())? else {
+            return Err("no read".into());
+        };
         told.extend(read.failed.into_iter().map(|missed| missed.reason));
     }
     let [veiled, own] = told.as_slice() else { return Err(format!("two reasons: {told:?}").into()) };
@@ -194,7 +199,7 @@ fn why_a_model_refused_a_question_is_told_here_and_not_to_a_token() -> Tested {
     modelled(&engine, |model| matches!(model, ModelStatus::Ready { .. }));
     let reach = granted(&rig, "wide", &["notes"], Rights { sync: false })?;
     let refused = "meaning was left out, as the model refused the question";
-    let told = |caller: &Granted| match call_with(&engine, &asked, caller) {
+    let told = |caller: &Granted| match call_with(&engine, &asked, caller, &Asker::default()) {
         Ok(Reply::Answer(answer)) => answer.partial,
         other => Some(format!("{other:?}")),
     };

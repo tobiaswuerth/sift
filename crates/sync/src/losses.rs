@@ -38,6 +38,10 @@ impl WorkRuns {
         Self { lost: 0, ..self }
     }
 
+    pub(crate) const fn last_run() -> Self {
+        Self { ended: ONE_LEFT, lost: 0 }
+    }
+
     pub(crate) const fn with_one_left(self) -> Self {
         let ended = if self.ended < ONE_LEFT { self.ended } else { ONE_LEFT };
         Self { ended, lost: if self.lost < ONE_LEFT { self.lost } else { ONE_LEFT } }

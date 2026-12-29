@@ -9,6 +9,7 @@ use sift_sched::chain::Chain;
 use sift_sched::pool::{Lost, Pool, alongside, threads};
 use sift_store::failure::Failure;
 
+use crate::asked_again::Asks;
 use crate::attach::forget_withheld;
 use crate::draining::{Carried, Draining, feed_more, unlisted};
 use crate::encode::encode;
@@ -86,7 +87,7 @@ fn carried_out(errand: &Errand<'_>, run: &Arc<Run>) -> Result<Report, Failure> {
     let chain = Arc::clone(&enlisted.chain);
     if let Some(pass) = &run.encoding {
         pass.arm();
-        feed_more(run, &chain);
+        feed_more(run, &chain, Asks::First);
     }
     ask_work(run);
     chain.feed(0, Work::Word(Word::Folder(String::new())), 1);

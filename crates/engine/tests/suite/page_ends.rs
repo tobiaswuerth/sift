@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
+use sift_core::held::Asker;
 use sift_core::time::Clock;
 use sift_engine::access::Granted;
 use sift_engine::call::{Call, Wait};
@@ -104,7 +105,7 @@ fn a_token_is_told_that_the_reading_ended_and_not_why() -> Tested {
     let chosen = scans.options()?;
     let engine = scans.engine_with(chosen)?;
     let reach = Granted::Scoped { collections: ["scans".to_owned()].into(), sync: true };
-    let Reply::Synced(told) = call_with(&engine, &syncing(&["scans"], Wait::Pages), &reach)? else {
+    let Reply::Synced(told) = call_with(&engine, &syncing(&["scans"], Wait::Pages), &reach, &Asker::default())? else {
         return Err("a sync is answered with its report".into());
     };
     let told = told.into_iter().next().ok_or("one collection")?;
@@ -120,7 +121,8 @@ fn stopped_beside(reach: Granted) -> Result<Synced, Box<dyn Error>> {
     scans.reader()?;
     let engine = Arc::new(scans.engine()?);
     let asking = Arc::clone(&engine);
-    let caller = std::thread::spawn(move || call_with(&asking, &syncing(&["scans"], Wait::Pages), &reach));
+    let caller =
+        std::thread::spawn(move || call_with(&asking, &syncing(&["scans"], Wait::Pages), &reach, &Asker::default()));
     assert_eq!(scans.fake.asked(1), ["a.bmp page 1"]);
     reading_alone(&engine);
     engine.call(&Call::Stop)?;

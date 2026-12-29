@@ -12,6 +12,7 @@ pub enum Unanswered {
     Hushed,
     Late,
     Silent,
+    Withdrawn,
     Gone(String),
     Foreign(String),
     Overlong(String),

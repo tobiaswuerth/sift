@@ -174,7 +174,7 @@ fn a_passage_that_cannot_be_read_for_ranking_leaves_the_order_and_names_no_file(
     let mut scopes = open.scopes();
     scopes.push(Scope { name: "shut".to_owned(), collection: shut });
     let ranker: Arc<dyn Ranker> = Arc::new(FakeRanker::new("rank"));
-    let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
+    let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker), ..Learned::default() };
     let answer = search(&open.pool, &scopes, &Request::one("zebra", 4_000), &learned)?;
     assert!(answer.hits.iter().any(|hit| hit.at == "kit/a.md:1-1"));
     let told = format!("ranking was left out: a passage could not be read; {IN_PART}");

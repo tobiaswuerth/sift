@@ -6,7 +6,6 @@ afeb3be56fb628bd763cf39e8115f2bc 2aa776aa3ed04ba4d7b8f39f795ddef7 src/cache.rs C
 f788e6f65b8c150e075527fefa50142c f788e6f65b8c150e075527fefa50142c src/catalog.rs Catalog::due
 0f83d01a4ae6860e2c963b2e46e1fb4a ab12c278d907cd13337ce8e09d04b765 src/catalog.rs Catalog::get
 1271b23fb68f6593507cf7405ff4e45c 1271b23fb68f6593507cf7405ff4e45c src/catalog.rs Catalog::holders
-fca96df5fcc8f6d53e39adb2f998c3db fca96df5fcc8f6d53e39adb2f998c3db src/catalog.rs Catalog::holds
 30138aba54ddee22f9e0d27551a8e008 30138aba54ddee22f9e0d27551a8e008 src/catalog.rs Catalog::layers
 6612aefe58a2e5aad28e410ba9474be0 - src/catalog.rs Catalog::locate
 7e68a64cb8c03d83f98b0048d03e2710 7e68a64cb8c03d83f98b0048d03e2710 src/catalog.rs Catalog::open
@@ -84,7 +83,6 @@ a8d1b5814a47a1ee9d5e638836a76e2a bb0850d6fc733c1c470bfdba4c52f89f src/manifest.r
 8a3b72ad17e51213d1791a8308fa764e 8a3b72ad17e51213d1791a8308fa764e src/manifest.rs Manifest::filled
 999b2add77a076ded392317ca480ad39 999b2add77a076ded392317ca480ad39 src/manifest.rs Manifest::names
 b1cae7b0cdd2f79a2dcfee60c107ceaf b1cae7b0cdd2f79a2dcfee60c107ceaf src/manifest.rs catalog_name
-459c7362486e3f24c845a30fc75aabe3 459c7362486e3f24c845a30fc75aabe3 src/manifest.rs content
 11ccd13ecc1b1fe4c4adf7bd657a01c6 11ccd13ecc1b1fe4c4adf7bd657a01c6 src/manifest.rs dead_name
 2f3742459c00c1f50531bd25df82259f 2f3742459c00c1f50531bd25df82259f src/manifest.rs imprint
 bdbd8a6b9a84a0fe002380df8e7588f6 bdbd8a6b9a84a0fe002380df8e7588f6 src/manifest.rs imprinted

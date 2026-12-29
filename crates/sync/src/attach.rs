@@ -1,13 +1,14 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use sift_core::held::locked;
 use sift_core::num::thin;
 use sift_index::scan::covered;
 use sift_index::snapshot::{Part, Snapshot};
-use sift_index::vectors::{Extent, coded};
+use sift_index::vectors::{Extent, Vectors, coded};
 use sift_store::failure::Failure;
-use sift_store::manifest::{Attached, Segment, vector_name};
+use sift_store::manifest::{Attached, Manifest, Segment, vector_name};
 
 use crate::numberless::{PieceRange, end};
 use crate::pass::{Pass, kept_width};
@@ -70,6 +71,7 @@ pub(crate) fn attach(pass: &Pass) -> Result<Vec<u64>, Failure> {
     let before = turn.snapshot();
     forget_adrift(pass, &before)?;
     let mut manifest = before.manifest().clone();
+    let given = !pass.stopped() && give_back(pass, &before, &mut manifest);
     let mut done = locked(&pass.done);
     let placing = Placing { pass, width: kept_width(pass.dimensions, encoder.as_ref()) };
     let (mut pieces, mut complete) = (Vec::new(), Vec::new());
@@ -82,13 +84,29 @@ pub(crate) fn attach(pass: &Pass) -> Result<Vec<u64>, Failure> {
         }
     }
     drop(done);
-    if !pieces.is_empty() {
+    if given || !pieces.is_empty() {
         manifest.encoder = Some(encoder.told().package);
         turn.publish(manifest)?;
         count_vectors(pass, &pieces);
         pass.collection.files().sweep()?;
     }
+    locked(&pass.asked).place(&complete);
     Ok(complete)
+}
+
+fn give_back(pass: &Pass, before: &Snapshot, manifest: &mut Manifest) -> bool {
+    let fed: BTreeSet<u64> = locked(&pass.done).keys().copied().collect();
+    let mut asked = locked(&pass.asked);
+    asked.keep(&before.parts().iter().map(|part| part.opened.id).collect());
+    let mut given = false;
+    for (part, segment) in before.parts().iter().zip(&mut manifest.segments) {
+        let Some(first) = asked.first_answer(segment.id).filter(|_| !fed.contains(&segment.id)) else { continue };
+        let ends_before = |file: &&Arc<Vectors>| file.first().saturating_add(file.rows()) <= first;
+        let whole = part.vectors.iter().take_while(ends_before).count();
+        given |= whole < segment.parts.len();
+        segment.parts.truncate(whole);
+    }
+    given
 }
 
 pub(crate) fn name_withheld(pass: &Pass) -> Result<(), Failure> {

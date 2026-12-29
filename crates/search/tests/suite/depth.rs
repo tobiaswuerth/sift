@@ -21,7 +21,7 @@ fn a_question_ranks_at_most_a_hundred_pairs_shared_by_its_phrasings_and_twenty_o
         let queries: Vec<String> = (0..phrasings).map(|word| format!("word{word}")).collect();
         let fake = Arc::new(FakeRanker::new("rank"));
         let ranker: Arc<dyn Ranker> = Arc::<FakeRanker>::clone(&fake);
-        let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
+        let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker), ..Learned::default() };
         let request = Request { queries: queries.clone(), ..Request::one("", 100_000) };
         let answer = search(&kit.pool, &kit.scopes(), &request, &learned)?;
         assert_eq!((answer.hits.len(), answer.partial), (30, None), "{phrasings} phrasings");

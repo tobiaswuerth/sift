@@ -16,11 +16,12 @@ use sift_index::snapshot::Snapshot;
 use sift_index::vectors::code;
 use sift_store::failure::Failure;
 
+use crate::asked_again::LeftOutAsked;
 use crate::lent::{CalledBack, Lent};
 use crate::losses::LossesTold;
 use crate::naming::VectorlessNotes;
 use crate::numberless::{MOST_NUMBERLESS, Numberless};
-use crate::plan::{LeftOutPassages, Plan};
+use crate::plan::Plan;
 use crate::report::RecallCause;
 
 const ANOTHER_MODEL: &str = "its vectors come from another model: set that model again, or build the collection anew with `sift stop`, `sift remove` and `sift add`";
@@ -94,7 +95,7 @@ pub(crate) struct Pass {
     pub(crate) retaken: AtomicU64,
     pub(crate) losses: Mutex<LossesTold>,
     pub(crate) dimensions: Option<u32>,
-    pub(crate) left_out: LeftOutPassages,
+    pub(crate) asked: Mutex<LeftOutAsked>,
 }
 
 #[derive(Clone, Copy)]
@@ -182,7 +183,7 @@ impl Pass {
             losses: Mutex::default(),
             retaken: AtomicU64::new(0),
             dimensions: plan.dimensions,
-            left_out: plan.left_out,
+            asked: Mutex::new(LeftOutAsked::of(donors)),
         }
     }
 
@@ -285,7 +286,9 @@ pub(crate) fn unattached(pass: &Pass) -> Vec<u64> {
 }
 
 pub(crate) fn awaits_vectors(pass: &Pass, id: u64) -> bool {
-    feeding(pass, id) || locked(&pass.numberless).segments().any(|segment| segment == id)
+    feeding(pass, id)
+        || locked(&pass.numberless).segments().any(|segment| segment == id)
+        || locked(&pass.asked).holds(id)
 }
 
 pub(crate) fn feeding(pass: &Pass, id: u64) -> bool {

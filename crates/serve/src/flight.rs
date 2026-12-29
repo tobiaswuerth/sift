@@ -2,7 +2,7 @@ use std::io;
 use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
-use sift_core::held::{awaited, locked};
+use sift_core::held::{Asker, awaited, locked};
 use sift_engine::call::{Call, Wait};
 
 use crate::wire::rpc::{Id, ProgressToken, progressed};
@@ -27,6 +27,7 @@ pub(crate) struct CallCard {
     pub(crate) id: Id,
     pub(crate) token: Option<ProgressToken>,
     pub(crate) work: &'static str,
+    pub(crate) asker: Asker,
 }
 
 struct OpenCall {
@@ -74,7 +75,11 @@ impl Flight {
     }
 
     pub(crate) fn cancel(&self, id: &Id) {
-        locked(&self.board).calls.retain(|out| out.answering || out.card.id != *id);
+        let mut board = locked(&self.board);
+        for out in board.calls.extract_if(.., |out| !out.answering && out.card.id == *id) {
+            out.card.asker.leave();
+        }
+        drop(board);
         self.landed.notify_all();
     }
 

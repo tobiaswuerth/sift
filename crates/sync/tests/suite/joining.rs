@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use sift_core::hash::ContentHash;
+use sift_core::held::Asker;
 use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_encode::{Encoder, ModelSeam, ModelStanding, ModelTold, Submitted, TextRole, Urgency, WorkerFault, vectors};
@@ -83,7 +84,7 @@ pub(crate) fn assert_vectors(kit: &Kit) -> Tested {
             let passages = part.opened.passages(io, &part.opened.rows.spans(io, file.first()..next)?)?;
             let ids =
                 passages.iter().map(|text| plain.tokens(text, TextRole::Passage)).collect::<Result<Vec<_>, _>>()?;
-            let own = vectors(&plain, ids, Urgency::Bulk)?.into_iter().zip(&passages);
+            let own = vectors(&plain, ids, Urgency::Bulk, &Asker::default())?.into_iter().zip(&passages);
             let own: Vec<Vec<f32>> = own
                 .map(|(vector, text)| if text.contains("void") { vec![0.0; vector.len()] } else { vector })
                 .collect();

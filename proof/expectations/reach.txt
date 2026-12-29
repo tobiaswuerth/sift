@@ -120,14 +120,17 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod lookups_at_once
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pulse
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod shutting
 130a13f10fb0453cfe9b6432882ad4f2 tests/suite/pulse.rs::Beating::asked
+04ba978d2d13d5a2cd6c992eca6257b2 tests/suite/pulse.rs::Beating::asked_for
 79bde7150f7dd0c63149d2f34a0cc365 tests/suite/pulse.rs::Beating::beat
 80702190be0700bc533fe961cad2bcb4 tests/suite/pulse.rs::Beating::new
 ed29b498d5b2b2904f45942cdace8150 tests/suite/pulse.rs::Beating::outcome
-ba27d8cdc19148b962f87756a143de2c tests/suite/pulse.rs::Beating::pulsed
+3c58540d6ac5ff42d1abef2a06f942ef tests/suite/pulse.rs::Beating::pulsed
 b4b9d5d010821fc3d953208655fb0ce2 tests/suite/pulse.rs::a_body_frame_that_does_not_come_within_the_silence_of_a_pulsed_exchange_ends_it_as_silent
 0fb008f9bc1e417be21e9012a90d3c83 tests/suite/pulse.rs::a_head_that_comes_after_three_spans_of_a_living_peer_is_answered
 0ec5301b5545fd35233a1c8d30bfc757 tests/suite/pulse.rs::a_head_that_comes_before_the_first_span_ends_is_answered_without_a_pulse_and_its_frames_are_read_whole
 a0ac1ac3977ea912097d0d24d31f6943 tests/suite/pulse.rs::a_pulsed_body_of_several_frames_that_holds_one_byte_more_than_the_bound_is_refused
+b2b3497752b2eb8038adbbf225e4b1de tests/suite/pulse.rs::a_pulsed_wait_whose_asker_leaves_ends_as_withdrawn_at_the_next_span_and_drops_the_connection
+a1d7239afe347fd5a7deb39e84defde5 tests/suite/pulse.rs::a_pulsed_wait_whose_asker_stays_is_answered
 ae1bc16c78020178d460b9fe830bf277 tests/suite/pulse.rs::a_sign_of_life_starts_the_count_of_the_silence_anew
 395e5d80e76b21d2ef0a3ffef83fee7b tests/suite/pulse.rs::a_silent_peer_is_given_up_on_as_soon_as_the_clock_has_passed_its_silence_and_not_before
 7655e659f3f4c9dcfd9fa80dfdb32fc2 tests/suite/pulse.rs::const AMPLE
@@ -136,6 +139,7 @@ ae1bc16c78020178d460b9fe830bf277 tests/suite/pulse.rs::a_sign_of_life_starts_the
 ceed2dc3fd7703f29a1ac6a6070fd3f9 tests/suite/pulse.rs::const FRAME_SILENT
 7c72f924fd68bd1c9d60874a8e585586 tests/suite/pulse.rs::const SILENT
 ba3b6fc79eea03965d89794d4c1b6821 tests/suite/pulse.rs::const SPAN
+e74de3fb9c9edc7a6c8ad2d88883c57d tests/suite/pulse.rs::hung_on
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/pulse.rs::impl Beating
 6eee3208b9b177f180dbba9e19a78de2 tests/suite/pulse.rs::read
 7bf602a3352c1e33150bb2ff1e1ea96f tests/suite/pulse.rs::serving

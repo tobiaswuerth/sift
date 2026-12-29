@@ -69,7 +69,7 @@ fn assert_every_piece_ends(cell: &Cell, outcome: &Outcome, findings: &mut Findin
             findings.push(format!("P4 [{}] {model:?}: given {given}, done {done}, waiting {waits}", named(cell)));
         }
         let loaded = outcome.told.loads.iter().any(|hosting| hosting.model == *model);
-        let steady = matches!(cell.rig.churn, Churn::Steady | Churn::Held { .. });
+        let steady = matches!(cell.rig.churn, Churn::Steady | Churn::Held { .. } | Churn::Filled { .. });
         if !fits && loaded && done == 0 && cell.guessed != Guessed::Small && steady {
             findings.push(format!("P4 [{}] {model:?} fits nowhere and is loaded", named(cell)));
         }

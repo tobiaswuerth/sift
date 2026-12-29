@@ -257,7 +257,8 @@ A collection is encoded by one model: vectors of different models cannot be mixe
   the while; else it goes back to the front of its queue and counts for nothing. The planner starts the worker that is
   needed next.
 - A sync asks a batch that failed again; a batch that fails three times is halved, each half runs alone, and only the
-  passage that fails alone is left out as one without a vector is, so the round goes on. A
+  passage that fails alone is left out as one without a vector is, so the round goes on; every later sync sends such
+  a passage once more, alone, with one run. A
   call answered as crowded is asked again and counts for nothing. An engine gives up a link that broke, or that brought
   no sign for ten seconds while it waits for an answer; the calls on it are asked anew, and a join that failed is tried
   again after ten seconds.

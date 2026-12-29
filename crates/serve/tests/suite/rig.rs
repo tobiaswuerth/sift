@@ -116,12 +116,7 @@ pub(crate) fn folders(pairs: &[(&str, &Path)]) -> Config {
 }
 
 pub(crate) const fn synced_words() -> Call {
-    Call::Sync(Syncing {
-        collections: Vec::new(),
-        wait: Wait::Words,
-        patience: SYNC_PATIENCE,
-        left_out: sift_engine::call::LeftOutPassages::Stay,
-    })
+    Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Words, patience: SYNC_PATIENCE })
 }
 
 pub(crate) fn json(bytes: &[u8]) -> Result<Value, serde_json::Error> {

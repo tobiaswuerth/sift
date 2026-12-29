@@ -1,7 +1,7 @@
 1051875419ef877d0d3aa8a4040220f1 .cargo/config.toml
 f5b88c64e48c38f54b86cb3f6a27e295 .config/nextest.toml
 754149c58884af65c96203dbdde276df .gitattributes
-c0c7639b32507950facaf58bbdb8bf9c .gitignore
+0b8279254c8ca3973ba66f349990e1c9 .gitignore
 564d425cd84fa45a429ddc8a0766409c .gitleaks.toml
 ba6252c4f06aeef20df4eb66efe23625 AGENTS.md
 8a3a1efeb1b92174208bb1b261b9eeba Cargo.toml
@@ -18,7 +18,7 @@ b03f521fc93e8ab1dd348d1cea094a0b rust-toolchain.toml
 ef5d632195674b96f2ec883a10cec6d4 supply-chain/imports.lock
 6150de1489faa3531d454612c3731e61 xtask/Cargo.toml
 3e4d6bb23aeb380c1b9ced50418628f0 xtask/src/advisories.rs
-21dc804452535341881def396e390e19 xtask/src/allowed.rs
+75903f4a86eb5029025d849764ab97fd xtask/src/allowed.rs
 942ded414c0140f96d582cbc3eab624f xtask/src/allowed_models.rs
 df215d2fbb1d51b5a1f2bd1ebcd3ed08 xtask/src/api.rs
 2b7c8c7ee5b3c6cf84b2d01f1fd89084 xtask/src/approved.rs
@@ -112,7 +112,7 @@ ed6b837146496d558ab22deaf090fdac xtask/src/records.rs
 964734d64a3b12bcca5dd94a8efb6036 xtask/src/shapes.rs
 e9ef9577c784c28fda184cd2d92eced3 xtask/src/shell.rs
 93d1479552c46f19b7c74030436ded4e xtask/src/signs.rs
-9f1c9baa26d710208e91022739dff998 xtask/src/sized.rs
+fb03e783ef3347abe643f7de3ae81ec2 xtask/src/sized.rs
 ecbbcff22b3b56351f9343eef3bef8d3 xtask/src/sizes.rs
 391247c789db510231705e7edf37f745 xtask/src/sources.rs
 f7219642b495dfd9606a3be21bc6fddf xtask/src/spreads.rs
@@ -133,9 +133,9 @@ ac378b6887365ea745379ca4da822405 xtask/src/tools.rs
 fb3b123ef09ef386854ec8348063bc7b xtask/src/tries.rs
 66ddb526beb371c695644f47a166a563 xtask/src/turns.rs
 c5e291f89602a15ed7e5134c62d70cbe xtask/src/unbounded.rs
-f697d874a3319a55743b7238cab5615d xtask/src/unbounded_above.rs
-4eebc32fd6dcc7ce15d06aa9f355376f xtask/src/unbounded_models.rs
-625d6e2ff52ccc3427f446a6eed6acab xtask/src/unbounded_sync.rs
+97f113ef3a23094bbfbfc888f51dc208 xtask/src/unbounded_above.rs
+fc14430e0d18295967490665648df10f xtask/src/unbounded_models.rs
+2e8cb12215e81fe5b0e7ca530a075b2b xtask/src/unbounded_sync.rs
 55d31a1485c971900c9e46dc109a5619 xtask/src/unbounded_talks.rs
 a5f3c4db5af89033ff80ec3a889b4327 xtask/src/unrun.rs
 92834feabd55949e95d6127523130474 xtask/src/verbs.rs
@@ -237,7 +237,7 @@ ee25edfe79ddb47f54324c123976fbe0 xtask/tests/suite/reaches.rs
 2d0a966617f8f95a5acd8ff682e79b05 xtask/tests/suite/reasons.rs
 d935be9e7071f844016e4cad4a9ae8c0 xtask/tests/suite/reserved.rs
 3bfcec5fce03abbe5b53385e50624b62 xtask/tests/suite/running.rs
-70285ef0b8624866d07300f4647c9d6e xtask/tests/suite/seal.rs
+9c27d73767122919c00373b9e7f5a531 xtask/tests/suite/seal.rs
 8abad65a220510c08344deada6a2ff75 xtask/tests/suite/seeded.rs
 89dd5b80ab890111736b05b4a4d47ef7 xtask/tests/suite/selection.rs
 be89c10524b6a1965b11c125d296bd53 xtask/tests/suite/shapes.rs

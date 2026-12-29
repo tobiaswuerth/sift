@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use sift_core::held::locked;
+use sift_core::held::{Asker, locked};
 use sift_engine::call::Call;
 use sift_engine::config::Remote;
 use sift_engine::far::{CallWait, Far};
@@ -32,7 +32,7 @@ impl Scripted {
 }
 
 impl Far for Scripted {
-    fn call(&self, remote: &Remote, call: &Call, wait: CallWait) -> Result<Reply, Fault> {
+    fn call(&self, remote: &Remote, call: &Call, wait: CallWait, _: &Asker) -> Result<Reply, Fault> {
         locked(&self.seen).push(Asked { remote: remote.clone(), call: call.clone(), wait });
         (self.reply)(remote, call)
     }

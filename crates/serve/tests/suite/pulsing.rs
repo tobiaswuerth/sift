@@ -1,10 +1,11 @@
 use std::io::{Read, Write};
 use std::net::{IpAddr, TcpStream};
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use sift_core::held::{Asker, locked};
 use sift_core::time::Clock;
 use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
 use sift_engine::door::DOOR;
@@ -68,7 +69,7 @@ fn slow_door(pulsed: &'static [u8]) -> Result<SlowDoor, Box<dyn std::error::Erro
 
 impl SlowDoor {
     fn collections(&self) -> Result<Reply, Fault> {
-        self.far.call(&remote(&self.server.address, "tok"), &Call::Collections, CallWait::WhileAlive)
+        self.far.call(&remote(&self.server.address, "tok"), &Call::Collections, CallWait::WhileAlive, &Asker::default())
     }
 }
 
@@ -89,6 +90,66 @@ fn a_door_of_an_older_sift_that_knows_no_pulse_is_taken_for_a_living_one() -> Te
     Ok(())
 }
 
+const TAKEN_BACK: &[u8] = b"HTTP/1.1 200 OK\r\nServer: sift\r\nContent-Length: 18\r\n\r\n{\"withdrawn\":true}";
+const NO_SUCH_CALL: &[u8] = b"HTTP/1.1 404 Not Found\r\nServer: sift\r\nContent-Length: 0\r\n\r\n";
+
+struct TakenBack {
+    answered: Result<Reply, Fault>,
+    asked: Vec<String>,
+    address: String,
+}
+
+fn named_call(heard: &str) -> String {
+    let first = heard.lines().next().unwrap_or_default().split(' ').nth(1).unwrap_or_default();
+    let id = heard.lines().find_map(|line| line.to_ascii_lowercase().strip_prefix("sift-call: ").map(str::to_owned));
+    format!("{first} {}", id.map_or(0, |id| id.len()))
+}
+
+fn taken_back(told: &'static [u8]) -> Result<TakenBack, Box<dyn std::error::Error>> {
+    let ticking: Arc<dyn Clock> = Arc::new(Still::default());
+    let files = Arc::new(Memory::from(Arc::clone(&ticking)));
+    let home = Home::new(Path::new("a-home-no-test-opens"), files, ticking);
+    let far = HttpFar::reaching(&home, IpAddr::is_loopback, BRIEF, PULSED_EVERY);
+    let (asker, held, seen) = (Asker::default(), Arc::new(Latch::default()), Arc::new(Mutex::new(Vec::new())));
+    let (leaving, holding, noted) = (asker.clone(), Arc::clone(&held), Arc::clone(&seen));
+    let server = Acceptor::start(move |mut stream: TcpStream| {
+        let mut heard = [0_u8; 4096];
+        let length = stream.read(&mut heard).unwrap_or_default();
+        let text = String::from_utf8_lossy(heard.get(..length).unwrap_or_default()).into_owned();
+        locked(&noted).push(named_call(&text));
+        if text.starts_with("POST /v1/withdraw ") {
+            stream.write_all(told).unwrap_or_default();
+            holding.release();
+        } else {
+            leaving.leave();
+            holding.closed_after(NEVER);
+        }
+    })?;
+    let answered = far.call(&remote(&server.address, "tok"), &Call::Collections, CallWait::WhileAlive, &asker);
+    let calls = locked(&seen).clone();
+    Ok(TakenBack { answered, asked: calls, address: server.address })
+}
+
+#[test]
+fn a_call_whose_asker_leaves_is_taken_back_at_the_door_by_its_id_and_says_so() -> Tested {
+    let TakenBack { answered, asked, address } = taken_back(TAKEN_BACK)?;
+    let said = format!("the call to {address} was taken back by whoever asked");
+    assert_eq!(answered, Err(Fault::Failed(said)));
+    assert_eq!(asked, ["/v1/collections 48", "/v1/withdraw 48"]);
+    Ok(())
+}
+
+#[test]
+fn a_door_that_does_not_take_the_withdrawal_is_named_as_one_that_ends_the_call_by_itself() -> Tested {
+    let TakenBack { answered, address, .. } = taken_back(NO_SUCH_CALL)?;
+    let said = format!(
+        "the call to {address} was taken back by whoever asked, and {address} could not be told so: it ends the call by \
+         itself"
+    );
+    assert_eq!(answered, Err(Fault::Failed(said)));
+    Ok(())
+}
+
 struct CutCall {
     answered: Result<Reply, Fault>,
     started: usize,
@@ -106,12 +167,7 @@ fn broken_off(call: &Call) -> Result<CutCall, Box<dyn std::error::Error>> {
 
 #[test]
 fn a_sync_and_a_load_that_broke_off_after_they_were_sent_are_told_and_not_made_again() -> Tested {
-    let syncing = Call::Sync(Syncing {
-        collections: Vec::new(),
-        wait: Wait::Words,
-        patience: NEVER,
-        left_out: sift_engine::call::LeftOutPassages::Stay,
-    });
+    let syncing = Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Words, patience: NEVER });
     for call in [syncing, Call::Load(NEVER)] {
         let CutCall { answered, started, address } = broken_off(&call)?;
         let said = format!("{address} {BROKEN_OFF}: {MAYBE_TAKEN_SAID}");

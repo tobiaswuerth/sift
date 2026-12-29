@@ -8,7 +8,7 @@ use sift_sched::chain::StageReport;
 use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 use sift_sync::report::RecallCause;
-use sift_sync::{Heard, LeftOutPassages, ReadingEnd, ReadingsSoFar, Report};
+use sift_sync::{Heard, ReadingEnd, ReadingsSoFar, Report};
 
 use crate::call::Wait;
 use crate::handover::{RoundEnd, RoundEnds, RoundTold, completed, further};
@@ -27,7 +27,6 @@ pub(crate) struct Order {
     pub(crate) local: Arc<Local>,
     pub(crate) folder: PathBuf,
     pub(crate) dimensions: Option<u32>,
-    pub(crate) left_out: LeftOutPassages,
     pub(crate) pool: Arc<Pool>,
     pub(crate) encoders: Option<Lender<dyn Encoder>>,
     pub(crate) readers: Option<ReadingOrder>,

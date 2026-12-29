@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 
 use sift_convert::{Chooser, Converter, Converters, PageDrawer, Process};
+use sift_core::held::Asker;
 use sift_core::time::Moment;
 use sift_search::answer::{Learned, Offer, Scope};
 use sift_sync::Drawers;
@@ -133,7 +134,8 @@ impl Setup {
             Some(_) => Offer::Unencoded,
         };
         self.models.seek();
-        Learned { meaning, ranking: self.models.rankers.as_ref().map_or(Offer::Off, |held| offered(held, reach)) }
+        let ranking = self.models.rankers.as_ref().map_or(Offer::Off, |held| offered(held, reach));
+        Learned { meaning, ranking, asker: Asker::default() }
     }
 
     pub(crate) fn scoped(&self, names: &[String], reach: &Granted) -> Result<Scoped, Fault> {

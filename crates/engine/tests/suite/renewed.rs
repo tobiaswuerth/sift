@@ -1,6 +1,7 @@
 use std::io;
 use std::sync::Arc;
 
+use sift_core::held::Asker;
 use sift_engine::access::Rights;
 use sift_engine::call::Wait;
 use sift_engine::engine::{Engine, call_with};
@@ -59,7 +60,7 @@ fn a_sync_tells_how_many_passages_got_their_vector_only_at_the_second_try() -> T
     let told = synced.first().map(|one| (one.fault.clone(), one.encoded, one.numberless, one.retaken, one.restarts));
     assert_eq!(told, Some((None, 3, 0, 1, 0)));
     let reach = scoped(&["notes"], Rights { sync: true });
-    let again = call_with(&faulty.engine, &syncing(&[], Wait::Meaning), &reach)?;
+    let again = call_with(&faulty.engine, &syncing(&[], Wait::Meaning), &reach, &Asker::default())?;
     let Reply::Synced(calm) = again else { return Err(format!("a sync was answered with {again:?}").into()) };
     assert_eq!(calm.first().map(|one| (one.encoded, one.retaken)), Some((0, 0)));
     Ok(())
@@ -81,7 +82,7 @@ fn a_worker_that_ends_on_every_passage_leaves_each_out_of_meaning_and_the_sync_e
 fn a_caller_on_a_network_is_told_how_often_the_model_was_started_anew() -> Tested {
     let faulty = faulty(Manner { ending_at: Some(0), ..Manner::default() })?;
     let reach = scoped(&["notes"], Rights { sync: true });
-    let reply = call_with(&faulty.engine, &syncing(&[], Wait::Meaning), &reach)?;
+    let reply = call_with(&faulty.engine, &syncing(&[], Wait::Meaning), &reach, &Asker::default())?;
     let Reply::Synced(synced) = reply else { return Err(format!("a sync was answered with {reply:?}").into()) };
     let told: Vec<(Option<&str>, u64)> = synced.iter().map(|one| (one.fault.as_deref(), one.restarts)).collect();
     assert_eq!(told, [(None, 8)]);

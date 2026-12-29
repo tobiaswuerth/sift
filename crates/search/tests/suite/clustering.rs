@@ -76,7 +76,6 @@ pub(crate) fn synced_whole(kit: &Kit) -> Tested {
         encoder: None,
         dimensions: None,
         readers: None,
-        left_out: sift_sync::LeftOutPassages::Stay,
     };
     sync(&pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), plan)?;
     Ok(pool.close()?)
@@ -136,7 +135,8 @@ struct Cars {
 
 fn cars(yard: &Yard, filter: Option<&str>, most: usize) -> Result<Cars, Box<dyn std::error::Error>> {
     let request = Request { filter: filter.map(str::to_owned), ..Request::one("automobile", 100_000) };
-    let learned = Learned { meaning: Offer::Ready(Arc::clone(&yard.encoder)), ranking: Offer::Off };
+    let learned =
+        Learned { meaning: Offer::Ready(Arc::clone(&yard.encoder)), ranking: Offer::Off, ..Learned::default() };
     let answer = search(&yard.kit.pool, &yard.kit.scopes(), &request, &learned)?;
     let hidden = answer.hits.iter().filter(|hit| hit.at == HIDDEN).count();
     let mut best: Vec<String> = answer.hits.into_iter().take(most).map(|hit| hit.at).collect();
@@ -263,7 +263,6 @@ fn kept(
         encoder: Some(at_hand(Arc::clone(encoder))),
         dimensions,
         readers: None,
-        left_out: sift_sync::LeftOutPassages::Stay,
     };
     let source: Arc<dyn Source> = Arc::<sift_testkit::tree::Tree>::clone(&kit.tree);
     sync(&kit.pool, &kit.collection, source, plan)?;
@@ -283,7 +282,7 @@ fn a_collection_that_keeps_half_the_dimensions_is_ranked_on_one_scale_with_one_t
         Scope { name: "half".to_owned(), collection: Arc::clone(&half.collection) },
         Scope { name: "whole".to_owned(), collection: Arc::clone(&whole.collection) },
     ];
-    let learned = Learned { meaning: Offer::Ready(Arc::clone(&encoder)), ranking: Offer::Off };
+    let learned = Learned { meaning: Offer::Ready(Arc::clone(&encoder)), ranking: Offer::Off, ..Learned::default() };
     let answer = search(&half.pool, &scopes, &Request::one("automobile", 2_000), &learned)?;
     let found: Vec<&str> = answer.hits.iter().map(|hit| hit.at.as_str()).collect();
     assert_eq!(

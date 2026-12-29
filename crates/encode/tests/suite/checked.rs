@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use sift_core::held::locked;
+use sift_core::held::{Asker, locked};
 use sift_encode::{
     CallShape, Encoder, ModelSeam, ModelStanding, ModelTold, Ranker, Submitted, TextRole, Urgency, WorkerFault,
     encoding, parted, scores, undivided, unwhole, vectors,
@@ -112,7 +112,7 @@ fn a_row_without_a_token_or_longer_than_the_model_takes_is_refused() -> Tested {
     }
     let longest = usize::try_from(told().longest)?;
     let model = stub(8);
-    let fault = vectors(&model, vec![vec![1; longest.saturating_add(1)]], Urgency::Bulk).err();
+    let fault = vectors(&model, vec![vec![1; longest.saturating_add(1)]], Urgency::Bulk, &Asker::default()).err();
     assert_eq!(fault, Some(WorkerFault::Refused(UNFIT_ROW.to_owned())));
     assert_eq!(locked(&model.sent).len(), 0);
     Ok(())
@@ -133,7 +133,7 @@ fn rows_over_the_shape_go_in_parts_and_come_back_in_order() -> Tested {
 fn a_model_that_cannot_be_renewed_goes_on_as_it_was() -> Tested {
     let model = stub(2);
     model.retire();
-    assert_eq!(vectors(&model, rows(&[1]), Urgency::Bulk)?, [vec![1.0, 0.0, 0.0]]);
+    assert_eq!(vectors(&model, rows(&[1]), Urgency::Bulk, &Asker::default())?, [vec![1.0, 0.0, 0.0]]);
     assert_eq!(*locked(&model.sent), [(1, Urgency::Bulk)]);
     Ok(())
 }
@@ -141,8 +141,8 @@ fn a_model_that_cannot_be_renewed_goes_on_as_it_was() -> Tested {
 #[test]
 fn nothing_to_encode_is_no_call() -> Tested {
     let model = stub(2);
-    assert_eq!(vectors(&model, Vec::new(), Urgency::Bulk)?, Vec::<Vec<f32>>::new());
-    assert_eq!(scores(&model, Vec::new(), Urgency::Bulk)?, Vec::<f32>::new());
+    assert_eq!(vectors(&model, Vec::new(), Urgency::Bulk, &Asker::default())?, Vec::<Vec<f32>>::new());
+    assert_eq!(scores(&model, Vec::new(), Urgency::Bulk, &Asker::default())?, Vec::<f32>::new());
     assert_eq!(locked(&model.sent).len(), 0);
     Ok(())
 }
@@ -152,7 +152,7 @@ fn an_answer_that_lacks_a_row_or_has_another_width_is_refused_whole() {
     let short = Stub { encode: |_| Ok(vec![vec![1.0, 0.0, 0.0]]), ..stub(8) };
     let narrow = Stub { encode: |rows| Ok(vec![vec![1.0, 0.0]; rows.len()]), ..stub(8) };
     for model in [short, narrow] {
-        let fault = vectors(&model, rows(&[1, 2]), Urgency::Bulk).err();
+        let fault = vectors(&model, rows(&[1, 2]), Urgency::Bulk, &Asker::default()).err();
         assert_eq!(fault, Some(WorkerFault::Refused(UNWHOLE_VECTORS.to_owned())));
     }
     assert_eq!(unwhole(), WorkerFault::Refused(UNWHOLE_VECTORS.to_owned()));
@@ -172,7 +172,7 @@ fn a_vector_that_is_no_number_or_not_of_length_one_costs_its_own_row_alone() -> 
     let model = Stub { encode: |rows| Ok(spoiled(rows)), ..stub(8) };
     let judged = encoding(&model, rows(&[1, 4, 2, 3]), Urgency::Bulk)?.judged()?;
     assert_eq!(judged, [None, Some(vec![0.0, 1.0, 0.0]), None, None]);
-    let fault = vectors(&model, rows(&[4, 1]), Urgency::Bulk).err();
+    let fault = vectors(&model, rows(&[4, 1]), Urgency::Bulk, &Asker::default()).err();
     assert_eq!(fault, Some(WorkerFault::Refused(UNWHOLE_VECTORS.to_owned())));
     Ok(())
 }
@@ -180,14 +180,14 @@ fn a_vector_that_is_no_number_or_not_of_length_one_costs_its_own_row_alone() -> 
 #[test]
 fn a_fault_of_a_part_is_the_fault_of_the_whole() {
     let model = Stub { encode: |_| Err(WorkerFault::Crowded), rank: |_| Err(WorkerFault::Crowded), ..stub(1) };
-    assert_eq!(vectors(&model, rows(&[1, 2]), Urgency::Bulk).err(), Some(WorkerFault::Crowded));
-    assert_eq!(scores(&model, rows(&[1, 2]), Urgency::Bulk).err(), Some(WorkerFault::Crowded));
+    assert_eq!(vectors(&model, rows(&[1, 2]), Urgency::Bulk, &Asker::default()).err(), Some(WorkerFault::Crowded));
+    assert_eq!(scores(&model, rows(&[1, 2]), Urgency::Bulk, &Asker::default()).err(), Some(WorkerFault::Crowded));
 }
 
 #[test]
 fn scores_come_back_for_each_pair_in_the_order_asked() -> Tested {
     let model = stub(2);
-    assert_eq!(scores(&model, rows(&[5, 3, 4]), Urgency::Search)?, [5.0, 3.0, 4.0]);
+    assert_eq!(scores(&model, rows(&[5, 3, 4]), Urgency::Search, &Asker::default())?, [5.0, 3.0, 4.0]);
     assert_eq!(*locked(&model.sent), [(2, Urgency::Search), (1, Urgency::Search)]);
     Ok(())
 }
@@ -198,7 +198,7 @@ fn scores_that_are_missing_or_no_numbers_are_refused() {
     let nan = Stub { rank: |rows| Ok(vec![f32::NAN; rows.len()]), ..stub(8) };
     let endless = Stub { rank: |rows| Ok(vec![f32::NEG_INFINITY; rows.len()]), ..stub(8) };
     for model in [short, nan, endless] {
-        let fault = scores(&model, rows(&[1, 2]), Urgency::Bulk).err();
+        let fault = scores(&model, rows(&[1, 2]), Urgency::Bulk, &Asker::default()).err();
         assert_eq!(fault, Some(WorkerFault::Refused(UNWHOLE_SCORES.to_owned())));
     }
 }

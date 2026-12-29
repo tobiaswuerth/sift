@@ -4,13 +4,37 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/naming.rs VectorlessNotes",
         kind: "noted",
-        hash: "2325350866b70a5b05fb2c614c458232",
+        hash: "7d5a22f0ae28f81c28c73a7a551fc0c5",
         reason: "one name for each row of Pass.done without a vector, taken out when its piece is published, so bounded as that field is: call life",
+    },
+    Allowed {
+        place: "crates/sync/src/asked_again.rs LeftOutAsked",
+        kind: "unfed",
+        hash: "3f23b97b96a1a8bc5a5688a6cce27b1a",
+        reason: "the rows that the state before a sync holds without a vector, at most the rows of its store, to which one sync adds at most MOST_NUMBERLESS; each leaves when it is sent or its segment has left the manifest: call life",
+    },
+    Allowed {
+        place: "crates/sync/src/asked_again.rs LeftOutAsked",
+        kind: "waiting",
+        hash: "0d8cda8120f019e5cda2d495962582fb",
+        reason: "the rows of unfed that were sent and have no answer yet, so bounded as that field is; one leaves with its answer or its failure: call life",
+    },
+    Allowed {
+        place: "crates/sync/src/asked_again.rs LeftOutAsked",
+        kind: "answered",
+        hash: "9cafe2d9ed9cdff6312aef3afd47ba4a",
+        reason: "the codes of the rows of waiting that the model answered, so bounded as that field is; a segment's leave when its vector files are written anew or it has left the manifest: call life",
+    },
+    Allowed {
+        place: "crates/sync/src/naming.rs VectorlessNotes",
+        kind: "named",
+        hash: "69843ac2f3c84fb780124986e83da859",
+        reason: "one place of 40 bytes for each passage that the sync told without a vector, so that none is told twice: at most the rows of noted and those asked again in vain: call life",
     },
     Allowed {
         place: "crates/sync/src/pass.rs Pass",
         kind: "done",
-        hash: "474b66f87c37cbc609957523fc45a0cc",
+        hash: "60660b2fcfde75852515dcb726c575ba",
         reason: "one entry per passage that one sync encoded or took over from an older vector file and that no vector file of its segment holds yet, bounded by the rows of the snapshot without vectors: call life",
     },
     Allowed {
@@ -64,19 +88,19 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folding",
-        hash: "e769c674cf9e1927bebe6eea618a1345",
+        hash: "08978564f3c24cd2f2961e2c494db6aa",
         reason: "folds in flight, held to MOST_FOLDS by next() and most_folds() in folding.rs: call life",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "skipped",
-        hash: "1f3c13bc8f596c710bb626d1351d3b48",
+        hash: "33442f111a12ccb06eae3bcd7944deef",
         reason: "held to MOST_NAMED entries by remember() in report.rs, through which skip() in run.rs adds; the count carries the total",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "long_files",
-        hash: "f56ef400a57e510a6ae0ec15b9919fb0",
+        hash: "21ad7ee44b9926c863e321fa7388b4b7",
         reason: "held to MOST_NAMED entries by note_turns() in run.rs",
     },
     Allowed {
@@ -88,7 +112,7 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/fold.rs Fold",
         kind: "Merge.0",
-        hash: "8179df3d921527725f709af51adbd84d",
+        hash: "a218965864aa3384e353c8cea17bc2a4",
         reason: "the segments of one merge: one alone for its dead rows, or MERGE_FAN alike, PRESSURE_FAN where a sync has too many, and at most as many again that hold no living row",
     },
     Allowed {
@@ -190,13 +214,13 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/report.rs NamedUpTo",
         kind: "named",
-        hash: "84c4d6d5d7f2150528f1115f2dd3a28f",
+        hash: "aef1c8c5dea7f491d6cd81a1159f4c97",
         reason: "held to MOST_NAMED by remember() in report.rs, or the names in a remote engine's answer, which is read within MOST_ANSWER; the count carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs WithoutRoom",
         kind: "named",
-        hash: "a00fe8956ea3792a7beaa8557916967e",
+        hash: "911c00c03e9ca91c8a35317768043c9c",
         reason: "held to MOST_NAMED by remember() in report.rs, or the names in a remote engine's answer, which is read within MOST_ANSWER; the count carries the total",
     },
     Allowed {
@@ -238,7 +262,7 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "failed",
-        hash: "0fe67a5bb97398ca527a02ae08792364",
+        hash: "22c9062b43f724ec3741aaa5c1db33eb",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
@@ -274,7 +298,7 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/report.rs Heard",
         kind: "Stages.0",
-        hash: "2af6d9c510063a5b26ba699f19bd9b39",
+        hash: "23fc9538b07b20aefb6f8bb8f7342f58",
         reason: "one for each stage of the fixed tables WORD_STAGES and MEANING_STAGES",
     },
 ];

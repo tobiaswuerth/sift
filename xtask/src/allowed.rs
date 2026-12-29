@@ -40,7 +40,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/serve/src/http/connection.rs aside",
         kind: "await",
-        hash: "e5d8a64928e3ec4cf79d41b951e46fc5",
+        hash: "623b85903566cd75bf0a702f1e49e988",
         reason: "awaits work on a blocking thread, which ends with the work itself: the check of a token reads one file of the home, as any read of a file does, and the handler's call is awaited by called() under unless(), which leaves it when the door leaves",
     },
     Allowed {

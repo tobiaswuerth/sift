@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use sift_core::held::Asker;
 use sift_engine::access::{Granted, Rights};
 use sift_engine::call::{Call, Searched};
 use sift_engine::engine::{Engine, call_with};
@@ -17,7 +18,9 @@ const UNTOLD: &str = "this did not work where the collection is served: whoever 
 const PLACED: &str = "/vault/store/0.text: another program holds it";
 
 fn answer_to(engine: &Engine, call: &Call, reach: &Granted) -> Result<Answer, Box<dyn std::error::Error>> {
-    let Reply::Answer(answer) = call_with(engine, call, reach)? else { return Err("no answer".into()) };
+    let Reply::Answer(answer) = call_with(engine, call, reach, &Asker::default())? else {
+        return Err("no answer".into());
+    };
     Ok(answer)
 }
 
@@ -55,7 +58,9 @@ fn why_another_engine_could_not_read_or_search_is_not_repeated_to_a_token() -> T
         let (rig, engine) = teamed(Arc::clone(&far))?;
         let reach = granted(&rig, "wide", &["team"], Rights { sync: false })?;
         for (caller, reason) in [(&reach, UNTOLD), (&Granted::Everything, PLACED)] {
-            let Reply::Documents(read) = call_with(&engine, &reading(&["team/a.md"], 1_000), caller)? else {
+            let Reply::Documents(read) =
+                call_with(&engine, &reading(&["team/a.md"], 1_000), caller, &Asker::default())?
+            else {
                 return Err("no read".into());
             };
             assert_eq!(read.failed.iter().map(|one| one.reason.as_str()).collect::<Vec<_>>(), [reason]);
@@ -79,7 +84,7 @@ fn a_filter_on_a_field_that_only_another_engine_holds_keeps_its_answers() -> Tes
     let listed = answer_to(&engine, &Call::Search(shown), &Granted::Everything)?;
     let told = "no collection searched here holds the field `year` the fields name; they hold: none";
     assert_eq!((listed.hits.len(), listed.partial.as_deref()), (2, Some(told)));
-    let alone = call_with(&engine, &filtered("year = 2020", &["notes"]), &Granted::Everything);
+    let alone = call_with(&engine, &filtered("year = 2020", &["notes"]), &Granted::Everything, &Asker::default());
     let refused = "no searched collection holds the field `year` the filter names; they hold: none";
     assert_eq!(alone, Err(Fault::Misasked(refused.to_owned())));
     Ok(())
@@ -113,7 +118,7 @@ fn a_mistake_in_a_question_for_another_engine_alone_is_told_here_and_never_sent(
     ];
     for asked in wrong {
         for caller in [&reach, &Granted::Everything] {
-            let told = call_with(&engine, &asked, caller).err();
+            let told = call_with(&engine, &asked, caller, &Asker::default()).err();
             assert!(matches!(told, Some(Fault::Misasked(_))), "{told:?}");
         }
     }

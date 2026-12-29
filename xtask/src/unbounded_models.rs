@@ -118,7 +118,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/linked.rs LinkHeld",
         kind: "asked",
-        hash: "bb37ac155dbd00171b233b19ec754294",
+        hash: "711056e86826bf0d6dacaaaefd300227",
         reason: "ask() answers Crowded once MOST_PENDING are held; taken() and a receipt's drop take one out",
     },
     Allowed {

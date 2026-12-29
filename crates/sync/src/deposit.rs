@@ -5,6 +5,7 @@ use sift_index::snapshot::Opened;
 use sift_sched::chain::Unit;
 use sift_store::failure::Failure;
 
+use crate::asked_again::Asks;
 use crate::control::Judged;
 use crate::naming::{LeftOutFor, PassageStart, Vectorless};
 use crate::pass::{Pass, Stopped, directed, kept_width};
@@ -30,12 +31,25 @@ pub(crate) fn deposit(run: &Pass, encoder: &dyn Encoder, looked: JudgedRows<'_>)
 }
 
 fn keep(run: &Pass, chunk: &Chunk, codes: Vec<u8>) {
-    locked(&run.done).entry(chunk.segment.id).or_default().insert(chunk.first, codes);
+    match chunk.asks {
+        Asks::First => {
+            locked(&run.done).entry(chunk.segment.id).or_default().insert(chunk.first, codes);
+        }
+        Asks::Again => locked(&run.asked).answer(chunk.segment.id, chunk.first, codes),
+    }
 }
 
 pub(crate) fn leave_out(run: &Pass, encoder: &dyn Encoder, chunk: &Chunk, why: LeftOutFor) -> Result<(), Stopped> {
-    if let Some(passage) = vectorless(run, &chunk.segment, chunk.first).map_err(Stopped::Store)? {
-        let passage = Vectorless { why, ..passage };
+    let found = vectorless(run, &chunk.segment, chunk.first).map_err(Stopped::Store)?;
+    let passage = found.map(|passage| Vectorless { why, ..passage });
+    if chunk.asks == Asks::Again {
+        locked(&run.asked).fail(chunk.segment.id, chunk.first);
+        if let Some(passage) = passage {
+            locked(&run.naming).tell(passage);
+        }
+        return Ok(());
+    }
+    if let Some(passage) = passage {
         if !locked(&run.numberless).admitted(passage.segment, passage.row) {
             return Err(Stopped::Numberless);
         }

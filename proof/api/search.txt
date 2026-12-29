@@ -32,6 +32,7 @@ crate::answer::Hit::cost fn cost (& self) -> usize
 crate::answer::LACKING const & str
 crate::answer::Learned # [derive (Default)]
 crate::answer::Learned struct
+crate::answer::Learned.asker field Asker
 crate::answer::Learned.meaning field Offer < dyn Encoder >
 crate::answer::Learned.ranking field Offer < dyn Ranker >
 crate::answer::Lines # [derive (Clone , Debug , PartialEq , Eq)]

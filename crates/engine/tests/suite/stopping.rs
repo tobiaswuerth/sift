@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use sift_core::held::Asker;
 use sift_core::time::Clock;
 use sift_engine::access::Granted;
 use sift_engine::call::{Call, Wait};
@@ -142,7 +143,8 @@ fn a_stop_while_a_caller_waits_for_its_sync_tells_the_caller_that_the_engine_sto
     let waiting = Arc::clone(&engine);
     let waiter = std::thread::spawn(move || {
         let named = Granted::Scoped { collections: ["notes".to_owned()].into(), sync: true };
-        [Granted::Everything, named].map(|reach| call_with(&waiting, &syncing(&["notes"], Wait::Words), &reach))
+        [Granted::Everything, named]
+            .map(|reach| call_with(&waiting, &syncing(&["notes"], Wait::Words), &reach, &Asker::default()))
     });
     assert!(matches!(engine.call(&Call::Stop)?, Reply::Stopping { .. }));
     for told in waiter.join().map_err(|_error| "the waiting caller panicked")? {

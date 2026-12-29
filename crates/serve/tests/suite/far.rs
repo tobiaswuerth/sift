@@ -3,6 +3,7 @@ use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::held::Asker;
 use sift_engine::access::Rights;
 use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
 use sift_engine::config::{Config, Origin, Remote, Secret};
@@ -50,7 +51,7 @@ pub(crate) fn through(
     call: &Call,
 ) -> Result<Result<Reply, Fault>, std::io::Error> {
     let server = Fixed::start(vec![route(path, status, body)])?;
-    Ok(far().call(&remote(&server.address, "tok"), call, CallWait::Within(PATIENCE)))
+    Ok(far().call(&remote(&server.address, "tok"), call, CallWait::Within(PATIENCE), &Asker::default()))
 }
 
 pub(crate) fn reading(shape: View) -> Call {
@@ -62,12 +63,7 @@ pub(crate) fn read_call() -> Call {
 }
 
 pub(crate) const fn syncing(wait: Wait) -> Call {
-    Call::Sync(Syncing {
-        collections: Vec::new(),
-        wait,
-        patience: PATIENCE,
-        left_out: sift_engine::call::LeftOutPassages::Stay,
-    })
+    Call::Sync(Syncing { collections: Vec::new(), wait, patience: PATIENCE })
 }
 
 pub(crate) const fn sync_call() -> Call {
@@ -126,7 +122,7 @@ fn a_call_past_what_a_door_takes_is_refused_before_it_is_sent() -> Tested {
     let asked = |length: usize| {
         let pointers = vec!["a".repeat(length)];
         let call = Call::Read(Reading { pointers, size: 100, shape: View::Lines, fields: Vec::new() });
-        far().call(&remote(&server.address, "tok"), &call, CallWait::Within(PATIENCE))
+        far().call(&remote(&server.address, "tok"), &call, CallWait::Within(PATIENCE), &Asker::default())
     };
     let around = r#"{"fields":[],"find":null,"outline":false,"pointers":[""],"size":100}"#.len();
     let most = (1_usize << 20).saturating_sub(around);
@@ -140,7 +136,7 @@ fn a_call_past_what_a_door_takes_is_refused_before_it_is_sent() -> Tested {
 #[test]
 fn a_call_is_sent_to_the_path_of_its_name_with_the_token_and_its_json() -> Tested {
     let server = Fixed::start(vec![route("/v1/search", 200, r#"{"hits": []}"#)])?;
-    let call = far().call(&remote(&server.address, "tok"), &searching(), CallWait::Within(PATIENCE));
+    let call = far().call(&remote(&server.address, "tok"), &searching(), CallWait::Within(PATIENCE), &Asker::default());
     assert_eq!(call, Ok(Reply::Answer(Answer::default())));
     let seen = server.seen();
     let body = serde_json::from_str::<serde_json::Value>(&seen.first().map_or_default(|one| one.body.clone()))?;
@@ -180,7 +176,7 @@ fn every_call_is_written_as_the_json_the_door_reads() -> Tested {
         Call::Search(searched()),
     ];
     for call in calls {
-        far().call(&door, &call, CallWait::Within(PATIENCE))?;
+        far().call(&door, &call, CallWait::Within(PATIENCE), &Asker::default())?;
     }
     let bodies: Vec<String> = server.seen().into_iter().map(|one| one.body).collect();
     assert_eq!(
@@ -212,15 +208,10 @@ fn a_call_is_written_with_everything_it_asks_for() -> Tested {
     let calls = [
         Call::Search(Searched { filter, compact: true, fields: year(), timed: true, ..searched() }),
         Call::Read(Reading { pointers: vec!["docs/a.md".to_owned()], size: 100, shape: View::Lines, fields: year() }),
-        Call::Sync(Syncing {
-            collections: docs(),
-            wait: Wait::Words,
-            patience: PATIENCE,
-            left_out: sift_engine::call::LeftOutPassages::AskedAgain,
-        }),
+        Call::Sync(Syncing { collections: docs(), wait: Wait::Words, patience: PATIENCE }),
     ];
     for call in calls {
-        far().call(&remote(&server.address, "tok"), &call, CallWait::Within(PATIENCE))?;
+        far().call(&remote(&server.address, "tok"), &call, CallWait::Within(PATIENCE), &Asker::default())?;
     }
     let bodies: Vec<String> = server.seen().into_iter().map(|one| one.body).collect();
     assert_eq!(
@@ -228,7 +219,7 @@ fn a_call_is_written_with_everything_it_asks_for() -> Tested {
         [
             r#"{"query":["wireguard"],"where":"year >= 2024","collections":["docs"],"size":4000,"compact":true,"fields":["year"],"timed":true}"#,
             r#"{"pointers":["docs/a.md"],"size":100,"outline":false,"find":null,"fields":["year"]}"#,
-            r#"{"collections":["docs"],"wait":"words","patience_s":5,"left_out_again":true}"#,
+            r#"{"collections":["docs"],"wait":"words","patience_s":5}"#,
         ]
     );
     Ok(())
@@ -236,7 +227,7 @@ fn a_call_is_written_with_everything_it_asks_for() -> Tested {
 
 fn blamed(address: &str, call: &Call, patience: Duration) -> Result<Fault, String> {
     far()
-        .call(&remote(address, "tok"), call, CallWait::Within(patience))
+        .call(&remote(address, "tok"), call, CallWait::Within(patience), &Asker::default())
         .err()
         .ok_or_else(|| format!("{address} answered"))
 }
@@ -324,12 +315,14 @@ fn a_home_with_a_network_door_answers_another_through_the_far() -> Tested {
     granted(&hosted.rig.home, &remote)?;
     let door =
         Remote { address: listen, token: Secret::new("net-secret"), collection: "alpha".to_owned(), certificate: None };
-    let Reply::Collections(found) = far().call(&door, &Call::Collections, CallWait::Within(PATIENCE))? else {
+    let Reply::Collections(found) =
+        far().call(&door, &Call::Collections, CallWait::Within(PATIENCE), &Asker::default())?
+    else {
         return Err("no collections".into());
     };
     assert_eq!(found.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["alpha"]);
     let wrong = Remote { token: Secret::new("wrong"), ..door };
-    let refused = far().call(&wrong, &Call::Collections, CallWait::Within(PATIENCE));
+    let refused = far().call(&wrong, &Call::Collections, CallWait::Within(PATIENCE), &Asker::default());
     assert_eq!(
         refused,
         Err(Fault::Refused("the token is missing or wrong: send Authorization: Bearer TOKEN".to_owned()))
@@ -350,12 +343,7 @@ fn a_sync_of_a_home_fails_not_over_a_collection_whose_token_may_only_search_unle
     let engine = near.engine_with(Arc::new(far()))?;
     let told = |collections: &[&str]| -> Result<_, Fault> {
         let collections = collections.iter().map(|name| (*name).to_owned()).collect();
-        let reply = engine.call(&Call::Sync(Syncing {
-            collections,
-            wait: Wait::Words,
-            patience: PATIENCE,
-            left_out: sift_engine::call::LeftOutPassages::Stay,
-        }))?;
+        let reply = engine.call(&Call::Sync(Syncing { collections, wait: Wait::Words, patience: PATIENCE }))?;
         let Reply::Synced(told) = reply else { return Err(Fault::Failed("no report".to_owned())) };
         Ok(told.into_iter().map(|one| (one.name.clone(), one.faulted(), one.fault)).collect::<Vec<_>>())
     };
@@ -368,7 +356,12 @@ fn a_sync_of_a_home_fails_not_over_a_collection_whose_token_may_only_search_unle
 #[test]
 fn a_token_that_cannot_be_a_header_is_reported_as_a_call_that_cannot_be_written() -> Tested {
     let server = Fixed::start(vec![route("/v1/status", 200, "{}")])?;
-    let unsent = far().call(&remote(&server.address, "two\nlines"), &Call::Status, CallWait::Within(PATIENCE));
+    let unsent = far().call(
+        &remote(&server.address, "two\nlines"),
+        &Call::Status,
+        CallWait::Within(PATIENCE),
+        &Asker::default(),
+    );
     let Err(Fault::Failed(said)) = unsent else { return Err("a token with a newline was sent".into()) };
     assert!(said.starts_with(&format!("the call to {} cannot be written: ", server.address)), "{said}");
     Ok(())

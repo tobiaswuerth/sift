@@ -6,7 +6,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_core::held::{awaited, locked};
+use sift_core::held::{Asker, awaited, locked};
 use sift_core::time::Clock;
 use sift_core::time::Deadline;
 use sift_encode::{Reached, WorkerFault};
@@ -278,6 +278,7 @@ impl Far for Unplugged {
         remote: &sift_engine::config::Remote,
         _call: &Call,
         _wait: CallWait,
+        _asker: &Asker,
     ) -> Result<Reply, sift_engine::fault::Fault> {
         Err(sift_engine::fault::Fault::Unreachable(format!("no engine listens at {}", remote.address)))
     }
@@ -308,12 +309,7 @@ pub(crate) fn reading(pointers: &[&str], size: usize) -> Call {
 }
 
 pub(crate) fn syncing(collections: &[&str], wait: Wait) -> Call {
-    Call::Sync(Syncing {
-        collections: owned(collections),
-        wait,
-        patience: PATIENCE,
-        left_out: sift_engine::call::LeftOutPassages::Stay,
-    })
+    Call::Sync(Syncing { collections: owned(collections), wait, patience: PATIENCE })
 }
 
 pub(crate) fn answered(engine: &Engine, call: &Call) -> Result<Answer, Box<dyn Error>> {

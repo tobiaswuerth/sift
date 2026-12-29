@@ -1,4 +1,5 @@
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 pub fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -18,6 +19,22 @@ pub fn awaited<'a, T>(
 ) -> MutexGuard<'a, T> {
     let waited = signal.wait_timeout_while(guard, most, pending);
     waited.map_or_else(|poisoned| poisoned.into_inner().0, |(held, _)| held)
+}
+
+#[derive(Clone, Default)]
+pub struct Asker {
+    left: Arc<AtomicBool>,
+}
+
+impl Asker {
+    pub fn leave(&self) {
+        self.left.store(true, Ordering::SeqCst);
+    }
+
+    #[must_use]
+    pub fn left(&self) -> bool {
+        self.left.load(Ordering::SeqCst)
+    }
 }
 
 pub fn nap(most: Duration) {

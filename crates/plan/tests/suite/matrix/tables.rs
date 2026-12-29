@@ -65,6 +65,7 @@ pub(crate) fn make(model: ModelId) -> &'static Make {
 pub(crate) enum Churn {
     Steady,
     Held { card: u32, thirds: u64 },
+    Filled { card: u32, spare: u64 },
     Taken { card: u32, thirds: u64, at: u64, back: u64 },
     Comes { card: u32, gigabytes: u64, at: u64 },
     Goes { card: u32, at: u64 },
@@ -127,6 +128,30 @@ pub(crate) const CHURNING: [Rig; 9] = [
     rig("8 and a 24 that comes", &[8], None, Churn::Comes { card: 1, gigabytes: 24, at: 15 }),
     rig("24+8 the 24 goes", &[24, 8], None, Churn::Goes { card: 0, at: 15 }),
     rig("24+8 the 8 goes", &[24, 8], None, Churn::Goes { card: 1, at: 15 }),
+];
+
+pub(crate) const BARE: [Rig; 2] =
+    [rig("processor of 4", &[], Some(4), Churn::Steady), rig("processor of 1024", &[], Some(1024), Churn::Steady)];
+
+pub(crate) const LONE: [Rig; 2] = [rig("2", &[2], None, Churn::Steady), rig("1024", &[1024], None, Churn::Steady)];
+
+pub(crate) const MANY: [Rig; 4] = [
+    rig("2x24", &[24; 2], None, Churn::Steady),
+    rig("4x24", &[24; 4], None, Churn::Steady),
+    rig("8x24", &[24; 8], None, Churn::Steady),
+    rig("16x24", &[24; 16], None, Churn::Steady),
+];
+
+pub(crate) const MIXED: [Rig; 3] = [
+    rig("4+48", &[4, 48], None, Churn::Steady),
+    rig("2+24+processor", &[2, 24], Some(32), Churn::Steady),
+    rig("48+12+4", &[48, 12, 4], None, Churn::Steady),
+];
+
+pub(crate) const FILLED: [Rig; 3] = [
+    rig("24 with 5 free", &[24], None, Churn::Filled { card: 0, spare: 5 }),
+    rig("24 with 2 free", &[24], None, Churn::Filled { card: 0, spare: 2 }),
+    rig("8 with 1 free+processor", &[8], Some(32), Churn::Filled { card: 0, spare: 1 }),
 ];
 
 pub(crate) const fn gigabytes(count: u64) -> u64 {

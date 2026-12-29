@@ -28,7 +28,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/snapshot.rs Part",
         kind: "vectors",
-        hash: "23edbd37426ffe64b1546dab23d88f48",
+        hash: "c302cdbbfd16f057d9f89ce72137819e",
         reason: "one entry per vector file attached to a segment part in the manifest: input size",
     },
     Allowed {
@@ -160,7 +160,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/manifest.rs Segment",
         kind: "parts",
-        hash: "b549bb19d63fe28996c47fb60bc4a8f8",
+        hash: "706a4de48dc10b47f37f8090ca3feee7",
         reason: "one attached vector part per vector file of the segment in the manifest: input size",
     },
     Allowed {
@@ -172,7 +172,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/manifest.rs Manifest",
         kind: "segments",
-        hash: "9f2da214fb605d1defa0906e64628967",
+        hash: "82d6db1e2e12459ad1e2e20795e7f8c5",
         reason: "one segment per segment recorded in the manifest file: input size",
     },
     Allowed {
@@ -232,19 +232,19 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/naming.rs VectorlessFound",
         kind: "passages",
-        hash: "e424940fd8f4e462fc25e13858ea7bb1",
-        reason: "one place of 40 bytes for each passage that one sync published without a vector, which its report counts, at most the passages it encoded: input size",
+        hash: "8b305eca8eadfe06f77419754af7f83d",
+        reason: "one place of 40 bytes for each passage that one sync published without a vector or asked again in vain, which its report counts, at most the rows of the store: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "fixed",
-        hash: "64d04db535bbbd82da9cdec59ab8f3b7",
+        hash: "4a04c72d4f07f62715f05ffb57468784",
         reason: "segment ids fixed by forbidden folds during one sync, bounded by the snapshot's segments: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folders",
-        hash: "b593486e4c0d988fb925b9444100ce2f",
+        hash: "0611029af31904ce1d42e28e540dfb22",
         reason: "folder hashes visited during one sync, bounded by the source tree's folders: input size",
     },
     Allowed {
@@ -280,7 +280,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/serve/src/http/exchange.rs Answered",
         kind: "body",
-        hash: "897246dfdfe55ab6e11a9a5ce06a9537",
+        hash: "e2f88d8603a46ceb545f62047c8df5c4",
         reason: "the text of one answer, as long as what its caller asked to be shown and dropped once it is sent: input size",
     },
     Allowed {

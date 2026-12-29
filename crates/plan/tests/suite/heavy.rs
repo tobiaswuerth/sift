@@ -1,3 +1,7 @@
+mod many;
+mod scaling;
+mod spread;
+
 use crate::matrix::tables::{CHURNING, SEVERAL, SINGLES, UNREAD};
 use crate::matrix::{
     assert_holds, frequent_searches_beside_work, other_guesses, other_seeds_and_models, rare_searches_beside_work,

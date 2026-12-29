@@ -70,6 +70,10 @@ crate::hash::Hashing::add fn add (& mut self , bytes : & [u8])
 crate::hash::Hashing::done fn done (& self) -> ContentHash
 crate::hash::checksum fn checksum (bytes : & [u8]) -> u64
 crate::held mod
+crate::held::Asker # [derive (Clone , Default)]
+crate::held::Asker struct
+crate::held::Asker::leave fn leave (& self)
+crate::held::Asker::left fn left (& self) -> bool
 crate::held::awaited fn awaited < 'a , T > (signal : & Condvar , guard : MutexGuard < 'a , T > , most : Duration , pending : impl FnMut (& mut T) -> bool ,) -> MutexGuard < 'a , T >
 crate::held::locked fn locked < T > (mutex : & Mutex < T >) -> MutexGuard < '_ , T >
 crate::held::nap fn nap (most : Duration)

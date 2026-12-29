@@ -9,6 +9,7 @@ crate::dial::Dialer::timed fn timed (clock : Arc < dyn Clock >) -> Self
 crate::exchange impl Read for Responded
 crate::exchange mod
 crate::exchange::Awaiting struct < 'a >
+crate::exchange::Awaiting.asker field Option < & 'a Asker >
 crate::exchange::Awaiting.patience field Patience
 crate::exchange::Awaiting.pulse field Option < Pulse < 'a > >
 crate::exchange::Header struct < 'a >
@@ -47,4 +48,4 @@ crate::network::Network::places fn places (& self , address : & str) -> io :: Re
 crate::network::SystemNetwork struct
 crate::unanswered mod
 crate::unanswered::Unanswered # [derive (Debug)]
-crate::unanswered::Unanswered enum {Unreached (io :: Error), Ungreeted (Mistrust), Unwritten (String), Hushed, Late, Silent, Gone (String), Foreign (String), Overlong (String)}
+crate::unanswered::Unanswered enum {Unreached (io :: Error), Ungreeted (Mistrust), Unwritten (String), Hushed, Late, Silent, Withdrawn, Gone (String), Foreign (String), Overlong (String)}

@@ -47,6 +47,7 @@ pub(crate) struct Vectorless {
 #[derive(Default)]
 pub(crate) struct VectorlessNotes {
     noted: BTreeMap<u64, BTreeMap<u32, Vectorless>>,
+    named: BTreeSet<PassageStart>,
     told: VectorlessFound,
 }
 
@@ -58,7 +59,16 @@ impl VectorlessNotes {
     pub(crate) fn publish(&mut self, segment: u64, piece: &Attached) {
         let Some(noted) = self.noted.get_mut(&segment) else { return };
         let held = noted.extract_if(piece.first..piece.first.saturating_add(piece.rows), |_, _| true);
-        self.told.extend(held.map(|(_, passage)| passage));
+        let published: Vec<Vectorless> = held.map(|(_, passage)| passage).collect();
+        for passage in published {
+            self.tell(passage);
+        }
+    }
+
+    pub(crate) fn tell(&mut self, passage: Vectorless) {
+        if self.named.insert(passage.start) {
+            self.told.add(passage);
+        }
     }
 
     pub(crate) fn told(&mut self) -> VectorlessFound {
@@ -73,11 +83,10 @@ pub(crate) struct VectorlessFound {
 }
 
 impl VectorlessFound {
-    fn extend(&mut self, passages: impl Iterator<Item = Vectorless>) {
-        for Vectorless { start, holder, why, .. } in passages {
-            self.passages.insert(start);
-            self.name(Skipped { path: holder, reason: why.said().to_owned() });
-        }
+    fn add(&mut self, passage: Vectorless) {
+        let Vectorless { start, holder, why, .. } = passage;
+        self.passages.insert(start);
+        self.name(Skipped { path: holder, reason: why.said().to_owned() });
     }
 
     fn name(&mut self, file: Skipped) {

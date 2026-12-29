@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::fields::FieldValue;
+use sift_core::held::Asker;
 use sift_core::words::starts;
 use sift_encode::{Encoder, Ranker};
 use sift_index::collection::Collection;
@@ -68,6 +69,7 @@ pub enum Offer<M: ?Sized> {
 pub struct Learned {
     pub meaning: Offer<dyn Encoder>,
     pub ranking: Offer<dyn Ranker>,
+    pub asker: Asker,
 }
 
 pub const PHRASE_CHECKS: u32 = 4_096;

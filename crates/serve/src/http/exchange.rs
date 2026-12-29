@@ -1,9 +1,10 @@
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use hyper::StatusCode;
-use sift_core::held::locked;
+use sift_core::held::{Asker, locked};
 use sift_engine::access::Granted;
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
@@ -12,6 +13,11 @@ use sift_tls::trust::Trusted;
 
 pub(crate) const CALL_PATH: &str = "/v1/";
 pub(crate) const STOP_PATH: &str = "/v1/stop";
+pub(crate) const WITHDRAW_PATH: &str = "/v1/withdraw";
+pub(crate) const CALL_HEADER: &str = "sift-call";
+const MOST_CALL_ID: usize = 64;
+const TAKEN_BACK: &[u8] = b"{\"withdrawn\":true}";
+const NOT_OPEN: &[u8] = b"{\"withdrawn\":false}";
 pub(crate) const MOST_BODY: usize = 1 << 20;
 pub(crate) const JSON: &str = "application/json";
 pub(crate) const DOOR_SIGN: &str = "sift";
@@ -23,6 +29,7 @@ pub(crate) struct Inbound {
     pub(crate) path: String,
     pub(crate) body: Vec<u8>,
     pub(crate) reach: Granted,
+    pub(crate) asker: Asker,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +60,48 @@ impl HttpStatus {
 pub(crate) struct Answered {
     pub(crate) status: HttpStatus,
     pub(crate) body: Vec<u8>,
+}
+
+#[derive(Default)]
+pub(crate) struct DoorCalls {
+    open: Mutex<BTreeMap<String, Asker>>,
+}
+
+pub(crate) struct CallOpen {
+    calls: Arc<DoorCalls>,
+    id: Option<String>,
+    asker: Asker,
+}
+
+impl DoorCalls {
+    pub(crate) fn open(self: &Arc<Self>, given: Option<String>, asker: &Asker) -> CallOpen {
+        let sound = |id: &String| id.len() <= MOST_CALL_ID && id.bytes().all(|byte| byte.is_ascii_hexdigit());
+        let mut open = locked(&self.open);
+        let id = given.filter(|id| sound(id) && !open.contains_key(id));
+        if let Some(id) = &id {
+            open.insert(id.clone(), asker.clone());
+        }
+        drop(open);
+        CallOpen { calls: Arc::clone(self), id, asker: asker.clone() }
+    }
+
+    pub(crate) fn withdrawn(&self, id: Option<&str>) -> Answered {
+        let asker = id.and_then(|id| locked(&self.open).get(id).cloned());
+        let body = asker.map_or(NOT_OPEN, |asker| {
+            asker.leave();
+            TAKEN_BACK
+        });
+        Answered { status: HttpStatus::Ok, body: body.to_vec() }
+    }
+}
+
+impl Drop for CallOpen {
+    fn drop(&mut self) {
+        self.asker.leave();
+        if let Some(id) = &self.id {
+            locked(&self.calls.open).remove(id);
+        }
+    }
 }
 
 pub(crate) type Handler = Arc<dyn Fn(&Inbound) -> Answered + Send + Sync>;
@@ -109,6 +158,7 @@ pub(crate) struct Post<'a> {
     pub(crate) trust: Assurance<'a>,
     pub(crate) greeting: Duration,
     pub(crate) pulse: Duration,
+    pub(crate) asker: &'a Asker,
 }
 
 pub(crate) fn refused(status: HttpStatus, reason: &str) -> Answered {

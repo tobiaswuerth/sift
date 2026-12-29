@@ -108,7 +108,7 @@ fn a_piece_whose_worker_ended_runs_again_as_a_call_with_the_control_sentence() -
 }
 
 #[test]
-fn a_passage_that_ends_its_worker_every_time_is_left_out_alone_and_no_later_sync_sends_it() -> Tested {
+fn a_passage_that_ends_its_worker_every_time_is_left_out_alone_and_a_later_sync_sends_it_once_more() -> Tested {
     let kit = holding(MANY)?;
     kit.tree.put("docs/d399.txt", "poison ferry cargo amber cedar");
     sized(&kit, SEGMENT)?;
@@ -133,8 +133,8 @@ fn a_passage_that_ends_its_worker_every_time_is_left_out_alone_and_no_later_sync
     assert_eq!(report.restarts, u64::try_from(ends)?);
     assert_eq!(times(&whole, "poison ferry cargo amber cedar")?, 0);
     let again = synced(&kit, &model)?;
-    assert_eq!((again.meaning, again.restarts, vectors(&kit)), (None, 0, all));
-    assert_eq!(poisoned.load(Ordering::SeqCst), ends);
+    assert_eq!((again.meaning, again.restarts, vectors(&kit)), (None, 1, all));
+    assert_eq!(poisoned.load(Ordering::SeqCst), ends.saturating_add(1));
     Ok(())
 }
 

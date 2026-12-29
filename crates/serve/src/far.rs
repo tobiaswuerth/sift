@@ -2,6 +2,7 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::held::Asker;
 use sift_engine::call::Call;
 use sift_engine::certificate::{PemFile, vouching};
 use sift_engine::config::Remote;
@@ -48,12 +49,12 @@ impl HttpFar {
 }
 
 impl Far for HttpFar {
-    fn call(&self, remote: &Remote, call: &Call, wait: CallWait) -> Result<Reply, Fault> {
+    fn call(&self, remote: &Remote, call: &Call, wait: CallWait, asker: &Asker) -> Result<Reply, Fault> {
         let named = self.trusted(remote)?;
         let platform = Assurance::Platform { roots: &self.roots, near: self.near };
         let trust = named.as_ref().map_or(platform, Assurance::Named);
         let (address, token) = (&remote.address, remote.token.as_str());
-        let request = Post { address, token, call, trust, greeting: self.greeting, pulse: self.pulse };
+        let request = Post { address, token, call, trust, greeting: self.greeting, pulse: self.pulse, asker };
         Ok(post(&self.dialer, &request, wait)?)
     }
 }

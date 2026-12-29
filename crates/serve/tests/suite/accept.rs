@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use sift_core::held::Asker;
 use sift_core::time::{Clock, Moment};
 use sift_engine::call::Call;
 use sift_engine::config::{Origin, Remote};
@@ -161,7 +162,7 @@ struct Held {
 }
 
 impl Far for Held {
-    fn call(&self, _: &Remote, _: &Call, _: CallWait) -> Result<Reply, Fault> {
+    fn call(&self, _: &Remote, _: &Call, _: CallWait, _: &Asker) -> Result<Reply, Fault> {
         self.entered.release();
         if self.released.closed_after(HOLD) {
             return Err(Fault::Failed("the handler was never released".to_owned()));

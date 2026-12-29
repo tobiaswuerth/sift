@@ -1,5 +1,6 @@
 use std::fs;
 
+use sift_core::held::Asker;
 use sift_engine::access::Rights;
 use sift_engine::call::{Call, Wait};
 use sift_engine::config::{Origin, Remote, Secret};
@@ -26,7 +27,7 @@ fn aged(sections: usize) -> Result<[Option<String>; 2], Box<dyn std::error::Erro
     let shown = listed(&engine)?.into_iter().next().ok_or("the collection is shown")?;
     assert_eq!((shown.documents, shown.fault), (1, None));
     let reach = granted(&rig, "wide", &["notes"], Rights { sync: false })?;
-    let Reply::Collections(veiled) = call_with(&engine, &Call::Collections, &reach)? else {
+    let Reply::Collections(veiled) = call_with(&engine, &Call::Collections, &reach, &Asker::default())? else {
         return Err("no collections".into());
     };
     Ok([shown.note, veiled.into_iter().next().and_then(|one| one.note)])
