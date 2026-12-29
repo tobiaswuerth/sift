@@ -121,7 +121,7 @@ and lists the package's hash and every file with its size. The chosen models' li
    search by meaning answer. No test does this, as tests use no network.
 
 **How TensorRT is bound** was tested three times on 2026-12-19 [M 6], and the owner chose the first route with
-the second as its fallback (decided on 2026-12-19, [AGENTS.md](../AGENTS.md)):
+the second as its fallback (decided on 2026-12-19):
 
 | Route | Measured | Against |
 |---|---|---|
