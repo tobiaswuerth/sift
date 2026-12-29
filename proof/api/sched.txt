@@ -1,6 +1,15 @@
+crate::assorted impl < W , T > Default for Assorted < W , T >
+crate::assorted mod
+crate::assorted::Assorted impl < W : Copy + Ord + Into < u64 > , T >
+crate::assorted::Assorted struct < W , T >
+crate::assorted::Assorted::add fn add (& mut self , weight : W , unit : T)
+crate::assorted::Assorted::clear fn clear (& mut self)
+crate::assorted::Assorted::is_empty fn is_empty (& self) -> bool
+crate::assorted::Assorted::put_back fn put_back (& mut self , weight : W , unit : T)
+crate::assorted::Assorted::take fn take (& mut self , fits : impl Fn (& [T] , & T) -> bool) -> Vec < T >
 crate::chain impl < T : Send > Drop for Lease < T >
 crate::chain mod
-crate::chain use crate :: stage :: { Fits , Unit }
+crate::chain use crate :: stage :: { Fits , Stop , Unit }
 crate::chain use crate :: tally :: Tally
 crate::chain::By enum < T > {Pool (Step < T >), PoolHolding (Step < T >), Lease}
 crate::chain::Chain impl < T : Send >
@@ -10,6 +19,7 @@ crate::chain::Chain::feed fn feed (& self , place : usize , item : T , weight : 
 crate::chain::Chain::halt fn halt (& self)
 crate::chain::Chain::lease fn lease (self : & Arc < Self > , place : usize , patience : Duration , fits : Fits < '_ , T >) -> Option < Lease < T > >
 crate::chain::Chain::report fn report (& self) -> Vec < StageReport >
+crate::chain::Chain::stopped fn stopped (& self) -> Option < Stop >
 crate::chain::Chain::wait_dry fn wait_dry (& self , most : Duration) -> bool
 crate::chain::Emit struct < T >
 crate::chain::Emit::again fn again (& mut self , item : T , weight : u64)
@@ -81,7 +91,10 @@ crate::spare impl Helpers for Spare
 crate::spare mod
 crate::spare use crate :: signal :: MOST_SPARE
 crate::spare::Spare struct
+crate::stage impl fmt :: Display for Stop
 crate::stage::Fits type < 'a , T > = & 'a dyn Fn (& [Unit < T >] , & Unit < T >) -> bool
+crate::stage::Stop # [derive (Clone , Debug , PartialEq , Eq)]
+crate::stage::Stop enum {Closed, Broke (String)}
 crate::stage::Unit # [derive (Clone , Debug , PartialEq , Eq)]
 crate::stage::Unit struct < T >
 crate::stage::Unit.item field T

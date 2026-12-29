@@ -7,8 +7,7 @@ use sift_core::time::Clock;
 
 pub use crate::signal::MOST_SPARE;
 use crate::signal::{Signal, Spared, said};
-
-const CLOSED: &str = "the pool closed before the work was done";
+use crate::stage::CLOSED;
 
 #[derive(Default)]
 struct Left {

@@ -1,14 +1,49 @@
+7421a917364a9121d1721a6db5070c26 tests/suite/assorted.rs::Plain::take
+d10b1b99fee9a14e2aaca45ae5fc026c tests/suite/assorted.rs::Watched::cmp
+f7adbb114eaf31ee3c6f17fadf5f4a4f tests/suite/assorted.rs::Watched::eq
+e4f684643af92dba66b12e90274f28ec tests/suite/assorted.rs::Watched::look
+16f7550aaa8689e3a52f6ffa26e59a31 tests/suite/assorted.rs::Watched::partial_cmp
+e1389b05c88e90ba8d6f55f3add1efcf tests/suite/assorted.rs::const CASES
+b0521f1fd86466b5e5ca5ad63daedcce tests/suite/assorted.rs::const LEASED
+9281858c283604cbe640e186fc632f1c tests/suite/assorted.rs::const LONG_QUEUE
+762ba964c1c8a35e6884e286abc2da10 tests/suite/assorted.rs::const MOST_LOOKS
+8e9159f8ea2fd6e7f5e4ae0b4ccb26c0 tests/suite/assorted.rs::const WORKED
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/assorted.rs::impl Eq for Watched < '_ >
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/assorted.rs::impl From < Watched < '_ > > for u64
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/assorted.rs::impl Ord for Watched < '_ >
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/assorted.rs::impl PartialEq for Watched < '_ >
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/assorted.rs::impl PartialOrd for Watched < '_ >
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/assorted.rs::impl Plain
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/assorted.rs::impl Watched < '_ >
+b35ec1db32737c3daa956b2d40c40c6d tests/suite/assorted.rs::struct Piece
+edcc835d470a3fb7718bb55b47e5b60e tests/suite/assorted.rs::struct Plain
+5b581bbd635bcbd2697028fd32d90727 tests/suite/assorted.rs::struct Watched
+bb3b577cd79aaaa6dbca1ce6a3a1937a tests/suite/assorted.rs::taking_a_few_units_from_a_long_queue_looks_at_few_weights
+a42f2855dde0cdee7b1d59f14850b145 tests/suite/assorted.rs::u64::from
+3b75a4828da7c70ef34231873b4b5132 tests/suite/assorted.rs::what_is_taken_is_the_oldest_and_then_the_nearest_in_weight_and_of_those_the_older_first
 9016a5348d0f25677fb63b0a470b1371 tests/suite/beside.rs::a_job_that_panics_says_why_in_its_slot_and_the_others_answer
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/beside.rs::type Tested
 1f3d136c7c22e69d7224b86717327464 tests/suite/beside.rs::work_alongside_carries_the_name_it_is_given_and_nothing_is_refused
 2f42d67529e3e3b0188b30c8a09ca73b tests/suite/beside.rs::work_alongside_runs_on_other_threads_while_the_caller_goes_on
 b16ea8f3bcc47147f3bc9e4d36a16cd6 tests/suite/beside.rs::work_that_gets_no_thread_is_lost_with_the_reason_and_the_caller_knows_it_before_it_goes_on
+fa19f6c6d1a71832ca6a3c40918710aa tests/suite/closing.rs::Out::of
+5024eae7d6930c3f26fc4483a721ac2a tests/suite/closing.rs::a_break_ends_the_wait_for_its_chain_though_a_step_is_still_out
+4380072b544b1adbcdf9523d29c8f8ef tests/suite/closing.rs::a_chain_made_on_a_closed_pool_is_broken_from_the_start_and_takes_no_unit
 765c64d458b89a5fa7283d364d07bf85 tests/suite/closing.rs::a_chain_released_while_its_work_runs_is_let_go_only_when_that_work_has_ended
+11eeaa1f4c24952b9bcd2904bd02a655 tests/suite/closing.rs::a_close_that_gives_up_on_a_step_stops_its_chain_while_the_step_is_still_out
 59c115699b08278ece519410cdc3ab71 tests/suite/closing.rs::a_pool_closed_while_idle_ends_its_threads_and_returns_clean
 c12050617644e7a136571add1bdbffca tests/suite/closing.rs::a_pool_closed_while_work_runs_waits_for_it_and_returns_clean
+816a2a82fbbc725287bde512a6f8054a tests/suite/closing.rs::a_pool_that_closes_leaves_alone_what_was_dismissed_and_the_reason_of_what_was_broken
+d82e30e0b43cf032d5b80236c8784a2e tests/suite/closing.rs::a_pool_that_closes_or_is_dropped_stops_its_chains_and_ends_the_wait_for_them
 3cc8ca8cd5bd76a757bfea028249add7 tests/suite/closing.rs::a_release_gives_up_and_says_so_when_the_work_does_not_end_within_the_pools_patience
 64824659923eb1e3d311f492ab715943 tests/suite/closing.rs::an_urgent_caller_does_its_own_jobs_though_the_pool_is_closed_between_them
 94449cb52f23920f9be68095442ba8c0 tests/suite/closing.rs::closing_a_pool_whose_work_never_ends_names_the_threads_that_stayed
+9ae4bf0b3870bb1a86b848f7fa4e6623 tests/suite/closing.rs::const CLOSED
+be33e2c5aac8a8ebc9f05ba9ed32f633 tests/suite/closing.rs::const HOUR
+a8835aaefee4a40138638bb0e788ce20 tests/suite/closing.rs::const LONG
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/closing.rs::impl Out
+4bdd51c87dd2c2c1cb5cc92d8a93902b tests/suite/closing.rs::leased
+beef8abfd4f654843388007576946c76 tests/suite/closing.rs::struct Out
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/closing.rs::type Tested
 f46ba00e6fef07a5e59dd704b0d233c9 tests/suite/crowd.rs::a_chain_with_work_is_served_while_the_chain_before_it_has_none
 fd71a2095ddaa69790a9d266860799bf tests/suite/crowd.rs::ask
@@ -29,6 +64,7 @@ caecb9a043b5ade32895a207a1d63b32 tests/suite/crowd.rs::share
 c52e41a68c4f38daac802e56c00474f2 tests/suite/crowd.rs::told
 7e26a008e3c29284c2d729fbd86c0f87 tests/suite/crowd.rs::type Runs
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/crowd.rs::type Tested
+91a92696cd3f8e55cd5765f2f876a370 tests/suite/holding.rs::a_full_queue_starts_no_further_unit_and_still_takes_what_every_running_one_hands_on
 5734a7004f782db8cbff829cfb4e5f9f tests/suite/holding.rs::building
 852c460e1fec0728dc10da9d26020892 tests/suite/holding.rs::const MILLI
 9ac7f871f6b7aa6f3d73e26eceab0f7b tests/suite/holding.rs::const ROOM
@@ -43,10 +79,10 @@ eeaa8dbe539f3dc318e76fe7c6ad80fe tests/suite/lease.rs::a_lease_ends_at_the_first
 4e7c785ed388e7e2980ab23b0a4651c6 tests/suite/lease.rs::a_lease_given_back_after_a_halt_is_not_queued_again
 0571a4d8cef82516bab20ea8b4090dd6 tests/suite/lease.rs::a_leased_stage_hands_its_units_in_order_to_whoever_takes_them
 72d728c529b72bfa388271ad2cfc523a tests/suite/lease.rs::a_stage_that_is_not_leased_refuses_a_lease_at_once_rather_than_after_its_patience
-d29cc48b9662f5df38faf35621b04830 tests/suite/lease.rs::a_taker_is_woken_by_units_that_come_back_from_a_lease_that_was_dropped
+403d769198d4618db4a93a882b7083c9 tests/suite/lease.rs::a_taker_is_woken_by_units_that_come_back_from_a_lease_that_was_dropped
 7a416abfa5bec5010c144e8aa91ac70d tests/suite/lease.rs::a_unit_taken_from_a_full_stage_wakes_a_thread_for_the_stage_before_it
-681a366a24195e71ada71349841b13e9 tests/suite/lease.rs::a_unit_taken_from_a_full_stage_wakes_whoever_waits_for_the_stage_before_it
-da959d4401fc89d363e2f70e8316ec51 tests/suite/lease.rs::a_waiting_taker_is_woken_by_new_work
+1a43ab369349b1254e75616ce50744a3 tests/suite/lease.rs::a_unit_taken_from_a_full_stage_wakes_whoever_waits_for_the_stage_before_it
+50eca8eafa7ab185c77e17c35a38eecd tests/suite/lease.rs::a_waiting_taker_is_woken_by_new_work
 66e2a7b2f0b19550b6afbd9a659fc834 tests/suite/lease.rs::chain
 be33e2c5aac8a8ebc9f05ba9ed32f633 tests/suite/lease.rs::const HOUR
 852c460e1fec0728dc10da9d26020892 tests/suite/lease.rs::const MILLI
@@ -69,6 +105,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/leaving.rs::impl Two
 93cf4898ca5ee88a6e328e6cc84ea71e tests/suite/leaving.rs::struct Two
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/leaving.rs::type Tested
 68131233a312a6acf919543c32200d32 tests/suite/leaving.rs::type Told
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod assorted
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod beside
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod closing
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod crowd
@@ -82,6 +119,9 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod reckoning
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rousing
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod spare
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod staffing
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod straying
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod turns
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod watching
 cc30b71b3e2888bce98126c20d7ae080 tests/suite/naps.rs::Asking::drop
 95cc5638a3a71a688feeb008457762bb tests/suite/naps.rs::Breaking::drop
 016172a7b453165f12fa2dc90d53da90 tests/suite/naps.rs::Releasing::drop
@@ -137,7 +177,7 @@ b749bdaca20617a85de2f7cb3014ec39 tests/suite/patience.rs::stepping
 eecbe43030c6dee3a4a94b862ee5ae8f tests/suite/patience.rs::struct Busy
 904afffde9d53e6d48de02b7b15f6997 tests/suite/patience.rs::struct Falling
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/patience.rs::type Tested
-8c9fdb283a5848e39ec22e997ea54485 tests/suite/pool.rs::a_chain_reports_where_each_stage_was_busy_starved_and_blocked
+1dc43f4f757ffd3b2e1211b41733abfd tests/suite/pool.rs::a_chain_reports_where_each_stage_was_busy_starved_and_blocked
 add5d47a86ba5847743190f652e27d35 tests/suite/pool.rs::a_job_that_breaks_answers_why_and_the_other_jobs_still_run_and_answer
 5f9bbc989770f9dbafd3d1a2c21b655a tests/suite/pool.rs::a_request_waits_for_a_job_that_another_thread_still_runs
 8b61b55247f27d2b2da789468e47ab8f tests/suite/pool.rs::a_spawned_thread_carries_its_name
@@ -151,29 +191,27 @@ d6eb465976d3b12043b76371f2bdfe33 tests/suite/pool.rs::type Tested
 99f444a8c657011703c3f0f6ef2a84b6 tests/suite/reckoning.rs::Living::end
 d046c92cc4a24dc9e5502dbf8b76b6c9 tests/suite/reckoning.rs::Living::on
 58978846a9fc6bdec9b5c299d3425218 tests/suite/reckoning.rs::a_chain_reckons_its_time_from_when_it_was_made_and_begins_starved
-987f922ded86c140c630358a530c3516 tests/suite/reckoning.rs::a_halt_that_comes_while_the_chain_is_waited_for_ends_the_wait
+9396f4510616aa8d77749e4e87509feb tests/suite/reckoning.rs::a_halt_that_comes_while_the_chain_is_waited_for_ends_the_wait
 97863e86e3ad70b3a4e2a6f41815abd2 tests/suite/reckoning.rs::a_pool_tells_its_threads_and_what_did_not_end_in_whole_sentences
 e7475a759f33b05d3af07b4ea2378c0b tests/suite/reckoning.rs::a_stage_whose_weights_pass_every_number_is_still_full
 c8700c9d0ea0202d10724735b0419f80 tests/suite/reckoning.rs::a_step_that_asks_for_more_and_then_breaks_is_not_run_again_and_the_first_reason_stands
-77c3bc209af78710d07517220f538df2 tests/suite/reckoning.rs::a_taker_that_began_to_wait_beside_a_request_takes_what_comes_once_it_has_ended
-4a5371603d57f60ca4af8c442c358a20 tests/suite/reckoning.rs::a_taker_that_waited_as_a_request_began_takes_nothing_beside_it
+70d5b8715e6ff508a9aedee46a47ee84 tests/suite/reckoning.rs::a_taker_that_began_to_wait_beside_a_request_takes_what_comes_once_it_has_ended
+36e5412848e0a348599c39a224176664 tests/suite/reckoning.rs::a_taker_that_waited_as_a_request_began_takes_nothing_beside_it
+a280c6a374a0798d236096aa2fafdec1 tests/suite/reckoning.rs::a_taker_waits_on_when_what_woke_it_brought_nothing_for_it
 00446b0840b9590919406be1fab34ff9 tests/suite/reckoning.rs::a_thread_takes_the_job_of_the_request_that_came_first_and_of_one_request_the_first
 3f7e4b01e6f8b7d84be913083142201b tests/suite/reckoning.rs::a_unit_that_comes_back_alone_stands_before_all_that_waited_behind_it
 be33e2c5aac8a8ebc9f05ba9ed32f633 tests/suite/reckoning.rs::const HOUR
 852c460e1fec0728dc10da9d26020892 tests/suite/reckoning.rs::const MILLI
-afbfe5072a093ec5f6df2497b341f258 tests/suite/reckoning.rs::const SOON
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/reckoning.rs::impl Living
 81e82a9de17d732b15b71b1de6e067d4 tests/suite/reckoning.rs::leased
 883c966471b9d3b613c7dea128bf30fd tests/suite/reckoning.rs::of_shared_work_that_breaks_twice_the_first_reason_is_told
 804260fe04c95d10fb254a4e2133ce57 tests/suite/reckoning.rs::of_two_chains_the_one_released_is_served_no_more_and_the_other_goes_on
 4c1aeebcdaef0b613233c49625e20831 tests/suite/reckoning.rs::struct Living
-ada77d71c2115dc3f0bcc69dfa7ffa0f tests/suite/reckoning.rs::taken
-ea34761b130b2d082edf6554505fe9bd tests/suite/reckoning.rs::taking
+e201dd09094720c5a9d8d6f260d656b5 tests/suite/reckoning.rs::the_end_of_the_last_request_wakes_a_taker_for_what_was_there_all_along
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/reckoning.rs::type Tested
 65de446282919cce795fdbb06701c5bb tests/suite/reckoning.rs::units
 8b509de3554ab06ba23a035709bbd53f tests/suite/reckoning.rs::units_dropped_by_a_halt_are_not_counted_as_done
-16cf3e967f7160e33c223479e64a79be tests/suite/reckoning.rs::units_taken_from_a_stage_with_room_wake_nobody_who_waits_for_another
-3b1e70e82f6da36cf6f5146bc4985a21 tests/suite/rousing.rs::a_step_that_rouses_ends_one_wait_and_the_next_lasts_until_the_chain_is_dry
+c134652bdf783d03bba055816b9c275d tests/suite/rousing.rs::a_step_that_rouses_ends_one_wait_and_the_next_lasts_until_the_chain_is_dry
 be33e2c5aac8a8ebc9f05ba9ed32f633 tests/suite/rousing.rs::const HOUR
 852c460e1fec0728dc10da9d26020892 tests/suite/rousing.rs::const MILLI
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/rousing.rs::type Tested
@@ -212,3 +250,62 @@ f08bdea7b2c8a6cbfb4e9031e2402e0c tests/suite/staffing.rs::a_thread_name_with_a_n
 14f6ebe8bdb9a42fe0840ca8ce4f742f tests/suite/staffing.rs::the_pool_naps_and_waits_as_long_as_it_always_did_unless_told_otherwise
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/staffing.rs::type Tested
 a6594c7c20cbf6a7601d8475ab272c6b tests/suite/staffing.rs::work_alongside_with_no_jobs_runs_only_the_caller
+87f3e22c95093b87e548957fc0fc5982 tests/suite/straying.rs::a_lease_of_the_last_stage_that_ends_with_more_breaks_its_chain_and_one_without_does_not
+d25e7eac27386f403af3a93781a10319 tests/suite/straying.rs::a_unit_fed_to_a_place_without_a_stage_breaks_its_chain_and_says_where
+c0a70e4c54e4decc22585403339947ba tests/suite/straying.rs::a_unit_handed_on_by_the_last_stage_breaks_its_chain
+a8835aaefee4a40138638bb0e788ce20 tests/suite/straying.rs::const LONG
+f61e70c9ab70c7ed9d2f18ffaf10348c tests/suite/straying.rs::const NO_PLACE_ONE
+ed360f852b16233b89c7cd59ba0740fa tests/suite/straying.rs::leased
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/straying.rs::type Tested
+2012f4a99f1e0869356cd1d48e0c005d tests/suite/turns.rs::Abreast::of
+fb0cc73311a9b3f68aa07156b81efa45 tests/suite/turns.rs::Abreast::serve
+11cd27f0b65b6ee9d5035d28885a7125 tests/suite/turns.rs::Meeting::met
+e22d1b284c9b6cb1dbc8cf8e01cbdb01 tests/suite/turns.rs::Struck::now
+e5a47820c16e74d348f8b8d2d549c2b8 tests/suite/turns.rs::Struck::rest
+210b19a04271508f1476c818de68ec78 tests/suite/turns.rs::Waiting::of
+eb2bda6818b6a829b89103d021f83197 tests/suite/turns.rs::Waiting::run
+a048ece9d9ab3c79798b5b74454f410e tests/suite/turns.rs::a_chain_dismissed_as_a_thread_takes_its_unit_has_that_step_run_and_the_others_go_on
+dd9484bfd4c66a51feefdbc1c25778e0 tests/suite/turns.rs::a_chain_enrolled_beside_one_with_work_without_end_is_served_within_one_round
+15224d0d9062ebc83d30bc52bbd4576a tests/suite/turns.rs::a_chain_of_quick_steps_is_worked_off_while_the_steps_of_another_still_run
+8ac9d4452e5e4a045242ac08f7f0622c tests/suite/turns.rs::alone
+b74d1072a283bde0ba53e0dc90ecf830 tests/suite/turns.rs::closing
+e59972114094fabca9fa9fbda5c6a168 tests/suite/turns.rs::come_and_go
+db9fd9e02013f7e73c1c7efd8060c023 tests/suite/turns.rs::const CASES
+572fdb6dc50e9d31b27048be2264bc6e tests/suite/turns.rs::const HANDS
+a8835aaefee4a40138638bb0e788ce20 tests/suite/turns.rs::const LONG
+25b2b2acaf786b01dd5801b8cafd8444 tests/suite/turns.rs::const MANY
+18ce4dab8cddd7452cfac6dd1e6c8c35 tests/suite/turns.rs::const RESTING
+381e0030ef71f28131a0f775a0ef6d1a tests/suite/turns.rs::driven
+bc759cb5e09745d0c2a28f3ff5efc518 tests/suite/turns.rs::every_chain_is_worked_off_or_stopped_by_a_close_that_meets_running_work_as_chains_come
+818778d0371cc17889f039b35de8c04c tests/suite/turns.rs::fed
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/turns.rs::impl Abreast
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/turns.rs::impl Clock for Struck
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/turns.rs::impl Meeting
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/turns.rs::impl Waiting
+95044ff487b9325b2f46d2c54c758796 tests/suite/turns.rs::longest_wait
+089921a88e5e75acbd232f2dc74834a3 tests/suite/turns.rs::most_in_long_steps
+8abbf570bfd7a4715616df61a07a1b64 tests/suite/turns.rs::no_chain_with_work_waits_for_more_than_one_round_of_the_others_however_many_threads_serve
+58c097b854def93ccaa0929b00068342 tests/suite/turns.rs::no_ready_step_waits_while_a_thread_is_free_though_chains_come_and_go
+849f1dc14203d1ad1e9db2a45c67d7c7 tests/suite/turns.rs::one_thread_serves_the_chains_in_turn_and_passes_over_those_without_work
+fe72b0360feca24cbcfaef41dee2f89d tests/suite/turns.rs::quick_steps_go_on_beside_any_chains_of_long_ones_while_there_is_a_thread_more_than_those
+a923103439929d2cf9b4fa58ae7311b8 tests/suite/turns.rs::struct Abreast
+c4abe05f20af93f78ea6511971aff2c5 tests/suite/turns.rs::struct Meeting
+66a30081bb97caf12a9bfb78290357b6 tests/suite/turns.rs::struct Rounds
+b762a46fd35b95e25716bb41fde274e7 tests/suite/turns.rs::struct Struck
+2b8fcb55827fe78fca076f10ae27db4f tests/suite/turns.rs::struct Unequal
+d9dddbcafefd0d71bb4376be4147a286 tests/suite/turns.rs::struct Waiting
+e41902a70bfbe0bd8126df2904458e4b tests/suite/turns.rs::type Event
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/turns.rs::type Tested
+abc508dc32a640043f97031217898b4b tests/suite/watching.rs::Watching::advance
+e4f6dc7e9110adc8237150a67901f65a tests/suite/watching.rs::Watching::looks_again
+4616f060123f966edf734c3f564d36b7 tests/suite/watching.rs::Watching::now
+bd49830997831613411631680afd6d10 tests/suite/watching.rs::Watching::reads
+1a6c637ab4571e8ae211f28cbdd7464d tests/suite/watching.rs::Watching::rest
+81f993054444cd41eef09403ae7ac767 tests/suite/watching.rs::Watching::waits_since
+68adcc02d96ca9c7abc2fd7436f0be3c tests/suite/watching.rs::const READS_INTO_A_WAIT
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/watching.rs::impl Clock for Watching
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/watching.rs::impl Watching
+db2070cda43003840bec2632176766cb tests/suite/watching.rs::struct Watching
+66146b150af3ba29c390e35c2f727faf tests/suite/watching.rs::taken
+90d18deff8a122b248666e85adf87f1a tests/suite/watching.rs::taking
+23cb15efc94c5b4bfbffbed7a7b54f7e tests/suite/watching.rs::waiting

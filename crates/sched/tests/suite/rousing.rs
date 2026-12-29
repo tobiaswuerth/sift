@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use sift_sched::chain::{By, Spec, dry};
 use sift_sched::pool::{Pool, alongside};
-use sift_testkit::clock::Still;
-use sift_testkit::latch::Latch;
+
+use crate::watching::Watching;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -13,7 +13,8 @@ const MILLI: Duration = Duration::from_millis(1);
 
 #[test]
 fn a_step_that_rouses_ends_one_wait_and_the_next_lasts_until_the_chain_is_dry() -> Tested {
-    let pool = Pool::start(1, Arc::new(Still::default()))?;
+    let clock = Arc::new(Watching::default());
+    let pool = Pool::start(1, Arc::<Watching>::clone(&clock))?;
     let chain = pool.chain(vec![
         Spec { name: "outside", room: 100, by: By::Lease },
         Spec { name: "rousing", room: 100, by: By::Pool(Box::new(|_, emit| emit.rouse())) },
@@ -23,8 +24,10 @@ fn a_step_that_rouses_ends_one_wait_and_the_next_lasts_until_the_chain_is_dry() 
     chain.feed(1, 2, 1);
     assert!(!dry(&chain));
     assert!(!chain.wait_dry(HOUR));
-    let late = move || {
-        Latch::default().closed_after(MILLI * 50);
+    let own = std::thread::current().id();
+    let before = clock.reads(own);
+    let late = || {
+        clock.waits_since(own, before);
         lease.finish(Vec::new());
     };
     assert!(alongside("sift-beside", vec![late], |_refused| chain.wait_dry(HOUR)).main);

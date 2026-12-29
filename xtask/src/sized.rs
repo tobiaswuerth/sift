@@ -76,7 +76,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "alive",
-        hash: "75f96200b0edbda4631e38c50511b2b8",
+        hash: "c349b9e8aa9d7ce8fe05d329882afa36",
         reason: "one entry per thread of the pool, fixed by the engine's threads option at start: input size",
     },
     Allowed {
@@ -258,18 +258,6 @@ pub const SIZED: &[Allowed] = &[
         kind: "found",
         hash: "b1ee580ece4c1556faff98a415a5143f",
         reason: "the addresses the system gives for one name, dropped with its last caller: input size",
-    },
-    Allowed {
-        place: "crates/sched/src/chain.rs Emit",
-        kind: "again",
-        hash: "6f9e2d66e16cb9d4c4bcf722bc093322",
-        reason: "what one step sends back to its own stage, taken over by the pool when the step ends: for a listing the folders inside one folder, input size",
-    },
-    Allowed {
-        place: "crates/sched/src/chain.rs Emit",
-        kind: "next",
-        hash: "893cf81bf314a12c4119fab8f3f633b8",
-        reason: "what one step hands on, gathered until the step ends: input size, since a listing step that finds the chain crowded walks its subtree itself and hands on one unit for each folder, so the stages' rooms do not bound it; noted for the review of sync and sched (#599)",
     },
     Allowed {
         place: "crates/sync/src/reading/picking.rs Picker",

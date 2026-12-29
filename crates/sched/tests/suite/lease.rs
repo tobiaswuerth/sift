@@ -6,7 +6,8 @@ use sift_core::held::locked;
 use sift_sched::chain::{By, Chain, Emit, Spec, Tally, Unit};
 use sift_sched::pool::{Job, Naps, Pool, spawned};
 use sift_testkit::clock::{Still, until};
-use sift_testkit::latch::Latch;
+
+use crate::watching::{Watching, taking};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -115,15 +116,10 @@ fn nothing_is_leased_while_a_request_lives() -> Tested {
 
 #[test]
 fn a_waiting_taker_is_woken_by_new_work() -> Tested {
-    let clock = Arc::new(Still::default());
-    let pool = Pool::start(0, clock)?;
+    let clock = Arc::new(Watching::default());
+    let pool = Pool::start(0, Arc::<Watching>::clone(&clock))?;
     let chain = chain(&pool, &Arc::new(Mutex::new(Vec::new())), 100);
-    let waiting = Arc::clone(&chain);
-    let taker = std::thread::spawn(move || {
-        let lease = waiting.lease(0, Duration::from_secs(3600), &within(100));
-        lease.map(|lease| items(lease.units()))
-    });
-    Latch::default().closed_after(MILLI * 20);
+    let taker = taking(&clock, &chain, HOUR);
     chain.feed(0, 8, 1);
     assert_eq!(taker.join().ok(), Some(Some(vec![8])));
     pool.close()?;
@@ -217,13 +213,12 @@ fn a_dropped_pool_lets_go_of_the_chains_it_was_never_asked_to_release() -> Teste
 
 #[test]
 fn a_taker_is_woken_by_units_that_come_back_from_a_lease_that_was_dropped() -> Tested {
-    let pool = Pool::start(0, Arc::new(Still::default()))?;
+    let clock = Arc::new(Watching::default());
+    let pool = Pool::start(0, Arc::<Watching>::clone(&clock))?;
     let chain = chain(&pool, &Arc::new(Mutex::new(Vec::new())), 100);
     chain.feed(0, 8, 1);
     let out = chain.lease(0, MILLI, &within(100)).ok_or("a lease")?;
-    let waiting = Arc::clone(&chain);
-    let taker = std::thread::spawn(move || waiting.lease(0, HOUR, &within(100)).map(|lease| items(lease.units())));
-    Latch::default().closed_after(MILLI * 20);
+    let taker = taking(&clock, &chain, HOUR);
     drop(out);
     assert_eq!(taker.join().ok(), Some(Some(vec![8])));
     pool.close()?;
@@ -246,13 +241,12 @@ fn a_lease_ends_at_the_first_unit_that_does_not_fit_though_one_further_off_would
 
 #[test]
 fn a_unit_taken_from_a_full_stage_wakes_whoever_waits_for_the_stage_before_it() -> Tested {
-    let pool = Pool::start(0, Arc::new(Still::default()))?;
+    let clock = Arc::new(Watching::default());
+    let pool = Pool::start(0, Arc::<Watching>::clone(&clock))?;
     let chain = pool
         .chain(vec![Spec { name: "first", room: 100, by: By::Lease }, Spec { name: "second", room: 1, by: By::Lease }]);
     (0..2).for_each(|place| chain.feed(place, 7, 1));
-    let waiting = Arc::clone(&chain);
-    let taker = std::thread::spawn(move || waiting.lease(0, HOUR, &within(100)).map(|lease| items(lease.units())));
-    Latch::default().closed_after(MILLI * 20);
+    let taker = taking(&clock, &chain, HOUR);
     let out = chain.lease(1, MILLI, &within(100)).ok_or("a lease")?;
     assert_eq!(taker.join().ok(), Some(Some(vec![7])));
     drop(out);

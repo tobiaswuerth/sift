@@ -9,9 +9,11 @@ use sift_core::help::Helpers;
 use sift_core::time::Clock;
 
 use crate::chain::{Chain, Spec, gripped};
-use crate::signal::{Alive, Bulk, Enrolled, Living, Signal, let_go, said};
+use crate::roster::{Bulk, Enrolled, Visited};
+use crate::signal::{Alive, Living, Signal, let_go, said};
 pub use crate::signal::{Job, Naps};
 use crate::spare::Spare;
+use crate::stage::{CLOSED, Stop};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lost {
@@ -55,8 +57,6 @@ impl std::error::Error for Unended {}
 
 pub type Task = Box<dyn FnOnce() + Send>;
 pub type Spawn<'a> = &'a dyn Fn(String, Task) -> std::io::Result<()>;
-
-const UNDONE: &str = "the pool ended before the work was done";
 
 type UrgentSlot<T> = Arc<Mutex<Result<T, Lost>>>;
 
@@ -120,10 +120,13 @@ impl Pool {
 
     fn tidy(&self) {
         let mut state = locked(&self.signal.state);
-        let chains: Vec<Arc<dyn Bulk>> = state.bulk.drain(..).map(|Enrolled { chain, .. }| chain).collect();
+        let chains = state.bulk.dissolved();
         let spare = std::mem::take(&mut state.spare);
         drop(state);
         drop(spare);
+        for chain in &chains {
+            chain.bells().break_off(Stop::Closed);
+        }
         drop(chains);
     }
 
@@ -138,13 +141,19 @@ impl Pool {
         let (signal, clock) = (Arc::clone(&self.signal), Arc::clone(&self.clock));
         let chain = Arc::new(Chain::new(specs, signal, clock, Arc::downgrade(&grip)));
         let bulk: Arc<dyn Bulk> = Arc::<Chain<T>>::clone(&chain);
-        locked(&self.signal.state).bulk.push(Enrolled { chain: bulk, grip });
+        let mut state = locked(&self.signal.state);
+        if state.stopping {
+            drop(state);
+            bulk.bells().break_off(Stop::Closed);
+        } else {
+            state.bulk.enrol(Enrolled { chain: bulk, grip });
+        }
         chain
     }
 
     pub fn dismiss<T: Send + 'static>(&self, chain: &Arc<Chain<T>>) {
         let bulk: Arc<dyn Bulk> = Arc::<Chain<T>>::clone(chain);
-        let enrolled = locked(&self.signal.state).dismissed(&bulk);
+        let enrolled = locked(&self.signal.state).bulk.dismissed(&bulk);
         drop(enrolled);
         self.signal.stir();
     }
@@ -159,7 +168,7 @@ impl Pool {
 
     #[must_use]
     pub fn urgent<T: Send + 'static>(&self, jobs: Vec<Job<T>>) -> Vec<Result<T, Lost>> {
-        let undone = || Err(Lost::Broke(UNDONE.to_owned()));
+        let undone = || Err(Lost::Broke(CLOSED.to_owned()));
         let slots: Vec<UrgentSlot<T>> = jobs.iter().map(|_| Arc::new(Mutex::new(undone()))).collect();
         let gate = Arc::new(Gate::new(jobs.len()));
         let living = Living::enter(&self.signal);
@@ -301,9 +310,15 @@ fn work(alive: &Alive, clock: &dyn Clock) {
 }
 
 fn stepped(signal: &Signal) -> bool {
-    let mut enrolled = (0..).map_while(|place| locked(&signal.state).bulk.get(place).cloned());
-    enrolled.any(|enrolled| {
-        let worked = enrolled.chain.step();
+    let mut looked = Vec::new();
+    let following = || {
+        let entered = locked(&signal.state).bulk.enter(&looked)?;
+        looked.push(entered.number);
+        Some(entered)
+    };
+    std::iter::from_fn(following).any(|Visited { number, enrolled }| {
+        let worked = enrolled.chain.step(&|| locked(&signal.state).bulk.serve(number));
+        locked(&signal.state).bulk.leave(number);
         let_go(signal, enrolled);
         worked
     })

@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use sift_sched::chain::{By, Chain, Spec, Step};
@@ -62,6 +62,36 @@ fn work_of_a_plain_stage_leaves_its_room_to_what_comes_next() -> Tested {
     go.store(true, Ordering::SeqCst);
     until(|| chain.wait_dry(MILLI));
     assert_eq!(units(&chain), [1, 2]);
+    pool.close()?;
+    Ok(())
+}
+
+#[test]
+fn a_full_queue_starts_no_further_unit_and_still_takes_what_every_running_one_hands_on() -> Tested {
+    const THREADS: usize = 3;
+    let pool = Pool::start(THREADS, Arc::new(Still::default()))?;
+    let begun = Arc::new(AtomicUsize::new(0));
+    let counting = Arc::clone(&begun);
+    let widen: Step<u64> = Box::new(move |item, emit| {
+        counting.fetch_add(1, Ordering::SeqCst);
+        until(|| counting.load(Ordering::SeqCst) >= THREADS);
+        (0..2).for_each(|part| emit.on(item * 10 + part, ROOM));
+    });
+    let chain = pool.chain(vec![
+        Spec { name: "widen", room: 100, by: By::Pool(widen) },
+        Spec { name: "outside", room: ROOM, by: By::Lease },
+    ]);
+    (1..=5).for_each(|item| chain.feed(0, item, 1));
+    until(|| units(&chain) == [3, 0]);
+    assert_eq!(begun.load(Ordering::SeqCst), THREADS, "no unit starts before a full queue");
+    let lease = chain.lease(1, MILLI, &|_, _| true).ok_or("a lease")?;
+    let weight = lease.units().iter().map(|unit| unit.weight).sum::<u64>();
+    assert_eq!(weight, ROOM * 2 * 3, "the room is passed by what the three running units handed on");
+    lease.finish(Vec::new());
+    until(|| {
+        chain.lease(1, MILLI, &|_, _| true).into_iter().for_each(|further| further.finish(Vec::new()));
+        units(&chain) == [5, 10]
+    });
     pool.close()?;
     Ok(())
 }

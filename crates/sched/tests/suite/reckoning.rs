@@ -4,15 +4,16 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::help::{Stint, Unfinished};
 use sift_sched::chain::{By, Chain, Emit, Spec, Step, Tally};
-use sift_sched::pool::{Job, Lost, Pool, Stuck, Task, Unended, alongside, spawned, threads};
+use sift_sched::pool::{Job, Lost, Pool, Stuck, Task, Unended, spawned, threads};
 use sift_testkit::clock::{Still, until};
 use sift_testkit::latch::Latch;
+
+use crate::watching::{Watching, taken, taking, waiting};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const MILLI: Duration = Duration::from_millis(1);
 const HOUR: Duration = Duration::from_secs(3_600);
-const SOON: Duration = Duration::from_millis(20);
 
 struct Living {
     ending: Arc<Latch>,
@@ -44,31 +45,20 @@ fn leased(pool: &Pool, rooms: &[u64]) -> Arc<Chain<u64>> {
     pool.chain(rooms.iter().map(|room| Spec { name: "leased", room: *room, by: By::Lease }).collect())
 }
 
-fn taken(chain: &Arc<Chain<u64>>, place: usize, patience: Duration) -> Option<Vec<u64>> {
-    let lease = chain.lease(place, patience, &|_, _| true)?;
-    let items = lease.units().iter().map(|unit| unit.item).collect();
-    lease.finish(Vec::new());
-    Some(items)
-}
-
-fn taking(chain: &Arc<Chain<u64>>, patience: Duration) -> std::thread::JoinHandle<Option<Vec<u64>>> {
-    let waiting = Arc::clone(chain);
-    let taker = std::thread::spawn(move || taken(&waiting, 0, patience));
-    Latch::default().closed_after(SOON);
-    taker
-}
-
 fn units(chain: &Chain<u64>) -> Vec<u64> {
     chain.report().iter().map(|stage| stage.tally.units).collect()
 }
 
 #[test]
 fn a_taker_that_waited_as_a_request_began_takes_nothing_beside_it() -> Tested {
-    let pool = Arc::new(Pool::start(0, Arc::new(Still::default()))?);
-    let chain = leased(&pool, &[100]);
-    let taker = taking(&chain, MILLI * 2_000);
+    let clock = Arc::new(Watching::default());
+    let pool = Arc::new(Pool::start(0, Arc::<Watching>::clone(&clock))?);
+    let chain = leased(&pool, &[100, 100]);
+    let taker = taking(&clock, &chain, HOUR);
     let request = Living::on(&pool);
-    chain.feed(0, 8, 1);
+    clock.looks_again(&taker, || chain.feed(0, 8, 1));
+    clock.advance(HOUR);
+    chain.feed(1, 5, 1);
     assert_eq!(taker.join().ok(), Some(None));
     request.end();
     assert_eq!(taken(&chain, 0, MILLI), Some(vec![8]));
@@ -77,10 +67,11 @@ fn a_taker_that_waited_as_a_request_began_takes_nothing_beside_it() -> Tested {
 
 #[test]
 fn a_taker_that_began_to_wait_beside_a_request_takes_what_comes_once_it_has_ended() -> Tested {
-    let pool = Arc::new(Pool::start(0, Arc::new(Still::default()))?);
+    let clock = Arc::new(Watching::default());
+    let pool = Arc::new(Pool::start(0, Arc::<Watching>::clone(&clock))?);
     let chain = leased(&pool, &[100]);
     let request = Living::on(&pool);
-    let taker = taking(&chain, HOUR);
+    let taker = taking(&clock, &chain, HOUR);
     request.end();
     chain.feed(0, 8, 1);
     assert_eq!(taker.join().ok(), Some(Some(vec![8])));
@@ -88,16 +79,29 @@ fn a_taker_that_began_to_wait_beside_a_request_takes_what_comes_once_it_has_ende
 }
 
 #[test]
-fn units_taken_from_a_stage_with_room_wake_nobody_who_waits_for_another() -> Tested {
-    let pool = Pool::start(0, Arc::new(Still::default()))?;
+fn a_taker_waits_on_when_what_woke_it_brought_nothing_for_it() -> Tested {
+    let clock = Arc::new(Watching::default());
+    let pool = Pool::start(0, Arc::<Watching>::clone(&clock))?;
     let chain = leased(&pool, &[100, 100]);
-    chain.feed(1, 5, 1);
-    let taker = taking(&chain, HOUR);
-    let out = chain.lease(1, MILLI, &|_, _| true).ok_or("a lease")?;
-    Latch::default().closed_after(SOON);
+    let taker = taking(&clock, &chain, HOUR);
+    clock.looks_again(&taker, || chain.feed(1, 5, 1));
     chain.feed(0, 8, 1);
     assert_eq!(taker.join().ok(), Some(Some(vec![8])));
-    drop(out);
+    Ok(())
+}
+
+#[test]
+fn the_end_of_the_last_request_wakes_a_taker_for_what_was_there_all_along() -> Tested {
+    let clock = Arc::new(Watching::default());
+    let pool = Arc::new(Pool::start(0, Arc::<Watching>::clone(&clock))?);
+    let chain = leased(&pool, &[100, 100]);
+    chain.feed(0, 8, 1);
+    let [first, second] = [Living::on(&pool), Living::on(&pool)];
+    let taker = taking(&clock, &chain, HOUR);
+    first.end();
+    clock.looks_again(&taker, || chain.feed(1, 5, 1));
+    second.end();
+    assert_eq!(taker.join().ok(), Some(Some(vec![8])));
     Ok(())
 }
 
@@ -250,14 +254,13 @@ fn a_pool_tells_its_threads_and_what_did_not_end_in_whole_sentences() -> Tested 
 
 #[test]
 fn a_halt_that_comes_while_the_chain_is_waited_for_ends_the_wait() -> Tested {
-    let pool = Pool::start(0, Arc::new(Still::default()))?;
+    let clock = Arc::new(Watching::default());
+    let pool = Pool::start(0, Arc::<Watching>::clone(&clock))?;
     let chain = leased(&pool, &[100]);
     chain.feed(0, 1, 1);
     let halting = Arc::clone(&chain);
-    let halt = move || {
-        Latch::default().closed_after(SOON);
-        halting.halt();
-    };
-    assert!(alongside("sift-beside", vec![halt], |_refused| chain.wait_dry(HOUR)).main);
+    let waiter = waiting(&clock, move || halting.wait_dry(HOUR));
+    chain.halt();
+    assert_eq!(waiter.join().ok(), Some(true));
     Ok(())
 }

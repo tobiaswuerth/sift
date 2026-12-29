@@ -1,8 +1,10 @@
 use std::collections::VecDeque;
+use std::fmt;
 use std::time::Duration;
 
 use sift_core::time::Moment;
 
+use crate::assorted::Assorted;
 use crate::tally::{Phase, Tally};
 
 pub type Fits<'a, T> = &'a dyn Fn(&[Unit<T>], &Unit<T>) -> bool;
@@ -11,6 +13,23 @@ pub type Fits<'a, T> = &'a dyn Fn(&[Unit<T>], &Unit<T>) -> bool;
 pub struct Unit<T> {
     pub item: T,
     pub weight: u64,
+}
+
+pub(crate) const CLOSED: &str = "the pool closed before the work was done";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Stop {
+    Closed,
+    Broke(String),
+}
+
+impl fmt::Display for Stop {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Closed => formatter.write_str(CLOSED),
+            Self::Broke(why) => formatter.write_str(why),
+        }
+    }
 }
 
 pub(crate) struct Room {
@@ -25,9 +44,62 @@ pub(crate) struct Spent {
     pub(crate) time: Duration,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Queueing {
+    Behind,
+    Ahead,
+}
+
+enum Queue<T> {
+    Pool(VecDeque<Unit<T>>),
+    Lease(Assorted<u64, Unit<T>>),
+}
+
+impl<T> Queue<T> {
+    fn of(room: &Room) -> Self {
+        if room.leased { Self::Lease(Assorted::default()) } else { Self::Pool(VecDeque::new()) }
+    }
+
+    fn is_empty(&self) -> bool {
+        match self {
+            Self::Pool(line) => line.is_empty(),
+            Self::Lease(assorted) => assorted.is_empty(),
+        }
+    }
+
+    fn clear(&mut self) {
+        match self {
+            Self::Pool(line) => line.clear(),
+            Self::Lease(assorted) => assorted.clear(),
+        }
+    }
+
+    fn add(&mut self, units: Vec<Unit<T>>, queueing: Queueing) {
+        match (self, queueing) {
+            (Self::Pool(line), _) => line.extend(units),
+            (Self::Lease(assorted), Queueing::Behind) => {
+                for unit in units {
+                    assorted.add(unit.weight, unit);
+                }
+            }
+            (Self::Lease(assorted), Queueing::Ahead) => {
+                for unit in units.into_iter().rev() {
+                    assorted.put_back(unit.weight, unit);
+                }
+            }
+        }
+    }
+
+    fn take(&mut self, fits: Fits<'_, T>) -> Vec<Unit<T>> {
+        match self {
+            Self::Pool(line) => line.pop_front().into_iter().collect(),
+            Self::Lease(assorted) => assorted.take(fits),
+        }
+    }
+}
+
 struct Stage<T> {
-    queue: VecDeque<Unit<T>>,
-    leased: bool,
+    queue: Queue<T>,
     holding: bool,
     weight: u64,
     room: u64,
@@ -37,13 +109,16 @@ struct Stage<T> {
     since: Moment,
 }
 
-pub(crate) struct Stages<T>(Vec<Stage<T>>);
+pub(crate) struct Stages<T> {
+    each: Vec<Stage<T>>,
+    halted: bool,
+    pub(crate) stopped: Option<Stop>,
+}
 
 impl<T> Stages<T> {
     pub(crate) fn new(rooms: impl Iterator<Item = Room>, since: Moment) -> Self {
         let stage = |room: Room| Stage {
-            queue: VecDeque::new(),
-            leased: room.leased,
+            queue: Queue::of(&room),
             holding: room.holding,
             weight: 0,
             room: room.size,
@@ -52,34 +127,40 @@ impl<T> Stages<T> {
             phase: Phase::Starved,
             since,
         };
-        Self(rooms.map(stage).collect())
+        Self { each: rooms.map(stage).collect(), halted: false, stopped: None }
     }
 
-    pub(crate) fn queue(&mut self, place: usize, units: Vec<Unit<T>>) {
-        if let Some(stage) = self.0.get_mut(place) {
-            stage.weight = stage.weight.saturating_add(weight(&units));
-            stage.queue.extend(units);
+    pub(crate) fn queue(&mut self, place: usize, units: Vec<Unit<T>>, queueing: Queueing) {
+        if self.halted || units.is_empty() {
+            return;
+        }
+        let Some(stage) = self.each.get_mut(place) else {
+            let why = format!("a unit was fed to place {place}, where its chain has no stage");
+            return self.halt(Some(Stop::Broke(why)));
+        };
+        stage.weight = stage.weight.saturating_add(weight(&units));
+        stage.queue.add(units, queueing);
+    }
+
+    pub(crate) fn halt(&mut self, stop: Option<Stop>) {
+        self.halted = true;
+        self.stopped = self.stopped.take().or(stop);
+        for stage in &mut self.each {
+            stage.queue.clear();
         }
     }
 
-    pub(crate) fn requeue(&mut self, place: usize, units: Vec<Unit<T>>) {
-        let back = units.len();
-        self.queue(place, units);
-        let Some(stage) = self.0.get_mut(place) else { return };
-        stage.queue.rotate_right(back);
-    }
-
     pub(crate) fn full(&self, place: usize) -> bool {
-        self.0.get(place).is_some_and(|stage| stage.weight >= stage.room)
+        self.each.get(place).is_some_and(|stage| stage.weight >= stage.room)
     }
 
     pub(crate) fn ready(&self, place: usize) -> bool {
-        self.0.get(place).is_some_and(|stage| !stage.queue.is_empty()) && !self.full(place.saturating_add(1))
+        self.each.get(place).is_some_and(|stage| !stage.queue.is_empty()) && !self.full(place.saturating_add(1))
     }
 
     pub(crate) fn take(&mut self, place: usize, fits: Fits<'_, T>) -> Vec<Unit<T>> {
-        let Some(stage) = self.0.get_mut(place) else { return Vec::new() };
-        let taken = if stage.leased { nearest(&mut stage.queue, fits) } else { leading(&mut stage.queue, fits) };
+        let Some(stage) = self.each.get_mut(place) else { return Vec::new() };
+        let taken = stage.queue.take(fits);
         if !stage.holding {
             stage.weight = stage.weight.saturating_sub(weight(&taken));
         }
@@ -88,7 +169,7 @@ impl<T> Stages<T> {
     }
 
     pub(crate) fn end(&mut self, place: usize, done: &Spent) {
-        let Some(stage) = self.0.get_mut(place) else { return };
+        let Some(stage) = self.each.get_mut(place) else { return };
         stage.running = stage.running.saturating_sub(1);
         stage.tally.credit(done.units, done.time);
         if stage.holding {
@@ -97,8 +178,8 @@ impl<T> Stages<T> {
     }
 
     pub(crate) fn settle(&mut self, now: Moment) {
-        let crowded: Vec<bool> = (0..self.0.len()).map(|place| self.full(place.saturating_add(1))).collect();
-        for (stage, crowd) in self.0.iter_mut().zip(crowded) {
+        let crowded: Vec<bool> = (0..self.each.len()).map(|place| self.full(place.saturating_add(1))).collect();
+        for (stage, crowd) in self.each.iter_mut().zip(crowded) {
             stage.tally.spend(stage.phase, now.since(stage.since));
             stage.since = now;
             stage.phase = match (stage.running > 0, stage.queue.is_empty(), crowd) {
@@ -111,40 +192,14 @@ impl<T> Stages<T> {
     }
 
     pub(crate) fn idle(&self) -> bool {
-        self.0.iter().all(|stage| stage.running == 0 && stage.queue.is_empty())
+        self.each.iter().all(|stage| stage.running == 0 && stage.queue.is_empty())
     }
 
     pub(crate) fn tallies(&self) -> Vec<Tally> {
-        self.0.iter().map(|stage| stage.tally).collect()
+        self.each.iter().map(|stage| stage.tally).collect()
     }
 }
 
 pub(crate) fn weight<T>(units: &[Unit<T>]) -> u64 {
     units.iter().fold(0, |total, unit| total.saturating_add(unit.weight))
-}
-
-fn leading<T>(queue: &mut VecDeque<Unit<T>>, fits: Fits<'_, T>) -> Vec<Unit<T>> {
-    let mut taken = Vec::new();
-    while let Some(next) = queue.pop_front_if(|next| taken.is_empty() || fits(&taken, next)) {
-        taken.push(next);
-    }
-    taken
-}
-
-fn nearest<T>(queue: &mut VecDeque<Unit<T>>, fits: Fits<'_, T>) -> Vec<Unit<T>> {
-    let anchor = queue.front().map_or(0, |unit| unit.weight);
-    let mut held: Vec<Option<Unit<T>>> = queue.drain(..).map(Some).collect();
-    let mut order: Vec<(u64, usize)> =
-        held.iter().flatten().zip(0..).map(|(unit, age)| (unit.weight.abs_diff(anchor), age)).collect();
-    order.sort_unstable_by_key(|(distance, age)| (*distance, *age));
-    let mut taken = Vec::new();
-    for (_, age) in order {
-        let Some(slot) = held.get_mut(age) else { break };
-        if !slot.as_ref().is_some_and(|next| taken.is_empty() || fits(&taken, next)) {
-            break;
-        }
-        taken.extend(slot.take());
-    }
-    queue.extend(held.into_iter().flatten());
-    taken
 }
