@@ -59,19 +59,31 @@ crate::hosting::ModelId # [derive (Clone , Copy , Debug , PartialEq , Eq , Parti
 crate::hosting::ModelId struct
 crate::hosting::ModelId.0 field u32
 crate::hung mod
-crate::hung::OPAQUE_TIMES const u32
+crate::hung::Failing # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::hung::Failing struct
+crate::hung::Failing.times field u32
+crate::hung::Failing.until field Option < Moment >
+crate::hung::LONGEST_PAUSE const Duration
+crate::hung::LoadNews # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::hung::LoadNews enum {Began, Failed}
+crate::hung::LoadTurn # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord)]
+crate::hung::LoadTurn struct
+crate::hung::LoadTurn.place field u32
+crate::hung::LoadTurn.since field Moment
+crate::hung::LoadTurn.unbegun field bool
 crate::hung::OpaqueStep # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::hung::OpaqueStep struct
 crate::hung::OpaqueStep::guess const fn guess (& mut self , guess : Duration)
 crate::hung::OpaqueStep::guessed const fn guessed (guess : Duration) -> Self
-crate::hung::OpaqueStep::overdue fn overdue (& self , began : Moment , now : Moment) -> bool
 crate::hung::OpaqueStep::take fn take (& mut self , span : Duration)
 crate::hung::OpaqueStep::usual fn usual (& self) -> Duration
+crate::hung::PAUSE_AT_FIRST const Duration
 crate::hung::PIECE_RUNS const u32
 crate::hung::Retrial # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::hung::Retrial enum {Alone, Refused}
 crate::hung::WORKER_SILENT const Duration
 crate::hung::judged const fn judged (runs : u32) -> Retrial
+crate::hung::pause fn pause (failures : u32) -> Duration
 crate::hung::silent fn silent (heard : Moment , now : Moment) -> bool
 crate::ledger mod
 crate::ledger::DeviceLedger # [derive (Clone , Debug , PartialEq , Eq)]
@@ -89,6 +101,11 @@ crate::ledger::DeviceLedger::withdraw const fn withdraw (& mut self , bytes : u6
 crate::ledger::FormRoom # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::ledger::FormRoom enum {Enough, Short (RoomLacking), Barred (RoomLacking), Never}
 crate::ledger::KEPT_FREE const u64
+crate::ledger::Ledgers # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::ledger::Ledgers struct
+crate::ledger::Ledgers::budgets fn budgets (& self , now : Moment , horizon : Duration) -> BTreeMap < DeviceId , u64 >
+crate::ledger::Ledgers::short fn short (& self) -> BTreeMap < DeviceId , u64 >
+crate::ledger::MOST_DEVICES const usize
 crate::ledger::MOST_READINGS const usize
 crate::ledger::Recount # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::ledger::Recount struct
@@ -104,22 +121,18 @@ crate::ledger::taken const fn taken (ledger : & DeviceLedger , free : u64) -> u6
 crate::lodgings mod
 crate::lodgings::Carry # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::lodgings::Carry enum {Done, Unfunded, Moot}
-crate::lodgings::Ledgers # [derive (Clone , Debug , Default , PartialEq , Eq)]
-crate::lodgings::Ledgers struct
-crate::lodgings::Ledgers::budgets fn budgets (& self , now : Moment , horizon : Duration) -> BTreeMap < DeviceId , u64 >
-crate::lodgings::Ledgers::short fn short (& self) -> BTreeMap < DeviceId , u64 >
 crate::lodgings::Lodgings # [derive (Clone , Debug , Default , PartialEq)]
 crate::lodgings::Lodgings struct
 crate::lodgings::Lodgings::bytes fn bytes (& self , hosting : Hosting) -> u64
 crate::lodgings::Lodgings::carry fn carry (& mut self , directive : Directive , now : Moment) -> Carry
 crate::lodgings::Lodgings::clock fn clock (& mut self , hosting : Hosting , units : u64 , took : Duration) -> Option < f64 >
+crate::lodgings::Lodgings::hear_load fn hear_load (& mut self , hosting : Hosting , now : Moment , news : LoadNews)
 crate::lodgings::Lodgings::ledgers const fn ledgers (& self) -> & Ledgers
 crate::lodgings::Lodgings::quarters fn quarters (& self) -> impl Iterator < Item = QuartersAt < '_ > >
 crate::lodgings::Lodgings::settle fn settle (& mut self , hosting : Hosting , now : Moment) -> Option < f64 >
 crate::lodgings::Lodgings::staying fn staying (& self) -> BTreeMap < Hosting , u32 >
 crate::lodgings::Lodgings::supply fn supply (& mut self , now : Moment , supply : Supply)
 crate::lodgings::Lodgings::vacate fn vacate (& mut self , hosting : Hosting , now : Moment)
-crate::lodgings::MOST_DEVICES const usize
 crate::lodgings::QuartersAt # [derive (Clone , Copy)]
 crate::lodgings::QuartersAt struct < 'a >
 crate::lodgings::QuartersAt.hosting field Hosting
@@ -168,14 +181,13 @@ crate::planner::FormAt struct
 crate::planner::FormAt.hosting field Hosting
 crate::planner::FormAt.size field u32
 crate::planner::Happening # [derive (Clone , Copy , Debug , PartialEq)]
-crate::planner::Happening enum {Waits { model : ModelId , backlog : Backlog }, Sought { model : ModelId , stay : Duration }, Unsought { model : ModelId }, Loaded { hosting : Hosting }, Unloaded { hosting : Hosting }, Began { hosting : Hosting }, Over { hosting : Hosting }, Ran { hosting : Hosting , units : u64 , took : Duration }, Works { busy : bool }}
+crate::planner::Happening enum {Waits { model : ModelId , backlog : Backlog }, Sought { model : ModelId , stay : Duration }, Unsought { model : ModelId }, Load { hosting : Hosting , news : LoadNews }, Loaded { hosting : Hosting }, Unloaded { hosting : Hosting }, Began { hosting : Hosting }, Over { hosting : Hosting }, Ran { hosting : Hosting , units : u64 , took : Duration }, Works { busy : bool }}
 crate::planner::Planner # [derive (Clone , Debug , Default , PartialEq)]
 crate::planner::Planner struct
 crate::planner::Planner::direct fn direct (& mut self , now : Moment) -> Vec < Reasoned >
 crate::planner::Planner::draining const fn draining (& self) -> & BTreeSet < Hosting >
 crate::planner::Planner::hear fn hear (& mut self , now : Moment , happening : Happening)
 crate::planner::Planner::lapse fn lapse (& mut self , now : Moment) -> bool
-crate::planner::Planner::overdue fn overdue (& self , now : Moment) -> Vec < Hosting >
 crate::planner::Planner::release fn release (& mut self , hosting : Hosting , now : Moment) -> bool
 crate::planner::Planner::situation fn situation (& self , now : Moment) -> Situation
 crate::planner::Planner::supply fn supply (& mut self , now : Moment , supply : Supply)
@@ -185,12 +197,16 @@ crate::planner::Reasoned # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::planner::Reasoned struct
 crate::planner::Reasoned.directive field Directive
 crate::planner::Reasoned.reason field Reason
+crate::planner::failing fn failing (planner : & Planner , hosting : Hosting) -> Option < Failing >
 crate::planner::form_room fn form_room (planner : & Planner , form : FormAt , now : Moment) -> FormRoom
 crate::planner::held_at fn held_at (planner : & Planner , hosting : Hosting) -> u64
+crate::planner::load_began fn load_began (planner : & Planner , hosting : Hosting) -> Option < Moment >
+crate::planner::load_turn fn load_turn (planner : & Planner , hosting : Hosting) -> Option < LoadTurn >
 crate::planner::strained fn strained (planner : & Planner , device : DeviceId) -> bool
 crate::prices mod
 crate::prices::Lodged # [derive (Clone , Copy , Debug , PartialEq , Eq)]
-crate::prices::Lodged enum {Out, Loading { size : u32 , since : Moment }, In { size : u32 }, Leaving { size : u32 }}
+crate::prices::Lodged enum {Out, Loading { size : u32 , since : Moment , began : Option < Moment > , place : u32 }, In { size : u32 }, Leaving { size : u32 }}
+crate::prices::Lodged::begun const fn begun (self , now : Moment) -> Self
 crate::prices::Lodged::size const fn size (self) -> Option < u32 >
 crate::prices::Lodged::staying const fn staying (self) -> Option < u32 >
 crate::prices::Price # [derive (Clone , Copy , Debug , PartialEq)]
@@ -209,10 +225,10 @@ crate::prices::Prices.sizes field Vec < Price >
 crate::prices::Quarters # [derive (Clone , Debug , PartialEq)]
 crate::prices::Quarters struct
 crate::prices::Quarters::clock fn clock (& mut self , units : u64 , took : Duration) -> Option < f64 >
+crate::prices::Quarters::fail fn fail (& mut self , now : Moment)
 crate::prices::Quarters::footings fn footings (& self , now : Moment) -> Vec < Footing >
 crate::prices::Quarters::lodge const fn lodge (& mut self , lodged : Lodged)
 crate::prices::Quarters::lodged const fn lodged (& self) -> Lodged
-crate::prices::Quarters::overdue fn overdue (& self , now : Moment) -> bool
 crate::prices::Quarters::priced fn priced (mut prices : Prices) -> Self
 crate::prices::Quarters::reprice fn reprice (& mut self , mut prices : Prices)
 crate::prices::Quarters::settle fn settle (& mut self , now : Moment) -> Option < f64 >
@@ -265,11 +281,13 @@ crate::situation::Situation.engaged field BTreeSet < Hosting >
 crate::situation::Situation.footings field BTreeMap < Hosting , Vec < Footing > >
 crate::situation::Situation.loaded field BTreeMap < Hosting , u32 >
 crate::situation::Situation.now field Moment
+crate::situation::Situation.outrun field BTreeSet < Hosting >
 crate::situation::Situation.pressing field BTreeSet < ModelId >
 crate::situation::Situation.untried field BTreeSet < Hosting >
 crate::situation::Situation.wanted field BTreeSet < ModelId >
 crate::situation::Situation::budget fn budget (& self , device : DeviceId) -> u64
 crate::situation::Situation::footing fn footing (& self , hosting : Hosting , size : u32) -> Option < Footing >
+crate::situation::Situation::takes fn takes (& self , hosting : Hosting) -> bool
 crate::situation::Standings # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::situation::Standings struct
 crate::situation::Standings::hostings fn hostings (& self) -> impl Iterator < Item = Hosting > + '_

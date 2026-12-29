@@ -123,15 +123,15 @@ impl LinkShared {
 
     fn await_greeting(&self) -> Result<(), WorkerFault> {
         let began = self.clock.now();
+        let pending = |held: &mut LinkHeld| held.joined.is_none() && held.broken.is_none();
+        let mut held = locked(&self.held);
         loop {
-            let pending = |held: &mut LinkHeld| held.joined.is_none() && held.broken.is_none();
-            let held = awaited(&self.changed, locked(&self.held), SIGN_EVERY, pending);
             match (held.joined, &held.broken) {
                 (_, Some(fault)) => return Err(fault.clone()),
                 (Some(VERSION), None) => return Ok(()),
                 (Some(_), None) => return Err(WorkerFault::Refused(AGENT_OTHER_RELEASE.to_owned())),
                 (None, None) if silent(began, self.clock.now()) => return Err(WorkerFault::Ended(UNJOINED.to_owned())),
-                (None, None) => {}
+                (None, None) => held = awaited(&self.changed, held, SIGN_EVERY, pending),
             }
         }
     }
@@ -276,9 +276,9 @@ impl AgentLink {
     pub(crate) fn state(&self) -> Result<MachineState, WorkerFault> {
         let mine = ask_state(self)?;
         let asked = self.shared.clock.now();
+        let pending = |held: &mut LinkHeld| held.states.since(mine).is_none() && held.broken.is_none();
+        let mut held = locked(&self.shared.held);
         loop {
-            let pending = |held: &mut LinkHeld| held.states.since(mine).is_none() && held.broken.is_none();
-            let mut held = awaited(&self.shared.changed, locked(&self.shared.held), SIGN_EVERY, pending);
             if let Some(state) = held.states.since(mine) {
                 return Ok(state);
             }
@@ -288,6 +288,7 @@ impl AgentLink {
             if let Some(fault) = &held.broken {
                 return Err(fault.clone());
             }
+            held = awaited(&self.shared.changed, held, SIGN_EVERY, pending);
         }
     }
 }

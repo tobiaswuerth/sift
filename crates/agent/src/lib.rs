@@ -6,6 +6,7 @@ pub mod telling;
 pub mod folders;
 pub mod asks;
 pub mod news;
+pub mod watching;
 pub mod reading;
 pub mod directing;
 pub mod dispatch;

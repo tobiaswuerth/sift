@@ -246,11 +246,10 @@ fn more_than_65536_tensors_or_a_shape_of_nine_dimensions_is_refused() -> Tested 
     let eight = "{\"t\":{\"dtype\":\"U8\",\"shape\":[1,1,1,1,1,1,1,1],\"data_offsets\":[0,1]}}";
     assert_eq!(read(&Rig::new(), &safetensors(eight, &[0]))?.tensors().len(), 1);
     let many = |count: u32| {
-        let entry = "\"t0\":{\"dtype\":\"U8\",\"shape\":[0],\"data_offsets\":[0,0]},";
-        let all: String = (0..count).map(|number| entry.replace("t0", &format!("t{number}"))).collect();
-        format!("{{{}}}", all.trim_end_matches(','))
+        let all: Vec<String> = (0..count).map(|number| format!("\"{number}\":0")).collect();
+        format!("{{{}}}", all.join(","))
     };
-    assert_eq!(read(&Rig::new(), &safetensors(&many(65_536), &[]))?.tensors().len(), 65_536);
+    assert_refused_for(&many(65_536), &[], &["`0`", "is not a JSON object"])?;
     assert_refused_for(&many(65_537), &[], &["65536 tensors"])?;
     Ok(())
 }

@@ -3,7 +3,7 @@
 **Not ready for a release.** The engine works and meets its speed bars; scans, installing it on other machines,
 and the proof and review pass are open.
 
-The branch v4 on 2026-12-29: 29 issues open, 244 closed; 102,120 lines in twenty crates, 7,701 tests. Decisions:
+The branch v4 on 2026-12-29: 29 issues open, 244 closed; 102,606 lines in twenty crates, 7,732 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ done · 🟡 partly · ❌ open
@@ -14,7 +14,7 @@ The branch v4 on 2026-12-29: 29 issues open, 244 closed; 102,120 lines in twenty
 |---|---|---|---|
 | ✅ | Store, sync, search | Segments under manifests; a sync on one pool; search by words, meaning and ranking | What it costs to check a quoted text in every passage of a large segment is not measured |
 | ✅ | The doors | Command line, HTTP with TLS 1.3 and scoped tokens, MCP over stdio with cancel and progress | A search that waits for a model can outlast an MCP client [#749](../../../issues/749) |
-| 🟡 | Models and their agent | One agent a user and machine places every model; a sync waits for an agent that does not answer | How a hung load is told and what follows is being rebuilt [#732](../../../issues/732); a batch given up ends the sync [#741](../../../issues/741); losses kept in one way [#748](../../../issues/748) |
+| 🟡 | Models and their agent | One agent a user and machine places every model, on a card where it fits; a worker that no longer moves is ended and its place tried again later; a sync waits for an agent that does not answer | A real hang was never produced; what the rework left owed [#732](../../../issues/732); a batch given up ends the sync [#741](../../../issues/741); losses kept in one way [#748](../../../issues/748) |
 | 🟡 | Documents | Word, Excel, PowerPoint, PDF text, mail, archives; pages read by a model inside the sync, a document entering once when its pages are read | Scans at the measured rate, pictures and tables on pages [#222](../../../issues/222) [#224](../../../issues/224) [#282](../../../issues/282) [#283](../../../issues/283); the older binary Office formats, HEIC, 7z and rar are not read |
 | ❌ | Installing it | Setup on the developer's machine; model packages fetched by name | A release to install [#501](../../../issues/501); setup that offers the routes fitting a machine [#562](../../../issues/562) [#277](../../../issues/277); the Linux gate owed for the changes since 2026-12-28; macOS never checked [#498](../../../issues/498); no CI; the run between two instances recorded [#280](../../../issues/280) |
 | 🟡 | Scale | 12.4 million passages searched, ten million abstracts built | Four sizes measured and extrapolated [#584](../../../issues/584); the last fold of a first sync [#452](../../../issues/452); a question's encoding [#490](../../../issues/490); build memory with the model worker counted [#347](../../../issues/347); the reference knowledge base of 135 million passages, last of all |

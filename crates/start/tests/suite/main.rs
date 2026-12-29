@@ -11,5 +11,6 @@ mod fallback;
 mod quitting;
 mod searching;
 mod telemetry;
+mod working;
 
 pub(crate) type Tested = Result<(), Box<dyn std::error::Error>>;

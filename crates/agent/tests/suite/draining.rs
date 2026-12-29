@@ -237,12 +237,8 @@ fn a_refusal_that_ends_a_draining_models_last_call_is_followed_by_its_leaving_at
     assert_eq!(effects, [refused, order(rowed(), WorkerOrder::Unload { model: 1 })]);
 }
 
-fn two_loading(slow: Duration) -> Rig {
-    let tariff = Tariff(Box::new(move |package, device| {
-        let load = if package.kind == ModelKind::Ranking { slow } else { crate::rig::LOAD };
-        Ok(quoted(package, device, 100, load))
-    }));
-    let mut rig = joined_with(card_alone(SHORT_CARD), tariff);
+fn two_loading() -> Rig {
+    let mut rig = joined_with(card_alone(SHORT_CARD), sized(100));
     rig.uses(1, 7, &package(1, ModelKind::Embedding));
     rig.uses(1, 8, &package(2, ModelKind::Ranking));
     rig.sought(1, &[7]);
@@ -256,17 +252,10 @@ fn reloaded(effects: &[AgentEffect]) -> [bool; 2] {
 }
 
 #[test]
-fn a_worker_that_ends_while_two_models_load_blames_neither() {
-    let mut rig = two_loading(Duration::from_millis(1));
+fn a_worker_that_ends_while_two_models_load_puts_off_only_the_one_whose_turn_it_was() {
+    let mut rig = two_loading();
     let effects = rig.feed(AgentEvent::Ended { worker: rowed(), why: "gone".to_owned() });
-    assert_eq!(reloaded(&effects), [true, true]);
-}
-
-#[test]
-fn an_overdue_load_blames_only_itself() {
-    let mut rig = two_loading(Duration::from_hours(1));
-    rig.pass(Duration::from_secs(2));
-    assert_eq!(reloaded(&rig.tick()), [false, true]);
+    assert_eq!(reloaded(&effects), [false, true]);
 }
 
 #[test]

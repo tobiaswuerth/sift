@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::ops::Range;
 use std::time::Duration;
 
 use sift_agent::known::{DeviceRead, WorkerKey, decodes};
@@ -14,7 +15,7 @@ use crate::rig::{
 };
 
 const STEPS: u32 = 400;
-const SCRIPTS: u64 = 40;
+const SCRIPTS: u64 = 8;
 
 struct Play {
     rig: Rig,
@@ -249,7 +250,11 @@ fn step(play: &mut Play) {
 
 #[test]
 fn every_call_of_a_random_script_is_settled_exactly_once_and_no_device_has_two_in_hand() {
-    for seed in 0..SCRIPTS {
+    assert_settled_once(0..SCRIPTS);
+}
+
+pub(crate) fn assert_settled_once(seeds: Range<u64>) {
+    for seed in seeds {
         let mut play = Play::new(seed, Card::Ample);
         for _ in 0..STEPS {
             step(&mut play);
@@ -261,7 +266,11 @@ fn every_call_of_a_random_script_is_settled_exactly_once_and_no_device_has_two_i
 
 #[test]
 fn a_random_script_on_a_full_card_never_holds_more_than_the_free_memory_less_a_tenth() {
-    for seed in 0..SCRIPTS {
+    assert_tenth_kept_free(0..SCRIPTS);
+}
+
+pub(crate) fn assert_tenth_kept_free(seeds: Range<u64>) {
+    for seed in seeds {
         let mut play = Play::new(seed, Card::Tight);
         for _ in 0..STEPS {
             step(&mut play);

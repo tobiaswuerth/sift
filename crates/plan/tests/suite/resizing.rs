@@ -1,6 +1,7 @@
 use sift_core::time::Moment;
 use sift_plan::hosting::{DeviceId, DevicePlace};
-use sift_plan::lodgings::{MOST_DEVICES, Supply};
+use sift_plan::ledger::MOST_DEVICES;
+use sift_plan::lodgings::Supply;
 use sift_plan::planner::Planner;
 use sift_plan::reckoning::Directive;
 

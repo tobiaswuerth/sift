@@ -23,13 +23,13 @@ const UNSTARTED: &str = "no thread could be started to join the agent: out of th
 const BEING_JOINED: &str = "the agent is being joined: the next call finds it";
 const LEAVING: &str = "this agent is leaving";
 
-struct Watched {
-    clock: Arc<Hooked>,
-    kept: Clocked,
+pub(crate) struct Watched {
+    pub(crate) clock: Arc<Hooked>,
+    pub(crate) kept: Clocked,
     desk: Host,
 }
 
-fn watched(door: Door) -> Watched {
+pub(crate) fn watched(door: Door) -> Watched {
     let (desk, site) = host("desk");
     desk.set(door);
     let clock = hooked();
@@ -38,7 +38,7 @@ fn watched(door: Door) -> Watched {
     Watched { clock, kept, desk }
 }
 
-fn linked(watched: &Watched) -> Result<AgentEnd, Box<dyn std::error::Error>> {
+pub(crate) fn linked(watched: &Watched) -> Result<AgentEnd, Box<dyn std::error::Error>> {
     let _standing = decoder(&watched.kept.agents, 1).standing();
     let mut agent = watched.desk.next()?;
     agent.assert_joining(&[used(1)])?;
@@ -74,7 +74,7 @@ fn a_call_asked_on_a_link_the_agent_has_just_refused_is_unreachable_with_its_rea
 }
 
 #[test]
-fn a_greeting_that_comes_after_a_quiet_second_still_joins_the_agent() -> Tested {
+fn a_greeting_that_comes_while_the_engine_waits_for_it_joins_the_agent() -> Tested {
     let watched = watched(Door { greeting: Vec::new(), ..Door::default() });
     let Watched { clock, kept, desk } = watched;
     let (joined, ends) = mpsc::channel();
@@ -95,25 +95,11 @@ fn a_greeting_that_comes_after_a_quiet_second_still_joins_the_agent() -> Tested 
 }
 
 #[test]
-fn a_call_answered_after_a_quiet_second_is_given_its_answer() -> Tested {
-    let watched = watched(Door::default());
-    let mut agent = linked(&watched)?;
-    let model = decoder(&watched.kept.agents, 1);
-    let pending = write(&model, 1)?;
-    let call = agent.call()?.head.id;
-    watched.clock.arm(1, move || {
-        let _said = agent.answer(call, written("basalt"));
-    });
-    assert_eq!(pending.finish()?, text("basalt"));
-    Ok(())
-}
-
-#[test]
 fn a_state_that_does_not_come_within_ten_seconds_of_silence_ends_the_link() -> Tested {
     let watched = watched(Door::default());
     let mut agent = linked(&watched)?;
     let clock = Arc::clone(&watched.clock);
-    watched.clock.arm(4, move || clock.still.advance(SILENCE));
+    watched.clock.arm(3, move || clock.still.advance(SILENCE));
     let told: Vec<_> = watched.kept.agents.states().into_iter().map(|state| state.state).collect();
     assert_eq!(told, [Err::<MachineState, _>(WorkerFault::Ended(SILENT.to_owned()))]);
     assert_eq!(agent.asked()?, EngineAsk::Status);

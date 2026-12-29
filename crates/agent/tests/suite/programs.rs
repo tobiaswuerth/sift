@@ -82,7 +82,7 @@ fn a_worker_program_for_the_processor_sees_no_card() -> io::Result<()> {
 #[test]
 fn a_worker_program_that_is_ended_at_once_is_gone_though_it_still_waits_for_an_order() -> io::Result<()> {
     let folder = tempfile::tempdir()?;
-    let WorkerWires { to, mut from, mut end } =
+    let WorkerWires { to, mut from, mut end, .. } =
         starter(written(folder.path(), WAITS)?).start(worker(ModelKind::Reading, CPU))?;
     end(WorkerLeave::AtOnce);
     let mut output = String::new();

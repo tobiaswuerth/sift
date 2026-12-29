@@ -4,19 +4,18 @@ use std::time::Duration;
 use sift_core::time::Moment;
 
 use crate::hosting::{DeviceId, Hosting, MOST_HOSTED};
+use crate::hung::LoadNews;
 use crate::ledger::{
-    DeviceLedger, DeviceRoom, FormRoom, Recount, missing_now, move_at, moved_at, outdated, recount, resize,
+    DeviceRoom, FormRoom, Ledgers, MOST_DEVICES, Recount, missing_now, move_at, moved_at, outdated, recount, resize,
     room_within, taken, unread,
 };
-use crate::prices::{Lodged, Prices, Quarters, Strait};
+use crate::prices::{Lodged, Prices, Quarters, Strait, group_of, pause_over, turn_of};
 use crate::reckoning::Directive;
 use crate::scales::{FreeRead, Stillness, temper, weigh};
 use crate::weights::{
     FormWeight, ShortStay, StayEnd, StayRead, StayShown, end_stay, find_fitting, forget_marks, forget_notes,
     measured_or_told, read_marks, room_for, shown,
 };
-
-pub const MOST_DEVICES: usize = 64;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Supply {
@@ -46,23 +45,6 @@ pub enum Carry {
     Moot,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Ledgers {
-    devices: BTreeMap<DeviceId, DeviceLedger>,
-}
-
-impl Ledgers {
-    #[must_use]
-    pub fn budgets(&self, now: Moment, horizon: Duration) -> BTreeMap<DeviceId, u64> {
-        self.devices.iter().map(|(device, ledger)| (*device, ledger.budget(now, horizon))).collect()
-    }
-
-    #[must_use]
-    pub fn short(&self) -> BTreeMap<DeviceId, u64> {
-        self.devices.iter().map(|(device, ledger)| (*device, ledger.short())).collect()
-    }
-}
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Lodgings {
     ledgers: Ledgers,
@@ -84,7 +66,6 @@ fn exceed_on(hosted: &mut BTreeMap<Hosting, Quarters>, device: DeviceId, free: u
 }
 
 fn come(lodgings: &mut Lodgings, device: DeviceId, total: u64) {
-    let spare = lodgings.ledgers.devices.len() < MOST_DEVICES;
     match lodgings.ledgers.devices.get_mut(&device) {
         Some(ledger) => {
             if resize(ledger, total) {
@@ -93,10 +74,7 @@ fn come(lodgings: &mut Lodgings, device: DeviceId, total: u64) {
                 there.for_each(|(_, quarters)| forget_notes(&mut quarters.weights));
             }
         }
-        None if spare => {
-            lodgings.ledgers.devices.insert(device, DeviceLedger::new(total));
-        }
-        None => {}
+        None => lodgings.ledgers.open(device, total),
     }
 }
 
@@ -261,6 +239,19 @@ fn lose_a_call(quarters: &mut Quarters) {
     quarters.strait = quarters.strait.map(|strait| Strait { lost_a_call: true, ..strait });
 }
 
+fn place_behind(lodgings: &Lodgings, hosting: Hosting) -> u32 {
+    let group = lodgings.hosted.get(&hosting).map(group_of);
+    let beside = lodgings.hosted.iter().filter(|(other, quarters)| {
+        **other != hosting && other.device == hosting.device && Some(group_of(quarters)) == group
+    });
+    let places = beside.filter_map(|(_, quarters)| Some(turn_of(quarters)?.place));
+    places.max().map_or(0, |last| last.saturating_add(1))
+}
+
+pub(crate) fn pauses_over(lodgings: &mut Lodgings, now: Moment) -> bool {
+    lodgings.hosted.values_mut().filter_map(|quarters| pause_over(quarters, now).then_some(())).count() > 0
+}
+
 impl Lodgings {
     pub fn supply(&mut self, now: Moment, supply: Supply) {
         match supply {
@@ -291,6 +282,14 @@ impl Lodgings {
 
     pub fn clock(&mut self, hosting: Hosting, units: u64, took: Duration) -> Option<f64> {
         self.hosted.get_mut(&hosting)?.clock(units, took)
+    }
+
+    pub fn hear_load(&mut self, hosting: Hosting, now: Moment, news: LoadNews) {
+        let Some(quarters) = self.hosted.get_mut(&hosting) else { return };
+        match news {
+            LoadNews::Began => quarters.lodge(quarters.lodged().begun(now)),
+            LoadNews::Failed => quarters.fail(now),
+        }
     }
 
     pub fn settle(&mut self, hosting: Hosting, now: Moment) -> Option<f64> {
@@ -337,7 +336,7 @@ impl Lodgings {
         let hosting = directive.hosting();
         let still = self.scales.get(&hosting.device).zip(self.ledgers.devices.get(&hosting.device));
         let free = still.and_then(|(still, ledger)| still.free_since(moved_at(ledger)));
-        let stay_end = stay_ended(self, hosting);
+        let (stay_end, place) = (stay_ended(self, hosting), place_behind(self, hosting));
         let Some(quarters) = self.hosted.get_mut(&hosting) else { return Carry::Moot };
         let ledger = self.ledgers.devices.get_mut(&hosting.device);
         match (directive, quarters.lodged()) {
@@ -345,7 +344,7 @@ impl Lodgings {
                 if !ledger.is_some_and(|ledger| ledger.grant(quarters.weights.bytes(size))) {
                     return Carry::Unfunded;
                 }
-                quarters.lodge(Lodged::Loading { size, since: now });
+                quarters.lodge(Lodged::Loading { size, since: now, began: None, place });
                 quarters.free_before = free;
                 quarters.reading = StayRead::NotFitting;
                 quarters.strait = None;

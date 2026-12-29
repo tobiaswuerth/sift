@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use sift_core::time::Clock;
 use sift_plan::hosting::DevicePlace;
-use sift_start::{LibraryPath, OnDevice, await_end, spawn_on};
+use sift_start::{LibraryPath, OnDevice, Watched, await_end, spawn_on, watched};
 
 use crate::known::WorkerKey;
 
@@ -21,6 +21,7 @@ pub struct WorkerWires {
     pub to: Box<dyn Write + Send>,
     pub from: Box<dyn Read + Send>,
     pub end: Box<dyn FnMut(WorkerLeave) + Send>,
+    pub worked: Box<dyn Fn() -> Option<u64> + Send>,
 }
 
 pub trait WorkerStarter: Send {
@@ -52,6 +53,8 @@ impl WorkerStarter for ProgramStarter {
         let sought =
             self.libraries.as_deref().map(|folder| LibraryPath { folder, inherited: self.searched.as_deref() });
         let mut child = spawn_on(&self.program, &arguments, &OnDevice { sought, card }).map_err(io::Error::other)?;
+        let seen = watched(&child);
+        let used = move || seen.as_ref().and_then(Watched::worked);
         let pipes = child.stdin.take().zip(child.stdout.take());
         let (to, from) = pipes.ok_or_else(|| io::Error::other(PIPELESS))?;
         let clock = Arc::clone(&self.clock);
@@ -62,6 +65,6 @@ impl WorkerStarter for ProgramStarter {
             drop(child.kill());
             await_end(clock.as_ref(), &mut || child.try_wait().is_ok_and(|ended| ended.is_none()));
         };
-        Ok(WorkerWires { to: Box::new(to), from: Box::new(from), end: Box::new(end) })
+        Ok(WorkerWires { to: Box::new(to), from: Box::new(from), end: Box::new(end), worked: Box::new(used) })
     }
 }

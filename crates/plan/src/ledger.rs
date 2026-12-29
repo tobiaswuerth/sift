@@ -1,8 +1,11 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::time::Duration;
 
 use sift_core::time::Moment;
 
+use crate::hosting::DeviceId;
+
+pub const MOST_DEVICES: usize = 64;
 pub const KEPT_FREE: u64 = 10;
 pub const MOST_READINGS: usize = 64;
 
@@ -191,5 +194,28 @@ impl DeviceLedger {
     #[must_use]
     pub fn budget(&self, now: Moment, span: Duration) -> u64 {
         room_within(self, now, span).map_or(0, DeviceRoom::budget)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Ledgers {
+    pub(crate) devices: BTreeMap<DeviceId, DeviceLedger>,
+}
+
+impl Ledgers {
+    pub(crate) fn open(&mut self, device: DeviceId, total: u64) {
+        if self.devices.len() < MOST_DEVICES {
+            self.devices.insert(device, DeviceLedger::new(total));
+        }
+    }
+
+    #[must_use]
+    pub fn budgets(&self, now: Moment, horizon: Duration) -> BTreeMap<DeviceId, u64> {
+        self.devices.iter().map(|(device, ledger)| (*device, ledger.budget(now, horizon))).collect()
+    }
+
+    #[must_use]
+    pub fn short(&self) -> BTreeMap<DeviceId, u64> {
+        self.devices.iter().map(|(device, ledger)| (*device, ledger.short())).collect()
     }
 }

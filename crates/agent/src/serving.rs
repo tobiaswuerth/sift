@@ -49,6 +49,7 @@ pub struct AgentMeans {
 struct WorkerHeld {
     out: SyncSender<WorkerOrder>,
     end: Box<dyn FnMut(WorkerLeave) + Send>,
+    worked: Box<dyn Fn() -> Option<u64> + Send>,
     life: u64,
     behind: VecDeque<WorkerOrder>,
     stuck: Option<Moment>,
@@ -157,6 +158,11 @@ fn attach(spawn: &Spawning, living: WorkerLife, pipes: WorkerPipes) -> io::Resul
     Ok(out)
 }
 
+fn ticking(workers: &BTreeMap<WorkerKey, WorkerHeld>) -> Vec<AgentEvent> {
+    let sampled = workers.iter().map(|(worker, held)| AgentEvent::Worked { worker: *worker, used: (held.worked)() });
+    sampled.chain(std::iter::once(AgentEvent::Tick)).collect()
+}
+
 impl Shell {
     fn tell(&mut self, engine: u32, told: AgentTold) {
         let sent = locked(&self.engines).held.get(&engine).map(|held| held.out.try_send(told));
@@ -167,12 +173,12 @@ impl Shell {
     }
 
     fn start(&mut self, worker: WorkerKey) -> io::Result<()> {
-        let WorkerWires { to, from, mut end } = self.starter.start(worker)?;
+        let WorkerWires { to, from, mut end, worked } = self.starter.start(worker)?;
         self.lives = self.lives.saturating_add(1);
         let living = WorkerLife { worker, life: self.lives, events: self.events.clone() };
         match attach(&self.spawn, living, WorkerPipes { to, from }) {
             Ok(out) => {
-                let held = WorkerHeld { out, end, life: self.lives, behind: VecDeque::new(), stuck: None };
+                let held = WorkerHeld { out, end, worked, life: self.lives, behind: VecDeque::new(), stuck: None };
                 self.workers.insert(worker, held);
                 Ok(())
             }
@@ -268,9 +274,10 @@ impl Shell {
             heard.recv_timeout(SIGN_EVERY).into_iter().for_each(|arrived| self.hear(arrived));
             let now = self.clock.now();
             self.flush(now);
-            if now.since(ticked) >= SIGN_EVERY {
-                ticked = now;
-                self.take(AgentEvent::Tick);
+            let due = now.since(ticked) >= SIGN_EVERY;
+            ticked = if due { now } else { ticked };
+            for event in if due { ticking(&self.workers) } else { Vec::new() } {
+                self.take(event);
             }
             if !self.machine.idle() {
                 busy = now;

@@ -28,6 +28,7 @@ pub struct Situation {
     pub wanted: BTreeSet<ModelId>,
     pub pressing: BTreeSet<ModelId>,
     pub untried: BTreeSet<Hosting>,
+    pub outrun: BTreeSet<Hosting>,
     pub calls: BTreeMap<ModelId, u64>,
 }
 
@@ -35,6 +36,13 @@ impl Situation {
     #[must_use]
     pub fn footing(&self, hosting: Hosting, size: u32) -> Option<Footing> {
         self.footings.get(&hosting)?.iter().take(MOST_FOOTINGS).find(|footing| footing.size == size).copied()
+    }
+
+    #[must_use]
+    pub fn takes(&self, hosting: Hosting) -> bool {
+        let budget = self.budget(hosting.device);
+        let mut footings = self.footings.get(&hosting).into_iter().flatten().take(MOST_FOOTINGS);
+        footings.any(|footing| footing.bytes <= budget || self.loaded.contains_key(&hosting))
     }
 
     #[must_use]

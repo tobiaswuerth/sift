@@ -55,7 +55,8 @@ fn a_worker_that_cannot_be_started_fails_the_calls_that_wait_for_its_model() -> 
     engine.ask(&call(100, 7, Lane::Bulk, rows()));
     engine.ask(&EngineAsk::Sought { models: vec![7] });
     let reason =
-        "the model cannot be loaded on any device of this agent: the fake processor could not load it: no program"
+        "the model cannot be loaded on any device of this agent: the fake processor could not load it: no program: \
+         it is tried there again after 10 s"
             .to_owned();
     assert_eq!(engine.told(), Some(AgentTold::Unable { call: 100, model: 7, reason }));
     served.close(engine, None);

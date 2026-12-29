@@ -100,8 +100,8 @@ struct Considered {
 }
 
 fn kept_to_cards(situation: &Situation, standings: &Standings) -> Standings {
-    let held = |hosting: &Hosting| hosting.on_card() && situation.loaded.contains_key(hosting);
-    let has_card = |model: ModelId| standings.hostings().any(|hosting| hosting.model == model && held(&hosting));
+    let place = |card: &Hosting| card.on_card() && !situation.outrun.contains(card) && situation.takes(*card);
+    let has_card = |model: ModelId| situation.footings.keys().any(|hosting| hosting.model == model && place(hosting));
     let beside = standings.hostings().filter(|hosting| !hosting.on_card() && has_card(hosting.model));
     beside.fold(standings.clone(), |kept, hosting| kept.without(hosting))
 }

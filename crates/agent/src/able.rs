@@ -3,8 +3,9 @@ use sift_model::gpu::{gigabytes, gigabytes_had};
 use sift_model::priced::PROCESSOR_GRAPHS;
 use sift_model::unfit::Unfit;
 use sift_plan::hosting::{DeviceId, DevicePlace, Hosting, ModelId};
+use sift_plan::hung::{Failing, pause};
 use sift_plan::ledger::{FormRoom, KEPT_FREE, RoomLacking};
-use sift_plan::planner::{FormAt, form_room};
+use sift_plan::planner::{FormAt, failing, form_room};
 use sift_plan::prices::Price;
 
 use crate::known::{CardsRead, DeviceQuote, DeviceRead, ModelKnown, SampleTaken, Unpriced, anew};
@@ -18,6 +19,7 @@ const PROCESSOR_UNREAD: &str = "the processor's memory could not be read, so not
 const CARDS_UNREAD: &str =
     "no device read so far can run it, and the graphics driver has not yet said which cards there are";
 const CARDS_AWAITED: &str = "the graphics driver has not yet said which cards there are";
+const TRIED_AGAIN: &str = "it is tried there again";
 const TURN: &str = "it is loaded as soon as its turn comes";
 
 #[derive(Clone, Copy)]
@@ -39,6 +41,7 @@ enum Hindrance<'a> {
     Unpriced { part: ModelPart, why: &'a Unpriced },
     Formless { part: ModelPart },
     Struck,
+    PutOff,
     Large { least: u64, most: u64 },
     Outgrown,
 }
@@ -62,7 +65,7 @@ enum ModelThere<'a> {
 
 struct DeviceJudged<'a> {
     device: &'a DeviceRead,
-    failure: Option<&'a str>,
+    failure: Option<String>,
     there: ModelThere<'a>,
 }
 
@@ -90,13 +93,28 @@ fn sized(machine: &Machine, at: Hosting, device: &DeviceRead, now: Moment) -> Op
     Some(soonest.map_or(ModelThere::Hindered(Hindrance::Outgrown), ModelThere::Lacks))
 }
 
+fn failure(machine: &Machine, known: &ModelKnown, at: Hosting) -> Option<String> {
+    let there = known.tried.get(&at.device)?;
+    let Some(reason) = &there.failed else { return there.struck.clone().or_else(|| there.crowded.clone()) };
+    let next = match failing(&machine.planner, at) {
+        Some(Failing { times, until: Some(_) }) => format!("{TRIED_AGAIN} after {} s", pause(times).as_secs()),
+        Some(Failing { until: None, .. }) | None => TRIED_AGAIN.to_owned(),
+    };
+    Some(format!("{reason}: {next}"))
+}
+
+fn put_off(machine: &Machine, at: Hosting) -> Option<Hindrance<'static>> {
+    let paused = failing(&machine.planner, at).is_some_and(|failing| failing.until.is_some());
+    paused.then_some(Hindrance::PutOff)
+}
+
 fn judge_there<'a>(machine: &'a Machine, model: ModelId, device: &'a DeviceRead, now: Moment) -> DeviceJudged<'a> {
     let at = Hosting { model, device: device.id() };
     let known = machine.registry.model(model);
-    let failure = known.and_then(|known| known.tried.get(&at.device)?.failed());
+    let failure = known.and_then(|known| failure(machine, known, at));
     let lines = || machine.registry.model(known?.beside?);
     let own = known.and_then(|known| unlisted(known, at.device, ModelPart::Itself));
-    let hindrance = own.or_else(|| unlisted(lines()?, at.device, ModelPart::Lines));
+    let hindrance = own.or_else(|| unlisted(lines()?, at.device, ModelPart::Lines)).or_else(|| put_off(machine, at));
     let there = hindrance.map_or_else(|| sized(machine, at, device, now), |one| Some(ModelThere::Hindered(one)));
     let silent = matches!((device.place, &machine.cards), (DevicePlace::Card(_), CardsRead::Unanswered { .. }));
     let there = match there {
@@ -177,7 +195,7 @@ fn hindered(one: &DeviceJudged<'_>) -> Option<String> {
             Some(format!("{name} cannot run its lines model: {why}"))
         }
         Hindrance::Formless { part } => Some(format!("there is no form of {} for {name}", part.named())),
-        Hindrance::Struck => None,
+        Hindrance::Struck | Hindrance::PutOff => None,
         Hindrance::Large { least, most } => Some(format!(
             "{name} is too small for it: it takes at least {}, and beyond the tenth kept free {name} has {}",
             gigabytes(*least),
@@ -191,7 +209,7 @@ fn hindered(one: &DeviceJudged<'_>) -> Option<String> {
 }
 
 fn failed(one: &DeviceJudged<'_>) -> Option<String> {
-    Some(format!("{} could not load it: {}", one.device.name, one.failure?))
+    Some(format!("{} could not load it: {}", one.device.name, one.failure.as_ref()?))
 }
 
 fn marked(one: &DeviceJudged<'_>) -> Option<String> {

@@ -45,8 +45,8 @@ fn the_processor_serves_no_model_that_a_card_holds_however_fast_it_is() {
 }
 
 #[test]
-fn a_model_on_the_processor_keeps_its_place_there_until_a_card_holds_it() {
-    assert_eq!(standing(&[SLOW], 1.0), [FAST, on(TEXT, card(1)), SLOW]);
+fn a_model_on_the_processor_goes_to_the_cards_that_can_take_it() {
+    assert_eq!(standing(&[SLOW], 1.0), [FAST, on(TEXT, card(1))]);
     assert_eq!(standing(&[SLOW, on(TEXT, card(1))], 1.0), [FAST, on(TEXT, card(1))]);
 }
 

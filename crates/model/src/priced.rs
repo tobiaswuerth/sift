@@ -16,6 +16,7 @@ pub const PROCESSOR_GRAPHS: &str = "graphs.cpu";
 pub const CARD_GRAPHS: &str = "graphs.gpu";
 const NO_GRAPH: &str = "holds no graph on this machine, which keeps only what the engine reads of the model";
 const FIRST_READ_RATE: u64 = 256 << 20;
+const MILLISECONDS_A_SECOND: u64 = 1_000;
 const PROCESSOR_SEATS: u32 = 8;
 const PROCESSOR_ROWS: u32 = 8;
 
@@ -108,6 +109,11 @@ fn weights(files: &dyn Files, graphs: &Path) -> Result<u64, Failure> {
     Ok(held)
 }
 
+struct FormRead {
+    priced: FormPriced,
+    read: u64,
+}
+
 struct Pricing<'a> {
     files: &'a dyn Files,
     kind: ModelKind,
@@ -115,17 +121,18 @@ struct Pricing<'a> {
 }
 
 impl Pricing<'_> {
-    fn engine(&self, rung: &Path) -> Result<FormPriced, Unfit> {
+    fn engine(&self, rung: &Path) -> Result<FormRead, Unfit> {
         let record = rung.join(ENGINE_RECORD);
         let size = Rung::beside(self.files, &record, self.deadline)?;
-        let reckoned = purpose(self.kind).map_or_else(|| planned(self.files, rung), |kind| Ok(size.needs(kind)));
-        let bytes = reckoned.map_err(Unfit::Unreadable)?;
+        let read = planned(self.files, rung).map_err(Unfit::Unreadable)?;
+        let bytes = purpose(self.kind).map_or(read, |kind| size.needs(kind));
         let each = guessed(self.kind).engine;
         let folder = rung.to_string_lossy().into_owned();
-        Ok(FormPriced { form: ModelForm::Engine { folder }, size: size.rows.max(1), bytes, each })
+        let form = ModelForm::Engine { folder };
+        Ok(FormRead { priced: FormPriced { form, size: size.rows.max(1), bytes, each }, read })
     }
 
-    fn engines(&self, package: &Path, card: &str) -> Result<Vec<FormPriced>, Unfit> {
+    fn engines(&self, package: &Path, card: &str) -> Result<Vec<FormRead>, Unfit> {
         let rungs = recorded(self.files, package, card).map_err(Unfit::Unreadable)?;
         rungs.iter().map(|rung| self.engine(rung)).collect()
     }
@@ -138,15 +145,17 @@ pub struct PricedFor<'a> {
     pub longest: u32,
 }
 
-fn prepared_form(files: &dyn Files, model: &PricedFor<'_>, built: &[FormPriced]) -> Result<Option<FormPriced>, Unfit> {
+fn prepared_form(files: &dyn Files, model: &PricedFor<'_>, built: &[FormRead]) -> Result<Option<FormRead>, Unfit> {
     let Some(rowed) = purpose(model.kind) else { return Ok(None) };
-    if weights(files, &model.package.join(CARD_GRAPHS)).map_err(Unfit::Unreadable)? == 0 {
+    let read = weights(files, &model.package.join(CARD_GRAPHS)).map_err(Unfit::Unreadable)?;
+    if read == 0 {
         return Ok(None);
     }
     let above = |most: u32| most.saturating_add(1);
-    let size = built.iter().map(|form| form.size).max().map_or(model.rows, above).max(1);
+    let size = built.iter().map(|form| form.priced.size).max().map_or(model.rows, above).max(1);
     let bytes = Rung { rows: size, tokens: model.longest }.needs(rowed);
-    Ok(Some(FormPriced { form: ModelForm::Prepared, size, bytes, each: guessed(model.kind).prepared }))
+    let priced = FormPriced { form: ModelForm::Prepared, size, bytes, each: guessed(model.kind).prepared };
+    Ok(Some(FormRead { priced, read }))
 }
 
 pub fn priced(
@@ -167,17 +176,19 @@ pub fn priced(
             return Err(Unfit::Part { file: PROCESSOR_GRAPHS.to_owned(), what: NO_GRAPH.to_owned() });
         }
         let form = ModelForm::Graph { threads: device.threads.max(1) };
-        vec![FormPriced { form, size, bytes, each: guess.processor }]
+        vec![FormRead { priced: FormPriced { form, size, bytes, each: guess.processor }, read: bytes }]
     };
     if device.card.is_some() && device.prepared {
         forms.extend(prepared_form(files, model, &forms)?);
     }
-    forms.sort_by_key(|form| form.size);
-    forms.dedup_by_key(|form| form.size);
-    let prepared = forms.iter().position(|form| form.form == ModelForm::Prepared).map(|place| forms.remove(place));
+    forms.sort_by_key(|form| form.priced.size);
+    forms.dedup_by_key(|form| form.priced.size);
+    let prepared =
+        forms.iter().position(|form| form.priced.form == ModelForm::Prepared).map(|place| forms.remove(place));
     forms.truncate(MOST_FORMS.saturating_sub(usize::from(prepared.is_some())));
     forms.extend(prepared);
-    let largest = forms.iter().map(|form| form.bytes).max().unwrap_or(0);
-    let reading = Duration::from_secs(largest.div_euclid(FIRST_READ_RATE));
+    let most = forms.iter().map(|form| form.read).max().unwrap_or(0);
+    let reading = Duration::from_millis(most.saturating_mul(MILLISECONDS_A_SECOND).div_euclid(FIRST_READ_RATE));
+    let forms = forms.into_iter().map(|form| form.priced).collect();
     Ok(ModelPriced { forms, load: guess.load.saturating_add(reading) })
 }

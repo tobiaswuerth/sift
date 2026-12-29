@@ -6,7 +6,7 @@ use sift_plan::prices::{Price, Prices};
 use sift_plan::shifts::{MOST_SHIFTS, Shift, replanned};
 use sift_plan::situation::Standings;
 
-use crate::world::{Event, Guess, Interest, Truth, World, offer};
+use crate::world::{Event, Guess, Interest, Truth, World, group_of, offer};
 use crate::{PAGE, RANKING, READING, Sketch, TEXT, card, on, tenths};
 
 const EXACT_SEARCHED: Guess = Guess { searched: true, off: 1.0 };
@@ -19,7 +19,7 @@ const fn truth(size: u32, gigabyte_tenths: u64, a_second: f64, load: u64) -> Tru
 fn offered(world: &mut World, hosting: Hosting, interest: Interest, grades: &[Truth]) {
     let price = |truth: &Truth| Price { size: truth.size, bytes: truth.bytes, each: 1.0 / truth.a_second, built: true };
     let load = grades.iter().map(|truth| truth.load).max().unwrap_or_default();
-    let group = ModelGroup(hosting.model.0);
+    let group = group_of(hosting.model);
     let prices = Prices {
         group,
         searched: interest == Interest::Searched,

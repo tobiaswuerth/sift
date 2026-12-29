@@ -62,12 +62,12 @@ fn later(served: &Served, seconds: u64) {
     served.now.store(at, Ordering::SeqCst);
 }
 
-fn called_of(worker: &mut Peer) -> usize {
+fn called_of(worker: &mut Peer, most: usize) -> usize {
     let orders = std::iter::from_fn(|| worker.order());
     orders
         .take_while(|order| !matches!(order, WorkerOrder::Bye))
         .filter(|order| matches!(order, WorkerOrder::Call(_)))
-        .take(usize::try_from(CALLS).unwrap_or(0))
+        .take(most)
         .count()
 }
 
@@ -80,7 +80,12 @@ fn more_orders_than_are_queued_ahead_are_passed_on_to_a_worker_that_still_takes_
     answered_state(&mut engine);
     gate.release();
     answered_state(&mut engine);
-    assert_eq!(called_of(&mut worker), usize::try_from(CALLS).unwrap_or(0));
+    let first = called_of(&mut worker, WORKER_ORDERS_AHEAD / 2);
+    answered_state(&mut engine);
+    let rest = called_of(&mut worker, WORKER_ORDERS_AHEAD / 2);
+    answered_state(&mut engine);
+    let calls = usize::try_from(CALLS).unwrap_or(0);
+    assert_eq!(first + rest + called_of(&mut worker, calls - WORKER_ORDERS_AHEAD), calls);
     later(&served, 60);
     answered_state(&mut engine);
     assert_eq!(served.departures.lock().map(|held| held.len()).ok(), Some(0));

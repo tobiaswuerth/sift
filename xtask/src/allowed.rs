@@ -212,6 +212,12 @@ pub const ALLOWED: &[Allowed] = &[
         reason: "the error passed on is why the cap could not be set: a process that cannot be killed has ended already",
     },
     Allowed {
+        place: "crates/start/src/launch.rs Watched::worked",
+        kind: "ok",
+        hash: "6a990714f284e3f03aeda1a2a925d5e1",
+        reason: "where the processor time of a worker cannot be read there is no sample: the agent then judges the worker by its signs and by the ceiling alone",
+    },
+    Allowed {
         place: "crates/engine/src/models.rs uses",
         kind: "ok",
         hash: "2f36fd5df4bb7a1ebadbd4da86ee0c04",

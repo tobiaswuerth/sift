@@ -1,13 +1,15 @@
 use std::time::Duration;
 
+use sift_core::time::Moment;
 use sift_plan::hosting::{DeviceId, Hosting};
+use sift_plan::hung::{LoadNews, WORKER_SILENT};
 use sift_plan::lodgings::Supply;
 use sift_plan::order::{InHand, Waits, next_call};
 use sift_plan::planner::{Happening, Reasoned};
 use sift_plan::reckoning::Directive;
 
 use super::queue::Call;
-use super::{Event, Truth, UNREAD, World, delay};
+use super::{Event, Truth, UNREAD, World, busy_on, cut_off, delay};
 
 pub(crate) fn free(world: &World, device: DeviceId) -> u64 {
     let ours = holding(world, device);
@@ -28,8 +30,18 @@ pub(super) fn finish(world: &mut World) {
         world.loading.iter().filter(|(_, load)| load.0 <= world.now).map(|(hosting, _)| *hosting).collect();
     for hosting in loaded {
         let Some((_, size)) = world.loading.remove(&hosting) else { continue };
+        if world.hangs.contains(&hosting) {
+            fail(world, hosting);
+            continue;
+        }
         world.ready.insert(hosting, size);
         world.planner.hear(world.now, Happening::Loaded { hosting });
+    }
+    let turned: Vec<Hosting> =
+        world.turns.iter().filter(|(_, at)| **at <= world.now).map(|(hosting, _)| *hosting).collect();
+    for hosting in turned {
+        world.turns.remove(&hosting);
+        world.planner.hear(world.now, Happening::Load { hosting, news: LoadNews::Began });
     }
     let left: Vec<Hosting> =
         world.leaving.iter().filter(|(_, at)| **at <= world.now).map(|(hosting, _)| *hosting).collect();
@@ -81,6 +93,11 @@ pub(super) fn obey(world: &mut World, told: Reasoned) {
     }
 }
 
+fn of_one_worker(world: &World, one: Hosting, other: Hosting) -> bool {
+    let group = |hosting: Hosting| world.prices.get(&hosting).map(|prices| prices.group);
+    one.device == other.device && group(one) == group(other)
+}
+
 fn load(world: &mut World, hosting: Hosting, size: u32) {
     let Some(truth) = truth(world, hosting, size) else { return };
     let tenth = world.totals.get(&hosting.device).copied().unwrap_or(0) / 10;
@@ -91,8 +108,16 @@ fn load(world: &mut World, hosting: Hosting, size: u32) {
     if room < truth.bytes.saturating_add(tenth) && !world.unread.contains(&hosting.device) {
         world.told.faults.push(format!("{:?}: a load of {hosting:?} leaves less than a tenth free", world.now));
     }
+    let ahead = |(other, _): &(&Hosting, &(Moment, u32))| of_one_worker(world, **other, hosting);
+    let turn = world.loading.iter().filter(ahead).map(|(_, load)| load.0).max().unwrap_or(world.now);
+    if turn > world.now {
+        world.turns.insert(hosting, turn);
+    } else {
+        world.planner.hear(world.now, Happening::Load { hosting, news: LoadNews::Began });
+    }
     world.held.insert(hosting, truth.bytes);
-    let ends = world.now.after(truth.load).after(delay(world));
+    let takes = if world.hangs.contains(&hosting) { WORKER_SILENT } else { truth.load };
+    let ends = turn.max(world.now).after(takes).after(delay(world));
     world.loading.insert(hosting, (ends, size));
     world.told.loads.push(hosting);
     world.told.events.push((world.now, Event::Load(hosting, size)));
@@ -110,6 +135,24 @@ fn refuse(world: &mut World, hosting: Hosting, size: u32) {
     let supply =
         if prices.sizes.is_empty() { Supply::Unpriced { hosting } } else { Supply::Priced { hosting, prices } };
     world.planner.supply(world.now, supply);
+}
+
+fn fail(world: &mut World, hosting: Hosting) {
+    let ended: Vec<Hosting> =
+        world.held.keys().filter(|other| of_one_worker(world, **other, hosting)).copied().collect();
+    if busy_on(world, hosting.device).is_some_and(|busy| ended.contains(&busy)) {
+        cut_off(world, hosting.device);
+    }
+    for one in ended {
+        world.loading.remove(&one);
+        world.turns.remove(&one);
+        world.ready.remove(&one);
+        world.leaving.remove(&one);
+        world.held.remove(&one);
+        world.planner.hear(world.now, Happening::Unloaded { hosting: one });
+    }
+    world.told.failed.push((world.now, hosting));
+    world.planner.hear(world.now, Happening::Load { hosting, news: LoadNews::Failed });
 }
 
 fn unload(world: &mut World, hosting: Hosting, told: Reasoned) {

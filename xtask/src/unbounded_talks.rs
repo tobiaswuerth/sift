@@ -130,7 +130,7 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/worker.rs ModelFacts",
         kind: "sizes",
-        hash: "0d074e9572f65d7b5de556e80deff2a2",
+        hash: "53a2e3d9cbe39c1f4f6e66733f626828",
         reason: "read_facts() refuses more than MOST_LADDER sizes",
     },
     Allowed {

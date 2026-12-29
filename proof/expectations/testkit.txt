@@ -1152,7 +1152,7 @@ e9728267a22aeadf92cec4cdd28e28c5 src/worker.rs::CutDoor::arrived
 a9f802ab7159ebd99a91b01a81d1aa89 src/worker.rs::FakeWorkers::join
 a709d6291bbe6744f2d0939de2c52992 src/worker.rs::FakeWorkers::new
 43054f8079f0b4d3105d81496cda16bf src/worker.rs::FakeWorkers::orders
-9e596d8abf6329359245e770bd5d1682 src/worker.rs::FakeWorkers::start
+3b1c6ea113a4dbd8be498e10b2946fa9 src/worker.rs::FakeWorkers::start
 18c398df7010b8cb7d2912948b0bce9f src/worker.rs::Serving::asked
 89f0077f1b01b61a0b69d60bead25d90 src/worker.rs::Serving::cutting
 1c07c2ac9eb0a9732e34cd3f8548f298 src/worker.rs::Serving::deref
@@ -1299,7 +1299,7 @@ f6a1e58c3d6108dbb49fbd9ac090fb8a tests/suite/papers.rs::trusting
 b597dcbb07f2a79348052aa984495ca3 tests/suite/programs.rs::file
 3f2696275a6d2b70c069086b3e06f7a8 tests/suite/programs.rs::put
 3286f50970c14076fdc877d795b36eb8 tests/suite/programs.rs::the_real_model_worker_is_started_without_a_command_and_answers_a_call
-a0aae1afc02c4bff2c2c8faa803056d9 tests/suite/programs.rs::the_signs_of_a_worker_are_passed_over_until_it_says_more_or_ends
+79ec9eb9e4f78d0785c37907f3f39716 tests/suite/programs.rs::the_signs_of_a_worker_are_passed_over_until_it_says_more_or_ends
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/programs.rs::type Tested
 3b306e1c08ff87f368e84f0231ba9466 tests/suite/ranker.rs::a_fake_ranker_fails_the_way_it_was_told_to
 45358e40c00774aeba01f20d60a7ca91 tests/suite/ranker.rs::a_fake_ranker_names_the_model_it_ranks_with

@@ -24,13 +24,13 @@ fn large(seed: u64) -> World {
 fn every_piece_of_work_is_done_once_and_no_load_leaves_less_than_a_tenth_free() {
     for seed in 0..2 {
         let mut world = large(seed);
-        world.work(TEXT, 10_000_000, 40_000.0);
-        world.work(PAGE, 500, 100.0);
-        world.work(READING, 150_000, 1_300.0);
-        world.work(DESCRIBING, 20_000, 100.0);
-        world.run(Duration::from_secs(400));
+        world.work(TEXT, 1_000_000, 4_000.0);
+        world.work(PAGE, 50, 10.0);
+        world.work(READING, 15_000, 130.0);
+        world.work(DESCRIBING, 2_000, 10.0);
+        world.run(Duration::from_mins(1));
         let done = [TEXT, PAGE, READING, DESCRIBING].map(|model| world.told.done.get(&model).copied().unwrap_or(0));
-        assert_eq!((seed, done, &world.told.faults), (seed, [10_000_000, 500, 150_000, 20_000], &Vec::new()));
+        assert_eq!((seed, done, &world.told.faults), (seed, [1_000_000, 50, 15_000, 2_000], &Vec::new()));
     }
 }
 

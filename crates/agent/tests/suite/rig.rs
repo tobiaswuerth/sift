@@ -15,7 +15,7 @@ use sift_proto::agent::{AgentSign, AgentTold};
 use sift_proto::asks::{EngineAsk, PackageAt, WorkWaits};
 use sift_proto::calls::{AnswerWork, CallHead, CallWork, CropAsked, ModelAnswer, ModelCall};
 use sift_proto::page::Picture;
-use sift_proto::worker::{ModelFacts, ModelForm, ModelKind, ModelLoad, WorkerNews, WorkerOrder};
+use sift_proto::worker::{LoadAt, ModelFacts, ModelForm, ModelKind, ModelLoad, WorkerNews, WorkerOrder, WorkerSign};
 
 pub(crate) const GIB: u64 = 1 << 30;
 pub(crate) const HUNDREDTH: u64 = 10_000_000;
@@ -84,6 +84,11 @@ pub(crate) fn facts(package: &PackageAt) -> ModelFacts {
 
 pub(crate) fn loaded(model: u32, package: &PackageAt) -> WorkerNews {
     WorkerNews::Loaded { model, facts: facts(package), micros: 5 }
+}
+
+pub(crate) fn loading_sign(model: u32) -> WorkerNews {
+    let step = LoadAt { model, step: 1, steps: 3 };
+    WorkerNews::Sign(WorkerSign { loading: vec![step], running: Vec::new() })
 }
 
 pub(crate) fn worker(kind: ModelKind, place: DevicePlace) -> WorkerKey {
@@ -215,6 +220,14 @@ impl Rig {
     pub(crate) fn sought(&mut self, engine: u32, models: &[u32]) -> Vec<AgentEffect> {
         self.ask(engine, EngineAsk::Sought { models: models.to_vec() })
     }
+}
+
+pub(crate) fn sign_loading(rig: &mut Rig, worker: WorkerKey, model: u32, seconds: u32) {
+    for _ in 0..seconds {
+        rig.news(worker, loading_sign(model));
+        rig.pass(Duration::from_secs(1));
+    }
+    rig.news(worker, loading_sign(model));
 }
 
 pub(crate) const fn sampled(devices: Vec<DeviceRead>, cards: CardsRead, at: Moment) -> AgentEvent {

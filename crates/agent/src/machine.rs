@@ -1,12 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::time::Moment;
 use sift_plan::backlog::Backlog;
 use sift_plan::hosting::{DeviceId, Hosting, ModelId};
-use sift_plan::hung::{OPAQUE_TIMES, WORKER_SILENT};
-use sift_plan::planner::{Planner, Reason};
+use sift_plan::hung::LoadNews;
+use sift_plan::planner::{Happening, Planner, Reason, load_turn};
 use sift_plan::sizes::CallSizes;
 use sift_plan::stay::SearchGaps;
 use sift_proto::agent::AgentTold;
@@ -16,6 +15,7 @@ use sift_proto::worker::{LoadAt, ModelFacts, WorkerNews, WorkerOrder};
 use crate::calls::CallQueues;
 use crate::known::{
     CardsRead, DeviceRead, DevicesSampled, MOST_MODELS, ModelFolders, Pricer, Registry, SampleTaken, WorkerKey,
+    built_on,
 };
 
 pub const MOST_ENGINES: usize = 64;
@@ -29,6 +29,7 @@ pub enum AgentEvent {
     News { worker: WorkerKey, news: WorkerNews },
     Ended { worker: WorkerKey, why: String },
     ProcessEnded { worker: WorkerKey },
+    Worked { worker: WorkerKey, used: Option<u64> },
     Read(DevicesSampled),
     Fetching { package: ContentHash, folder: String },
     Fetched { package: ContentHash, failed: Option<String> },
@@ -90,13 +91,10 @@ pub(crate) struct HostedAt {
     pub(crate) facts: Option<ModelFacts>,
     pub(crate) sizes: Option<CallSizes>,
     pub(crate) each: f64,
-    pub(crate) slowest: f64,
     pub(crate) pooled: u32,
     pub(crate) waits: bool,
     pub(crate) turned: u64,
     pub(crate) spent: u64,
-    pub(crate) loaded_in: Duration,
-    pub(crate) longest_turn: Duration,
     pub(crate) served: BTreeSet<u32>,
 }
 
@@ -106,23 +104,20 @@ impl HostedAt {
             self.served.insert(engine);
         }
     }
-
-    pub(crate) fn late(&self, now: Moment, usual: Duration) -> Moment {
-        let usual = if usual.is_zero() { self.loaded_in } else { usual };
-        now.after(usual.saturating_mul(OPAQUE_TIMES).max(WORKER_SILENT))
-    }
 }
 
 pub(crate) struct WorkerSeat {
     pub(crate) heard: Moment,
+    pub(crate) used: Option<u64>,
+    pub(crate) still: u32,
     pub(crate) hosted: BTreeMap<ModelId, HostedAt>,
     pub(crate) steps: BTreeMap<u32, LoadAt>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Hand {
-    Call { agent: u64, model: ModelId, search: bool, late: Moment },
-    Turn { model: ModelId, late: Moment },
+    Call { agent: u64, model: ModelId, search: bool, since: Moment },
+    Turn { model: ModelId, since: Moment },
 }
 
 impl Hand {
@@ -132,9 +127,9 @@ impl Hand {
         }
     }
 
-    pub(crate) const fn late(&self) -> Moment {
+    pub(crate) const fn since(&self) -> Moment {
         match self {
-            Self::Call { late, .. } | Self::Turn { late, .. } => *late,
+            Self::Call { since, .. } | Self::Turn { since, .. } => *since,
         }
     }
 }
@@ -281,5 +276,26 @@ impl Machine {
     pub(crate) fn users(&self, model: ModelId) -> Vec<UserOf> {
         let using = |(engine, seat): (&u32, &EngineSeat)| Some(UserOf { engine: *engine, number: seat.number(model)? });
         self.engines.iter().filter_map(using).collect()
+    }
+}
+
+pub(crate) fn loads(seat: &WorkerSeat) -> bool {
+    seat.hosted.values().any(|hosted| matches!(hosted.stands, Stands::Loading { .. }))
+}
+
+pub(crate) fn first_in_turn(machine: &Machine, worker: WorkerKey) -> Option<ModelId> {
+    let turn = |model: &ModelId| load_turn(&machine.planner, Hosting { model: *model, device: worker.device });
+    let turns = machine.workers.get(&worker)?.hosted.keys().filter_map(|model| Some((turn(model)?, *model)));
+    turns.min().map(|(_, model)| model)
+}
+
+pub(crate) fn begin_loads(machine: &mut Machine, now: Moment, device: DeviceId, signed: &[LoadAt]) {
+    for step in signed {
+        let on = built_on(&machine.registry, ModelId(step.model)).into_iter();
+        let turns = on.filter_map(|model| Some((load_turn(&machine.planner, Hosting { model, device })?, model)));
+        if let Some((_, model)) = turns.min().filter(|(turn, _)| turn.unbegun) {
+            let at = Hosting { model, device };
+            machine.planner.hear(now, Happening::Load { hosting: at, news: LoadNews::Began });
+        }
     }
 }
