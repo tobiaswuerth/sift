@@ -16,7 +16,7 @@ use sift_sched::pool::Task;
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, Ticking, until};
 use sift_testkit::latch::Latch;
-use sift_testkit::memory::stalled_write;
+use sift_testkit::memory::{refuse_a_write, stalled_write};
 use sift_testkit::reader::{PageLot, STRANGER, being_written, whole};
 use sift_testkit::withheld::Withheld;
 
@@ -44,13 +44,13 @@ fn a_store_that_takes_no_page_ends_the_reading_with_the_reason_and_the_next_sync
     let engine = scans.engine()?;
     only(&engine, "scans", Wait::Meaning)?;
     assert_eq!(scans.fake.asked(1), ["a.bmp page 1"]);
-    files.faults.refuse_at(files.faults.changes().saturating_add(1));
+    refuse_a_write(&files.faults, "pages-");
     scans.fake.let_go("a.bmp", 1);
     read_out(&scans);
     let seen = detail(&engine, "scans")?;
     let why = seen.last.and_then(|last| last.fault).ok_or("a sync that failed")?;
     assert!(why.contains("refused"), "{why}");
-    assert_eq!(seen.pages.told, held_scans(1, PagesReading::Idle));
+    assert_eq!(seen.pages.told, held_scans(1, PagesReading::Idle), "{why}");
     scans.lot("a.bmp", PageLot::Read(whole("slate")))?;
     assert_eq!(only(&engine, "scans", Wait::Pages)?.pages, whole_pages(1));
     Ok(())

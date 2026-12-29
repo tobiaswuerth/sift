@@ -376,6 +376,7 @@ e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod reading_models
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod recall
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod recited
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod reference
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod refusals
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod runtime
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod scan
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod scripted
@@ -464,8 +465,8 @@ e637c67cf3cc56424b9f9fb03bbe3602 src/memory.rs::Faults::restarted
 b84b95861a86d4aa6275dd1c9fd330a7 src/memory.rs::Memory::length
 7ee1785dfc87ca582961d7552c962992 src/memory.rs::Memory::link
 9bda6f4d5a8ac5b49657d46c7a8d5bbd src/memory.rs::Memory::list
-07473f8c52080ec59a077c3027af5125 src/memory.rs::Memory::read
-6df7053835f76859ec4bed5500513f65 src/memory.rs::Memory::remove
+24062d742012f1443afd5a073bbbfbef src/memory.rs::Memory::read
+e3e8a63dee333921d4538a7da1d47126 src/memory.rs::Memory::remove
 b2a3c007b2b3ce466233ac4cd61d1b1b src/memory.rs::Memory::rename
 35b75e7bd6ca314434200b7673338d22 src/memory.rs::Memory::settle
 8e7e2a19d739033ad09dc0a5142916b9 src/memory.rs::Memory::write
@@ -475,11 +476,10 @@ b2a3c007b2b3ce466233ac4cd61d1b1b src/memory.rs::Memory::rename
 8d7226556499d13385206f1aba2f47bb src/memory.rs::MemoryState::tripped
 e8bfab556b33ef8aa0a2816e26ce2235 src/memory.rs::alive
 f58c37d92d6b6aae723a84b699f73f71 src/memory.rs::bytes_read
-ed83b0c19b3377a71ae97435d306c5c6 src/memory.rs::change
+cc72f1be387ef19589afb4d961717bc2 src/memory.rs::change
 e1d15b0eb211138dc0c820bc138bcdea src/memory.rs::crashed
 83e4f5db1534ee9f004cda9f7a2a0be0 src/memory.rs::date
-d6cbf09d1ddb9807af46d57a70f196db src/memory.rs::enum FileUse
-840c954da895ac1baae4289396f96f38 src/memory.rs::fail_a_read
+be9bb73586a5e6b8c4d78d901e847a18 src/memory.rs::fail_a_read
 af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Draft for Appended
 af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Faults
 af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Files for Memory
@@ -487,8 +487,10 @@ af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl From < Arc < dyn Clock > > 
 af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl MemoryState
 af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Space for Memory
 3c4303ea85941a1c4b2324572f864fde src/memory.rs::largest_write
-df2aa27887529d9939e47d6f9c862a45 src/memory.rs::refuse_a_read
-bf92d1582db99b68e60175ea24ef5858 src/memory.rs::refuse_a_removal
+c903109a6d6813c62b3115ea8361a045 src/memory.rs::refuse
+35dd976b590fc93b1a132a064aa30f21 src/memory.rs::refuse_a_read
+500a6a0e7b62e1563df50774058730ca src/memory.rs::refuse_a_removal
+d1b75c2b63835984170e9a00df904610 src/memory.rs::refuse_a_write
 ab76cad787dcbf7f32cef9676b179ecc src/memory.rs::room
 c915691c6596e3ce812d2c807cfbda11 src/memory.rs::set_free
 ab6d9eb2ce9cdc83e98a13cefff804e5 src/memory.rs::settle_move
@@ -500,11 +502,9 @@ ab6d9eb2ce9cdc83e98a13cefff804e5 src/memory.rs::settle_move
 10a75c36adc9746b85d6bf9a1e4da2b0 src/memory.rs::struct Appended
 f7581428f4fe1eb2c717ed28f318adcd src/memory.rs::struct Faults
 aa88ed179715d877673e806924831f06 src/memory.rs::struct Memory
-e0ee57dd4f239f1e9dd1e3210d1b0177 src/memory.rs::struct MemoryState
-264ad8024e89e73d695effde9a5bae0d src/memory.rs::struct Refusing
+18ba381c17d5cd2a35cb0059c74fa4f7 src/memory.rs::struct MemoryState
 c45970a9e70258c852681747b9ee6919 src/memory.rs::struct Stalling
 d3b8e4f6df921e33922bb318c9c3e0bb src/memory.rs::struct Trip
-05990d1a428e369f6e2f4368297143af src/memory.rs::struct Withholding
 ee3230912696a0345bf4eb892d743741 src/pages.rs::PageRows::keep
 d4412173deeed80d63d44ade2dd5e832 src/pages.rs::PageRows::note
 2f39db690f8305e6689f09144212097a src/pages.rs::PageRows::read
@@ -612,17 +612,18 @@ de15d2ebb11c72625f6178a4ee4c7238 src/ranker.rs::struct Taste
 1a1c6fd56bd89c4d62721f85d3d01ece src/ranker.rs::struct Tasting
 52c0c7b0e46df41d75ad6674dfd095e5 src/reader.rs::Desk::close
 f24c130554042cb0b7fd9b3673e8f7d2 src/reader.rs::Desk::freed
+09f89f04617b10796a7b632e36702183 src/reader.rs::Desk::lay
 28f435d1972a9548d0faec74262cab13 src/reader.rs::Desk::lot_text
 e614553171e346c8cafc4c4dc8505dc9 src/reader.rs::Desk::named
-8db9d4ee3afc8ac228d2c2dde86a971a src/reader.rs::Desk::outlined
+5ff722b53db8a27668a1f8ce93e54c4f src/reader.rs::Desk::outlined
 6a30bc1966c730c08b6a488bd42b6771 src/reader.rs::Desk::standing
 fb5b7ad824b17f74cdffc57f69c867cb src/reader.rs::Desk::written
 5307661c3c4c30521c56880dc632be0a src/reader.rs::ReaderFake::asked
 b8f1ac32aa604f18caadcf1486686766 src/reader.rs::ReaderFake::end
-7ef391838be8c90b80525df1716bf70f src/reader.rs::ReaderFake::let_go
+36f574001b8fb7f1ae508e1dd1ef7882 src/reader.rs::ReaderFake::let_go
 ac722e3ea6b9fc1567e77e455fd2cc85 src/reader.rs::ReaderFake::most_side_by_side
 4a217c7e3e11a23df93a8c3526789143 src/reader.rs::ReaderFake::outlined
-bd3d5489bc58b0d4e19e3ddf82096cc1 src/reader.rs::ReaderFake::page
+606e46ff745a752c8a90b5cfc5b2c7b4 src/reader.rs::ReaderFake::page
 84af81317dd8eed44cc24835335b752b src/reader.rs::ReaderFake::regions
 97b59bc66a720af7b90d0fe107685366 src/reader.rs::ReaderFake::stranger
 dae1fee56817717f454a793e266952b6 src/reader.rs::ReaderFake::with
@@ -639,7 +640,7 @@ edc2ea6a6fcca7789362d64f15495a1e src/reader.rs::const PICTURE_SIDE
 9572101c425d75d7ac38c6faac4eedb0 src/reader.rs::const STRANGER
 145b80fb3c27a61f11a2cb289dc85061 src/reader.rs::const UNKNOWN_PAGE
 f5b86504ab0929b169f5c100309bfa67 src/reader.rs::derived_text
-f3591cc36aa1760a6fb4ee8bc57d00d4 src/reader.rs::describe_figure
+016d6e1d544337b548f218b8373dbbbf src/reader.rs::describe_figure
 fe03b0518416068d67b1848f7b23d77e src/reader.rs::enum Freed
 42570647cd3f4976cb525bd7dddbedb4 src/reader.rs::enum PageLot
 dcfdb89067f1373286e9646fa31f0bda src/reader.rs::figure_name
@@ -652,7 +653,7 @@ e08725df2a884150683de44c7c245135 src/reader.rs::pictured
 b5afe6863a35808aab7854670095c44a src/reader.rs::pixels_of
 6cef861153ac89f69a2b0dcbd1941060 src/reader.rs::reading_model
 e4c4be3015010f0346c4a3f7e351e24e src/reader.rs::shown_as
-8910b6f03ed5e5cea742d9de36e24564 src/reader.rs::struct Desk
+f190b041beaaf380e5a30ce2e718fe63 src/reader.rs::struct Desk
 ac8ed04b91700767e32936250c1e196c src/reader.rs::struct OpenPage
 15b560884d6e7f5b9b921a510a5b3808 src/reader.rs::struct ReaderFake
 c137eb76a9fa69bc0245c41d21772fe0 src/reader.rs::view_name
@@ -709,6 +710,13 @@ e1d7c7b2900f13ef54b0e1275ffa41e7 src/recited.rs::struct Recalled
 4d51ee7b9c0e5dff44c303ee8686e206 src/recited.rs::turning
 ec213030460774fee39b62f7e905c53c src/recited.rs::worded
 84fb8764c93d0d922945ca7095ee2196 src/reference.rs::exhaustive
+1133a26eed7494edd02d69f37a040e65 src/refusals.rs::Refusals::check
+d2982f54138b62d2a7610e0a6abfbb0a src/refusals.rs::Refusals::note
+24dd6e22cf3552c6ffa921615259fee1 src/refusals.rs::enum FileUse
+af1349b9f5f9a1a6a0404dea36dcc949 src/refusals.rs::impl Refusals
+0cba173719589e25315e1effeb64b73a src/refusals.rs::refusal
+9e79c6fb56cd40fd450d09fd9812fb79 src/refusals.rs::struct Refusals
+264ad8024e89e73d695effde9a5bae0d src/refusals.rs::struct Refusing
 971e38fba83c6d65d3ac17d129490ca3 src/runtime.rs::Unopened::fmt
 d65ba0b44135a777bc5e926e0ceedffd src/runtime.rs::const LIBRARY
 6a61514d140a75e188480e70363a3fc4 src/runtime.rs::const LOUD
@@ -1238,6 +1246,7 @@ b049f8fbc2eaee07497f20ff729b8a0a tests/suite/fakes.rs::a_file_settled_by_its_own
 65c5b42cb674f356e760f935079bdb64 tests/suite/fakes.rs::a_restart_that_loses_what_was_not_settled_keeps_only_settled_names_and_bytes
 81a14e9b17eb98bc50fcb3cb75054b7f tests/suite/fakes.rs::a_settled_removal_is_lost_only_until_its_folder_is_settled
 c528295eae9da52eef5801a68cc37113 tests/suite/fakes.rs::a_tree_lists_and_reads_what_was_put_in
+e3dd16ed462593ffa4c4f7451aa2404e tests/suite/fakes.rs::a_write_refused_by_its_name_lets_every_other_change_through_and_comes_once
 5330cbb35a68c3d19384d65a32451d9f tests/suite/fakes.rs::behaves
 4ed0adad0d7087757d0ad1a2d444112d tests/suite/fakes.rs::dated
 c27a39a7ea3eeac7df8799bf70648310 tests/suite/fakes.rs::erases
@@ -1309,6 +1318,7 @@ d6eb465976d3b12043b76371f2bdfe33 tests/suite/ranker.rs::type Tested
 8e6e19461a16973dd1d54fe66af18599 tests/suite/reader.rs::a_fake_page_model_names_the_reading_model
 f4d10d878da3ba6c2cfbe61d5e560aa2 tests/suite/reader.rs::a_held_page_gives_its_place_to_nobody_until_it_is_let_go
 3efeeba13c25d1999c3ade8dbb19dd8e tests/suite/reader.rs::a_looked_at_page_is_answered_as_its_lot_says
+58c7b571c881f2c7592c99bd9be7d3ad tests/suite/reader.rs::a_page_let_go_before_it_is_looked_at_is_not_held_that_one_time_and_a_new_lot_holds_it_again
 1b0be5d1c0f8ac03a6141fb8b99f7d99 tests/suite/reader.rs::a_page_of_no_file_is_refused_unless_strangers_are_read_and_a_figure_is_read_as_told
 f59f85e1eaef95363546950e973ceeab tests/suite/reader.rs::a_page_that_ends_its_reader_once_ends_it_at_its_words_too_and_is_written_when_asked_again
 76bdc5d9908b42bfc3b2bbe37ce9c81e tests/suite/reader.rs::a_recall_begun_is_told_to_the_model_lent_on_it_until_it_ends

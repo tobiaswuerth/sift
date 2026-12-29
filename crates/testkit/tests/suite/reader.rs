@@ -73,6 +73,27 @@ fn a_held_page_gives_its_place_to_nobody_until_it_is_let_go() -> Tested {
 }
 
 #[test]
+fn a_page_let_go_before_it_is_looked_at_is_not_held_that_one_time_and_a_new_lot_holds_it_again() -> Tested {
+    let fake = Arc::new(ReaderFake::with(1));
+    let page = fake.page("quay.pdf", 1, PageLot::Held(whole("marl")))?;
+    let (crop, models) = (|| CropAsked { task: DecoderTask::Text, picture: page.clone() }, looker(&fake));
+    let held = || -> Result<bool, WorkerFault> {
+        models.outliner.outline(vec![page.clone()])?.finish()?;
+        let held = models.reader.write(crop()).err() == Some(WorkerFault::Crowded);
+        fake.let_go("quay.pdf", 1);
+        assert_eq!(models.reader.write(crop())?.finish()?, whole("marl"));
+        Ok(held)
+    };
+    fake.let_go("quay.pdf", 1);
+    assert_eq!(read_through(&looker(&fake), &page), Ok(whole("marl")));
+    assert!(held()?, "one letting go is for one look");
+    fake.let_go("quay.pdf", 1);
+    fake.page("quay.pdf", 1, PageLot::Held(whole("marl")))?;
+    assert!(held()?, "a new lot forgets the letting go before it");
+    Ok(())
+}
+
+#[test]
 fn a_silent_page_is_answered_only_when_its_reader_is_ended() -> Tested {
     let fake = Arc::new(ReaderFake::with(1));
     let page = fake.page("quay.pdf", 1, PageLot::Silent)?;
