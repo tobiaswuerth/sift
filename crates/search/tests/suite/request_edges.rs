@@ -1,7 +1,8 @@
 use std::fmt::Write;
 
-use sift_search::answer::{Answer, Learned, MOST_FILTER, Refusal, Request, check};
+use sift_search::answer::{Answer, Learned, MOST_FILTER, Request};
 use sift_search::fields::fields;
+use sift_search::refusal::{Refusal, check};
 use sift_search::search;
 use sift_testkit::kit::Kit;
 

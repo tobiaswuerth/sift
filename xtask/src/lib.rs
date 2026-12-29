@@ -26,6 +26,7 @@ pub mod unbounded;
 pub mod unbounded_talks;
 pub mod unbounded_models;
 pub mod unbounded_above;
+pub mod unbounded_sync;
 pub mod sized;
 pub mod limits;
 pub mod catalog;

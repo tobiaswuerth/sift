@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use sift_encode::{Encoder, Ranker};
-use sift_search::answer::{Answer, Learned, Offer, Refusal, Request};
+use sift_search::answer::{Answer, Learned, Offer, Request};
+use sift_search::refusal::Refusal;
 use sift_search::search;
 
 use crate::kit::Kit;

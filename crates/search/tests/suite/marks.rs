@@ -3,8 +3,9 @@ use std::sync::Arc;
 
 use sift_core::place::Place;
 use sift_core::text::Kind;
-use sift_search::answer::{Answer, Learned, Refusal, Request};
+use sift_search::answer::{Answer, Learned, Request};
 use sift_search::read::{Excerpt, View, read};
+use sift_search::refusal::Refusal;
 use sift_search::search;
 use sift_testkit::converter::{Converter, ConverterFake, Piece, script};
 use sift_testkit::golden::assert_golden;

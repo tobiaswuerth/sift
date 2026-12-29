@@ -1,4 +1,4 @@
-use sift_search::answer::Refusal;
+use sift_search::refusal::Refusal;
 use sift_testkit::kit::Kit;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;

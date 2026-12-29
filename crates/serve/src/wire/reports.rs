@@ -1,14 +1,16 @@
 use std::time::Duration;
 
-use sift_engine::reply::{PagesWaiting, SyncPhase, Synced};
+use sift_engine::page_reply::PagesTold;
+use sift_engine::reply::{SyncPhase, Synced};
 use sift_sched::chain::{StageReport, Tally};
 use sift_sync::WORD_STAGES;
 use sift_sync::encode::MEANING_STAGES;
-use sift_sync::report::{Dropped, LongFile, Loss, Skipped};
+use sift_sync::report::{Dropped, LongFile, Loss};
 
-use crate::wire::bodies::{DroppedBody, LongFileBody, LostBody, SkippedBody, StageBody, SyncReportBody};
-use crate::wire::paging::{waiting, waiting_body};
+use crate::wire::bodies::{DroppedBody, LongFileBody, LostBody, StageBody, SyncReportBody};
+use crate::wire::paging::{told, told_body};
 use crate::wire::phases::{phase, said};
+use crate::wire::skips::{skipped_bodies, skipped_entries};
 
 const SAID_FAILED: &str = "failed";
 const SAID_DONE: &str = "done";
@@ -23,14 +25,6 @@ fn state_of(synced: &Synced) -> &'static str {
         return SAID_DONE;
     }
     said(synced.phase).unwrap_or(SAID_DONE)
-}
-
-pub(crate) fn skipped_bodies(list: &[Skipped]) -> Vec<SkippedBody> {
-    list.iter().map(|each| SkippedBody { path: each.path.clone(), reason: each.reason.clone() }).collect()
-}
-
-pub(crate) fn skipped_entries(list: Vec<SkippedBody>) -> Vec<Skipped> {
-    list.into_iter().map(|each| Skipped { path: each.path, reason: each.reason }).collect()
 }
 
 pub(crate) fn reported(synced: &Synced) -> SyncReportBody {
@@ -62,7 +56,7 @@ pub(crate) fn reported(synced: &Synced) -> SyncReportBody {
         long_files: long.collect(),
         fault: synced.fault.clone(),
         note: synced.note.clone(),
-        pages: (synced.pages != PagesWaiting::default()).then(|| waiting_body(&synced.pages)),
+        pages: (synced.pages != PagesTold::default()).then(|| told_body(&synced.pages)),
         elapsed_ms: synced.elapsed_ms,
     }
 }
@@ -97,7 +91,7 @@ pub(crate) fn synced(body: SyncReportBody) -> Synced {
         long_files: body.long_files.into_iter().map(|each| LongFile { path: each.path, turns: each.turns }).collect(),
         fault: body.fault,
         note: body.note,
-        pages: body.pages.as_ref().map_or_default(waiting),
+        pages: body.pages.map_or_default(told),
         elapsed_ms: body.elapsed_ms,
     }
 }

@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use std::sync::Arc;
 
-use sift_search::answer::Refusal;
+use sift_search::refusal::Refusal;
 use sift_testkit::kit::{Kit, filled};
 use sift_testkit::seeded::{Seeded, VOCABULARY};
 

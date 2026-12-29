@@ -10,12 +10,13 @@ use crate::syntax::{Parsed, functions, loose};
 
 pub const UNBOUNDED_CHANNEL: &str = "a channel without a capacity: use a channel with a capacity, such as \
                                      sync_channel(CONST), and give the constant its bound in a test";
-pub const UNBOUNDED_FIELD: &str = "a collection field of a long-lived type without a bound: compare the field \
-                                   itself, in this file, with a constant of the crate that a test asserts as its \
-                                   bound, or cut it to one with `truncate` or `drain`, or the reviewer lists the place \
-                                   with its reason in xtask/src/unbounded.rs, for the worker protocol in \
-                                   xtask/src/unbounded_talks.rs, for the planner, the models, the worker, the links and \
-                                   the agent in xtask/src/unbounded_models.rs, for sync and what stands above it in \
+pub const UNBOUNDED_FIELD: &str = "a collection field of a long-lived type without a bound: compare the field itself, \
+                                   in this file, with a constant of the crate that a test asserts as its bound, or cut \
+                                   it to one with `truncate` or `drain`, or the reviewer lists the place with its \
+                                   reason in xtask/src/unbounded.rs, for the worker protocol in \
+                                   xtask/src/unbounded_talks.rs, for the planner, the models, the worker, the links \
+                                   and the agent in xtask/src/unbounded_models.rs, for sync in \
+                                   xtask/src/unbounded_sync.rs, for what stands above it in \
                                    xtask/src/unbounded_above.rs, or in xtask/src/sized.rs where it grows with the \
                                    input by design";
 pub const UNNEEDED_BOUND: &str = "is listed as a bound in xtask/src/unbounded.rs or one of the lists beside it and \

@@ -18,7 +18,7 @@ use sift_proto::agent::AgentTold;
 use sift_proto::asks::EngineAsk;
 use sift_proto::calls::CallHead;
 use sift_proto::stream::{receive, send};
-use sift_proto::worker::{VERSION, WorkerOrder};
+use sift_proto::worker::{ModelKind, VERSION, WorkerOrder};
 use sift_store::clock::SystemClock;
 use sift_tls::link::PlainLink;
 
@@ -29,6 +29,7 @@ use crate::scripted::{OrdersHeard, WorkerScript, converse};
 use crate::vouched::{joined, presented};
 
 const KEEPER_PATIENCE: Duration = Duration::from_secs(20);
+const LOAD_ON_A_REAL_CLOCK: Duration = Duration::from_secs(4);
 const KEEPER_NAME: &str = "the fake agent's own engine";
 
 type Threads = Arc<Mutex<Vec<JoinHandle<()>>>>;
@@ -184,6 +185,7 @@ struct AgentRaising {
     listener: TcpListener,
     over: AgentReach,
     answers: Option<usize>,
+    pricer: FakePricer,
 }
 
 pub struct ListensAt {
@@ -221,6 +223,13 @@ impl Deref for Serving {
     }
 }
 
+impl AgentRaising {
+    fn at(listener: TcpListener, over: AgentReach) -> Self {
+        let pricer = FakePricer { load: LOAD_ON_A_REAL_CLOCK, ..FakePricer::default() };
+        Self { listener, over, answers: None, pricer }
+    }
+}
+
 impl Serving {
     pub fn start(token: &str, fake: Fake) -> io::Result<Self> {
         Self::with(token, WorkerScript::new(fake))
@@ -231,15 +240,19 @@ impl Serving {
     }
 
     pub fn on(listener: TcpListener, token: &str, script: WorkerScript) -> io::Result<Self> {
-        raised(AgentRaising { listener, over: AgentReach::Trusted, answers: None }, token, script)
+        raised(AgentRaising::at(listener, AgentReach::Trusted), token, script)
     }
 
     pub fn local(token: &str, script: WorkerScript) -> io::Result<Self> {
-        raised(AgentRaising { listener: loopback()?, over: AgentReach::Plain, answers: None }, token, script)
+        raised(AgentRaising::at(loopback()?, AgentReach::Plain), token, script)
     }
 
     pub fn cutting(token: &str, script: WorkerScript, answers: usize) -> io::Result<Self> {
-        raised(AgentRaising { listener: loopback()?, over: AgentReach::Trusted, answers: Some(answers) }, token, script)
+        raised(
+            AgentRaising { answers: Some(answers), ..AgentRaising::at(loopback()?, AgentReach::Trusted) },
+            token,
+            script,
+        )
     }
 
     pub fn resume(&self) {
@@ -273,13 +286,19 @@ impl Serving {
     }
 }
 
+pub fn serving_all_but(kind: ModelKind, why: &str, token: &str, script: WorkerScript) -> io::Result<Serving> {
+    let mut raising = AgentRaising::at(loopback()?, AgentReach::Trusted);
+    (raising.pricer.refused, raising.pricer.refuses_alone) = (Some(why.to_owned()), Some(kind));
+    raised(raising, token, script)
+}
+
 #[must_use]
 pub fn has_ended(agent: &Serving) -> bool {
     agent.stop.load(Ordering::SeqCst)
 }
 
 fn raised(raising: AgentRaising, token: &str, script: WorkerScript) -> io::Result<Serving> {
-    let AgentRaising { listener, over, answers } = raising;
+    let AgentRaising { listener, over, answers, pricer } = raising;
     let address = listener.local_addr()?.to_string();
     let workers = FakeWorkers::new(Arc::new(script));
     let (stop, stopped, threads) = (Arc::new(AtomicBool::new(false)), Arc::new(Latch::default()), Threads::default());
@@ -288,7 +307,7 @@ fn raised(raising: AgentRaising, token: &str, script: WorkerScript) -> io::Resul
         clock: Arc::new(clock),
         starter: Box::new(workers.clone()),
         reader: Box::new(FakeDevices::default()),
-        pricer: Box::new(FakePricer::default()),
+        pricer: Box::new(pricer),
         token: token.to_owned(),
         lying: Arc::new(|_caller, package, _files| Some(package)),
         stays: AgentStay::WhileNeeded,

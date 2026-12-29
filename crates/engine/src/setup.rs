@@ -2,9 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 
-use sift_convert::{Chooser, Converter, Converters, DRAWING_VERSION, PageDrawer, Process};
+use sift_convert::{Chooser, Converter, Converters, PageDrawer, Process};
 use sift_core::time::Moment;
-use sift_encode::Encoder;
 use sift_search::answer::{Learned, Offer, Scope};
 use sift_sync::Drawers;
 use sift_sync::folder::Folder;
@@ -14,7 +13,6 @@ use crate::config::{Config, NO_COLLECTION, Origin, unknown};
 use crate::far::Distant;
 use crate::fault::Fault;
 use crate::home::{Home, Standing, stored_source};
-use crate::lending::{Lending, LentFrom, LentModel, REMOVED, UNSET};
 use crate::local::{Local, open};
 use crate::models::{ModelsHeld, ModelsMade, Outfit};
 use crate::reply::Described;
@@ -74,7 +72,7 @@ fn drawing(home: &Home, program: &Path, tuning: &Tuning) -> Drawers {
         let drawer: Box<dyn PageDrawer> = Box::new(Process::start(&path, patience, Some(memory), Arc::clone(&clock))?);
         Ok(drawer)
     };
-    Drawers { open: Arc::new(open), count: DRAWING_PROCESSES, version: DRAWING_VERSION }
+    Drawers { open: Arc::new(open), count: DRAWING_PROCESSES }
 }
 
 fn offered<M: ?Sized>(held: &Result<Arc<M>, Fault>, reach: &Granted) -> Offer<M> {
@@ -108,20 +106,6 @@ impl Setup {
         let unread: BTreeSet<String> = self.config.tuning.unread_kinds().into_iter().map(str::to_owned).collect();
         let held = Arc::clone(&self.converters);
         Arc::new(Chooser::new(held, unread))
-    }
-
-    pub(crate) fn lending(&self, name: &str) -> Lending<dyn Encoder> {
-        if !self.config.collections.contains_key(name) {
-            return Lending::Gone(REMOVED.to_owned());
-        }
-        match &self.models.encoders {
-            None => Lending::Gone(UNSET.to_owned()),
-            Some(Ok(encoder)) => Lending::Model(LentModel {
-                model: Arc::clone(encoder),
-                from: LentFrom::of(&self.config, &self.config.model),
-            }),
-            Some(Err(why)) => Lending::Gone(why.to_string()),
-        }
     }
 
     pub(crate) fn sound(&self) -> Result<(), Fault> {

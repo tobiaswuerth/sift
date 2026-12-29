@@ -7,17 +7,17 @@ use sift_core::time::Deadline;
 use sift_index::scan::covered;
 use sift_index::snapshot::{Part, Snapshot, vectorless};
 use sift_sched::pool::{Alongside, alongside};
-use sift_search::answer::{Answer, Form, LACKING, Lines, PHRASE_CHECKS, Reasons, Request, Scope, shown_pointer};
+use sift_search::answer::{Answer, Form, LACKING, Lines, PHRASE_CHECKS, Reasons, Request, Scope};
 use sift_search::fields::fields;
 use sift_search::read::{Excerpt, read};
+use sift_search::refusal::shown_pointer;
 use sift_search::{search, search_beside, vet};
 use sift_store::clock::Calendar;
 use sift_store::failure::Failure;
-use sift_store::totals::PageTotals;
 use sift_sync::report::MOST_NAMED;
 
 use crate::access::{Granted, NO_SYNC};
-use crate::call::{Call, MOST_POINTERS, Reading, Searched, Syncing};
+use crate::call::{Call, MOST_POINTERS, Reading, Searched, Syncing, Wait};
 use crate::certificate::door_certificate;
 use crate::door;
 use crate::far::{self, CALLER, CallWait, Distant, Far, merged};
@@ -25,20 +25,19 @@ use crate::fault::Fault;
 use crate::halt::Halt;
 use crate::handover::further;
 use crate::home::Home;
-use crate::jobs::Jobs;
-use crate::models::ModelsShown;
+use crate::job::Started;
+use crate::jobs::{Jobs, losses_now};
+use crate::models::{ModelsShown, agent_away, pages_hindered};
 use crate::orders::Orders;
-use crate::pages::{NAMING_SPAN, Naming, PagesFound, ReaderChosen, pages_by_model, pages_found};
-use crate::reading::Readings;
+use crate::page_reply::PagesReading;
+use crate::page_status::{NAMING_SPAN, Naming, PagesFound, PagesShown, pages_found, pages_known};
 use crate::reply::{
-    Described, Detail, Documents, MOST_FIELDS_LISTED, Missed, ModelStatus, Models, PagesKnown, Status, Synced,
+    Described, Detail, Documents, MOST_FIELDS_LISTED, Missed, ModelStatus, Models, Status, SyncPhase, Synced,
 };
 use crate::setup::{Scoped, Setup};
 use crate::tokens;
-use crate::turns::TurnAsked;
 use crate::vectorless::without_vector;
 use crate::veil::{said, unopened};
-use crate::waiting::SyncWait;
 
 const FAR_SLACK: Duration = Duration::from_secs(2);
 const HALT_LOOK: Duration = Duration::from_millis(50);
@@ -49,7 +48,6 @@ pub(crate) struct Handling<'a> {
     pub(crate) home: &'a Home,
     pub(crate) orders: &'a Orders,
     pub(crate) jobs: &'a Arc<Jobs>,
-    pub(crate) readings: &'a Arc<Readings>,
     pub(crate) halt: &'a Halt,
     pub(crate) far: &'a dyn Far,
     pub(crate) calendar: &'a Calendar,
@@ -188,16 +186,33 @@ impl Handling<'_> {
                 move || far.call(&distant.remote, &call, CallWait::WhileAlive)
             })
             .collect();
-        let waiting = waiting(self);
-        if waiting.reader == ReaderChosen::One {
-            let named = scopes.iter().map(|scope| scope.name.clone()).zip(&held);
-            self.readings.begin(named.map(|(name, local)| TurnAsked { name, local: Arc::downgrade(local) }));
-        }
         let Alongside { jobs: called, main: mut synced } =
-            alongside(CALLER, calls, |_refused| waiting.synced(&scopes, &started, syncing));
+            alongside(CALLER, calls, |_refused| self.synced(&started, syncing));
         synced.extend(broken.iter().map(|broken| Synced::failed(&broken.name, &broken.fault)));
         synced.extend(distant.iter().zip(called).map(|(distant, called)| distant.synced(called, &syncing.collections)));
         Ok(synced)
+    }
+
+    fn synced(&self, started: &[Started], syncing: &Syncing) -> Vec<Synced> {
+        let models = &self.setup.models;
+        let mut synced = self.jobs.synced(started, syncing, &|| pages_hindered(models));
+        for one in &mut synced {
+            let [encoder, _] = models.agents_awaited();
+            let meant = encoder.filter(|_| one.phase == SyncPhase::Meaning);
+            let paged =
+                if let PagesReading::Waiting(why) = &one.pages.reading { agent_away(models, why) } else { None };
+            let paged = paged.filter(|why| meant.as_ref() != Some(why));
+            if let PagesReading::Ended(why) = &one.pages.reading
+                && syncing.wait == Wait::Pages
+            {
+                one.fault = Some(further(one.fault.take(), format!("pages: {why}")));
+            }
+            if one.fault.is_none() {
+                let losses = losses_now(self.jobs, &one.name);
+                one.note = noted(one.note.take(), meant.into_iter().chain(paged).chain(losses.told()));
+            }
+        }
+        synced
     }
 
     pub(crate) fn load(&self, patience: Duration) -> Result<Models, Fault> {
@@ -228,20 +243,21 @@ impl Handling<'_> {
         let Scoped { scopes, held: _kept_open, distant, broken } = self.setup.scoped(&[], &Granted::Everything)?;
         let clock = self.home.clock.as_ref();
         let until = Deadline::within(clock, NAMING_SPAN);
+        let ModelsShown { models: [model, ranker, reader], agents } = self.setup.models.shown();
+        let (hindrance, drawing) = (pages_hindered(&self.setup.models), self.setup.converter().drawing());
         let mut collections = Vec::new();
         for scope in &scopes {
             let snapshot = scope.collection.snapshot();
             let manifest = snapshot.manifest();
-            let progress = self.jobs.progress(&scope.name);
+            let progress = self.jobs.progress(&scope.name, hindrance.clone());
             let io = scope.collection.working();
             let naming = Naming { io, clock, until };
             let PagesFound { textless, unread } = pages_found(&snapshot, &naming);
-            let PageTotals { read, cut, refused, left_out, .. } = manifest.totals;
-            let wait = waiting(self);
-            let (waiting, by_model) = (wait.pages(scope, Duration::ZERO), pages_by_model(&snapshot, &naming));
-            let pages = PagesKnown { waiting, read, cut, refused, left_out: left_out.pages, by_model };
+            let readers = self.setup.models.readers.as_ref();
+            let shown = PagesShown { scope, readers, progress: &progress, drawing, hindrance: hindrance.as_ref() };
+            let pages = pages_known(&snapshot, &shown, &naming);
             let described = self.described(scope);
-            let note = wait.losses(&scope.name).into_iter().fold(described.note, |note, why| Some(further(note, why)));
+            let note = noted(described.note, progress.losses.told());
             collections.push(Detail {
                 described: Described { note, ..described },
                 manifest: manifest.number,
@@ -249,14 +265,13 @@ impl Handling<'_> {
                 dead: snapshot.parts().iter().map(|part| u64::from(part.dead.count())).sum(),
                 encoder: manifest.encoder.map(|key| key.to_string()),
                 stages: progress.stages,
-                last: wait.last(&scope.name),
+                last: progress.last,
                 textless,
                 unread,
                 pages,
                 without_vector: without_vector(&snapshot, io),
             });
         }
-        let ModelsShown { models: [model, ranker, reader], agents } = self.setup.models.shown();
         Ok(Status {
             home: self.home.folder.to_string_lossy().into_owned(),
             model,
@@ -301,10 +316,8 @@ impl Handling<'_> {
     }
 }
 
-fn waiting<'a>(handling: &'a Handling<'_>) -> SyncWait<'a> {
-    let Handling { jobs, readings, home, setup, .. } = handling;
-    let reader = if setup.models.readers.is_some() { ReaderChosen::One } else { ReaderChosen::None };
-    SyncWait { jobs, readings, clock: home.clock.as_ref(), reader, models: &setup.models }
+fn noted(note: Option<String>, more: impl Iterator<Item = String>) -> Option<String> {
+    more.fold(note, |note, why| Some(further(note, why)))
 }
 
 fn alive(part: &Part) -> u32 {

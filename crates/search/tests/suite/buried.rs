@@ -3,8 +3,9 @@ use std::time::Duration;
 
 use sift_core::passages::Policy;
 use sift_encode::Encoder;
-use sift_search::answer::{Learned, Missing, Refusal, Request};
+use sift_search::answer::{Learned, Missing, Request};
 use sift_search::fields::fields;
+use sift_search::refusal::Refusal;
 use sift_search::search;
 use sift_sync::{Plan, sync};
 use sift_testkit::encoder::Fake;
@@ -33,6 +34,7 @@ pub(crate) fn one_segment_of(kit: &Kit, segment_rows: usize) -> Tested {
         converter: None,
         encoder: None,
         dimensions: None,
+        readers: None,
     };
     sync(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), plan)?;
     Ok(())

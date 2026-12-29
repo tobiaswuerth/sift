@@ -9,7 +9,7 @@ use sift_proto::agent::MachineState;
 use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_sched::pool::{Task, unbroken};
 
-use crate::fault::WorkerFault;
+use crate::fault::{Absence, WorkerFault};
 use crate::link::{AgentLink, AgentPlace, JoinLost, Joining, LinkMade, MOST_USED, ModelUsed, Wires, ask_state};
 use crate::owed::OwedWork;
 use crate::role::WorkOwed;
@@ -32,21 +32,6 @@ pub struct AgentSite {
     pub name: String,
     pub place: AgentPlace,
     pub join: Joiner,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Absence {
-    Settled,
-    Unsettled,
-    Silent,
-    PutOff,
-    Hindered,
-}
-
-impl Absence {
-    pub(crate) const fn mends_itself(self) -> bool {
-        matches!(self, Self::Silent | Self::PutOff | Self::Hindered)
-    }
 }
 
 pub struct AgentState {
@@ -293,6 +278,19 @@ pub(crate) fn may_come(agents: &Agents) -> bool {
     agents.seats.iter().any(coming)
 }
 
+fn state_of(seat: &AgentSeat, link: LinkTried) -> AgentState {
+    let asked = link.and_then(|link| link.state().map_err(|fault| away(&seat.site, JoinLost::There(fault))));
+    let absence = asked.as_ref().err().map(|away| away.absence);
+    AgentState { name: seat.site.name.clone(), state: asked.map_err(|away| away.fault), absence }
+}
+
+#[must_use]
+pub fn states_known(agents: &Agents) -> Vec<AgentState> {
+    let settled = |link: &LinkTried| link.as_ref().err().is_none_or(|away| away.absence != Absence::Unsettled);
+    let known = agents.seats.iter().map(|seat| (seat, seat.known())).filter(|(_, link)| settled(link));
+    known.map(|(seat, link)| state_of(seat, link)).collect()
+}
+
 impl Agents {
     #[must_use]
     pub fn new(made: AgentsMade) -> Arc<Self> {
@@ -386,11 +384,6 @@ impl Agents {
 
     #[must_use]
     pub fn states(&self) -> Vec<AgentState> {
-        let state = |(seat, link): (&Arc<AgentSeat>, LinkTried)| {
-            let asked = link.and_then(|link| link.state().map_err(|fault| away(&seat.site, JoinLost::There(fault))));
-            let absence = asked.as_ref().err().map(|away| away.absence);
-            AgentState { name: seat.site.name.clone(), state: asked.map_err(|away| away.fault), absence }
-        };
-        self.seats.iter().zip(self.links(Joins::AwaitedAll)).map(state).collect()
+        self.seats.iter().zip(self.links(Joins::AwaitedAll)).map(|(seat, link)| state_of(seat, link)).collect()
     }
 }

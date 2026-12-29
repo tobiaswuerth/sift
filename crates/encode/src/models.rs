@@ -12,7 +12,7 @@ use crate::link::{AgentLink, CallAsked, Receipt, UnableHeard, lost_afar};
 use crate::linked::FIRST_SHAPE;
 use crate::reasons::{MarksRead, Prospect, named, outlook, untaken};
 use crate::role::{
-    CallShape, Decoder, Encoder, Forthcoming, ModelSeam, ModelStanding, ModelTold, Outliner, Ranker, Submitted,
+    Bell, CallShape, Decoder, Encoder, Forthcoming, ModelSeam, ModelStanding, ModelTold, Outliner, Ranker, Submitted,
     TextRole, Urgency, WorkOwed,
 };
 use crate::sharing::{LinkOffer, Uptake, bulk_taker, search_taker};
@@ -53,6 +53,10 @@ struct Outstanding<Answer> {
 }
 
 impl<Answer: 'static> Forthcoming<Answer> for Outstanding<Answer> {
+    fn ring(&self, bell: &Bell) {
+        self.receipt.ring(bell);
+    }
+
     fn arrived(&self, patience: Duration) -> bool {
         self.receipt.arrived(patience)
     }

@@ -24,7 +24,7 @@ use crate::vectors::vectored;
 
 fn held(path: &str, text: &str) -> Entry {
     let content = Some(ContentHash::of(text.as_bytes()));
-    Entry { path: path.to_owned(), state: State::Held { size: 1, changed: 1, content } }
+    Entry { path: path.to_owned(), state: State::Entered { size: 1, changed: 1, content } }
 }
 
 fn catalog() -> Vec<Entry> {

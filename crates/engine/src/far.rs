@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use sift_core::fields::HeldFields;
 use sift_sched::pool::{Lost, alongside};
-use sift_search::answer::{Answer, Form, Hit, Lines};
+use sift_search::answer::{Answer, Form, Hit, Lines, VersionShown};
 use sift_search::cut::cut_noted;
 use sift_search::fields::{STILL_COUNTED, chosen};
 use sift_search::fitted;
@@ -108,7 +108,7 @@ impl Distant {
             held.hold(&field.name, &field.value);
         }
         let note = lines.note.as_deref().map(|note| cut_noted(note).to_owned());
-        Ok(Lines { at, text: lines.text, rest, note, fields: held.into_values() })
+        Ok(Lines { at, text: lines.text, rest, note, fields: held.into_values(), version: lines.version })
     }
 
     pub(crate) fn synced(&self, called: Called, named: &[String]) -> Synced {
@@ -209,6 +209,7 @@ fn pointed(at: String) -> Hit {
         phrasings: vec![0],
         fields: Vec::new(),
         marked: false,
+        version: VersionShown::Newest,
         cut: false,
         focus: None,
     }

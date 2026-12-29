@@ -6,9 +6,10 @@ struct Activity {
     said: &'static str,
 }
 
-const ACTIVITIES: [Activity; 3] = [
+const ACTIVITIES: [Activity; 4] = [
     Activity { phase: SyncPhase::Words, said: "syncing words" },
     Activity { phase: SyncPhase::Meaning, said: "encoding" },
+    Activity { phase: SyncPhase::Pages, said: "reading pages" },
     Activity { phase: SyncPhase::Merging, said: "merging segments" },
 ];
 

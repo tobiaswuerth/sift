@@ -16,13 +16,13 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/page.rs PagesWanted",
         kind: "pages",
-        hash: "925b6eb11bd241986e26214a595834c3",
+        hash: "42c5575ac72d047d9d56591336462cca",
         reason: "read_listed() refuses more than MOST_VIEWS pages, and a sync asks for at most MOST_WINDOW at once",
     },
     Allowed {
         place: "crates/proto/src/page.rs DrawnPage",
         kind: "pixels",
-        hash: "72f071587522e3e4f9a5c988c76a0e99",
+        hash: "808c102205392ffe315db1db1e32c138",
         reason: "its reader refuses a page of more than MOST_PIXELS pixels, each of PIXEL_BYTES bytes",
     },
     Allowed {
@@ -34,19 +34,19 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/readout.rs Body",
         kind: "Blocks.0",
-        hash: "3fbda494a6531bd7859fa68062008d68",
+        hash: "a762c06658a37f7a1da2455d8fac79c1",
         reason: "`sound` in the same module refuses more than MOST_BLOCKS blocks, and the convert worker refuses a document of more than MOST_PIECES pieces or MOST_TEXT bytes",
     },
     Allowed {
         place: "crates/proto/src/readout.rs Body",
         kind: "Raw.0",
-        hash: "b7c676a11f6bd01a04d53b67e1518e55",
+        hash: "721b1b6dfc44354b846a2c6d2ed30caf",
         reason: "its reader and `sound` in the same module refuse more than MOST_RAW bytes",
     },
     Allowed {
         place: "crates/proto/src/sent.rs Sent",
         kind: "Bytes.0",
-        hash: "ddfa5b5f9ffc5542fc553a7b0ba771de",
+        hash: "af5a248f0e86d6dd44469e66ae402643",
         reason: "the bytes of one file, which a sync refuses to read beyond MOST_FILE, in a frame of at most MOST_MESSAGE bytes",
     },
     Allowed {
@@ -64,7 +64,7 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/agent.rs MachineState",
         kind: "hostings",
-        hash: "d1320929ce98abb1cb0e396cbb01b6f4",
+        hash: "91eb8d1eb669b00517573abb60a742df",
         reason: "read_state() refuses more than MOST_HOSTINGS_TOLD hostings",
     },
     Allowed {
@@ -82,43 +82,43 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/calls.rs CallWork",
         kind: "Outline.pages",
-        hash: "fb3bd6b805d170e41ef9627b84b7cf46",
+        hash: "5ce76ae68fd7e9e120fb841011b53db9",
         reason: "read_work() refuses more than MOST_OUTLINED pages",
     },
     Allowed {
         place: "crates/proto/src/calls.rs CallWork",
         kind: "Read.crops",
-        hash: "3427446ee7038fe97f12a3ef3fcde847",
+        hash: "0847efbe43fca1ff3344489f4a21e48e",
         reason: "read_work() refuses more than MOST_CROPS crops",
     },
     Allowed {
         place: "crates/proto/src/calls.rs CallWork",
         kind: "Describe.crops",
-        hash: "3427446ee7038fe97f12a3ef3fcde847",
+        hash: "0847efbe43fca1ff3344489f4a21e48e",
         reason: "read_work() refuses more than MOST_CROPS crops",
     },
     Allowed {
         place: "crates/proto/src/calls.rs AnswerWork",
         kind: "Vectors.values",
-        hash: "5b3386a34e09c0362007ebb7549ffd4e",
+        hash: "8c94889fb582633f108f9c68d5e95b22",
         reason: "read_floats() takes no more floats than its frame holds, at most MOST_MESSAGE bytes",
     },
     Allowed {
         place: "crates/proto/src/calls.rs AnswerWork",
         kind: "Scores.values",
-        hash: "3b2bba177372e537354e76158a262e56",
+        hash: "b836116a0c34d3a3c8dbcc44685c5425",
         reason: "read_floats() takes no more floats than its frame holds, at most MOST_MESSAGE bytes",
     },
     Allowed {
         place: "crates/proto/src/calls.rs AnswerWork",
         kind: "Outlined.pages",
-        hash: "1d2548d309137e43d9dc647ec84b759f",
+        hash: "8cd776798e509603224e46a837ee1f2e",
         reason: "read_answer() refuses more than MOST_OUTLINED pages and MOST_REGIONS regions a page",
     },
     Allowed {
         place: "crates/proto/src/calls.rs AnswerWork",
         kind: "Written.texts",
-        hash: "cdfe13fc89244734275e43f00a65a88a",
+        hash: "c43722118ddc7f696c6399d9f7458ce4",
         reason: "read_answer() refuses more than MOST_CROPS texts, each at most MOST_PAGE_TEXT",
     },
     Allowed {

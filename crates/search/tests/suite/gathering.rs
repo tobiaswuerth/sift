@@ -1,5 +1,6 @@
 use sift_index::words::Surveyed;
-use sift_search::answer::{Learned, Refusal, Request};
+use sift_search::answer::{Learned, Request};
+use sift_search::refusal::Refusal;
 use sift_search::search_counted;
 use sift_testkit::kit::Kit;
 

@@ -2,12 +2,11 @@ use std::fs;
 
 use sift_core::page::{FOOTER_BEGIN, HEADER_END};
 use sift_engine::call::Wait;
-use sift_engine::reply::PagesWaiting;
 use sift_testkit::reader::{PageLot, whole};
 
 use crate::page_places::found;
 use crate::rig::{Tested, read};
-use crate::scans::{Scans, drawing_pdf, only, pdf_of};
+use crate::scans::{Scans, drawing_pdf, only, pdf_of, whole_pages};
 
 const ROOM: usize = 1 << 12;
 const SIDE: u32 = 200;
@@ -127,7 +126,7 @@ fn a_picture_in_a_word_a_powerpoint_and_an_open_document_file_is_read_and_found_
     scans.reader()?;
     let engine = scans.engine()?;
     let synced = only(&engine, "scans", Wait::Pages)?;
-    assert_eq!((synced.added, synced.failures, synced.pages), (6, 0, PagesWaiting::default()));
+    assert_eq!((synced.added, synced.failures, synced.pages), (6, 0, whole_pages(3)));
     let mut hits = found(&engine, "lighthouse")?;
     hits.sort();
     let expected = [
@@ -169,7 +168,7 @@ fn a_header_and_a_footer_on_every_page_of_a_scan_are_in_its_document_once() -> T
     scans.reader()?;
     let engine = scans.engine_with(drawing_pdf(&scans)?)?;
     let synced = only(&engine, "scans", Wait::Pages)?;
-    assert_eq!((synced.failures, synced.pages), (0, PagesWaiting::default()));
+    assert_eq!((synced.failures, synced.pages), (0, whole_pages(3)));
     assert_eq!(scans.fake.asked(3).len(), 3);
     let text = read(&engine, &["scans/report.pdf"], ROOM)?.read.pop().ok_or("a document")?.text;
     let expected = "~ Harbor report\n\n~ the tide rose at noon\n\n~ Quay office\n\n~ the tide rose at noon\n\n\

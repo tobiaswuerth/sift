@@ -7,44 +7,36 @@ use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::at;
 use sift_encode::Encoder;
-use sift_index::collection::{Collection, Writing};
+use sift_index::collection::{Collection, Writing, catalog_alone};
 use sift_index::lex::RULES;
 use sift_index::snapshot::{Part, Snapshot};
 use sift_sched::chain::Emit;
-use sift_store::catalog::{Entry, Position, State};
+use sift_store::catalog::{Entry, Position};
 use sift_store::failure::Failure;
-use sift_store::manifest::Segment;
+use sift_store::holds::HeldPath;
 
 use crate::addresses::{Addresses, Owner};
 use crate::changes::Changes;
 use crate::claims::Claims;
+use crate::disk_ledger::DiskLedger;
+use crate::done::{Done, Pending};
 use crate::gaps::Gaps;
+use crate::held_paths::HeldPaths;
+use crate::hold_batch::HoldBatch;
 use crate::lent::Lent;
 use crate::marks::Marks;
 use crate::merge::Fold;
 use crate::noting::{PageNotes, accounted};
-use crate::pass::Pass;
-use crate::placing::ToPlace;
+use crate::owed_pages::OwedPages;
+use crate::page_reading::PageReading;
+use crate::pass::{Pass, let_donors_go};
 use crate::plan::{MOST_FOLDS, Plan, STEADY_FOLDS, THREADS_A_FOLD};
-use crate::report::{Dropped, LongFile, MOST_NAMED, Shortfall, Skipped};
+use crate::report::{Dropped, LongFile, MOST_NAMED, Shortfall, Skipped, remember};
 use crate::resting::Resting;
 use crate::source::Source;
-use crate::within::file_of;
-use crate::work::{Ready, Word, Work};
-
-#[derive(Default)]
-pub(crate) struct Done {
-    pub(crate) sealed: Vec<Segment>,
-    pub(crate) entries: Vec<Entry>,
-    pub(crate) finals: Vec<Entry>,
-}
-
-#[derive(Default)]
-pub(crate) struct Pending {
-    pub(crate) ready: Vec<Ready>,
-    pub(crate) rows: usize,
-    pub(crate) bytes: u64,
-}
+use crate::spared::SparedPrefixes;
+use crate::unpublished_readings::UnpublishedReadings;
+use crate::work::{Word, Work};
 
 #[derive(Default)]
 pub(crate) struct Tallies {
@@ -83,9 +75,13 @@ pub(crate) struct Ended {
 pub(crate) struct Run {
     pub(crate) source: Arc<dyn Source>,
     pub(crate) collection: Arc<Collection>,
-    pub(crate) before: Arc<Snapshot>,
+    begun_with: Mutex<Arc<Snapshot>>,
+    lacking: bool,
     pub(crate) rederiving: bool,
-    pub(crate) to_place: ToPlace,
+    pub(crate) owed: OwedPages,
+    pub(crate) unpublished_readings: UnpublishedReadings,
+    pub(crate) ledger: DiskLedger,
+    pub(crate) reading: Option<PageReading>,
     pub(crate) losses: u64,
     pub(crate) plan: Plan,
     pub(crate) folds: usize,
@@ -103,7 +99,9 @@ pub(crate) struct Run {
     pub(crate) folders: Mutex<HashSet<u128>>,
     pub(crate) addresses: Addresses,
     marks: Mutex<Marks>,
-    kept: Mutex<HashSet<String>>,
+    pub(crate) spared: SparedPrefixes,
+    pub(crate) held_paths: HeldPaths,
+    pub(crate) hold_batch: HoldBatch,
     pub(crate) claims: Claims,
     pub(crate) notes: PageNotes,
     pub(crate) gaps: Gaps,
@@ -129,16 +127,20 @@ impl Run {
         let (before, losses) = (turn.snapshot(), turn.losses());
         drop(turn);
         let rederiving = before.manifest().lacking || before.parts().iter().any(|part| part.rules != RULES);
-        let to_place = ToPlace::gathered(&before, collection.bulk())?;
+        let owed = OwedPages::to(&before, collection.bulk(), plan.readers.as_ref())?;
         let rows: Vec<u64> = before.catalog().layers().iter().map(|layer| layer.rows()).collect();
         let admitted = |lent: &Lent<dyn Encoder>| Arc::new(Pass::admit(&collection, lent, &before, plan.dimensions));
         let encoding = plan.encoder.as_ref().map(admitted);
         Ok(Self {
             source,
             collection,
-            before,
+            lacking: before.manifest().lacking,
+            begun_with: Mutex::new(before),
             rederiving,
-            to_place,
+            owed,
+            unpublished_readings: UnpublishedReadings::default(),
+            ledger: DiskLedger::default(),
+            reading: plan.readers.clone().map(PageReading::new),
             losses,
             plan,
             folds: (threads / THREADS_A_FOLD).clamp(STEADY_FOLDS, MOST_FOLDS),
@@ -156,7 +158,9 @@ impl Run {
             folders: Mutex::default(),
             addresses: Addresses::default(),
             marks: Mutex::new(Marks::new(&rows)),
-            kept: Mutex::default(),
+            spared: SparedPrefixes::default(),
+            held_paths: HeldPaths::default(),
+            hold_batch: HoldBatch::default(),
             claims: Claims::default(),
             notes: PageNotes::default(),
             gaps: Gaps::default(),
@@ -170,24 +174,16 @@ impl Run {
         })
     }
 
+    pub(crate) fn begun_with(&self) -> Arc<Snapshot> {
+        Arc::clone(&locked(&self.begun_with))
+    }
+
+    pub(crate) fn marked(&self, seen: &Position) -> bool {
+        locked(&self.marks).contains(seen.layer, seen.row)
+    }
+
     pub(crate) fn mark(&self, seen: &Position) -> bool {
         locked(&self.marks).insert(seen.layer, seen.row)
-    }
-
-    pub(crate) fn keep_under(&self, prefix: &str) {
-        locked(&self.kept).insert(prefix.to_owned());
-    }
-
-    pub(crate) fn unseen(&self) -> Result<Vec<Entry>, Failure> {
-        let (marks, kept) = (locked(&self.marks), locked(&self.kept));
-        let mut gone = Vec::new();
-        self.before.catalog().walk(self.collection.bulk(), "", &mut |footing| {
-            if !kept_whole(&kept, &footing.entry) && !marks.contains(footing.layer, footing.row) {
-                gone.push(Entry { path: footing.entry.path, state: State::Gone });
-            }
-            true
-        })?;
-        Ok(gone)
     }
 
     pub(crate) fn claim(&self, content: &ContentHash, kind: Option<&ConverterKind>) -> bool {
@@ -199,10 +195,10 @@ impl Run {
             let Some((part, number)) = held.into_iter().find(|(part, _)| current(part, kind)) else {
                 return Ok(false);
             };
-            if self.to_place.lacks(&snapshot, io, content)? {
+            if self.owed.still(&snapshot, io, content)? {
                 return Ok(false);
             }
-            if self.before.manifest().lacking && !accounted(io, &snapshot, part, number, kind)? {
+            if self.lacking && !accounted(io, &snapshot, part, number, kind)? {
                 return Ok(false);
             }
             match part.opened.rows.rows_of(io, number)?.next() {
@@ -215,7 +211,7 @@ impl Run {
     }
 
     pub(crate) fn note(&self, entry: Entry) {
-        locked(&self.done).entries.push(entry);
+        locked(&self.done).entries.note(entry);
     }
 
     pub(crate) fn fail(&self, path: String, reason: String) {
@@ -245,6 +241,13 @@ impl Run {
             long_files: long_files(self),
         }
     }
+}
+
+pub(crate) fn let_begun_go(run: &Run) {
+    let mut begun_with = locked(&run.begun_with);
+    *begun_with = catalog_alone(&run.collection, &begun_with);
+    drop(begun_with);
+    run.encoding.iter().for_each(|pass| let_donors_go(pass));
 }
 
 pub(crate) fn viewed(run: &Run) -> Ended {
@@ -305,13 +308,6 @@ pub(crate) fn quiet(run: &Run) -> bool {
     run.worded.load(Ordering::SeqCst) == 0
 }
 
-fn remember(kept: &mut BTreeSet<Skipped>, skipped: Skipped) {
-    kept.insert(skipped);
-    if kept.len() > MOST_NAMED {
-        kept.pop_last();
-    }
-}
-
 pub(crate) fn skip(run: &Run, path: String, reason: String) {
     run.counts.skipped.fetch_add(1, Ordering::Relaxed);
     remember(&mut locked(&run.skipped), Skipped { path, reason });
@@ -341,14 +337,14 @@ fn current(part: &Part, wanted: Option<&ConverterKind>) -> bool {
     part.rules == RULES && converted
 }
 
-pub(crate) fn holds(run: &Run, content: &ContentHash, kind: Option<&ConverterKind>) -> bool {
-    let held = (|| {
+pub(crate) fn in_a_segment(run: &Run, content: &ContentHash, kind: Option<&ConverterKind>) -> bool {
+    let stands = (|| {
         let (snapshot, io) = (run.collection.snapshot(), run.collection.working());
         let places = snapshot.places(io, content)?.into_iter().rev();
         let parts = places.filter_map(|seat| snapshot.parts().get(at(seat.part)));
         Ok(parts.into_iter().any(|part| current(part, kind)))
     })();
-    stored(run, held)
+    stored(run, stands)
 }
 
 pub(crate) fn checked<T>(run: &Run, held: Result<T, Failure>, otherwise: T) -> T {
@@ -367,18 +363,15 @@ pub(crate) fn owner(run: &Run, file: &str) -> Owner {
 }
 
 pub(crate) fn located(run: &Run, path: &str) -> Option<Position> {
-    checked(run, run.before.catalog().locate(run.collection.bulk(), path), None)
+    checked(run, run.begun_with().catalog().locate(run.collection.bulk(), path), None)
 }
 
-pub(crate) fn kept_prefixes(run: &Run) -> Vec<String> {
-    locked(&run.kept).iter().cloned().collect()
-}
-
-fn kept_whole(kept: &HashSet<String>, entry: &Entry) -> bool {
-    let file = file_of(entry);
-    let folders = file.match_indices('/').filter_map(|(place, _)| file.get(..=place));
-    let own = entry.path.get(..=file.len());
-    std::iter::once("").chain(folders).chain(own).any(|prefix| kept.contains(prefix))
+pub(crate) fn path_held(run: &Run, path: &str) -> Option<HeldPath> {
+    let snapshot = run.collection.snapshot();
+    if snapshot.manifest().listed.documents == 0 {
+        return None;
+    }
+    checked(run, snapshot.holds().get(run.collection.working(), path), None)
 }
 
 pub(crate) fn encoding_stopped(run: &Run) -> bool {

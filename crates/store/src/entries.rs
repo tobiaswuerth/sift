@@ -1,14 +1,14 @@
 use sift_core::hash::ContentHash;
 use sift_core::wire::{Damaged, Reader, Writer};
 
-use crate::hashed::{Blocked, HashSections};
-use crate::manifest::{Conversion, content};
+use crate::hashed::{Blocked, HeadedRows};
+use crate::manifest::{Conversion, read_hash};
 
 pub(crate) const PATHS_BLOCK: usize = 128;
 pub(crate) const COUNTS: &str = "counts";
 pub(crate) const ROWS: &str = "rows";
 pub(crate) const BLOCKS: &str = "blocks";
-pub(crate) const CONTENTS: HashSections = HashSections { held: "contents", heads: "content-blocks" };
+pub(crate) const CONTENTS: HeadedRows = HeadedRows { rows: "contents", heads: "content-blocks" };
 pub(crate) const PATHS: &str = "paths";
 const UNTRIED: u8 = 0;
 const TRIED: u8 = 1;
@@ -30,17 +30,21 @@ pub struct Trial {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
-    Held { size: u64, changed: u64, content: Option<ContentHash> },
+    Entered { size: u64, changed: u64, content: Option<ContentHash> },
     Unfolded { size: u64, changed: u64, content: ContentHash, converter: Conversion },
     Failed { size: u64, changed: u64, reason: String, trial: Option<Trial> },
     Gone,
+}
+
+impl Stamp {
+    pub const UNSETTLED: Self = Self { size: u64::MAX, changed: 0 };
 }
 
 impl State {
     #[must_use]
     pub const fn stamp(&self) -> Option<Stamp> {
         match self {
-            Self::Held { size, changed, .. }
+            Self::Entered { size, changed, .. }
             | Self::Unfolded { size, changed, .. }
             | Self::Failed { size, changed, .. } => Some(Stamp { size: *size, changed: *changed }),
             Self::Gone => None,
@@ -48,10 +52,16 @@ impl State {
     }
 
     #[must_use]
+    pub fn repeats(&self, known: Option<&Self>) -> bool {
+        let same = self.content().is_some_and(|content| known.and_then(Self::content) == Some(content));
+        same && self.stamp() == Some(Stamp::UNSETTLED)
+    }
+
+    #[must_use]
     pub fn stamped(self, stamp: Stamp) -> Self {
         let Stamp { size, changed } = stamp;
         match self {
-            Self::Held { content, .. } => Self::Held { size, changed, content },
+            Self::Entered { content, .. } => Self::Entered { size, changed, content },
             Self::Unfolded { content, converter, .. } => Self::Unfolded { size, changed, content, converter },
             Self::Failed { reason, trial, .. } => Self::Failed { size, changed, reason, trial },
             Self::Gone => Self::Gone,
@@ -61,7 +71,7 @@ impl State {
     #[must_use]
     pub const fn content(&self) -> Option<&ContentHash> {
         match self {
-            Self::Held { content, .. } => content.as_ref(),
+            Self::Entered { content, .. } => content.as_ref(),
             Self::Unfolded { content, .. } => Some(content),
             Self::Failed { .. } | Self::Gone => None,
         }
@@ -90,7 +100,7 @@ fn row(writer: &mut Writer, entry: &Entry) {
     writer.text(&entry.path);
     match &entry.state {
         State::Gone => writer.byte(0),
-        State::Held { size, changed, content } => {
+        State::Entered { size, changed, content } => {
             writer.byte(if content.is_some() { 1 } else { 2 });
             writer.number(*size);
             writer.number(*changed);
@@ -121,12 +131,12 @@ fn write_trial(writer: &mut Writer, trial: Option<&Trial>) {
     write_limit(writer, *millis);
 }
 
-fn write_conversion(writer: &mut Writer, converter: &Conversion) {
+pub(crate) fn write_conversion(writer: &mut Writer, converter: &Conversion) {
     writer.text(&converter.name);
     writer.number(converter.version);
 }
 
-fn read_conversion(reader: &mut Reader<'_>) -> Result<Conversion, Damaged> {
+pub(crate) fn read_conversion(reader: &mut Reader<'_>) -> Result<Conversion, Damaged> {
     Ok(Conversion { name: reader.text()?.to_owned(), version: reader.number()? })
 }
 
@@ -162,11 +172,11 @@ pub(crate) fn state(reader: &mut Reader<'_>) -> Result<State, Damaged> {
     }
     let (size, changed) = (reader.number()?, reader.number()?);
     match kind {
-        1 => Ok(State::Held { size, changed, content: Some(content(reader.raw(32)?)?) }),
-        2 => Ok(State::Held { size, changed, content: None }),
+        1 => Ok(State::Entered { size, changed, content: Some(read_hash(reader)?) }),
+        2 => Ok(State::Entered { size, changed, content: None }),
         3 => Ok(State::Failed { size, changed, reason: reader.text()?.to_owned(), trial: read_trial(reader)? }),
         4 => {
-            let content = content(reader.raw(32)?)?;
+            let content = read_hash(reader)?;
             Ok(State::Unfolded { size, changed, content, converter: read_conversion(reader)? })
         }
         _ => Err(Damaged),

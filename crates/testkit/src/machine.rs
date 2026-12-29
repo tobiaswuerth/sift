@@ -8,7 +8,7 @@ use sift_model::priced::{FormPriced, ModelPriced};
 use sift_model::unfit::Unfit;
 use sift_plan::hosting::DevicePlace;
 use sift_proto::asks::PackageAt;
-use sift_proto::worker::ModelForm;
+use sift_proto::worker::{ModelForm, ModelKind};
 
 const FAKE_MEMORY: u64 = 64 << 30;
 const FAKE_MODEL_BYTES: u64 = 1 << 20;
@@ -58,17 +58,26 @@ pub struct FakePricer {
     pub load: Duration,
     pub seats: u32,
     pub refused: Option<String>,
+    pub refuses_alone: Option<ModelKind>,
 }
 
 impl Default for FakePricer {
     fn default() -> Self {
-        Self { bytes: FAKE_MODEL_BYTES, each: FAKE_UNIT_SECONDS, load: FAKE_LOAD, seats: FAKE_SEATS, refused: None }
+        Self {
+            bytes: FAKE_MODEL_BYTES,
+            each: FAKE_UNIT_SECONDS,
+            load: FAKE_LOAD,
+            seats: FAKE_SEATS,
+            refused: None,
+            refuses_alone: None,
+        }
     }
 }
 
 impl Pricer for FakePricer {
     fn priced(&self, package: &PackageAt, _device: &DeviceRead) -> Result<ModelPriced, Unfit> {
-        if let Some(reason) = &self.refused {
+        let meant = self.refuses_alone.is_none_or(|kind| kind == package.kind);
+        if let Some(reason) = self.refused.as_ref().filter(|_| meant) {
             return Err(Unfit::Config(reason.clone()));
         }
         let size = if decodes(package.kind) { self.seats } else { ROWED_SIZE };

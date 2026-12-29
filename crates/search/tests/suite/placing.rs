@@ -1,4 +1,4 @@
-use sift_search::answer::{Answer, Form, Hit};
+use sift_search::answer::{Answer, Form, Hit, VersionShown};
 
 fn hit(at: &str, under: &str, text: &str) -> Hit {
     Hit {
@@ -9,6 +9,7 @@ fn hit(at: &str, under: &str, text: &str) -> Hit {
         phrasings: vec![0],
         fields: Vec::new(),
         marked: false,
+        version: VersionShown::Newest,
         cut: false,
         focus: Some(0),
     }
@@ -106,4 +107,12 @@ fn a_hit_that_does_not_say_where_it_matches_is_never_cut() {
     );
     answer.fit(24);
     assert_eq!((answer.hits.len(), answer.left_out, answer.more), (0, vec!["a.md:1-1".to_owned(); 3], 1));
+}
+
+#[test]
+fn a_hit_of_which_a_newer_version_is_held_costs_what_its_line_adds() {
+    let newest = hit("a.md:1-1", "", "text");
+    let older = Hit { version: VersionShown::NewerHeld, ..newest.clone() };
+    let line = r#","newer":"held until its pages are read""#;
+    assert_eq!(older.cost(), newest.cost() + line.len());
 }

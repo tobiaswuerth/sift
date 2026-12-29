@@ -1,5 +1,5 @@
-use std::collections::VecDeque;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use sift_core::held::locked;
@@ -82,6 +82,7 @@ struct TurnedPage {
 pub(crate) struct LosingOutliner {
     inner: FakeOutliner,
     calls: Arc<WorkerCalls>,
+    pub(crate) pageless: AtomicBool,
     turned: Mutex<Vec<TurnedPage>>,
     looked: Mutex<Vec<u32>>,
     stood: AtomicUsize,
@@ -90,8 +91,14 @@ pub(crate) struct LosingOutliner {
 impl LosingOutliner {
     pub(crate) fn over(calls: &Arc<WorkerCalls>) -> Self {
         let (turned, looked) = (Mutex::default(), Mutex::default());
-        let stood = AtomicUsize::new(0);
-        Self { inner: outliner(&calls.fake), calls: Arc::clone(calls), turned, looked, stood }
+        Self {
+            inner: outliner(&calls.fake),
+            calls: Arc::clone(calls),
+            pageless: AtomicBool::new(false),
+            turned,
+            looked,
+            stood: AtomicUsize::new(0),
+        }
     }
 
     pub(crate) fn turn_away(
@@ -105,6 +112,10 @@ impl LosingOutliner {
 
     pub(crate) fn stood(&self) -> usize {
         self.stood.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn reach(&self) {
+        locked(&self.turned).clear();
     }
 
     pub(crate) fn looked(&self) -> Vec<u32> {
@@ -142,6 +153,9 @@ impl Outliner for LosingOutliner {
         if let Some(fault) = self.unreached(&pages) {
             return Err(fault);
         }
+        if self.pageless.load(Ordering::SeqCst) {
+            return Ok(Submitted::new(|| Ok(Vec::new())));
+        }
         let mut open = locked(&self.calls.open);
         let outlined = self.inner.outline(pages.clone()).and_then(Submitted::finish);
         if let Ok(found) = &outlined {
@@ -156,13 +170,30 @@ impl Outliner for LosingOutliner {
 }
 
 pub(crate) struct LosingDecoder {
+    pub(crate) turned: Mutex<Vec<WorkerFault>>,
+    pub(crate) answered: Mutex<Vec<WorkerFault>>,
+    pub(crate) turned_at: Mutex<BTreeMap<Vec<u8>, Vec<WorkerFault>>>,
+    pub(crate) asked: AtomicUsize,
+    pub(crate) stood: AtomicUsize,
     inner: FakeDecoder,
     calls: Arc<WorkerCalls>,
 }
 
 impl LosingDecoder {
+    pub(crate) const fn seam(&self) -> &FakeSeam {
+        self.inner.seam()
+    }
+
     pub(crate) fn over(calls: &Arc<WorkerCalls>) -> Self {
-        Self { inner: decoder(&calls.fake), calls: Arc::clone(calls) }
+        Self {
+            turned: Mutex::default(),
+            answered: Mutex::default(),
+            turned_at: Mutex::default(),
+            asked: AtomicUsize::new(0),
+            stood: AtomicUsize::new(0),
+            inner: decoder(&calls.fake),
+            calls: Arc::clone(calls),
+        }
     }
 }
 
@@ -172,12 +203,23 @@ impl ModelSeam for LosingDecoder {
     }
 
     fn standing(&self) -> ModelStanding {
+        self.stood.fetch_add(1, Ordering::SeqCst);
         self.inner.standing()
     }
 }
 
 impl Decoder for LosingDecoder {
     fn write(&self, crop: CropAsked) -> Result<Submitted<PageText>, WorkerFault> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        let aimed = locked(&self.turned_at).get_mut(crop.picture.pixels()).and_then(Vec::pop);
+        let turned = aimed.or_else(|| locked(&self.turned).pop());
+        if let Some(fault) = turned {
+            return Err(fault);
+        }
+        let answered = locked(&self.answered).pop();
+        if let Some(fault) = answered {
+            return Ok(Submitted::new(move || Err(fault)));
+        }
         let mut open = locked(&self.calls.open);
         let shown = crop.picture.pixels().to_vec();
         if open.lost.contains(&shown) {

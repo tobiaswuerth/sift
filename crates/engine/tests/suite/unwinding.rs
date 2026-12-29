@@ -6,7 +6,7 @@ use std::thread;
 use sift_core::time::{Clock, Deadline};
 use sift_engine::call::Wait;
 use sift_engine::home::Home;
-use sift_engine::reply::{PagesReading, PagesWaiting, SyncPhase};
+use sift_engine::reply::SyncPhase;
 use sift_store::disk::Disk;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
@@ -97,21 +97,5 @@ fn a_sync_whose_thread_breaks_off_is_told_as_ended_and_the_next_one_finishes() -
     assert_eq!((last.phase, last.fault, last.added), (SyncPhase::Done, Some(format!("the work broke off: {FELL}")), 0));
     let whole = sync(&engine, &[], Wait::Words)?.into_iter().map(|one| (one.fault, one.added)).collect::<Vec<_>>();
     assert_eq!(whole, [(None, 1)]);
-    Ok(())
-}
-
-#[test]
-fn a_reading_whose_thread_breaks_off_is_told_as_ended_and_the_next_one_finishes() -> Tested {
-    let (scans, armed) = falling("sift-reading")?;
-    scans.collection("scans", &["a.bmp"])?;
-    scans.reader()?;
-    let engine = scans.engine()?;
-    armed.store(true, Ordering::SeqCst);
-    let broken = only(&engine, "scans", Wait::Pages)?;
-    let why = format!("the work broke off: {FELL}");
-    assert_eq!((broken.pages.reading, broken.fault), (PagesReading::Ended(why.clone()), Some(format!("pages: {why}"))));
-    let whole = only(&engine, "scans", Wait::Pages)?;
-    let done = PagesWaiting { documents: 0, pages: 0, reading: PagesReading::Idle };
-    assert_eq!((whole.pages, whole.fault), (done, None));
     Ok(())
 }

@@ -2,12 +2,24 @@ use sift_core::hash::ContentHash;
 use sift_proto::page::Picture;
 use sift_proto::reading::PageText;
 
-use super::bench::PAGE_TRIES;
+use crate::losses::MOST_RUNS;
 
 #[derive(Clone)]
 pub(super) struct WrittenPage {
     pub(super) picture: Picture,
     pub(super) hash: ContentHash,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum WordsSeen {
+    Words,
+    Nothing,
+}
+
+impl WordsSeen {
+    pub(super) fn of(text: &PageText) -> Self {
+        if text.lettered() { Self::Words } else { Self::Nothing }
+    }
 }
 
 #[derive(Default)]
@@ -36,8 +48,8 @@ impl Witness {
         }
     }
 
-    pub(super) fn hear(&mut self, picture: &ContentHash, seen: Option<&PageText>) {
-        let wrote = seen.is_some_and(PageText::lettered);
+    pub(super) fn hear(&mut self, picture: &ContentHash, written: WordsSeen) {
+        let wrote = written == WordsSeen::Words;
         self.wrote = if wrote { Some(self.ends) } else { self.wrote };
         if !matches!(&self.state, WitnessState::Asked(page) if page.hash == *picture) {
             return;
@@ -48,7 +60,7 @@ impl Witness {
     }
 
     pub(super) fn wrote_since_a_page_began_to_fail(&self) -> bool {
-        let first = self.ends.saturating_sub(PAGE_TRIES.saturating_sub(1));
+        let first = self.ends.saturating_sub(MOST_RUNS.saturating_sub(1));
         self.wrote.is_some_and(|wrote| wrote >= first)
     }
 

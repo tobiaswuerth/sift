@@ -1,92 +1,77 @@
-use sift_core::hash::ContentHash;
 use sift_core::time::Deadline;
-use sift_core::wire::Writer;
 
-use crate::container::{Imprint, Packer};
+use crate::container::Imprint;
 use crate::failure::Failure;
 use crate::files::Draft;
-use crate::hashed::{HashSections, Holding};
-use crate::layer::HELD_AT_ONCE;
-use crate::records::{KeptPage, PageOutcome, PageRecord, PagedDocument};
-use crate::section::Grain;
-use crate::sieving::Sieving;
-use crate::sorting::Sorting;
+use crate::indexed::IndexedWriter;
+use crate::layer_body::BodyWriter;
+use crate::layer_writing::LayerWriting;
+use crate::readings::{PictureReading, ReadingRow};
+use crate::records::{PageRecord, PagedDocument};
 use crate::spool::Spool;
 use crate::table::TableWriter;
 
-pub const PAGE_SPOOLS: [&str; 8] =
-    ["documents", "document-blocks", "pages", "page-blocks", "texts", "probes", "pictures", "picture-blocks"];
-pub(crate) const PAGE_COUNTS: &str = "counts";
-pub(crate) const PAGE_TEXTS: &str = "texts";
-pub(crate) const PAGE_CONTENTS: &str = "contents";
-pub(crate) const PICTURES: HashSections = HashSections { held: "pictures", heads: "picture-blocks" };
-
 pub struct PageLayerWriter<'a> {
-    packer: Packer,
-    documents: TableWriter<'a>,
-    pages: TableWriter<'a>,
-    texts: Spool<'a>,
-    contents: Sieving<'a>,
-    pictures: Sorting<'a>,
-    picture_blocks: Spool<'a>,
-    last: Option<ContentHash>,
-    deadline: Deadline,
+    body: BodyWriter<'a>,
+    documents: TableWriter<'a, PagedDocument>,
+    pages: IndexedWriter<'a, PageRecord>,
+    readings: TableWriter<'a, ReadingRow>,
 }
 
-impl<'a> PageLayerWriter<'a> {
-    pub fn begin(draft: Box<dyn Draft>, spools: [Spool<'a>; 8], deadline: Deadline) -> Result<Self, Failure> {
-        let packer = Packer::begin(draft, PAGE_COUNTS)?;
-        let [documents, document_blocks, pages, page_blocks, texts, probes, pictures, picture_blocks] = spools;
-        Ok(Self {
-            packer,
-            documents: TableWriter::new(documents, document_blocks),
-            pages: TableWriter::new(pages, page_blocks),
-            texts,
-            contents: Sieving::new(probes),
-            pictures: Sorting::new(pictures, HELD_AT_ONCE),
-            picture_blocks,
-            last: None,
-            deadline,
-        })
-    }
-
-    #[must_use]
-    pub const fn entered(&self) -> u64 {
-        self.documents.entered().saturating_add(self.pages.entered())
-    }
-
+impl PageLayerWriter<'_> {
     pub fn note(&mut self, document: &PagedDocument) -> Result<(), Failure> {
-        self.contents.add(&document.content)?;
+        self.body.sift(document.content)?;
         self.documents.add(document)
     }
 
-    pub fn keep(&mut self, record: PageRecord, packed: &[u8]) -> Result<(), Failure> {
-        let content = record.key.content;
-        if self.last != Some(content) {
-            self.contents.add(&content)?;
-            self.last = Some(content);
-        }
-        if let PageOutcome::Read { picture, .. } = &record.outcome {
-            self.pictures.add(Holding { content: *picture, ordinal: self.pages.block() })?;
-        }
-        let start = self.texts.written();
-        self.texts.append(packed)?;
-        self.pages.add(&KeptPage { record, text: start..self.texts.written() })
+    pub fn keep(&mut self, record: &PageRecord) -> Result<(), Failure> {
+        self.body.sift(record.key.content)?;
+        self.pages.add(record)
     }
 
-    pub fn finish(mut self) -> Result<Imprint, Failure> {
-        let (packer, deadline) = (&mut self.packer, self.deadline);
-        let mut counts = Writer::default();
-        counts.number(self.documents.entered());
-        counts.number(self.pages.entered());
-        packer.write(&counts.finish())?;
-        self.documents.pour::<PagedDocument>(packer, deadline)?;
-        self.pages.pour::<KeptPage>(packer, deadline)?;
-        packer.section_in(PAGE_TEXTS, Grain::Scattered)?;
-        self.texts.pour(packer, deadline)?;
-        packer.section(PAGE_CONTENTS)?;
-        packer.write(&self.contents.sieve(HELD_AT_ONCE, deadline)?)?;
-        self.pictures.index(packer, self.picture_blocks, &PICTURES, deadline)?;
-        self.packer.finish()
+    pub fn keep_reading(&mut self, reading: &PictureReading) -> Result<(), Failure> {
+        let PictureReading { key, outcome, packed } = reading;
+        self.body.sift(key.asked.picture)?;
+        let packed = self.body.append(packed)?;
+        self.readings.add(&ReadingRow { key: *key, outcome: outcome.clone(), packed })
+    }
+}
+
+impl<'a> LayerWriting<'a, 10> for PageLayerWriter<'a> {
+    const SPOOLS: [&'static str; 10] = [
+        "documents",
+        "document-blocks",
+        "readings",
+        "reading-blocks",
+        "pages",
+        "page-blocks",
+        "pictures",
+        "picture-blocks",
+        "texts",
+        "probes",
+    ];
+
+    fn begin(draft: Box<dyn Draft>, spools: [Spool<'a>; 10], deadline: Deadline) -> Result<Self, Failure> {
+        let [documents, document_blocks, readings, reading_blocks, rest @ ..] = spools;
+        let [pages, page_blocks, pictures, picture_blocks, texts, probes] = rest;
+        Ok(Self {
+            body: BodyWriter::begin(draft, [texts, probes], deadline)?,
+            documents: TableWriter::new(documents, document_blocks),
+            pages: IndexedWriter::new([pages, page_blocks, pictures, picture_blocks]),
+            readings: TableWriter::new(readings, reading_blocks),
+        })
+    }
+
+    fn entered(&self) -> u64 {
+        self.documents.entered().saturating_add(self.pages.entered()).saturating_add(self.readings.entered())
+    }
+
+    fn finish(self) -> Result<Imprint, Failure> {
+        let Self { mut body, documents, pages, readings } = self;
+        body.count(&[documents.entered(), pages.entered(), readings.entered()])?;
+        body.pour(documents)?;
+        body.pour_with_index(pages)?;
+        body.pour(readings)?;
+        body.finish()
     }
 }

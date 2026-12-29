@@ -5,9 +5,10 @@ use sift_core::held::locked;
 use sift_index::segment::built;
 use sift_sched::chain::Emit;
 
+use crate::done::Pending;
 use crate::merge::TIER_BITS;
 use crate::plan::{SWELL_FROM, SWELL_MORE_FROM};
-use crate::run::{Pending, Run, send};
+use crate::run::{Run, send};
 use crate::work::{Ready, Word, Work};
 
 pub(crate) fn crowd(run: &Run) -> usize {
@@ -18,10 +19,10 @@ pub(crate) fn crowd(run: &Run) -> usize {
 pub(crate) fn gather(run: &Run, ready: Vec<Ready>, emit: &mut Emit<Work>) {
     let mut pending = locked(&run.pending);
     if ready.iter().all(|item| item.draft.is_none()) {
-        locked(&run.done).entries.extend(ready.into_iter().map(|item| item.entry));
+        locked(&run.done).entries.extend(ready.into_iter().filter_map(|item| item.entry));
     } else {
         pending.rows = pending.rows.saturating_add(ready.iter().map(rows).fold(0, usize::saturating_add));
-        pending.bytes = pending.bytes.saturating_add(ready.iter().map(Ready::held).fold(0, u64::saturating_add));
+        pending.bytes = pending.bytes.saturating_add(ready.iter().map(Ready::bytes).fold(0, u64::saturating_add));
         pending.ready.extend(ready);
     }
     if sealing(run, &pending) {
@@ -47,7 +48,7 @@ pub(crate) fn index(run: &Run, batch: Vec<Ready>) {
     let mut entries = Vec::new();
     let mut drafts = Vec::new();
     for ready in batch {
-        entries.push(ready.entry);
+        entries.extend(ready.entry);
         drafts.extend(ready.draft);
     }
     let contents: Vec<ContentHash> = drafts.iter().map(|draft| draft.hash).collect();

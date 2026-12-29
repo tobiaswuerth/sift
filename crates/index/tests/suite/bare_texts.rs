@@ -48,7 +48,7 @@ fn turns(rig: &Rig, segment: u64) -> Result<Turns, Box<dyn std::error::Error>> {
 fn listed(collection: &Collection, contents: &[ContentHash]) -> Result<Vec<Layered>, Box<dyn std::error::Error>> {
     let entries = contents.iter().enumerate().map(|(number, content)| Entry {
         path: format!("d{number}.png"),
-        state: State::Held { size: 1, changed: 1, content: Some(*content) },
+        state: State::Entered { size: 1, changed: 1, content: Some(*content) },
     });
     let id = collection.fresh();
     let imprint = collection.files().place(&catalog_name(id), &encoded(&entries.collect::<Vec<_>>())?)?;

@@ -5,7 +5,7 @@ use sift_core::num::wide;
 use sift_core::wire::{Damaged, Reader, Writer, flag};
 
 use crate::container::Imprint;
-use crate::totals::{PageTotals, read_totals, write_totals};
+use crate::totals::{PageSum, PageTotals, read_sum, read_totals, write_sum, write_totals};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Attached {
@@ -45,6 +45,12 @@ pub struct Layered {
     pub imprint: Imprint,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeldLayer {
+    pub layer: Layered,
+    pub standing: u64,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Manifest {
     pub number: u64,
@@ -56,11 +62,13 @@ pub struct Manifest {
     pub documents: u64,
     pub pages: Vec<Layered>,
     pub totals: PageTotals,
+    pub holds: Vec<HeldLayer>,
+    pub listed: PageSum,
     pub format: u64,
     pub lacking: bool,
 }
 
-pub const FORMAT: u64 = 20;
+pub const FORMAT: u64 = 21;
 
 fn imprint(writer: &mut Writer, imprint: Imprint) {
     writer.number(imprint.length);
@@ -134,6 +142,24 @@ fn read_layers(reader: &mut Reader<'_>) -> Result<Vec<Layered>, Damaged> {
     Ok(layers)
 }
 
+fn write_holds(writer: &mut Writer, holds: &[HeldLayer]) {
+    writer.number(wide(holds.len()));
+    for HeldLayer { layer, standing } in holds {
+        writer.number(layer.id);
+        imprint(writer, layer.imprint);
+        writer.number(*standing);
+    }
+}
+
+fn read_holds(reader: &mut Reader<'_>) -> Result<Vec<HeldLayer>, Damaged> {
+    let mut holds = Vec::new();
+    for _ in 0..reader.number()? {
+        let layer = Layered { id: reader.number()?, imprint: imprinted(reader)? };
+        holds.push(HeldLayer { layer, standing: reader.number()? });
+    }
+    Ok(holds)
+}
+
 impl Manifest {
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
@@ -143,13 +169,15 @@ impl Manifest {
         writer.number(self.number);
         writer.text(&self.source);
         writer.number(self.next);
-        writer.bytes(self.encoder.as_ref().map_or(&[][..], |encoder| encoder.bytes().as_slice()));
+        write_optional_hash(&mut writer, self.encoder.as_ref());
         writer.number(wide(self.segments.len()));
         self.segments.iter().for_each(|held| segment(&mut writer, held));
         write_layers(&mut writer, &self.catalogs);
         writer.number(self.documents);
         write_layers(&mut writer, &self.pages);
         write_totals(&mut writer, &self.totals);
+        write_holds(&mut writer, &self.holds);
+        write_sum(&mut writer, self.listed);
         writer.byte(u8::from(self.lacking));
         let mut bytes = writer.finish();
         bytes.extend_from_slice(&checksum(&bytes).to_le_bytes());
@@ -170,18 +198,16 @@ impl Manifest {
     }
 
     fn filled(self, reader: &mut Reader<'_>) -> Result<Self, Damaged> {
-        let encoder = match reader.bytes()? {
-            [] => None,
-            held => Some(content(held)?),
-        };
+        let encoder = read_optional_hash(reader)?;
         let mut segments = Vec::new();
         for _ in 0..reader.number()? {
             segments.push(segmented(reader)?);
         }
         let (catalogs, documents) = (read_layers(reader)?, reader.number()?);
         let (pages, totals) = (read_layers(reader)?, read_totals(reader)?);
+        let (holds, listed) = (read_holds(reader)?, read_sum(reader)?);
         let lacking = flag(reader)?;
-        let manifest = Self { encoder, segments, catalogs, documents, pages, totals, lacking, ..self };
+        let manifest = Self { encoder, segments, catalogs, documents, pages, totals, holds, listed, lacking, ..self };
         if reader.is_empty() { Ok(manifest) } else { Err(Damaged) }
     }
 
@@ -196,12 +222,30 @@ impl Manifest {
         }
         names.extend(self.catalogs.iter().map(|layer| catalog_name(layer.id)));
         names.extend(self.pages.iter().map(|layer| pages_name(layer.id)));
+        names.extend(self.holds.iter().map(|held| held_name(held.layer.id)));
         names
     }
 }
 
-pub(crate) fn content(bytes: &[u8]) -> Result<ContentHash, Damaged> {
-    <[u8; 32]>::try_from(bytes).map_or(Err(Damaged), |array| Ok(ContentHash::from_bytes(array)))
+pub(crate) const HASH_LENGTH: usize = 32;
+
+pub(crate) fn read_hash(reader: &mut Reader<'_>) -> Result<ContentHash, Damaged> {
+    hash_of(reader.raw(HASH_LENGTH)?)
+}
+
+pub(crate) fn write_optional_hash(writer: &mut Writer, hash: Option<&ContentHash>) {
+    writer.bytes(hash.map_or(&[][..], |hash| hash.bytes().as_slice()));
+}
+
+pub(crate) fn read_optional_hash(reader: &mut Reader<'_>) -> Result<Option<ContentHash>, Damaged> {
+    match reader.bytes()? {
+        [] => Ok(None),
+        written => hash_of(written).map(Some),
+    }
+}
+
+fn hash_of(bytes: &[u8]) -> Result<ContentHash, Damaged> {
+    <[u8; HASH_LENGTH]>::try_from(bytes).map_or(Err(Damaged), |array| Ok(ContentHash::from_bytes(array)))
 }
 
 #[must_use]
@@ -247,4 +291,9 @@ pub fn catalog_name(id: u64) -> String {
 #[must_use]
 pub fn pages_name(id: u64) -> String {
     format!("pages/{id}")
+}
+
+#[must_use]
+pub fn held_name(id: u64) -> String {
+    format!("held/{id}")
 }

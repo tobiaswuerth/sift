@@ -6,9 +6,6 @@ const CAUSE_GARBLED: u8 = 2;
 const CAUSE_PICTURED: u8 = 3;
 const CAUSE_FIGURE: u8 = 4;
 
-const TASK_PAGE: u8 = 0;
-const TASK_FIGURE: u8 = 1;
-
 const DECODED_TEXT: u8 = 0;
 const DECODED_TABLE: u8 = 1;
 const DECODED_FORMULA: u8 = 2;
@@ -21,7 +18,6 @@ const END_IN_LOOP: u8 = 2;
 
 const CAUSES: [ReadingCause; 5] =
     [ReadingCause::Wordless, ReadingCause::Unseen, ReadingCause::Garbled, ReadingCause::Pictured, ReadingCause::Figure];
-const TASKS: [PageTask; 2] = [PageTask::Page, PageTask::Figure];
 const ENDS: [PageEnd; 3] = [PageEnd::Whole, PageEnd::AtBound, PageEnd::InLoop];
 
 pub const AREA_PARTS: u8 = 128;
@@ -58,13 +54,6 @@ pub struct PageToRead {
     pub view: PageView,
     pub cause: ReadingCause,
     pub above: u32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum PageTask {
-    Page,
-    Figure,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -160,31 +149,12 @@ impl PageView {
     pub const fn whole(page: u32) -> Self {
         Self { page, part: 0, area: PageArea::WHOLE }
     }
-
-    #[must_use]
-    pub const fn task(&self) -> PageTask {
-        if self.part == 0 { PageTask::Page } else { PageTask::Figure }
-    }
 }
 
 impl PageToRead {
     #[must_use]
     pub const fn whole(page: u32, cause: ReadingCause) -> Self {
         Self { view: PageView::whole(page), cause, above: 0 }
-    }
-}
-
-impl PageTask {
-    #[must_use]
-    pub const fn tag(self) -> u8 {
-        match self {
-            Self::Page => TASK_PAGE,
-            Self::Figure => TASK_FIGURE,
-        }
-    }
-
-    pub fn of(tag: u8) -> Result<Self, Damaged> {
-        named(&TASKS, Self::tag, tag)
     }
 }
 

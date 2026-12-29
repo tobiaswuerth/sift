@@ -3,8 +3,9 @@ use std::sync::Arc;
 
 use sift_core::help::Alone;
 use sift_index::collection::Collection;
-use sift_search::answer::{Answer, LACKING, Learned, Missing, Refusal, Request, Scope};
+use sift_search::answer::{Answer, LACKING, Learned, Missing, Request, Scope};
 use sift_search::read::{Excerpt, View, read};
+use sift_search::refusal::Refusal;
 use sift_search::{search, search_beside};
 use sift_store::files::Files;
 use sift_store::manifest::{lex_name, text_name};

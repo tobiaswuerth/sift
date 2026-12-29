@@ -68,6 +68,7 @@ crate::collection::Turn::losses fn losses (& self) -> u64
 crate::collection::Turn::publish fn publish (self , mut manifest : Manifest) -> Result < Arc < Snapshot > , Failure >
 crate::collection::Turn::snapshot fn snapshot (& self) -> Arc < Snapshot >
 crate::collection::Writing struct
+crate::collection::catalog_alone fn catalog_alone (collection : & Collection , snapshot : & Snapshot) -> Arc < Snapshot >
 crate::collection::forsaken fn forsaken (collection : & Collection , failure : & Failure , deadline : Deadline) -> bool
 crate::collection::note_doubts fn note_doubts (collection : & Collection) -> Result < () , Failure >
 crate::collection::prove_doubts fn prove_doubts (collection : & Collection , deadline : Deadline)
@@ -99,6 +100,30 @@ crate::contents::Content.last_frame field u32
 crate::contents::Content.lines field u32
 crate::contents::Content.marks field Range < u64 >
 crate::contents::Content.offset field u32
+crate::entering mod
+crate::entering::AfterEntry struct
+crate::entering::AfterEntry::catalog const fn catalog (& self) -> & Catalog
+crate::entering::AfterEntry::enter_pages fn enter_pages (& self , collection : & Collection , entering : & PagesEntering < '_ > , manifest : & mut Manifest ,) -> Result < Vec < ReadingKey > , Failure >
+crate::entering::AfterEntry::fold fn fold (self , collection : & Collection , manifest : & mut Manifest , room : & mut RoomAsked < '_ > ,) -> Result < () , Failure >
+crate::entering::AfterEntry::fold_pages fn fold_pages (& self , collection : & Collection , manifest : & mut Manifest , carried : & mut ContentCarried < '_ > ,) -> Result < () , Failure >
+crate::entering::Entering # [derive (Clone , Copy)]
+crate::entering::Entering struct < 'a >
+crate::entering::Entering.contents field & 'a HashSet < ContentHash >
+crate::entering::Entering.holds field & 'a HoldChanges
+crate::entering::Entering.rows field & 'a [Entry]
+crate::entering::PagesEntering struct < 'a >
+crate::entering::PagesEntering.documents field & 'a [PagedDocument]
+crate::entering::PagesEntering.readings field ReadingsMade < 'a >
+crate::entering::PagesEntering.records field & 'a [PageRecord]
+crate::entering::PicturesRead type < 'a > = dyn Fn (& BTreeSet < ContentHash >) -> Vec < PictureReading > + 'a
+crate::entering::ReadingsMade # [derive (Clone , Copy)]
+crate::entering::ReadingsMade struct < 'a >
+crate::entering::ReadingsMade.of field & 'a PicturesRead < 'a >
+crate::entering::ReadingsMade.pictures field & 'a BTreeSet < ContentHash >
+crate::entering::RoomAsked type < 'a > = dyn FnMut (u64) -> Result < bool , Failure > + 'a
+crate::entering::enter fn enter (collection : & Collection , before : & Snapshot , entering : & Entering < '_ > , manifest : & mut Manifest ,) -> Result < AfterEntry , Failure >
+crate::entering::pictures_awaited fn pictures_awaited (io : Io < '_ > , holds : & Holds , shown : & BTreeSet < & ContentHash > , pictures : & BTreeSet < ContentHash > ,) -> Result < BTreeSet < ContentHash > , Failure >
+crate::entering::write_holds fn write_holds (collection : & Collection , holds : & BTreeMap < ContentHash , NewHold > ,) -> Result < Option < WrittenHolds > , Failure >
 crate::framed mod
 crate::framed::Frame # [derive (Clone , Debug , PartialEq , Eq)]
 crate::framed::Frame struct
@@ -111,8 +136,10 @@ crate::frames mod
 crate::frames::FRAME_TARGET const usize
 crate::frames::MOST_FRAME const u64
 crate::frames::restored fn restored (bytes : & [u8] , raw : u64) -> Result < Vec < u8 > , Damaged >
+crate::frames::sealed fn sealed (raw : & [u8]) -> Result < Vec < u8 > , Failure >
 crate::frames::squeezed fn squeezed (bytes : & [u8]) -> Result < Vec < u8 > , Failure >
 crate::frames::squeezing fn squeezing (config : EncoderConfig , bytes : & [u8]) -> Result < Vec < u8 > , Failure >
+crate::frames::unsealed fn unsealed (packed : & [u8] , most : u64) -> Result < Vec < u8 > , Damaged >
 crate::frequent mod
 crate::frequent::Commonest # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::frequent::Commonest struct
@@ -273,6 +300,7 @@ crate::snapshot::Seat.part field u32
 crate::snapshot::Snapshot struct
 crate::snapshot::Snapshot::catalog const fn catalog (& self) -> & Catalog
 crate::snapshot::Snapshot::damaged fn damaged (& self) -> & [Failure]
+crate::snapshot::Snapshot::holds const fn holds (& self) -> & Holds
 crate::snapshot::Snapshot::manifest const fn manifest (& self) -> & Manifest
 crate::snapshot::Snapshot::next fn next (& self , io : Io < '_ > , folder : & Path , manifest : Manifest) -> Result < Self , Failure >
 crate::snapshot::Snapshot::open fn open (io : Io < '_ > , folder : & Path , resumed : Resumed) -> Result < Self , Failure >
@@ -280,8 +308,8 @@ crate::snapshot::Snapshot::pages const fn pages (& self) -> & Pages
 crate::snapshot::Snapshot::parts fn parts (& self) -> & [Part]
 crate::snapshot::Snapshot::place fn place (& self , io : Io < '_ > , content : & ContentHash) -> Result < Option < Seat > , Failure >
 crate::snapshot::Snapshot::places fn places (& self , io : Io < '_ > , content : & ContentHash) -> Result < Vec < Seat > , Failure >
-crate::snapshot::Snapshot::without fn without (& self , folder : & Path , failure : & Failure) -> Option < Self >
 crate::snapshot::vectorless fn vectorless (part : & Part) -> impl Iterator < Item = u32 > + '_
+crate::snapshot::without fn without (snapshot : & Snapshot , io : Io < '_ > , folder : & Path , failure : & Failure) -> Result < Option < Snapshot > , Failure >
 crate::sorted mod
 crate::sorted::HASHES const Tags
 crate::sorted::KEYS const Tags

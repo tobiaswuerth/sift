@@ -46,7 +46,7 @@ fn hosting(package: ContentHash, card: Option<u32>, stands: HostingStands, why: 
     HostingTold { package, card, stands, size: 7, bytes: GIB, why: why.to_owned() }
 }
 
-fn told_model(agent: &ToldAgent, package: ContentHash, card: Option<u32>, stands: HostingStands, why: &str) {
+pub(crate) fn told_model(agent: &ToldAgent, package: ContentHash, card: Option<u32>, stands: HostingStands, why: &str) {
     let hostings = vec![hosting(package, card, stands, why)];
     agent.tell(MachineState { devices: vec![processor(), self::card()], hostings });
 }
@@ -247,7 +247,7 @@ fn an_agent_is_told_once_that_the_engine_works_and_once_that_it_rests() -> Teste
 }
 
 #[test]
-fn an_errand_tells_the_agents_of_a_changed_reading_model_that_the_engine_works_before_its_first_page_call() -> Tested {
+fn a_sync_tells_the_agents_of_a_changed_reading_model_that_the_engine_works_before_its_first_page_call() -> Tested {
     let agent = ToldAgent::default();
     let gate = Gate::closed();
     agent.hold_calls(&gate);
@@ -264,6 +264,7 @@ fn an_errand_tells_the_agents_of_a_changed_reading_model_that_the_engine_works_b
     scans.reader_of("other")?;
     engine.call(&Call::Collections)?;
     gate.open();
+    only(&engine, "scans", Wait::Nothing)?;
     until(|| agent.connection(2).iter().any(called));
     let told: Vec<bool> = agent
         .connection(2)
@@ -272,7 +273,7 @@ fn an_errand_tells_the_agents_of_a_changed_reading_model_that_the_engine_works_b
         .filter_map(|ask| if let EngineAsk::Works { busy } = ask { Some(*busy) } else { None })
         .collect();
     assert_eq!(told, [true]);
-    waits(&engine, "scans", |pages| pages.pages == 0);
+    waits(&engine, "scans", |pages| pages.held.documents == 0);
     Ok(())
 }
 

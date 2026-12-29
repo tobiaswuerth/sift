@@ -2,7 +2,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sift_core::fields::FieldValue;
 
-use crate::wire::paging::{PagesBody, PagesWaitingBody};
+use crate::wire::paging::{PagesBody, PagesToldBody};
+use crate::wire::skips::{SkippedBody, empty};
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
@@ -18,6 +19,8 @@ pub(crate) struct HitBody {
     pub(crate) fields: Map<String, Value>,
     #[serde(rename = "mark", skip_serializing_if = "empty")]
     pub(crate) marked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) newer: Option<String>,
     #[serde(rename = "cut", skip_serializing_if = "empty")]
     pub(crate) cut: bool,
     #[serde(rename = "match", skip_serializing_if = "Option::is_none")]
@@ -59,6 +62,8 @@ pub(crate) struct LinesBody {
     pub(crate) note: Option<String>,
     #[serde(skip_serializing_if = "Map::is_empty")]
     pub(crate) fields: Map<String, Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) newer: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -111,13 +116,6 @@ pub(crate) struct CollectionBody {
 #[derive(Debug, Default, Deserialize, Serialize)]
 pub(crate) struct CollectionsBody {
     pub(crate) collections: Vec<CollectionBody>,
-}
-
-#[derive(Debug, Default, Deserialize, Serialize)]
-#[serde(default)]
-pub(crate) struct SkippedBody {
-    pub(crate) path: String,
-    pub(crate) reason: String,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -175,7 +173,7 @@ pub(crate) struct SyncReportBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fault: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) pages: Option<PagesWaitingBody>,
+    pub(crate) pages: Option<PagesToldBody>,
     pub(crate) elapsed_ms: u64,
 }
 
@@ -358,10 +356,6 @@ pub(crate) struct StoppingBody {
 #[serde(default)]
 pub(crate) struct ErrorBody {
     pub(crate) error: String,
-}
-
-fn empty<T: Default + PartialEq>(value: &T) -> bool {
-    *value == T::default()
 }
 
 fn single(value: Value) -> Value {

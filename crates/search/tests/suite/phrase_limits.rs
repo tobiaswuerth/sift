@@ -6,7 +6,8 @@ use std::time::Duration;
 use sift_core::help::Alone;
 use sift_core::passages::Policy;
 use sift_index::collection::Collection;
-use sift_search::answer::{Answer, LACKING, Learned, Refusal, Request, Scope};
+use sift_search::answer::{Answer, LACKING, Learned, Request, Scope};
+use sift_search::refusal::Refusal;
 use sift_search::search;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -31,6 +32,7 @@ fn big_segment(kit: &Kit, rows: usize) -> Result<(), Box<dyn std::error::Error>>
         converter: None,
         encoder: None,
         dimensions: None,
+        readers: None,
     };
     sync(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), plan)?;
     Ok(())

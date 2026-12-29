@@ -4,8 +4,9 @@ use std::time::Duration;
 use sift_core::filter::Unfiltered;
 use sift_core::passages::Policy;
 use sift_core::query::Refused;
-use sift_search::answer::{LACKING, Learned, MOST_SIZE, Refusal, Request, check};
+use sift_search::answer::{LACKING, Learned, MOST_SIZE, Request};
 use sift_search::read::{Excerpt, View, read};
+use sift_search::refusal::{Refusal, check};
 use sift_search::search;
 use sift_store::files::Files;
 use sift_sync::{Plan, sync};
@@ -159,6 +160,7 @@ fn capped_store() -> Result<Kit, Box<dyn std::error::Error>> {
         converter: None,
         encoder: None,
         dimensions: None,
+        readers: None,
     };
     sync(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), plan)?;
     Ok(kit)

@@ -4,19 +4,18 @@ use std::time::Duration;
 
 use sift_core::fields::{FieldValue, PAGES, PAGES_UNREAD, PAGES_WITHOUT_TEXT};
 use sift_core::hash::ContentHash;
-use sift_core::num::wide;
-use sift_core::page::{PageEnd, PageToRead, ReadingCause};
-use sift_core::wire::Writer;
-use sift_index::frames::squeezed;
+use sift_core::page::{PageToRead, ReadingCause};
 use sift_proto::readout::Readout;
 use sift_store::catalog::Entry;
+use sift_store::container::Packed;
 use sift_store::files::Files;
 use sift_store::manifest::{Manifest, pages_name};
-use sift_store::records::{PageSpan, PagedDocument};
+use sift_store::records::PagedDocument;
 use sift_store::totals::{PageSum, PageTotals};
 use sift_testkit::converter::{ConverterFake, nest};
 use sift_testkit::kit::Kit;
-use sift_testkit::pages::{PageRows, page_read, put_pages};
+use sift_testkit::memory::Memory;
+use sift_testkit::pages::{PageRows, put_pages};
 
 use crate::nested::{Tested, field, inner, outer, rig};
 use crate::refused::reopened;
@@ -92,44 +91,28 @@ fn report(fake: &ConverterFake, kit: &Kit) {
 const REPORT: PageTotals = PageTotals {
     textless: PageSum { documents: 2, pages: 4 },
     unread: PageSum { documents: 1, pages: 2 },
-    waiting: PageSum { documents: 2, pages: 4 },
+    owed: PageSum { documents: 2, pages: 4 },
     read: 0,
     cut: 0,
     refused: 0,
-    to_place: PageSum { documents: 0, pages: 0 },
     left_out: PageSum { documents: 0, pages: 0 },
 };
-
-const fn span(first: u32, last: u32) -> PageSpan {
-    PageSpan { first, last, cause: ReadingCause::Wordless }
-}
 
 pub(crate) fn row(kit: &Kit, path: &str) -> Tested<PagedDocument> {
     Ok(paged(kit)?.remove(path).ok_or("a row of pages")?)
 }
 
-pub(crate) fn packed(text: &str) -> Tested<Vec<u8>> {
-    let mut writer = Writer::default();
-    writer.number(wide(text.len()));
-    writer.raw(&squeezed(text.as_bytes())?);
-    Ok(writer.finish())
-}
-
 pub(crate) fn add_layer(kit: &Kit, rows: &PageRows) -> Tested {
-    let (io, id) = (kit.collection.working(), kit.collection.fresh());
-    let layer = put_pages(kit.files.as_ref(), kit.collection.folder(), id, rows, io.deadline)?;
-    let now = kit.collection.snapshot().manifest().clone();
+    let (io, turn) = (kit.collection.working(), kit.collection.turn());
+    let id = kit.collection.fresh();
+    let (apart, name) = (Memory::from(Arc::clone(&kit.clock)), pages_name(id));
+    let layer = put_pages(&apart, kit.collection.folder(), id, rows, io.deadline)?;
+    let bytes = apart.read(&kit.collection.folder().join(&name), 0, layer.imprint.length, io.deadline)?;
+    kit.collection.files().place(&name, &Packed { bytes, imprint: layer.imprint })?;
+    let now = turn.snapshot().manifest().clone();
     let layers = now.pages.iter().copied().chain([layer]).collect();
-    kit.collection.turn().publish(Manifest { pages: layers, ..now })?;
+    turn.publish(Manifest { pages: layers, ..now })?;
     Ok(())
-}
-
-fn read_on(kit: &Kit, path: &str, pages: &[(u32, PageEnd)]) -> Tested {
-    let (document, mut rows) = (row(kit, path)?, PageRows::default());
-    for (page, end) in pages {
-        rows.keep(page_read(document.content, *page, *end), &packed("the text that was read")?);
-    }
-    add_layer(kit, &rows)
 }
 
 fn stranger(number: u8) -> PageRows {
@@ -144,10 +127,10 @@ fn a_sync_notes_the_pages_that_wait_to_be_read_and_the_state_counts_them() -> Te
     report(&fake, &kit);
     assert_eq!(kit.sync()?.failures, 0);
     let cover = row(&kit, "report.aa")?;
-    assert_eq!((cover.pages, cover.without, cover.waiting), (6, 3, vec![span(2, 3), span(5, 5)]));
-    assert_eq!(row(&kit, "report.aa#one.md")?.waiting, [span(1, 1)]);
+    assert_eq!((cover.pages, cover.without, cover.owed), (6, 3, 3));
+    assert_eq!(row(&kit, "report.aa#one.md")?.owed, 1);
     let note = row(&kit, "note.md")?;
-    assert_eq!((note.pages, note.unread, note.cause.as_str(), note.waiting.len()), (7, 2, CAUSE, 0));
+    assert_eq!((note.pages, note.unread, note.cause.as_str(), note.owed), (7, 2, CAUSE, 0));
     assert_eq!(kit.collection.snapshot().manifest().totals, REPORT);
     assert_pages_add_up(&kit, "")
 }
@@ -200,12 +183,12 @@ fn a_document_inside_another_takes_up_what_a_newer_converter_says_of_its_waiting
     nest(&fake, "pack.aa", vec![outer("granite cover"), within(&[1])]);
     kit.tree.put("pack.aa", "the bytes of the pack");
     kit.sync()?;
-    assert_eq!(row(&kit, "pack.aa#one.md")?.waiting, [span(1, 1)]);
+    assert_eq!(row(&kit, "pack.aa#one.md")?.owed, 1);
     nest(&fake, "pack.aa", vec![outer("granite cover"), within(&[1, 3])]);
     kit.tree.put("pack.aa", "other bytes of the pack");
     kit.sync()?;
-    assert_eq!(row(&kit, "pack.aa#one.md")?.waiting, [span(1, 1), span(3, 3)]);
-    assert_eq!(kit.collection.snapshot().manifest().totals.waiting, PageSum { documents: 1, pages: 2 });
+    assert_eq!(row(&kit, "pack.aa#one.md")?.owed, 2);
+    assert_eq!(kit.collection.snapshot().manifest().totals.owed, PageSum { documents: 1, pages: 2 });
     Ok(())
 }
 
@@ -251,24 +234,6 @@ fn files_of_equal_bytes_each_count_their_pages_and_a_file_that_goes_takes_only_i
 }
 
 #[test]
-fn a_page_that_was_read_stays_read_when_its_document_is_noted_again_and_waits_anew_in_other_bytes() -> Tested {
-    let (fake, kit) = rig()?;
-    report(&fake, &kit);
-    kit.sync()?;
-    read_on(&kit, "report.aa", &[(2, PageEnd::Whole), (5, PageEnd::AtBound)])?;
-    let again = crate::recounted::aged(&kit)?;
-    again.sync()?;
-    let cover = row(&again, "report.aa")?;
-    assert_eq!((cover.read, cover.cut, cover.waiting), (1, 1, vec![span(3, 3)]));
-    assert_pages_add_up(&again, "read")?;
-    again.tree.put("report.aa", "other bytes of the report");
-    again.sync()?;
-    let other = row(&again, "report.aa")?;
-    assert_eq!((other.read, other.cut, other.waiting), (0, 0, vec![span(2, 3), span(5, 5)]));
-    assert_pages_add_up(&again, "changed")
-}
-
-#[test]
 fn a_document_that_returns_while_its_text_lies_in_a_segment_has_its_pages_though_layers_were_folded() -> Tested {
     let kit = Kit::new()?;
     put(&kit, 0, 40);
@@ -309,29 +274,6 @@ fn a_lost_layer_of_pages_is_made_again_by_the_next_sync_with_its_counts() -> Tes
     assert_eq!((healed.added, healed.removed, healed.failures), (0, 0, 0));
     let now = opened.collection.snapshot().manifest().clone();
     assert_eq!((now.lacking, now.totals, now.documents), (false, REPORT, whole.documents));
-    assert_pages_add_up(&opened, "healed")
-}
-
-#[test]
-fn a_lost_layer_of_read_pages_has_only_the_document_stored_again_whose_pages_it_held() -> Tested {
-    let (fake, kit) = rig()?;
-    report(&fake, &kit);
-    nest(&fake, "other.aa", vec![scan(outer("slate cover"), 3, &[1])]);
-    nest(&fake, "titled.aa", vec![Readout { fields: vec![field("title", "Chalk")], ..outer("chalk cover") }]);
-    kit.tree.put("other.aa", "the bytes of the other");
-    kit.tree.put("titled.aa", "the bytes of the titled");
-    kit.sync()?;
-    read_on(&kit, "report.aa", &[(2, PageEnd::Whole), (3, PageEnd::Whole)])?;
-    let read = kit.collection.snapshot().manifest().pages.last().copied().ok_or("a layer")?;
-    let again = crate::recounted::aged(&kit)?;
-    again.sync()?;
-    assert_eq!((row(&again, "report.aa")?.read, row(&again, "other.aa")?.waiting), (2, vec![span(1, 1)]));
-    kit.files.remove(&kit.collection.folder().join(pages_name(read.id)))?;
-    let opened = reopened(&again, &kit.files)?;
-    assert_eq!(opened.collection.snapshot().manifest().pages.len(), 2);
-    assert_eq!(opened.sync()?.passages, 1);
-    let cover = row(&opened, "report.aa")?;
-    assert_eq!((cover.read, cover.waiting), (0, vec![span(2, 3), span(5, 5)]));
     assert_pages_add_up(&opened, "healed")
 }
 

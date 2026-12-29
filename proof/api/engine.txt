@@ -169,13 +169,18 @@ crate::halt::Halt::asked fn asked (& self , span : Duration) -> bool
 crate::handover mod
 crate::handover::MOST_ROUNDS_KEPT const usize
 crate::handover::RoundEnd # [derive (Clone)]
-crate::handover::RoundEnd enum {Settled (Synced), PassedOn (Synced)}
+crate::handover::RoundEnd enum {Settled (RoundTold), PassedOn (RoundTold)}
 crate::handover::RoundEnds # [derive (Clone , Default)]
 crate::handover::RoundEnds struct
 crate::handover::RoundEnds::last fn last (& self) -> Option < & Synced >
 crate::handover::RoundEnds::note fn note (& mut self , round : u64 , ending : RoundEnd)
 crate::handover::RoundEnds::of fn of (& self , round : u64) -> Option < RoundEnd >
-crate::handover::completed fn completed (done : Option < Synced > , later : Synced) -> Synced
+crate::handover::RoundTold # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::handover::RoundTold struct
+crate::handover::RoundTold.counted field bool
+crate::handover::RoundTold.late field EnteredLate
+crate::handover::RoundTold.synced field Synced
+crate::handover::completed fn completed (done : Option < Synced > , round : RoundTold) -> Synced
 crate::home mod
 crate::home::CONFIG const & str
 crate::home::DOORLESS const & str
@@ -209,6 +214,37 @@ crate::models mod
 crate::models::MODEL_LOADING const std :: time :: Duration
 crate::models::OwnAgent type = Arc < dyn Fn () -> Result < Reached , WorkerFault > + Send + Sync >
 crate::models::require_kind fn require_kind (formula : & sift_model :: formula :: Formula , kind : Purpose) -> Result < () , Fault >
+crate::page_reply mod
+crate::page_reply::ModelPages # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::page_reply::ModelPages struct
+crate::page_reply::ModelPages.model field String
+crate::page_reply::ModelPages.pages field u64
+crate::page_reply::PagesByModel # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::page_reply::PagesByModel struct
+crate::page_reply::PagesByModel.fault field Option < String >
+crate::page_reply::PagesByModel.models field Vec < ModelPages >
+crate::page_reply::PagesByModel.whole field bool
+crate::page_reply::PagesKnown # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::page_reply::PagesKnown struct
+crate::page_reply::PagesKnown.by_model field PagesByModel
+crate::page_reply::PagesKnown.cut field u64
+crate::page_reply::PagesKnown.left_out field u64
+crate::page_reply::PagesKnown.read field u64
+crate::page_reply::PagesKnown.refused field u64
+crate::page_reply::PagesKnown.told field PagesTold
+crate::page_reply::PagesReading # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::page_reply::PagesReading enum {# [default] Idle, Unset, Underway { finished : u64 , pictures_wait : Option < String > , }, Waiting (String), Recalled (String), Ended (String)}
+crate::page_reply::PagesTold # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::page_reply::PagesTold struct
+crate::page_reply::PagesTold.at_most field bool
+crate::page_reply::PagesTold.entered field PagesEntered
+crate::page_reply::PagesTold.held field HeldBack
+crate::page_reply::PagesTold.left field FilesLeft
+crate::page_reply::PagesTold.lost_readings field NamedFiles
+crate::page_reply::PagesTold.owed field PageSum
+crate::page_reply::PagesTold.reading field PagesReading
+crate::page_reply::PagesTold.taken_up field bool
+crate::page_reply::PagesTold.without_room field Option < WithoutRoom >
 crate::reply mod
 crate::reply use sift_search :: fields :: Field
 crate::reply::AgentStatus # [derive (Clone , Debug , PartialEq , Eq)]
@@ -287,10 +323,6 @@ crate::reply::ModelHosted.package field String
 crate::reply::ModelHosted.rows field u32
 crate::reply::ModelHosted.state field HostedState
 crate::reply::ModelHosted.why field String
-crate::reply::ModelPages # [derive (Clone , Debug , Default , PartialEq , Eq)]
-crate::reply::ModelPages struct
-crate::reply::ModelPages.model field String
-crate::reply::ModelPages.pages field u64
 crate::reply::ModelStatus # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::ModelStatus enum {# [default] Unset, Unloaded, Loading, Waiting (String), Ready { device : String , note : Option < String > , }, Unanswered (String), Failed (String)}
 crate::reply::ModelStatus::note fn note (& self) -> Option < & str >
@@ -306,26 +338,6 @@ crate::reply::PageCount.fault field Option < String >
 crate::reply::PageCount.named field Vec < D >
 crate::reply::PageCount.pages field u64
 crate::reply::PageCount.whole field bool
-crate::reply::PagesByModel # [derive (Clone , Debug , Default , PartialEq , Eq)]
-crate::reply::PagesByModel struct
-crate::reply::PagesByModel.fault field Option < String >
-crate::reply::PagesByModel.models field Vec < ModelPages >
-crate::reply::PagesByModel.whole field bool
-crate::reply::PagesKnown # [derive (Clone , Debug , Default , PartialEq , Eq)]
-crate::reply::PagesKnown struct
-crate::reply::PagesKnown.by_model field PagesByModel
-crate::reply::PagesKnown.cut field u64
-crate::reply::PagesKnown.left_out field u64
-crate::reply::PagesKnown.read field u64
-crate::reply::PagesKnown.refused field u64
-crate::reply::PagesKnown.waiting field PagesWaiting
-crate::reply::PagesReading # [derive (Clone , Debug , Default , PartialEq , Eq)]
-crate::reply::PagesReading enum {# [default] Idle, Unset, Next, Underway { at_work : u64 , }, Ended (String)}
-crate::reply::PagesWaiting # [derive (Clone , Debug , Default , PartialEq , Eq)]
-crate::reply::PagesWaiting struct
-crate::reply::PagesWaiting.documents field u64
-crate::reply::PagesWaiting.pages field u64
-crate::reply::PagesWaiting.reading field PagesReading
 crate::reply::Reply # [derive (Clone , Debug , PartialEq , Eq)]
 crate::reply::Reply enum {Answer (Answer), Documents (Documents), Collections (Vec < Described >), Synced (Vec < Synced >), Loaded (Models), Status (Box < Status >), Stopping { note : Option < String > }}
 crate::reply::Reply::faulted fn faulted (& self) -> bool
@@ -345,7 +357,7 @@ crate::reply::Status.reader field ModelStatus
 crate::reply::Status.remote field Vec < Described >
 crate::reply::Status.tokens field Option < String >
 crate::reply::SyncPhase # [derive (Clone , Copy , Debug , Default , PartialEq , Eq , PartialOrd , Ord)]
-crate::reply::SyncPhase enum {# [default] Words, Meaning, Merging, Done}
+crate::reply::SyncPhase enum {# [default] Words, Meaning, Pages, Merging, Done}
 crate::reply::Synced # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::Synced struct
 crate::reply::Synced.added field u64
@@ -364,7 +376,7 @@ crate::reply::Synced.name field String
 crate::reply::Synced.note field Option < String >
 crate::reply::Synced.numberless field u64
 crate::reply::Synced.numberless_files field Vec < Skipped >
-crate::reply::Synced.pages field PagesWaiting
+crate::reply::Synced.pages field PagesTold
 crate::reply::Synced.passages field u64
 crate::reply::Synced.phase field SyncPhase
 crate::reply::Synced.removed field u64
@@ -467,3 +479,4 @@ crate::tuning::Tuning.unread field LeftOut
 crate::tuning::Tuning::unread_kinds fn unread_kinds (& self) -> BTreeSet < & 'static str >
 crate::wording mod
 crate::wording::first_few fn first_few (names : & [String]) -> String
+crate::wording::first_of fn first_of (names : & [String] , count : u64) -> String

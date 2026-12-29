@@ -5,9 +5,9 @@ use sift_convert::{ConvertFault, Converter, PageDrawer};
 use sift_core::hash::ContentHash;
 use sift_core::passages::Policy;
 use sift_encode::Encoder;
-use sift_encode::paging::PageLooker;
+use sift_encode::paging::PageModels;
 
-use crate::lent::{Lent, Recall};
+use crate::lent::{Lent, ReadingRecall};
 
 #[derive(Clone)]
 pub struct Plan {
@@ -20,6 +20,7 @@ pub struct Plan {
     pub converter: Option<Arc<dyn Converter>>,
     pub encoder: Option<Lent<dyn Encoder>>,
     pub dimensions: Option<u32>,
+    pub readers: Option<PageReaders>,
 }
 
 pub type OpenDrawer = dyn Fn() -> Result<Box<dyn PageDrawer>, ConvertFault> + Send + Sync;
@@ -28,16 +29,35 @@ pub type OpenDrawer = dyn Fn() -> Result<Box<dyn PageDrawer>, ConvertFault> + Se
 pub struct Drawers {
     pub open: Arc<OpenDrawer>,
     pub count: usize,
-    pub version: u64,
 }
 
 #[derive(Clone)]
-pub struct ReadingPlan {
-    pub looker: Arc<PageLooker>,
-    pub model: ContentHash,
+pub struct ReadingModels {
+    pub models: Arc<PageModels>,
+    pub identity: ContentHash,
+}
+
+#[derive(Clone)]
+pub enum ReaderGiven {
+    Ready(ReadingModels),
+    Unfit { why: String },
+}
+
+#[derive(Clone)]
+pub struct PageReaders {
+    pub reading: ReaderGiven,
     pub longest: u16,
-    pub recall: Arc<Recall>,
+    pub recall: Arc<ReadingRecall>,
     pub drawers: Drawers,
+}
+
+impl PageReaders {
+    pub(crate) const fn identity(&self) -> Option<ContentHash> {
+        match &self.reading {
+            ReaderGiven::Ready(models) => Some(models.identity),
+            ReaderGiven::Unfit { .. } => None,
+        }
+    }
 }
 
 const QUEUED_FOLDS: u64 = 2;

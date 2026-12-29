@@ -1,4 +1,5 @@
-use sift_search::answer::{Answer, Learned, Missing, Refusal, Request};
+use sift_search::answer::{Answer, Learned, Missing, Request};
+use sift_search::refusal::Refusal;
 use sift_search::search;
 use sift_testkit::kit::Kit;
 

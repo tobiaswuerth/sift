@@ -1,13 +1,11 @@
-crate use agents :: { Absence , AgentSite , AgentState , Agents , AgentsMade , JOIN_WAIT , Joiner , MOST_AGENTS , Reached , Starting , look_again , name_models , rejoin , }
+crate use agents :: { AgentSite , AgentState , Agents , AgentsMade , JOIN_WAIT , Joiner , MOST_AGENTS , Reached , Starting , look_again , name_models , rejoin , states_known , }
 crate use checked :: { Encoding , encoding , parted , scores , undivided , unwhole , vectors }
-crate use fault :: { CROWDED , LinkLost , WorkerFault }
+crate use fault :: { Absence , CROWDED , LinkLost , WorkerFault }
 crate use link :: { AgentPlace , MOST_PENDING , MOST_USED , ModelUsed , Wires }
 crate use linked :: FIRST_SHAPE
 crate use reasons :: { absence_told , awaited_for }
-crate use role :: { CallShape , Decoder , Encoder , ModelSeam , ModelStanding , ModelTold , Outliner , Ranker , Submitted , TextRole , Urgency , WorkOwed , }
+crate use role :: { Bell , CallShape , Decoder , Encoder , ModelSeam , ModelStanding , ModelTold , Outliner , Ranker , Submitted , TextRole , Urgency , WorkOwed , }
 crate::agents mod
-crate::agents::Absence # [derive (Clone , Copy , Debug , PartialEq , Eq)]
-crate::agents::Absence enum {Settled, Unsettled, Silent, PutOff, Hindered}
 crate::agents::AgentSite struct
 crate::agents::AgentSite.join field Joiner
 crate::agents::AgentSite.name field String
@@ -40,6 +38,7 @@ crate::agents::Starting type = Arc < dyn Fn (String , Task) -> std :: io :: Resu
 crate::agents::look_again fn look_again (agents : & Agents)
 crate::agents::name_models fn name_models (agents : & Agents)
 crate::agents::rejoin fn rejoin (agents : & Agents)
+crate::agents::states_known fn states_known (agents : & Agents) -> Vec < AgentState >
 crate::checked mod
 crate::checked::Encoding struct
 crate::checked::Encoding::arrived fn arrived (& self , patience : Duration) -> bool
@@ -59,6 +58,8 @@ crate::dial::dialled fn dialled (dialer : & Dialer , at : & AgentAt , clock : & 
 crate::fault impl fmt :: Display for WorkerFault
 crate::fault impl std :: error :: Error for WorkerFault
 crate::fault mod
+crate::fault::Absence # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::fault::Absence enum {Settled, Unsettled, Silent, PutOff, Hindered}
 crate::fault::CROWDED const & str
 crate::fault::LinkLost # [derive (Clone , Debug , PartialEq , Eq)]
 crate::fault::LinkLost struct
@@ -66,6 +67,7 @@ crate::fault::LinkLost.agent field String
 crate::fault::LinkLost.link field u64
 crate::fault::WorkerFault # [derive (Clone , Debug , PartialEq , Eq)]
 crate::fault::WorkerFault enum {Unreachable (String), Ended (String), Crowded, NotNow (String), Lost (LinkLost), Refused (String)}
+crate::fault::WorkerFault::is_put_off const fn is_put_off (& self) -> bool
 crate::link mod
 crate::link::AgentPlace # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::link::AgentPlace enum {Here, Elsewhere}
@@ -100,16 +102,29 @@ crate::owed mod
 crate::owed::MOST_OWING const usize
 crate::paging mod
 crate::paging::MOST_PAGE_CROPS const usize
-crate::paging::PageLooker struct
-crate::paging::PageLooker.describer field Option < Arc < dyn Decoder > >
-crate::paging::PageLooker.lined field bool
-crate::paging::PageLooker.outliner field Arc < dyn Outliner >
-crate::paging::PageLooker.reader field Arc < dyn Decoder >
-crate::paging::PageLooker::look fn look (self : & Arc < Self > , picture : Picture) -> Result < Submitted < PageText > , WorkerFault >
+crate::paging::PageModels struct
+crate::paging::PageModels.describer field Option < Arc < dyn Decoder > >
+crate::paging::PageModels.lined field bool
+crate::paging::PageModels.outliner field Arc < dyn Outliner >
+crate::paging::PageModels.reader field Arc < dyn Decoder >
+crate::paging::PageModels::decoder fn decoder (& self , task : DecoderTask) -> & dyn Decoder
+crate::paging::PageModels::describes fn describes (& self , task : DecoderTask) -> bool
+crate::paging::PageModels::outline fn outline (& self , picture : & Picture , regions : Vec < OutlinedRegion >) -> PageOutline
+crate::paging::PageOutline # [derive (Clone , Debug , PartialEq)]
+crate::paging::PageOutline struct
+crate::paging::PageOutline.lined field bool
+crate::paging::PageOutline.regions field Vec < OutlinedRegion >
+crate::paging::PageOutline::joined fn joined (& self , written : & RegionTexts) -> PageText
+crate::paging::RegionTexts type = BTreeMap < usize , RegionWritten >
+crate::paging::RegionWritten # [derive (Clone , Debug , PartialEq , Eq)]
+crate::paging::RegionWritten struct
+crate::paging::RegionWritten.described field bool
+crate::paging::RegionWritten.text field PageText
 crate::reasons mod
 crate::reasons::absence_told fn absence_told (agent : & str , fault : & WorkerFault , absence : Absence) -> Option < String >
 crate::reasons::awaited_for fn awaited_for (agents : & Agents , package : & PackageAt) -> Option < String >
 crate::role mod
+crate::role::Bell type = Arc < dyn Fn () + Send + Sync >
 crate::role::CallShape # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::role::CallShape struct
 crate::role::CallShape.rows field u32
@@ -145,6 +160,7 @@ crate::role::Submitted struct < Answer = Vec < Vec < f32 > > >
 crate::role::Submitted::arrived fn arrived (& self , patience : Duration) -> bool
 crate::role::Submitted::finish fn finish (self) -> Result < Answer , WorkerFault >
 crate::role::Submitted::new fn new (answer : impl FnOnce () -> Result < Answer , WorkerFault > + Send + 'static) -> Self
+crate::role::Submitted::ring fn ring (& self , bell : & Bell)
 crate::role::TextRole # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::role::TextRole enum {Query, Passage}
 crate::role::Urgency # [derive (Clone , Copy , Debug , PartialEq , Eq)]

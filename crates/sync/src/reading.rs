@@ -1,111 +1,89 @@
-use std::collections::HashSet;
-use std::sync::{Arc, Mutex};
+use std::collections::HashMap;
+use std::sync::Arc;
 
-use sift_core::held::locked;
-use sift_core::page::PageTask;
-use sift_index::collection::{Collection, retried};
-use sift_sched::pool::{Alongside, alongside};
-use sift_store::failure::Failure;
-use sift_store::pages::shortest;
-use sift_store::records::ReadBy;
+use sift_sched::chain::Chain;
+use sift_sched::pool::{Lost, unbroken};
 
-use crate::losses::PageLosses;
-use crate::plan::ReadingPlan;
-use crate::report::{PagesHeard, PagesReport};
-use crate::source::Source;
-use crate::sync::{forsaken, working};
+use crate::drawing_news::DrawnNews;
+use crate::page_reading::PageReading;
+use crate::plan::ReadingModels;
+use crate::report::{Heard, ReadingEnd};
+use crate::run::Run;
+use crate::work::Work;
 
-mod picking;
-mod bench;
 mod halt;
-mod at_hand;
+mod links_lost;
+mod drawer_at_hand;
 mod drawing;
-mod keeping;
 mod witness;
-mod desk;
+mod reading_notes;
+mod picture_at_model;
+mod wanted;
+mod pictures_at_model;
+mod doubts;
+mod telling;
+mod document_in_hand;
+mod next_window;
+mod hand_over;
+mod lacking_readings;
+mod in_hand;
+mod reader;
 
-use bench::{Closing, PageBench};
-use desk::{Doubts, ReadingDesk};
+use drawer_at_hand::DrawingHalt;
 use drawing::Drawing;
-use halt::ReadingHalt;
-use keeping::Keeping;
-use picking::Picker;
+use hand_over::HandOver;
+use in_hand::DocumentsInHand;
+use lacking_readings::LackingReadings;
+use picture_at_model::ModelSide;
+use reader::PageReader;
+use reading_notes::ReadingNotes;
+use telling::ReaderTelling;
+use wanted::WantedPictures;
 
-pub struct PagesErrand<'a> {
-    pub collection: &'a Collection,
-    pub source: &'a dyn Source,
-    pub plan: &'a ReadingPlan,
-    pub hear: &'a (dyn Fn(PagesHeard) + Sync),
+const READING_BROKE: &str = "the reading of pages stopped on an internal error: sync again";
+
+pub(crate) struct ReadBeside<'a> {
+    pub(crate) reading: &'a PageReading,
+    pub(crate) models: &'a ReadingModels,
 }
 
-impl PagesErrand<'_> {
-    pub fn read(&self) -> Result<PagesReport, Failure> {
-        let told = Mutex::new(PagesReport::default());
-        let lost =
-            |ended: &Result<Option<String>, Failure>| ended.as_ref().is_err_and(|lost| forsaken(self.collection, lost));
-        let ended = retried(|| self.carried_out(&told), lost)?;
-        let told = locked(&told).clone();
-        Ok(PagesReport { ended, ..told })
-    }
+pub(crate) struct Finishing<'a> {
+    pub(crate) reading: &'a PageReading,
+}
 
-    fn waits(&self) -> Result<bool, Failure> {
-        let snapshot = self.collection.snapshot();
-        let manifest = snapshot.manifest();
-        if manifest.totals.waiting.pages > 0 || !manifest.lacking {
-            return Ok(manifest.totals.waiting.pages > 0);
-        }
-        Ok(!shortest(snapshot.pages(), self.collection.working(), 1, &|_| false)?.is_empty())
+impl Drop for Finishing<'_> {
+    fn drop(&mut self) {
+        self.reading.close();
     }
+}
 
-    fn carried_out(&self, told: &Mutex<PagesReport>) -> Result<Option<String>, Failure> {
-        if !self.waits()? {
-            return Ok(None);
-        }
-        if let Some(why) = (self.plan.recall)() {
-            return Ok(Some(why));
-        }
-        let by = ReadBy { model: self.plan.model, longest: self.plan.longest, task: PageTask::Page };
-        let (collection, bench) = (self.collection, PageBench::default());
-        let drawing = Drawing {
-            bench: &bench,
-            picker: Picker { collection, by, taken: Mutex::new(HashSet::new()) },
-            source: self.source,
-            open: self.plan.drawers.open.as_ref(),
-            by,
-            left: Mutex::default(),
-        };
-        let desk = ReadingDesk {
-            bench: &bench,
-            recall: self.plan.recall.as_ref(),
-            looker: Arc::clone(&self.plan.looker),
-            keeping: Keeping::new(collection, by, self.plan.drawers.version, told),
-            hear: self.hear,
-            at_reader: Vec::new(),
-            doubts: Doubts::default(),
-            losses: PageLosses::default(),
-            heard: collection.clock().now(),
-        };
-        let jobs = (0..self.plan.drawers.count.max(1)).map(|_| || drawing.draw()).collect();
-        let Alongside { jobs, main } = alongside(&working("draw", collection), jobs, |refused| {
-            let closing = Closing { bench: &bench };
-            let ended = refused.map_or_else(|| desk.read(), |lost| Ok(Some(lost.to_string())));
-            drop(closing);
-            ended
-        });
-        let mut ended = main?;
-        for job in jobs {
-            let halted = job.unwrap_or_else(|lost| Err(ReadingHalt::Said(lost.to_string())));
-            match halted {
-                Ok(()) => {}
-                Err(ReadingHalt::Said(why)) => ended = ended.or(Some(why)),
-                Err(ReadingHalt::Store(failure)) => return Err(failure),
-            }
-        }
-        let left = locked(&drawing.left).take();
-        let mut told = locked(told);
-        if left.is_some() {
-            told.left = left;
-        }
-        Ok(ended)
+pub(crate) fn draw(run: &Run, reading: &PageReading) {
+    let why = match unbroken(|| Drawing { run, reading }.draw()) {
+        Ok(Ok(())) => return,
+        Ok(Err(DrawingHalt { why })) => why,
+        Err(Lost::Broke(_)) => READING_BROKE.to_owned(),
+    };
+    reading.mailbox.tell(DrawnNews::Halted(why));
+}
+
+pub(crate) fn read(run: &Run, beside: &ReadBeside<'_>, chain: &Arc<Chain<Work>>, hear: &(dyn Fn(Heard) + Sync)) {
+    let ReadBeside { reading, models } = *beside;
+    let mailbox = Arc::clone(&reading.mailbox);
+    let bell = Arc::new(move || mailbox.ring());
+    let ReadingModels { models, identity } = models;
+    let notes = ReadingNotes { unpublished: &run.unpublished_readings, readers: *identity };
+    let hand = DocumentsInHand {
+        run,
+        reading,
+        wanted: WantedPictures::on(&reading.room),
+        documents: HashMap::new(),
+        lacking: LackingReadings::of(run, reading.by()),
+        hand_over: HandOver { run, chain },
+    };
+    let (side, telling) = (ModelSide { models, notes, bell }, ReaderTelling::of(run, reading, hear));
+    let why = unbroken(|| PageReader::new(hand, side, telling).read());
+    match why.unwrap_or_else(|Lost::Broke(_)| Some(ReadingEnd::Failed(READING_BROKE.to_owned()))) {
+        Some(end) => reading.end(end),
+        None => reading.close(),
     }
 }

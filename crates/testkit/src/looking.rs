@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use sift_encode::paging::PageLooker;
+use sift_encode::paging::{PageModels, RegionTexts, RegionWritten};
 use sift_encode::{CallShape, Decoder, ModelSeam, ModelStanding, ModelTold, Outliner, Submitted, WorkerFault};
 use sift_proto::calls::{CropAsked, OutlinedRegion};
 use sift_proto::page::Picture;
@@ -38,9 +38,23 @@ pub fn decoder(fake: &Arc<ReaderFake>) -> FakeDecoder {
 }
 
 #[must_use]
-pub fn looker(fake: &Arc<ReaderFake>) -> Arc<PageLooker> {
+pub fn looker(fake: &Arc<ReaderFake>) -> Arc<PageModels> {
     let (outliner, reader) = (Arc::new(outliner(fake)), Arc::new(decoder(fake)));
-    Arc::new(PageLooker { outliner, reader, describer: None, lined: true })
+    Arc::new(PageModels { outliner, reader, describer: None, lined: true })
+}
+
+pub fn read_through(models: &PageModels, picture: &Picture) -> Result<PageText, WorkerFault> {
+    let regions = models.outliner.outline(vec![picture.clone()])?.finish()?.pop().unwrap_or_default();
+    let (outline, mut written) = (models.outline(picture, regions), RegionTexts::new());
+    for (place, region) in outline.regions.iter().enumerate() {
+        let Some((task, picture)) = region.owed.zip(picture.cropped(&region.corners)) else { continue };
+        match models.decoder(task).write(CropAsked { task, picture }).and_then(Submitted::finish) {
+            Ok(text) => drop(written.insert(place, RegionWritten { described: models.describes(task), text })),
+            Err(WorkerFault::Refused(_)) => {}
+            Err(fault) => return Err(fault),
+        }
+    }
+    Ok(outline.joined(&written))
 }
 
 impl FakePageModel {

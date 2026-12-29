@@ -25,7 +25,7 @@ use sift_testkit::worker::{Serving as AgentElsewhere, has_ended};
 use crate::meaning::modelled;
 use crate::rig::{Sandbox, Tested, at, command, end_agent, json, led, sandbox, sift, text, waited};
 
-const TOKEN: &str = "tok";
+pub(crate) const TOKEN: &str = "tok";
 
 struct Killed(Child);
 
@@ -44,28 +44,36 @@ impl Drop for DoorFile {
     }
 }
 
-struct Serving {
+pub(crate) struct Serving {
     engine: Killed,
     _door: DoorFile,
     _held: Lock,
 }
 
-fn agent_here(kit: &Sandbox, agent: &AgentElsewhere) -> Result<PathBuf, std::io::Error> {
+pub(crate) fn door_of(agent: &AgentElsewhere) -> String {
+    format!("{}\n{TOKEN}\n", agent.address)
+}
+
+fn agent_at(kit: &Sandbox, door: &str) -> Result<PathBuf, std::io::Error> {
     let folder = kit.root.join("agent-of-the-test");
     fs::create_dir_all(&folder)?;
-    fs::write(folder.join("agent.door"), format!("{}\n{TOKEN}\n", agent.address))?;
+    fs::write(folder.join("agent.door"), door)?;
     Ok(folder)
 }
 
 impl Serving {
-    fn begin(kit: &Sandbox, agent: &AgentElsewhere) -> Result<Self, Box<dyn std::error::Error>> {
-        let door = kit.home.join("door.json");
+    pub(crate) fn begin(kit: &Sandbox, agent: &AgentElsewhere) -> Result<Self, Box<dyn std::error::Error>> {
+        Self::at(kit, &door_of(agent))
+    }
+
+    pub(crate) fn at(kit: &Sandbox, door: &str) -> Result<Self, Box<dyn std::error::Error>> {
+        let opened = kit.home.join("door.json");
         let mut serving = command(Some(&kit.home), &["serve"]);
-        let folder = agent_here(kit, agent)?;
+        let folder = agent_at(kit, door)?;
         let held = Lock::hold(&folder)?;
         serving.env("SIFT4_AGENT", &folder);
         let engine = Killed(serving.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?);
-        waited(|| door.is_file());
+        waited(|| opened.is_file());
         Ok(Self { engine, _door: DoorFile(folder.join("agent.door")), _held: held })
     }
 }
@@ -78,7 +86,7 @@ fn add_a_scan(kit: &Sandbox) -> Tested {
     Ok(())
 }
 
-fn files() -> Disk {
+pub(crate) fn files() -> Disk {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     Disk::from(clock)
 }
@@ -88,12 +96,12 @@ fn reading(kit: &Sandbox, agent: &AgentElsewhere) -> Result<Serving, Box<dyn std
     json(&sift(&kit.home, &["sync"])?)?;
     waited(|| {
         let status = sift(&kit.home, &["status"]).ok().and_then(|output| json(&output).ok());
-        status.is_some_and(|status| at(&status, "/collections/0/pages/at_work") == json!(1))
+        status.is_some_and(|status| at(&status, "/collections/0/syncing") == json!("reading pages"))
     });
     Ok(serving)
 }
 
-fn assert_stopped_with(kit: &Sandbox, serving: Serving, note: impl Fn(&str) -> String) -> Tested {
+pub(crate) fn assert_stopped_with(kit: &Sandbox, serving: Serving, note: impl Fn(&str) -> String) -> Tested {
     let Serving { mut engine, .. } = serving;
     let stopping = sift(&kit.home, &["stop"])?;
     assert_eq!(json(&stopping)?, json!({ "stopping": true, "note": note("sift") }));
@@ -162,7 +170,7 @@ fn an_agent_that_is_ended_with_a_call_in_hand_says_which_model_it_held_where_and
     let kit = sandbox()?;
     let silent = Fake::with("silent", Manner { pausing_at: Some(0), ..Manner::default() });
     let agent = AgentElsewhere::local(TOKEN, WorkerScript::new(silent))?;
-    let folder = agent_here(&kit, &agent)?;
+    let folder = agent_at(&kit, &door_of(&agent))?;
     let held = Lock::hold(&folder)?;
     let package = ContentHash::of(b"a model");
     let _engine = calling(&agent, package)?;

@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 
 use sift_core::query::holds;
 use sift_core::words::sequence;
-use sift_search::answer::{Answer, Missing, Refusal};
+use sift_search::answer::{Answer, Missing};
+use sift_search::refusal::Refusal;
 use sift_testkit::kit::{Kit, VPN, filled};
 use sift_testkit::seeded::Seeded;
 

@@ -39,7 +39,7 @@ fn an_archive_cut_off_before_its_own_text_holds_the_files_read_and_no_text_of_it
         assert_eq!((first.added, first.failed), (1, vec![skipped("pack.aa", TOO_MANY)]), "{files_a_turn}");
         assert_eq!((documents(&kit), kit.found("granite")?.len()), (1, 0), "{files_a_turn}");
         assert_eq!(kit.found("basalt")?, ["kit/pack.aa#one.md:1-1"], "{files_a_turn}");
-        assert!(matches!(state_of(&kit, "pack.aa")?, State::Held { content: None, .. }), "{files_a_turn}");
+        assert!(matches!(state_of(&kit, "pack.aa")?, State::Entered { content: None, .. }), "{files_a_turn}");
         let calls = fake.calls().len();
         let again = kit.sync()?;
         assert_eq!((again.unchanged, again.failed), (1, vec![skipped("pack.aa", TOO_MANY)]), "{files_a_turn}");

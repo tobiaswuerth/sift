@@ -12,8 +12,8 @@ use sift_store::container::Imprint;
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::{
-    Attached, Buried, Conversion, FORMAT, Layered, Manifest, Segment, catalog_name, dead_name, lex_name, name,
-    text_name, vector_name,
+    Attached, Buried, Conversion, FORMAT, HeldLayer, Layered, Manifest, Segment, catalog_name, dead_name, lex_name,
+    name, text_name, vector_name,
 };
 use sift_store::publish::{drafted, newest, place, publish, sweep};
 use sift_testkit::catalogs::encoded;
@@ -22,6 +22,7 @@ use sift_testkit::memory::Memory;
 use sift_testkit::seeded::Seeded;
 
 use crate::page_layers::drawn_totals;
+use crate::rack::drawn_holds;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -57,6 +58,7 @@ fn manifest(number: u64) -> Manifest {
         catalogs: vec![layer(5), layer(7)],
         documents: 11,
         pages: vec![layer(9)],
+        holds: vec![HeldLayer { layer: layer(10), standing: 2 }],
         format: FORMAT,
         ..Manifest::default()
     }
@@ -91,20 +93,18 @@ fn a_manifest_survives_its_encoding_and_names_its_files() -> Tested {
                 converts: vec![Conversion { name: seeded.words(1), version: seeded.draw() }],
             });
         }
-        let (catalogs, pages) = (drawn_layers(&mut seeded), drawn_layers(&mut seeded));
-        let totals = drawn_totals(&mut seeded);
-        let (number, next) = (seeded.draw(), seeded.draw());
+        let (catalogs, pages, held) = (drawn_layers(&mut seeded), drawn_layers(&mut seeded), drawn_layers(&mut seeded));
+        let holds = drawn_holds(&mut seeded, held);
+        let (totals, documents, next) = (drawn_totals(&mut seeded), seeded.draw(), seeded.draw());
         let encoder = (seeded.below(2) == 0).then(|| ContentHash::of(&seeded.draw().to_le_bytes()));
-        let documents = seeded.draw();
-        let source = seeded.words(3);
-        let lacking = seeded.below(2) == 0;
+        let (number, source, lacking) = (seeded.draw(), seeded.words(3), seeded.below(2) == 0);
         let kept = Manifest { catalogs, documents, pages, totals, format: FORMAT, lacking, ..Manifest::default() };
-        let made = Manifest { number, source, next, encoder, segments, ..kept };
+        let made = Manifest { number, source, next, encoder, segments, holds, listed: totals.unread, ..kept };
         assert_eq!(Manifest::decode(&made.encode())?, made);
     }
     let names =
         ["MANIFEST-3", "seg/4.text", "seg/4.lex", "seg/6.text", "seg/6.lex", "seg/6.dead-0", "catalog/5", "catalog/7"];
-    assert_eq!(manifest(3).names(), [&names[..], &["pages/9"]].concat());
+    assert_eq!(manifest(3).names(), [&names[..], &["pages/9", "held/10"]].concat());
     assert_eq!(manifest(3).encoder, None);
     assert_eq!(Manifest::decode(&manifest(3).encode())?.encoder, None);
     assert_eq!((name(3), text_name(4), lex_name(4)), (names[0].to_owned(), names[1].to_owned(), names[2].to_owned()));

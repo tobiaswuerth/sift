@@ -173,6 +173,7 @@ fn a_listed_place_whose_code_changed_is_a_structure_fault_whichever_list_holds_i
         unbounded: &unbounded,
         talk_bounds: &talk_bounds,
         model_bounds: &model_bounds,
+        sync_bounds: &[],
         unbounded_above: &unbounded_above,
         sized: &sized,
         excused: &[],
@@ -208,11 +209,12 @@ fn the_gate_and_the_bar_hold_every_entry_of_the_lists_against_the_code() -> Test
         ("unbounded.rs", ALLOWLISTS.unbounded),
         ("unbounded_talks.rs", ALLOWLISTS.talk_bounds),
         ("unbounded_models.rs", ALLOWLISTS.model_bounds),
+        ("unbounded_sync.rs", ALLOWLISTS.sync_bounds),
         ("unbounded_above.rs", ALLOWLISTS.unbounded_above),
         ("sized.rs", ALLOWLISTS.sized),
     ];
     let mut wanted = Vec::new();
-    assert_eq!(lists.map(|(_, entries)| entries.is_empty()), [false; 8]);
+    assert_eq!(lists.map(|(_, entries)| entries.is_empty()), [false; 9]);
     for (list, entries) in lists {
         wanted.extend(entries.iter().map(|entry| format!("xtask/src/{list}: {} {} {GONE}", entry.place, entry.kind)));
     }

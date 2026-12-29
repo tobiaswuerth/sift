@@ -25,7 +25,7 @@ const LARGE: u64 = 10_000;
 
 fn held(path: String, number: u64) -> Entry {
     let content = Some(ContentHash::of(&number.to_le_bytes()));
-    Entry { path, state: State::Held { size: 1, changed: 1, content } }
+    Entry { path, state: State::Entered { size: 1, changed: 1, content } }
 }
 
 fn layered(files: &Memory, deadline: Deadline, cache: &Cache) -> Result<Catalog, Box<dyn std::error::Error>> {

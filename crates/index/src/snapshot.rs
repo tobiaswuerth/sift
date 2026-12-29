@@ -10,15 +10,17 @@ use sift_store::catalog::Catalog;
 use sift_store::container::{Container, Imprint};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
+use sift_store::holds::Holds;
 use sift_store::manifest::{
-    Buried, Conversion, Manifest, Segment, catalog_name, dead_name, holds_vectors, holds_vectors_of, lex_name,
-    pages_name, text_name, vector_name,
+    Buried, Conversion, Manifest, Segment, catalog_name, dead_name, held_name, holds_vectors, holds_vectors_of,
+    lex_name, pages_name, text_name, vector_name,
 };
 use sift_store::pages::Pages;
 use sift_store::publish::Resumed;
 use sift_store::totals::PageTotals;
 
 use crate::rows::{Rows, Span};
+use crate::salvage::{Losses, holding, looked, lost};
 use crate::scan::covered;
 use crate::texts::{Texts, passages};
 use crate::vectors::Vectors;
@@ -81,13 +83,12 @@ pub fn vectorless(part: &Part) -> impl Iterator<Item = u32> + '_ {
     })
 }
 
-const OPENINGS: usize = 3;
-
 pub struct Snapshot {
     manifest: Manifest,
     parts: Vec<Part>,
     catalog: Catalog,
     pages: Pages,
+    holds: Holds,
     damaged: Vec<Failure>,
 }
 
@@ -130,7 +131,8 @@ impl Snapshot {
                 }
             }
         }
-        Ok(Self { manifest: live, parts, catalog, pages, damaged })
+        let holds = holding(io, folder, &mut live, Losses { told: &mut damaged, first: None })?;
+        Ok(Self { manifest: live, parts, catalog, pages, holds, damaged })
     }
 
     pub fn next(&self, io: Io<'_>, folder: &Path, manifest: Manifest) -> Result<Self, Failure> {
@@ -141,9 +143,10 @@ impl Snapshot {
         }
         let catalog = Catalog::open(io, folder, &manifest.catalogs, &self.catalog)?;
         let pages = Pages::open(io, folder, &manifest.pages, &self.pages)?;
+        let holds = Holds::open(io, folder, &manifest, &self.holds)?;
         let missed = |lost: &&Failure| owed(&parts, lost).unwrap_or(manifest.lacking);
         let damaged = self.damaged.iter().filter(missed).cloned().collect();
-        Ok(Self { manifest, parts, catalog, pages, damaged })
+        Ok(Self { manifest, parts, catalog, pages, holds, damaged })
     }
 
     #[must_use]
@@ -167,35 +170,13 @@ impl Snapshot {
     }
 
     #[must_use]
-    pub fn damaged(&self) -> &[Failure] {
-        &self.damaged
+    pub const fn holds(&self) -> &Holds {
+        &self.holds
     }
 
     #[must_use]
-    pub fn without(&self, folder: &Path, failure: &Failure) -> Option<Self> {
-        let unusable = failure.unusable()?;
-        let named = |name: String| folder.join(name) == unusable;
-        let (mut manifest, mut parts) = (self.manifest.clone(), self.parts.clone());
-        let (mut catalog, mut pages) = (self.catalog.clone(), self.pages.clone());
-        if let Some(place) = manifest.segments.iter().position(|segment| owns(segment, &named)) {
-            manifest.segments.remove(place);
-            parts.remove(place);
-            manifest.lacking = true;
-        } else if manifest.catalogs.iter().any(|layer| named(catalog_name(layer.id))) {
-            manifest = uncatalogued(manifest);
-            catalog = Catalog::default();
-        } else if let Some(layer) = manifest.pages.iter().find(|layer| named(pages_name(layer.id))).copied() {
-            manifest = without_pages(manifest, layer.id);
-            pages = pages.without(layer.id);
-        } else {
-            let mut stripped = false;
-            for (segment, part) in manifest.segments.iter_mut().zip(&mut parts) {
-                stripped = strip(segment, part, &named) || stripped;
-            }
-            stripped.then_some(())?;
-        }
-        let damaged = self.damaged.iter().cloned().chain([failure.clone()]).collect();
-        Some(Self { manifest, parts, catalog, pages, damaged })
+    pub fn damaged(&self) -> &[Failure] {
+        &self.damaged
     }
 
     pub fn place(&self, io: Io<'_>, content: &ContentHash) -> Result<Option<Seat>, Failure> {
@@ -220,6 +201,47 @@ impl Snapshot {
         }
         Ok(places)
     }
+}
+
+pub(crate) fn catalog_of(snapshot: &Snapshot) -> Snapshot {
+    let named = &snapshot.manifest;
+    let manifest = Manifest { catalogs: named.catalogs.clone(), lacking: named.lacking, ..Manifest::default() };
+    let (catalog, damaged) = (snapshot.catalog.clone(), snapshot.damaged.clone());
+    Snapshot { manifest, parts: Vec::new(), catalog, pages: Pages::default(), holds: Holds::default(), damaged }
+}
+
+pub fn without(snapshot: &Snapshot, io: Io<'_>, folder: &Path, failure: &Failure) -> Result<Option<Snapshot>, Failure> {
+    let Some(unusable) = failure.unusable() else { return Ok(None) };
+    let named = |name: String| folder.join(name) == unusable;
+    let (mut manifest, mut parts) = (snapshot.manifest.clone(), snapshot.parts.clone());
+    let (mut catalog, mut pages, mut holds) =
+        (snapshot.catalog.clone(), snapshot.pages.clone(), snapshot.holds.clone());
+    let mut damaged = snapshot.damaged.clone();
+    if let Some(place) = manifest.segments.iter().position(|segment| owns(segment, &named)) {
+        manifest.segments.remove(place);
+        parts.remove(place);
+        manifest.lacking = true;
+    } else if manifest.catalogs.iter().any(|layer| named(catalog_name(layer.id))) {
+        manifest = uncatalogued(manifest);
+        catalog = Catalog::default();
+    } else if let Some(layer) = manifest.pages.iter().find(|layer| named(pages_name(layer.id))).copied() {
+        manifest = without_pages(manifest, layer.id);
+        pages = pages.without(layer.id);
+    } else if manifest.holds.iter().any(|held| named(held_name(held.layer.id))) {
+        let losses = Losses { told: &mut damaged, first: Some(failure.clone()) };
+        holds = holding(io, folder, &mut manifest, losses)?;
+        return Ok(Some(Snapshot { manifest, parts, catalog, pages, holds, damaged }));
+    } else {
+        let mut stripped = false;
+        for (segment, part) in manifest.segments.iter_mut().zip(&mut parts) {
+            stripped = strip(segment, part, &named) || stripped;
+        }
+        if !stripped {
+            return Ok(None);
+        }
+    }
+    damaged.push(failure.clone());
+    Ok(Some(Snapshot { manifest, parts, catalog, pages, holds, damaged }))
 }
 
 fn uncatalogued(manifest: Manifest) -> Manifest {
@@ -249,7 +271,9 @@ pub(crate) fn recorded(manifest: &Manifest, folder: &Path, path: &Path) -> Optio
         text.or(lex).or(dead).or(vectors)
     };
     let catalogs = manifest.catalogs.iter().filter(|layer| at(catalog_name(layer.id)));
-    let mut layers = catalogs.chain(manifest.pages.iter().filter(|layer| at(pages_name(layer.id))));
+    let pages = manifest.pages.iter().filter(|layer| at(pages_name(layer.id)));
+    let holds = manifest.holds.iter().map(|held| &held.layer).filter(|layer| at(held_name(layer.id)));
+    let mut layers = catalogs.chain(pages).chain(holds);
     manifest.segments.iter().find_map(of_segment).or_else(|| layers.next().map(|layer| layer.imprint))
 }
 
@@ -268,21 +292,6 @@ fn shorten(segment: &mut Segment, lost: &dyn Fn(String) -> bool) -> bool {
     let first = segment.parts.iter().find(|run| lost(vector_name(segment.id, run.id))).map(|run| run.first);
     segment.parts.retain(|run| first.is_none_or(|first| run.first < first));
     first.is_some()
-}
-
-fn looked<T>(open: impl Fn() -> Result<T, Failure>) -> Result<T, Failure> {
-    let mut opened = open();
-    for _ in 1..OPENINGS {
-        if !matches!(opened, Err(Failure::Damaged(_))) {
-            break;
-        }
-        opened = open();
-    }
-    opened
-}
-
-fn lost(failure: Failure) -> Result<Failure, Failure> {
-    if failure.unusable().is_some() { Ok(failure) } else { Err(failure) }
 }
 
 fn salvaged(

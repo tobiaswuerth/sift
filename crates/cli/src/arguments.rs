@@ -209,7 +209,11 @@ pub(crate) enum Change {
             help = "TensorRT's own engine builder, the program trtexec, with which a GPU's engines are built where they are missing (default: the one beside the route's libraries or on the search path)"
         )]
         builder: Option<PathBuf>,
-        #[arg(long, conflicts_with = "folder", help = "Read no scan or picture: such pages wait and are counted")]
+        #[arg(
+            long,
+            conflicts_with = "folder",
+            help = "Read no scan or picture: such files are found by the text they have, and their pages are counted"
+        )]
         none: bool,
     },
     #[command(about = "Open a network door to this home for other machines, answered with its named tokens")]

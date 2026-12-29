@@ -10,7 +10,7 @@ use sift_core::rows::RowSet;
 use sift_index::lex::Row;
 use sift_index::merge::{Target, merged};
 use sift_index::segment::built;
-use sift_index::snapshot::Part;
+use sift_index::snapshot::{Part, without};
 use sift_index::texts::Texts;
 use sift_store::manifest::Manifest;
 use sift_testkit::kit::drafted;
@@ -74,7 +74,7 @@ fn a_loss_that_no_segment_owns_strips_nothing() -> Tested {
     let published = collection.turn().publish(Manifest { segments: vec![made], ..Manifest::default() })?;
     let folder = Path::new("store");
     let stray = folder.join("seg/999.vec-1");
-    let kept = published.without(folder, &sift_store::failure::Failure::Damaged(stray));
+    let kept = without(&published, rig.io(), folder, &sift_store::failure::Failure::Damaged(stray))?;
     assert_eq!(kept.map(|snapshot| snapshot.manifest().segments.len()), None);
     Ok(())
 }

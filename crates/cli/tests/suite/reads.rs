@@ -97,7 +97,8 @@ fn a_picture_and_an_empty_note_say_through_every_door_why_they_hold_no_text() ->
     json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
     let failed = json!([
         { "pointer": "notes/quay.bmp",
-          "reason": "`notes/quay.bmp` holds no text yet: 1 page waits for the reading model" },
+          "reason": "`notes/quay.bmp` holds no text: 1 page is not read, as no reading model was set: \
+                     set one and sync again" },
         { "pointer": "notes/empty.md", "reason": "`notes/empty.md` is empty: it holds no text to read" },
     ]);
     let pointers = json!({ "pointers": ["notes/quay.bmp", "notes/empty.md"] });

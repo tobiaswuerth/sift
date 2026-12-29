@@ -8,7 +8,7 @@ use sift_engine::far::CallWait;
 use sift_engine::fault::Fault;
 use sift_engine::home::CONFIG;
 use sift_engine::reply::{Described, Documents, LeftUndone, Missed, Reply, SyncPhase, Synced};
-use sift_search::answer::{Answer, Hit, Lines, Missing};
+use sift_search::answer::{Answer, Hit, Lines, Missing, VersionShown};
 use sift_testkit::clock::until;
 use sift_testkit::kit::VPN;
 
@@ -46,6 +46,7 @@ pub(crate) fn hit(at: &str, text: &str, copies: &[&str]) -> Hit {
         phrasings: vec![0],
         fields: Vec::new(),
         marked: false,
+        version: VersionShown::Newest,
         cut: false,
         focus: None,
     }
@@ -255,6 +256,7 @@ fn lines(at: &str, rest: Option<&str>) -> Lines {
         rest: rest.map(str::to_owned),
         note: None,
         fields: Vec::new(),
+        version: VersionShown::Newest,
     }
 }
 

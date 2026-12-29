@@ -9,6 +9,11 @@ use crate::files::{Draft, Files};
 use crate::publish::cleared;
 
 const HELD: usize = 16 << 20;
+
+#[must_use]
+pub fn peak(bytes: u64) -> u64 {
+    if bytes < wide(HELD) { bytes } else { bytes.saturating_mul(2) }
+}
 const POUR_STEP: u64 = 4 << 20;
 const GIVEN_UP: &str = "an earlier write to this file failed, so what it holds is not whole: write the file anew";
 
@@ -33,6 +38,10 @@ impl<'a> Spool<'a> {
         if self.held.len() >= HELD { self.spill() } else { Ok(()) }
     }
 
+    pub(crate) fn refused(&self, reason: &str) -> Failure {
+        Failure::Refused { path: self.path.clone(), reason: reason.to_owned() }
+    }
+
     #[must_use]
     pub const fn written(&self) -> u64 {
         self.written
@@ -42,7 +51,7 @@ impl<'a> Spool<'a> {
         let mut draft = match self.spilled.take() {
             Some(draft) => draft,
             None if self.on_disk => {
-                return Err(Failure::Refused { path: self.path.clone(), reason: GIVEN_UP.to_owned() });
+                return Err(self.refused(GIVEN_UP));
             }
             None => self.files.create(&self.path)?,
         };

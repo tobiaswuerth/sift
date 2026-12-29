@@ -128,6 +128,19 @@ fn a_manifest_that_reads_back_damaged_twice_and_then_whole_costs_nothing_and_thr
 }
 
 #[test]
+fn a_store_that_lost_its_manifest_is_known_by_what_lies_in_any_folder_of_its_data_and_begins_after_it() -> Tested {
+    for (name, next) in [("seg/7.text", 8), ("catalog/3", 4), ("pages/12", 13), ("held/5", 6)] {
+        let clock: Arc<dyn Clock> = Arc::new(Still::default());
+        let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(1));
+        let (files, cache, folder) = (Memory::from(clock), Cache::new(0), Path::new("store"));
+        place(&files, folder, name, b"left")?;
+        let found = resumed(Io { files: &files, cache: &cache, deadline }, folder)?;
+        assert_eq!((found.manifest.lacking, found.manifest.next), (true, next), "{name}");
+    }
+    Ok(())
+}
+
+#[test]
 fn a_manifest_that_says_neither_yes_nor_no_about_what_it_lacks_is_damaged() -> Tested {
     let written = Manifest { number: 5, format: FORMAT, ..Manifest::default() }.encode();
     let mut body = written.get(..written.len().saturating_sub(CHECKSUM)).ok_or("a body")?.to_vec();

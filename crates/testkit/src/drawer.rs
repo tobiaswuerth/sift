@@ -16,7 +16,7 @@ use crate::clock::Occurrence;
 use crate::reader::{page_name, shown_as, view_name};
 
 const USED_AFTER_ITS_END: &str = "the fake drawer was used after its end";
-const SHADE: u8 = 200;
+pub const SHADE: u8 = 200;
 const UNWANTED: &str = "the fake drawer is ended: its pages are wanted no more";
 pub const LARGE_SIDE: u32 = 2_000;
 
@@ -47,7 +47,6 @@ struct DrawRoom {
     refusals: BTreeMap<String, ConvertFault>,
     calls: Vec<WindowCall>,
     opened: u64,
-    offered: u64,
     given: u64,
     closed: Option<ConvertFault>,
 }
@@ -95,17 +94,13 @@ impl DrawerFake {
         count(&mut locked(&self.room));
     }
 
-    pub fn offered(&self) -> u64 {
-        locked(&self.room).offered
-    }
-
     pub fn given(&self) -> u64 {
         locked(&self.room).given
     }
 }
 
 #[must_use]
-pub fn drawers(fake: &Arc<DrawerFake>, count: usize, version: u64) -> Drawers {
+pub fn drawers(fake: &Arc<DrawerFake>, count: usize) -> Drawers {
     let held = Arc::clone(fake);
     let open: Arc<OpenDrawer> = Arc::new(move || {
         let mut room = locked(&held.room);
@@ -118,7 +113,7 @@ pub fn drawers(fake: &Arc<DrawerFake>, count: usize, version: u64) -> Drawers {
             Box::new(OneDrawer { fake: Arc::clone(&held), ended: AtomicBool::new(false) });
         Ok(drawer)
     });
-    Drawers { open, count, version }
+    Drawers { open, count }
 }
 
 fn drawn(view: &PageView, side: u32, first: u8) -> DrawnPage {
@@ -192,7 +187,6 @@ impl PageDrawer for OneDrawer {
         }
         for view in &wanted.pages {
             let page = self.drawn(&name, view)?;
-            self.fake.count(|held| held.offered = held.offered.saturating_add(1));
             let ended = give(view, page);
             self.fake.count(|held| held.given = held.given.saturating_add(1));
             if ended == ControlFlow::Break(()) && wanted.pages.last() != Some(view) {
@@ -206,4 +200,8 @@ impl PageDrawer for OneDrawer {
 #[must_use]
 pub const fn late() -> ConvertFault {
     ConvertFault::Late(Duration::from_secs(5))
+}
+
+pub fn reopen(fake: &DrawerFake) {
+    locked(&fake.room).closed = None;
 }

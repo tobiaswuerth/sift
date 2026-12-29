@@ -22,6 +22,7 @@ mod parts;
 mod raw;
 mod refusals;
 mod renewal;
+mod pages_told;
 mod replies;
 mod pulsing;
 mod printed;

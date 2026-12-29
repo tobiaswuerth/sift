@@ -8,7 +8,7 @@ use sift_store::failure::Failure;
 
 use crate::fold::{Fold, room};
 use crate::merge::{Fate, Limits, MERGE_FAN, PRESSURE_FAN, due_join, due_merge, fate};
-use crate::pass::{held, holding};
+use crate::pass::{awaits_vectors, unattached};
 use crate::plan::{MOST_LIVE, STEADY_FOLDS, SWELL_FROM};
 use crate::run::{Run, encoding_stopped};
 use crate::seal::crowd;
@@ -44,8 +44,9 @@ pub(crate) fn begin_folds(chain: &Arc<Chain<Work>>, run: &Run) -> Result<(), Fai
 }
 
 pub(crate) fn finish_fold(run: &Run, fold: &Fold, emit: &mut Emit<Work>) {
-    let busy =
-        |id: u64| locked(&run.fixed).contains(&id) || run.encoding.as_ref().is_some_and(|pass| holding(pass, id));
+    let busy = |id: u64| {
+        locked(&run.fixed).contains(&id) || run.encoding.as_ref().is_some_and(|pass| awaits_vectors(pass, id))
+    };
     let ended = fate(&run.collection, fold, &busy, &run.resting);
     let mut folding = locked(&run.folding);
     folding.retain(|held| held != fold);
@@ -72,7 +73,7 @@ fn next(run: &Run, folding: &mut Vec<Fold>) -> Result<Option<Fold>, Failure> {
     let snapshot = run.collection.snapshot();
     let Some(fold) = fitting(run, &snapshot, folding)? else { return Ok(None) };
     let at_once: Vec<Fold> = folding.iter().chain(std::iter::once(&fold)).cloned().collect();
-    if room(&run.collection, &snapshot, &at_once)?.is_some() {
+    if room(&run.collection, &snapshot, &at_once, run.ledger.promised())?.is_some() {
         return Ok(None);
     }
     *folding = at_once;
@@ -83,7 +84,9 @@ fn fitting(run: &Run, snapshot: &Snapshot, folding: &[Fold]) -> Result<Option<Fo
     let (mut without_room, mut waiting) = (HashSet::new(), None);
     let fitting = loop {
         let Some(fold) = chosen(run, snapshot, folding, &without_room) else { break None };
-        let Some(short) = room(&run.collection, snapshot, std::slice::from_ref(&fold))? else { break Some(fold) };
+        let Some(short) = room(&run.collection, snapshot, std::slice::from_ref(&fold), run.ledger.promised())? else {
+            break Some(fold);
+        };
         without_room.extend(fold.segments());
         waiting.get_or_insert(short);
     };
@@ -94,7 +97,7 @@ fn fitting(run: &Run, snapshot: &Snapshot, folding: &[Fold]) -> Result<Option<Fo
     }
     let taken = with_the_model(run, busy(run, snapshot, folding));
     let Some(fold) = pressed(run, snapshot, &taken) else { return Ok(None) };
-    let short = room(&run.collection, snapshot, std::slice::from_ref(&fold))?;
+    let short = room(&run.collection, snapshot, std::slice::from_ref(&fold), run.ledger.promised())?;
     Ok(short.is_none().then_some(fold))
 }
 
@@ -112,7 +115,7 @@ fn busy(run: &Run, snapshot: &Snapshot, folding: &[Fold]) -> HashSet<u64> {
 }
 
 fn with_the_model(run: &Run, mut busy: HashSet<u64>) -> HashSet<u64> {
-    busy.extend(run.encoding.as_deref().map_or_else(Vec::new, held));
+    busy.extend(run.encoding.as_deref().map_or_else(Vec::new, unattached));
     busy
 }
 

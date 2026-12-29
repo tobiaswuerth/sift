@@ -55,6 +55,7 @@ crate::converter::allot fn allot (fake : & ConverterFake , allotment : Allotment
 crate::converter::change fn change (fake : & ConverterFake , extension : & str , version : u64)
 crate::converter::draw_as fn draw_as (fake : & ConverterFake , version : u64)
 crate::converter::entered fn entered (fake : & ConverterFake) -> bool
+crate::converter::lay fn lay (fake : & ConverterFake , name : & str , readouts : Vec < Readout >)
 crate::converter::nest fn nest (fake : & ConverterFake , name : & str , readouts : Vec < Readout >)
 crate::converter::pass fn pass (fake : & ConverterFake , path : & str)
 crate::converter::read_file fn read_file (converter : & dyn Converter , name : & str , file : & Path , size : u64) -> Result < Vec < Readout > , ConvertFault >
@@ -84,19 +85,20 @@ crate::drawer::DrawerFake::calls fn calls (& self) -> Vec < WindowCall >
 crate::drawer::DrawerFake::close fn close (& self , fault : ConvertFault)
 crate::drawer::DrawerFake::figure fn figure (& self , name : String , lot : DrawLot)
 crate::drawer::DrawerFake::given fn given (& self) -> u64
-crate::drawer::DrawerFake::offered fn offered (& self) -> u64
 crate::drawer::DrawerFake::opened fn opened (& self) -> u64
 crate::drawer::DrawerFake::page fn page (& self , name : & str , number : u32 , lot : DrawLot)
 crate::drawer::DrawerFake::refuse_file fn refuse_file (& self , name : & str , fault : ConvertFault)
 crate::drawer::LARGE_SIDE const u32
+crate::drawer::SHADE const u8
 crate::drawer::WindowCall # [derive (Clone , Debug , PartialEq , Eq)]
 crate::drawer::WindowCall struct
 crate::drawer::WindowCall.longest field u16
 crate::drawer::WindowCall.name field String
 crate::drawer::WindowCall.pages field Vec < u32 >
 crate::drawer::WindowCall.path field Option < String >
-crate::drawer::drawers fn drawers (fake : & Arc < DrawerFake > , count : usize , version : u64) -> Drawers
+crate::drawer::drawers fn drawers (fake : & Arc < DrawerFake > , count : usize) -> Drawers
 crate::drawer::late const fn late () -> ConvertFault
+crate::drawer::reopen fn reopen (fake : & DrawerFake)
 crate::encoder impl Deref for Fake type Target = Faking ;
 crate::encoder impl Encoder for Fake
 crate::encoder impl ModelSeam for Fake
@@ -147,6 +149,15 @@ crate::gated::Gated::open fn open (& self)
 crate::gated::Gated::over fn over (source : Arc < dyn Source > , held : & str) -> Self
 crate::golden mod
 crate::golden::assert_golden fn assert_golden (crate_folder : & Path , name : & str , actual : & str)
+crate::held mod
+crate::held::HELD_AT const Stamp
+crate::held::drawn_pages fn drawn_pages (listed : Vec < ListedPage >) -> HeldPages
+crate::held::held_path fn held_path (path : & str , content : ContentHash) -> HeldPath
+crate::held::hold fn hold (content : ContentHash , pictures : & [ContentHash]) -> NewHold
+crate::held::listed_page const fn listed_page (page : u32 , hash : ContentHash) -> ListedPage
+crate::held::pages_drawn fn pages_drawn (hold : & NewHold) -> Option < PagesDrawn >
+crate::held::put_holds fn put_holds (files : & dyn Files , folder : & Path , id : u64 , deadline : Deadline , enter : impl FnOnce (& mut HoldLayerWriter < '_ >) -> Result < () , Failure > ,) -> Result < Layered , Failure >
+crate::held::to_draw fn to_draw (hold : NewHold) -> NewHold
 crate::homes mod
 crate::homes::HOME_VARIABLE const & str
 crate::homes::bare fn bare (command : & mut Command) -> & mut Command
@@ -219,8 +230,9 @@ crate::looking::FakeOutliner type = FakePageModel
 crate::looking::FakePageModel struct
 crate::looking::FakePageModel::seam const fn seam (& self) -> & FakeSeam
 crate::looking::decoder fn decoder (fake : & Arc < ReaderFake >) -> FakeDecoder
-crate::looking::looker fn looker (fake : & Arc < ReaderFake >) -> Arc < PageLooker >
+crate::looking::looker fn looker (fake : & Arc < ReaderFake >) -> Arc < PageModels >
 crate::looking::outliner fn outliner (fake : & Arc < ReaderFake >) -> FakeOutliner
+crate::looking::read_through fn read_through (models : & PageModels , picture : & Picture) -> Result < PageText , WorkerFault >
 crate::machine impl Default for FakeDevices
 crate::machine impl Default for FakePricer
 crate::machine impl DeviceReader for FakeDevices
@@ -235,6 +247,7 @@ crate::machine::FakePricer.bytes field u64
 crate::machine::FakePricer.each field f64
 crate::machine::FakePricer.load field Duration
 crate::machine::FakePricer.refused field Option < String >
+crate::machine::FakePricer.refuses_alone field Option < ModelKind >
 crate::machine::FakePricer.seats field u32
 crate::meaning mod
 crate::meaning use crate :: kit :: encoded_sync as encode
@@ -267,22 +280,23 @@ crate::memory::room fn room (faults : & Faults) -> u64
 crate::memory::set_free fn set_free (faults : & Faults , bytes : u64)
 crate::memory::settle_move fn settle_move (faults : & Faults , from : & Path , to : & Path)
 crate::memory::spoil_openings fn spoil_openings (faults : & Faults , name : & str , times : u64)
+crate::memory::stalled_read fn stalled_read (faults : & Faults , name : & str) -> Arc < Stall >
 crate::memory::stalled_write fn stalled_write (faults : & Faults , name : & str) -> Arc < Stall >
 crate::pages mod
-crate::pages::PackedPage # [derive (Clone , Debug , PartialEq , Eq)]
-crate::pages::PackedPage struct
-crate::pages::PackedPage.packed field Vec < u8 >
-crate::pages::PackedPage.record field PageRecord
 crate::pages::PageRows # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::pages::PageRows struct
 crate::pages::PageRows.documents field BTreeMap < ContentHash , PagedDocument >
-crate::pages::PageRows.pages field BTreeMap < PageKey , PackedPage >
-crate::pages::PageRows::keep fn keep (& mut self , record : PageRecord , packed : & [u8])
+crate::pages::PageRows.pages field BTreeMap < PageKey , PageRecord >
+crate::pages::PageRows.readings field BTreeMap < ReadingKey , PictureReading >
+crate::pages::PageRows::keep fn keep (& mut self , record : PageRecord)
 crate::pages::PageRows::note fn note (& mut self , document : PagedDocument)
+crate::pages::PageRows::read fn read (& mut self , reading : PictureReading)
+crate::pages::asked fn asked (picture : ContentHash) -> PictureAsked
 crate::pages::page_layer fn page_layer (files : & dyn Files , folder : & Path , id : u64 , imprint : Imprint) -> Result < Layered , Failure >
 crate::pages::page_read fn page_read (content : ContentHash , page : u32 , end : PageEnd) -> PageRecord
 crate::pages::page_writer fn page_writer < 'a > (files : & 'a dyn Files , folder : & Path , id : u64 , deadline : Deadline ,) -> Result < PageLayerWriter < 'a > , Failure >
 crate::pages::put_pages fn put_pages (files : & dyn Files , folder : & Path , id : u64 , rows : & PageRows , deadline : Deadline ,) -> Result < Layered , Failure >
+crate::pages::read_step fn read_step (asked : PictureAsked , step : ReadingStep , packed : & [u8]) -> PictureReading
 crate::pages::unopened fn unopened (packed : & [u8]) -> Result < Vec < u8 > , Damaged >
 crate::papers mod
 crate::papers::Papers # [derive (Default)]
@@ -356,6 +370,8 @@ crate::reader::ReaderFake::stranger fn stranger (& self , lot : PageLot)
 crate::reader::ReaderFake::with fn with (places : usize) -> Self
 crate::reader::ReaderFake::written fn written (& self , crop : & CropAsked) -> Option < Result < PageText , WorkerFault > >
 crate::reader::STRANGER const & str
+crate::reader::answer_at_most fn answer_at_most (fake : & ReaderFake , pages : usize)
+crate::reader::being_written fn being_written (fake : & ReaderFake , count : usize) -> Vec < String >
 crate::reader::derived_text fn derived_text (picture : & Picture) -> String
 crate::reader::describe_figure fn describe_figure (fake : & ReaderFake , name : String , lot : PageLot)
 crate::reader::figure_name fn figure_name (file : & str , number : u32 , part : u32) -> String
@@ -378,10 +394,13 @@ crate::reading_models::reader_stub fn reader_stub (files : & dyn Files , shelf :
 crate::recall mod
 crate::recall::LineRecall # [derive (Default)]
 crate::recall::LineRecall struct
+crate::recall::LineRecall::before_a_look fn before_a_look (& self , event : Occurrence)
 crate::recall::LineRecall::begin fn begin (& self , why : & str)
 crate::recall::LineRecall::end fn end (& self)
 crate::recall::LineRecall::heeded fn heeded (& self) -> bool
+crate::recall::LineRecall::looks fn looks (& self) -> usize
 crate::recall::lent_on fn lent_on < M : ? Sized > (line : & Arc < LineRecall > , model : Arc < M >) -> Lent < M >
+crate::recall::reading_recall_of fn reading_recall_of (line : & Arc < LineRecall >) -> Arc < ReadingRecall >
 crate::recall::recall_of fn recall_of (line : & Arc < LineRecall >) -> Arc < Recall >
 crate::recited mod
 crate::recited::PromptToken # [derive (Clone , Debug , PartialEq)]
@@ -654,3 +673,4 @@ crate::worker::Serving::site fn site (& self , name : & str) -> AgentSite
 crate::worker::Serving::start fn start (token : & str , fake : Fake) -> io :: Result < Self >
 crate::worker::Serving::with fn with (token : & str , script : WorkerScript) -> io :: Result < Self >
 crate::worker::has_ended fn has_ended (agent : & Serving) -> bool
+crate::worker::serving_all_but fn serving_all_but (kind : ModelKind , why : & str , token : & str , script : WorkerScript) -> io :: Result < Serving >

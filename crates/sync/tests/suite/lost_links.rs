@@ -3,21 +3,21 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
-use sift_core::time::Clock;
 use sift_encode::{Encoder, LinkLost, WorkerFault};
 use sift_proto::page::Picture;
 use sift_store::failure::Failure;
-use sift_sync::{AgentLosses, Heard, PagesReport, Plan, Report, watched};
-use sift_testkit::clock::{Still, until};
-use sift_testkit::drawer::DrawLot;
+use sift_sync::{AgentLosses, Heard, PagesEntered, Plan, Report, watched};
+use sift_testkit::clock::until;
 use sift_testkit::encoder::{Manner, at_hand};
 use sift_testkit::kit::Kit;
 use sift_testkit::reader::{PageLot, pictured};
 use sift_testkit::tree::Tree;
 
 use crate::faltering::{Falter, Faltering, Judging, ended};
-use crate::reading_ends::{begun, ended as reading_ended};
-use crate::reading_rig::{ReadingRig, reading_rig};
+use crate::reading_rig::{
+    ReadingRig, all, asked, back, begun, ended as ended_reading, failed, held as held_files, pages_of, reading_rig,
+    refusals, stored, texts, texts_of, why_it_failed,
+};
 use crate::retrials::{fake, synced_at_once, units, worded};
 use crate::support::{plan, vectors};
 
@@ -26,6 +26,8 @@ type LossesHeard = Arc<Mutex<Vec<Option<AgentLosses>>>>;
 
 const AGENT: &str = "far.example:7";
 const MANY: u32 = 7;
+const MANY_LOOKS: usize = 5;
+const ONE_OF_TWO: PagesEntered = PagesEntered { read: 1, cut: 0, refused: 1 };
 const CONTROL_SIDE: u32 = 64;
 const EVERY: Duration = Duration::from_millis(1);
 
@@ -169,74 +171,66 @@ fn a_batch_that_is_put_off_waits_and_counts_for_nothing() -> Tested {
 
 #[test]
 fn each_link_lost_while_pages_are_read_counts_once_from_the_first_on_also_under_a_blank_page() -> Tested {
-    let rig = reading_rig(1)?;
-    rig.scanned("a.aa", 2)?;
-    rig.kit.sync()?;
+    let rig = scanned(2)?;
     turned_away(&rig, &[1, 2], 1)?;
     turned_away(&rig, &[1], 2)?;
     let told = rig.read()?;
-    assert_eq!((told.read, told.restarts, told.ended), (2, 2, None));
-    let mut counts: Vec<u64> = locked(&rig.heard).iter().map(|heard| heard.restarts).collect();
-    counts.dedup();
-    assert_eq!(counts, [1, 2]);
-    let ending = scanned()?;
+    assert_eq!((told.reading.entered, told.reading.ended, told.restarts), (all(2), None, 2));
+    assert_eq!(rig.links_lost.load(Ordering::SeqCst), 2);
+    let ending = scanned(1)?;
     ending.lot("a.aa", 1, PageLot::Ends)?;
     ending.line.outliner.turn_away(lost(3), 1, |page| page.width() == CONTROL_SIDE);
-    assert_eq!(ending.read()?.restarts, 1);
+    assert_eq!((ending.read()?.restarts, ending.links_lost.load(Ordering::SeqCst)), (1, 1));
     Ok(())
 }
 
-fn scanned() -> Result<ReadingRig, Box<dyn std::error::Error>> {
+fn scanned(pages: u32) -> Result<ReadingRig, Box<dyn std::error::Error>> {
     let rig = reading_rig(1)?;
-    rig.scanned("a.aa", 1)?;
-    rig.kit.sync()?;
+    rig.scanned("a.aa", pages)?;
     Ok(rig)
 }
 
 fn losses_told(rig: &ReadingRig) -> Vec<Option<AgentLosses>> {
-    let mut heard: Vec<Option<AgentLosses>> = locked(&rig.heard).iter().map(|heard| heard.losses.clone()).collect();
-    heard.dedup();
-    heard
+    locked(&rig.page_losses).clone()
+}
+
+fn unread_since() -> String {
+    format!("{}: no page was read since, so none is blamed and all wait", held(3, "page"))
 }
 
 #[test]
 fn a_page_in_flight_at_three_losses_in_a_row_is_given_up_and_waits_while_no_other_was_read() -> Tested {
-    let rig = scanned()?;
+    let rig = scanned(1)?;
     turned_away(&rig, &[1, 2, 3], 1)?;
     let told = rig.read()?;
-    let said = format!("{}: no page was read since, so none is blamed and all wait", held(3, "page"));
-    assert_eq!((told.read, told.refused, told.ended, rig.waiting()), (0, 0, Some(said), 1));
-    assert_eq!(told.restarts, 3);
-    assert_eq!(losses_told(&rig), [None, Some(several(2)), None]);
-    assert_eq!(rig.read()?.read, 1);
+    assert_eq!((told.reading.entered, told.reading.held), (all(0), back(1, 1)));
+    assert_eq!((told.reading.ended, told.restarts), (Some(failed(&unread_since())), 3));
+    assert_eq!(losses_told(&rig), [Some(several(2)), None]);
+    assert_eq!(held_files(&rig)?, ["a.aa"]);
+    assert_eq!((rig.read()?.reading.entered, held_files(&rig)?), (all(1), Vec::new()));
     Ok(())
 }
 
 #[test]
 fn a_page_lost_three_times_is_refused_with_the_agents_name_once_another_page_shows_that_it_reads() -> Tested {
-    let rig = reading_rig(1)?;
-    rig.scanned("a.aa", 2)?;
-    rig.kit.sync()?;
+    let rig = scanned(2)?;
     turned_away(&rig, &[1, 2, 3], 2)?;
-    let told = rig.read()?;
-    assert_eq!((told.read, told.refused, told.ended, rig.waiting()), (1, 1, None, 0));
-    assert_eq!(rig.texts("a.aa")?, ["1: a.aa text 1".to_owned(), format!("2 refused: {}", held(3, "page"))]);
+    let told = rig.read()?.reading;
+    assert_eq!((told.entered, told.ended, held_files(&rig)?), (ONE_OF_TWO, None, Vec::new()));
+    assert_eq!(texts(&rig, "a.aa")?, texts_of("a.aa", [1]));
+    assert_eq!(refusals(&rig, "a.aa")?, [format!("2: {}", held(3, "page"))]);
     Ok(())
 }
 
 struct Judged {
-    told: PagesReport,
+    told: Report,
     looks: usize,
     losses: Vec<Option<AgentLosses>>,
-    waiting: u64,
+    kept: usize,
 }
 
 fn judged_after(faults: &[WorkerFault]) -> Result<Judged, Box<dyn std::error::Error>> {
-    let clock = Arc::new(Still::default());
-    let ticking: Arc<dyn Clock> = Arc::<Still>::clone(&clock);
-    let rig = ReadingRig::timed(1, ticking)?;
-    rig.scanned("a.aa", 2)?;
-    rig.kit.sync()?;
+    let rig = scanned(2)?;
     let shown = |number| pictured("a.aa", number).map_err(|_damaged| "a picture of a page");
     let (witness, doubted) = (shown(1)?, shown(2)?);
     let (looks, collected) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
@@ -255,21 +249,19 @@ fn judged_after(faults: &[WorkerFault]) -> Result<Judged, Box<dyn std::error::Er
     }
     let told = std::thread::scope(|scope| {
         let reading = begun(scope, &rig);
-        until(|| {
-            clock.advance(Duration::from_secs(1));
-            locked(&rig.heard).last().is_some_and(|heard| heard.read == 1)
-        });
+        until(|| stored(&rig, "a.aa", [1]).is_ok_and(|kept| kept.len() == 1) || reading.is_finished());
         collected.store(true, Ordering::SeqCst);
-        reading_ended(reading)
+        ended_reading(reading)
     })?;
-    Ok(Judged { told, looks: looks.load(Ordering::SeqCst), losses: losses_told(&rig), waiting: rig.waiting() })
+    let kept = stored(&rig, "a.aa", [1, 2])?.len();
+    Ok(Judged { told, looks: looks.load(Ordering::SeqCst), losses: losses_told(&rig), kept })
 }
 
 #[test]
 fn a_page_lost_three_times_is_judged_by_a_page_that_was_read_once_that_look_is_answered() -> Tested {
     for faults in [vec![not_now(); 5], vec![WorkerFault::Crowded; 5], vec![lost(4), not_now(), lost(5)]] {
-        let Judged { told, looks, losses, waiting } = judged_after(&faults)?;
-        assert_eq!((told.read, told.refused, told.ended, waiting), (1, 1, None, 0), "{faults:?}");
+        let Judged { told, looks, losses, .. } = judged_after(&faults)?;
+        assert_eq!((told.reading.entered, told.reading.ended), (ONE_OF_TWO, None), "{faults:?}");
         assert_eq!(Some(looks), faults.len().checked_add(2), "{faults:?}");
         assert_eq!(losses.last(), Some(&None), "{faults:?}");
     }
@@ -278,89 +270,119 @@ fn a_page_lost_three_times_is_judged_by_a_page_that_was_read_once_that_look_is_a
 
 #[test]
 fn a_page_that_was_read_and_is_then_lost_three_times_ends_the_reading_and_blames_no_page() -> Tested {
-    let Judged { told, looks, losses, waiting } = judged_after(&[lost(4), lost(5), not_now(), lost(6), lost(7)])?;
-    let reason = format!("{}: no page was read since, so none is blamed and all wait", held(3, "page"));
-    assert_eq!((told.read, told.refused, told.ended, waiting), (1, 0, Some(reason), 1));
+    let Judged { told, looks, losses, kept } = judged_after(&[lost(4), lost(5), not_now(), lost(6), lost(7)])?;
+    assert_eq!((told.reading.entered, told.reading.held, kept), (all(0), back(1, 1), 1));
+    assert_eq!(told.reading.ended, Some(failed(&unread_since())));
     assert_eq!((looks, told.restarts), (5, 6));
     let (twice, thrice) = (Some(several(2)), Some(several(3)));
-    assert_eq!(losses, [None, twice.clone(), None, twice, thrice]);
-    Ok(())
-}
-
-#[test]
-fn a_page_lost_twice_that_then_needs_no_look_is_counted_no_more() -> Tested {
-    let blank = || DrawLot::Blank;
-    let like = || DrawLot::Like { file: "b.aa".to_owned(), number: 1 };
-    let undrawn = || DrawLot::Undrawn("is damaged".to_owned());
-    let lots: [(fn() -> DrawLot, u64); 3] = [(blank, 0), (like, 0), (undrawn, 1)];
-    for (lot, refused) in lots {
-        let rig = reading_rig(1)?;
-        rig.scanned("b.aa", 1)?;
-        rig.kit.sync()?;
-        assert_eq!(rig.read()?.read, 1);
-        rig.scanned("a.aa", 1)?;
-        rig.kit.sync()?;
-        locked(&rig.heard).clear();
-        turned_away(&rig, &[1], 1)?;
-        let (page, drawer) = (pictured("a.aa", 1).map_err(|_damaged| "a picture of a page")?, Arc::clone(&rig.drawer));
-        let second = move |seen: &Picture| {
-            let lost = seen.pixels() == page.pixels();
-            if lost {
-                drawer.page("a.aa", 1, lot());
-            }
-            lost
-        };
-        rig.line.outliner.turn_away(lost(2), 1, second);
-        let told = rig.read()?;
-        assert_eq!((told.refused, told.ended, told.restarts, rig.waiting()), (refused, None, 2, 0));
-        assert_eq!(losses_told(&rig), [None, Some(several(2)), None]);
-    }
+    assert_eq!(losses, [twice.clone(), None, twice, thrice]);
     Ok(())
 }
 
 #[test]
 fn a_page_read_after_two_losses_leaves_the_count_at_nothing_and_the_reading_goes_on() -> Tested {
-    let rig = scanned()?;
+    let rig = scanned(1)?;
     turned_away(&rig, &[1, 2], 1)?;
     let told = rig.read()?;
-    assert_eq!((told.read, told.refused, told.ended, told.restarts), (1, 0, None, 2));
-    assert_eq!(losses_told(&rig), [None, Some(several(2)), None]);
+    assert_eq!((told.reading.entered, told.reading.ended, told.restarts), (all(1), None, 2));
+    assert_eq!(losses_told(&rig), [Some(several(2)), None]);
     Ok(())
 }
 
 #[test]
 fn three_losses_of_different_pages_end_nothing() -> Tested {
-    let rig = reading_rig(1)?;
-    rig.scanned("a.aa", 3)?;
-    rig.kit.sync()?;
+    let rig = scanned(3)?;
     for (link, page) in [(1, 1), (2, 2), (3, 3)] {
         turned_away(&rig, &[link], page)?;
     }
     let told = rig.read()?;
-    assert_eq!((told.read, told.refused, told.ended, rig.waiting()), (3, 0, None, 0));
-    assert_eq!((told.restarts, losses_told(&rig)), (3, vec![None]));
+    assert_eq!((told.reading.entered, told.reading.ended, told.restarts), (all(3), None, 3));
+    assert_eq!(losses_told(&rig), []);
     Ok(())
 }
 
 #[test]
 fn a_page_that_is_put_off_is_looked_at_again_without_a_try() -> Tested {
-    let rig = scanned()?;
+    let rig = scanned(1)?;
     rig.line.outliner.turn_away(not_now(), usize::try_from(MANY)?, |_| true);
     let told = rig.read()?;
-    assert_eq!((told.read, told.refused, told.ended, rig.waiting()), (1, 0, None, 0));
+    assert_eq!((told.reading.entered, told.reading.ended, told.restarts), (all(1), None, 0));
     Ok(())
 }
 
 #[test]
-fn a_blank_page_put_off_or_lost_with_the_agent_proves_nothing_and_blames_no_page() -> Tested {
-    for fault in [not_now(), lost(1)] {
-        let rig = scanned()?;
+fn a_blank_page_put_off_waits_and_one_lost_with_the_agent_proves_nothing_and_neither_blames_a_page() -> Tested {
+    for (fault, times) in [(not_now(), 3), (lost(1), usize::MAX)] {
+        let rig = scanned(1)?;
         rig.lot("a.aa", 1, PageLot::Ends)?;
-        rig.line.outliner.turn_away(fault, usize::MAX, |page| page.width() == CONTROL_SIDE);
-        let told = rig.read()?;
-        let ended = told.ended.unwrap_or_default();
-        assert!(ended.starts_with("the reading model ended on every page it had to write for"), "{ended}");
-        assert_eq!((told.read, told.refused, rig.waiting()), (0, 0, 1));
+        rig.line.outliner.turn_away(fault, times, |page| page.width() == CONTROL_SIDE);
+        let told = rig.read()?.reading;
+        let why = why_it_failed(&told);
+        assert!(why.starts_with("the reading model ended on every page it had to write for"), "{why}");
+        assert_eq!((told.entered, held_files(&rig)?), (all(0), vec!["a.aa".to_owned()]));
     }
+    Ok(())
+}
+
+#[test]
+fn a_region_that_is_put_off_or_lost_is_asked_again_and_a_loss_of_it_counts_for_its_page() -> Tested {
+    for (faults, losses) in
+        [(vec![not_now(); 3], vec![]), (vec![lost(1), not_now(), lost(2)], vec![Some(several(2)), None])]
+    {
+        let rig = scanned(1)?;
+        let page = pictured("a.aa", 1).map_err(|_damaged| "a picture of a page")?;
+        locked(&rig.line.decoder.turned_at).insert(page.pixels().to_vec(), faults);
+        let told = rig.read()?;
+        assert_eq!((told.reading.entered, told.reading.ended), (all(1), None));
+        assert_eq!((losses_told(&rig), asked(&rig)), (losses, pages_of("a.aa", [1])));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_region_whose_answer_is_that_it_cannot_be_read_just_now_is_asked_again_without_a_try() -> Tested {
+    let rig = scanned(1)?;
+    *locked(&rig.line.decoder.answered) = vec![not_now(); 5];
+    let told = rig.read()?;
+    assert_eq!((told.reading.entered, told.reading.ended, told.restarts), (all(1), None, 0));
+    assert_eq!(rig.line.decoder.asked.load(Ordering::SeqCst), 6);
+    Ok(())
+}
+
+#[test]
+fn a_region_is_not_asked_for_while_its_decoder_has_no_room_and_is_once_it_has() -> Tested {
+    let rig = scanned(1)?;
+    let decoder = &rig.line.decoder;
+    decoder.seam().crowd();
+    let (told, asked_early) = std::thread::scope(|scope| {
+        let reading = begun(scope, &rig);
+        until(|| decoder.stood.load(Ordering::SeqCst) > MANY_LOOKS || reading.is_finished());
+        let asked_early = decoder.asked.load(Ordering::SeqCst);
+        decoder.seam().relieve();
+        ended_reading(reading).map(|told| (told, asked_early))
+    })?;
+    assert_eq!((told.reading.entered, asked_early, decoder.asked.load(Ordering::SeqCst)), (all(1), 0, 1));
+    Ok(())
+}
+
+#[test]
+fn a_page_whose_layout_was_put_off_is_not_asked_for_again_while_the_model_has_no_room() -> Tested {
+    let rig = scanned(1)?;
+    let outliner = &rig.line.outliner;
+    let crowding = Arc::clone(outliner);
+    outliner.turn_away(not_now(), 1, move |_| {
+        crowding.seam().crowd();
+        true
+    });
+    let (told, looked) = std::thread::scope(|scope| {
+        let reading = begun(scope, &rig);
+        until(|| !outliner.looked().is_empty() || reading.is_finished());
+        let stood = outliner.stood();
+        until(|| outliner.stood() > stood + MANY_LOOKS || reading.is_finished());
+        let looked = outliner.looked().len();
+        outliner.seam().relieve();
+        ended_reading(reading).map(|told| (told, looked))
+    })?;
+    assert_eq!((told.reading.entered, looked, outliner.looked().len()), (all(1), 1, 2));
     Ok(())
 }

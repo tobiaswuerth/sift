@@ -11,20 +11,22 @@ use sift_sched::chain::{Chain, Spec};
 use sift_sched::pool::{Pool, Unended};
 use sift_store::catalog::{Entry, Stamp, State};
 use sift_store::failure::Failure;
+use sift_store::holds::ListedPage;
 
 use crate::attempts::LongRead;
 use crate::convert::{Format, content_as, native_content};
 use crate::merge::Fold;
 use crate::source::Listed;
+use crate::within::inside_of;
 
 pub(crate) struct Ready {
-    pub(crate) entry: Entry,
+    pub(crate) entry: Option<Entry>,
     pub(crate) draft: Option<Derived>,
 }
 
 impl Ready {
-    pub(crate) fn held(&self) -> u64 {
-        let own = size_of::<Entry>().saturating_add(self.entry.path.len());
+    pub(crate) fn bytes(&self) -> u64 {
+        let own = size_of::<Entry>().saturating_add(self.entry.as_ref().map_or(0, |entry| entry.path.len()));
         self.draft.as_ref().map_or(0, Derived::held).saturating_add(wide(own))
     }
 }
@@ -55,9 +57,9 @@ impl FetchKind {
     }
 }
 
-pub(crate) const fn held(path: String, stamp: Stamp, content: ContentHash) -> Entry {
+pub(crate) const fn entered(path: String, stamp: Stamp, content: ContentHash) -> Entry {
     let Stamp { size, changed } = stamp;
-    Entry { path, state: State::Held { size, changed, content: Some(content) } }
+    Entry { path, state: State::Entered { size, changed, content: Some(content) } }
 }
 
 pub(crate) struct Fetch {
@@ -66,6 +68,19 @@ pub(crate) struct Fetch {
     pub(crate) target: FetchKind,
     pub(crate) from: u64,
     pub(crate) line: u64,
+}
+
+#[derive(Clone)]
+pub(crate) struct PageHolder {
+    pub(crate) path: String,
+    pub(crate) within: String,
+    pub(crate) stamp: Stamp,
+}
+
+impl PageHolder {
+    pub(crate) fn address(&self) -> String {
+        if self.within.is_empty() { self.path.clone() } else { inside_of(&self.path, &self.within) }
+    }
 }
 
 pub(crate) fn weight_of(sent: &Sent) -> u64 {
@@ -85,6 +100,12 @@ pub(crate) struct Converting {
     pub(crate) content: ContentHash,
     pub(crate) sent: Sent,
     pub(crate) read: LongRead,
+}
+
+pub(crate) struct WholeDocument {
+    pub(crate) content: ContentHash,
+    pub(crate) address: String,
+    pub(crate) listed: Vec<ListedPage>,
 }
 
 pub(crate) struct Chunk {
@@ -110,6 +131,7 @@ pub(crate) enum Word {
     Text { fetch: Fetch, content: ContentHash, bytes: Vec<u8> },
     Turn(Box<Converting>),
     Records { path: String, line: u64, bytes: Vec<u8> },
+    Whole(Box<WholeDocument>),
     Build(Vec<Ready>),
 }
 

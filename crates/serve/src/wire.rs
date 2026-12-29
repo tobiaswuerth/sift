@@ -1,4 +1,6 @@
 mod texts;
+mod skips;
+mod pages_said;
 mod paging;
 mod bodies;
 mod certificates;
@@ -6,6 +8,7 @@ mod phases;
 pub(crate) mod requests;
 mod reports;
 mod devices;
+mod documents;
 pub(crate) mod replies;
 pub(crate) mod tools;
 pub(crate) mod rpc;

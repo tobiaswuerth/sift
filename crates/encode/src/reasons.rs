@@ -4,8 +4,8 @@ use sift_core::time::spanned;
 use sift_plan::hung::WORKER_SILENT;
 use sift_proto::asks::PackageAt;
 
-use crate::agents::{Absence, AgentAway, Agents, LinkTried, known_links, may_come};
-use crate::fault::WorkerFault;
+use crate::agents::{AgentAway, Agents, LinkTried, known_links, may_come};
+use crate::fault::{Absence, WorkerFault};
 use crate::link::{AgentLink, UnableHeard};
 
 const NO_AGENT: &str = "no agent runs the models: name one in the settings, or let sift start its own";

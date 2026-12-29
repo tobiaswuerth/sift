@@ -28,6 +28,7 @@ pub(crate) fn plan(segment_rows: usize, every: Duration) -> Plan {
         converter: None,
         encoder: None,
         dimensions: None,
+        readers: None,
     }
 }
 

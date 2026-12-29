@@ -10,7 +10,7 @@ use crate::manifest::{FORMAT, Manifest, name};
 
 const PREFIX: &str = "MANIFEST-";
 const LOOKS: usize = 3;
-const DATA_FOLDERS: [&str; 3] = ["seg", "catalog", "pages"];
+const DATA_FOLDERS: [&str; 4] = ["seg", "catalog", "pages", "held"];
 const MARKS: [&str; 2] = ["LOCK", "seg"];
 
 fn numbered(names: &[String]) -> Vec<u64> {

@@ -11,28 +11,33 @@ use sift_store::cache::Cache;
 use sift_store::container::{Container, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
+use sift_store::holds::Holds;
+use sift_store::layer_writing::LayerWriting;
 use sift_store::manifest::{Layered, pages_name};
-use sift_store::pages::{Pages, PictureText, pictured};
-use sift_store::records::{PageOutcome, PageRecord, PagedDocument};
+use sift_store::pages::{PageNeeds, Pages, readings_of};
+use sift_store::readings::{PictureAsked, PictureReading, ReadingStep};
+use sift_store::records::{PageRecord, PagedDocument};
 use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
-use sift_testkit::pages::{PageRows, page_read, put_pages, unopened};
+use sift_testkit::pages::{PageRows, asked, page_read, page_writer, put_pages, read_step};
 use sift_testkit::seeded::Seeded;
 
-use crate::forged_rows::waiting;
+use crate::forged_rows::noted;
 use crate::hostile::{damaged, hostile, mutated};
 use crate::layering::{Tested, content};
 
 const FOLDER: &str = "store";
 const ROUNDS: u64 = 600;
-const TAGS: [&str; 9] = [
+const TAGS: [&str; 11] = [
     "counts",
     "documents",
     "document-blocks",
     "pages",
     "page-blocks",
+    "readings",
+    "reading-blocks",
     "texts",
-    "contents",
+    "sieve",
     "pictures",
     "picture-blocks",
 ];
@@ -73,6 +78,8 @@ pub(crate) struct Forged {
     document_blocks: Vec<u8>,
     pages: Vec<u8>,
     page_blocks: Vec<u8>,
+    readings: Vec<u8>,
+    reading_blocks: Vec<u8>,
     pictures: Vec<u8>,
     picture_blocks: Vec<u8>,
     after_counts: Vec<u8>,
@@ -87,14 +94,15 @@ fn written(parts: impl FnOnce(&mut Writer)) -> Vec<u8> {
 impl Forged {
     fn bytes(&self) -> Vec<u8> {
         let counts = written(|writer| {
-            writer.number(1);
-            writer.number(1);
+            (0..3).for_each(|_| writer.number(1));
             writer.raw(&self.after_counts);
         });
         let Self { documents, document_blocks, pages, page_blocks, pictures, picture_blocks, .. } = self;
+        let Self { readings, reading_blocks, .. } = self;
         let (text, every, none) = (b"text".to_vec(), EVERY.to_vec(), written(|writer| writer.number(0)));
         let blocks = if picture_blocks.is_empty() { &none } else { picture_blocks };
-        let held = [&counts, documents, document_blocks, pages, page_blocks, &text, &every, pictures, blocks];
+        let tables = [documents, document_blocks, pages, page_blocks, readings, reading_blocks];
+        let held = [&[&counts][..], &tables, &[&text, &every, pictures, blocks]].concat();
         packed(&TAGS.iter().zip(held).map(|(tag, bytes)| Tagged { tag, bytes }).collect::<Vec<Tagged<'_>>>()).bytes
     }
 
@@ -118,6 +126,18 @@ impl Forged {
     }
 }
 
+pub(crate) fn forged_reading(key: impl FnOnce(&mut Writer), rest: impl FnOnce(&mut Writer)) -> Forged {
+    let key = written(key);
+    let readings = [key.clone(), written(rest)].concat();
+    let reading_blocks = [key, written(|writer| writer.number(wide(readings.len())))].concat();
+    Forged { readings, reading_blocks, ..Forged::default() }
+}
+
+pub(crate) fn read_forged(forged: &Forged, asked: &PictureAsked) -> Result<Vec<PictureReading>, Failure> {
+    let tray = Tray::new();
+    readings_of(&tray.opened(&forged.bytes())?, tray.io(), asked)
+}
+
 fn head(number: u64, length: u64) -> Vec<u8> {
     written(|writer| {
         writer.raw(content(number).bytes());
@@ -135,39 +155,35 @@ fn records_of(forged: &Forged) -> Result<Vec<PageRecord>, Failure> {
     tray.opened(&forged.bytes())?.records(tray.io(), &content(1))
 }
 
-fn page(longest: u64, tags: [u8; 3]) -> Forged {
+fn page(longest: u64, tags: [u8; 2]) -> Forged {
     drawn_page(longest, tags, [0, 0, 64, 64])
 }
 
-fn drawn_page(longest: u64, [task, outcome, end]: [u8; 3], area: [u8; 4]) -> Forged {
+fn drawn_page(longest: u64, [outcome, end]: [u8; 2], area: [u8; 4]) -> Forged {
     Forged::page(|writer| {
-        writer.raw(ContentHash::of(b"model").bytes());
+        writer.raw(ContentHash::of(b"readers").bytes());
         writer.number(longest);
-        writer.byte(task);
         writer.byte(outcome);
         writer.raw(ContentHash::of(b"picture").bytes());
         writer.byte(end);
         writer.number(1);
         writer.raw(&area);
-        writer.number(0);
-        writer.number(4);
     })
 }
 
 #[test]
-fn a_page_read_by_an_unknown_task_to_an_unknown_end_at_an_impossible_length_or_place_is_damaged() -> Tested {
-    let read = records_of(&page(1540, [0, 2, 0]))?;
+fn a_page_read_to_an_unknown_end_at_an_impossible_length_or_place_is_damaged() -> Tested {
+    let read = records_of(&page(1540, [2, 0]))?;
     assert_eq!(
         read.iter().map(|record| (record.key.page, record.by.longest)).collect::<Vec<(u32, u16)>>(),
         [(1, 1540)]
     );
     let lies = [
-        page(u64::from(u16::MAX) + 1, [0, 2, 0]),
-        page(1540, [9, 2, 0]),
-        page(1540, [0, 9, 0]),
-        page(1540, [0, 0, 0]),
-        page(1540, [0, 2, 9]),
-        drawn_page(1540, [0, 2, 0], [9, 0, 8, 64]),
+        page(u64::from(u16::MAX) + 1, [2, 0]),
+        page(1540, [9, 0]),
+        page(1540, [0, 0]),
+        page(1540, [2, 9]),
+        drawn_page(1540, [2, 0], [9, 0, 8, 64]),
     ];
     for (number, forged) in (0..).zip(&lies) {
         assert_eq!(records_of(forged), Err(broken()), "{number}");
@@ -186,27 +202,43 @@ fn shown_at(shown: &[u8], block: u64) -> Forged {
         writer.number(0);
         writer.number(wide(pictures.len()));
     });
-    Forged { pictures, picture_blocks, ..page(1540, [0, 2, 1]) }
+    let key = |writer: &mut Writer| {
+        writer.raw(ContentHash::of(shown).bytes());
+        writer.raw(ContentHash::of(b"readers").bytes());
+        writer.byte(0);
+    };
+    let Forged { readings, reading_blocks, .. } = forged_reading(key, |writer| {
+        writer.raw(&[0, 0]);
+        writer.number(0);
+        writer.number(4);
+    });
+    Forged { readings, reading_blocks, pictures, picture_blocks, ..page(1540, [2, 1]) }
+}
+
+fn rows_kept(forged: &Forged) -> Result<u64, Failure> {
+    let (tray, nothing) = (Tray::new(), Holds::default());
+    let pages = tray.opened(&forged.bytes())?;
+    let mut writer = page_writer(&tray.files, Path::new(FOLDER), 2, tray.deadline)?;
+    pages.fold(tray.io(), 0, &mut PageNeeds { carried: &mut |_| Ok(true), holds: &nothing }, &mut writer)?;
+    Ok(writer.entered())
 }
 
 #[test]
-fn a_picture_said_to_lie_where_no_page_shows_it_is_damaged() {
-    let text_of = |forged: &Forged, shown: &[u8]| {
-        let tray = Tray::new();
-        pictured(&tray.opened(&forged.bytes())?, tray.io(), &ContentHash::of(shown))
-    };
-    let text = PictureText { end: PageEnd::AtBound, packed: b"text".to_vec() };
-    assert_eq!(text_of(&shown_at(b"picture", 0), b"picture"), Ok(Some(text)));
-    assert_eq!(text_of(&shown_at(b"picture", 0), b"another"), Ok(None));
-    assert_eq!(text_of(&shown_at(b"another", 0), b"another"), Err(broken()));
+fn a_picture_said_to_lie_where_no_page_shows_it_is_damaged_once_a_fold_asks_for_it() {
+    assert_eq!(rows_kept(&shown_at(b"picture", 0)), Ok(2));
+    assert_eq!(
+        rows_kept(&Forged { pictures: Vec::new(), picture_blocks: Vec::new(), ..shown_at(b"picture", 0) }),
+        Ok(1)
+    );
+    assert_eq!(rows_kept(&shown_at(b"another", 0)), Err(broken()));
     for block in [1, u64::MAX] {
-        assert_eq!(text_of(&shown_at(b"picture", block), b"picture"), Err(broken()), "{block}");
+        assert_eq!(rows_kept(&shown_at(b"picture", block)), Err(broken()), "{block}");
     }
 }
 
 #[test]
 fn blocks_that_do_not_cover_their_rows_in_ascending_order_are_damaged_when_the_layer_is_opened() -> Tested {
-    let whole = waiting(&[]);
+    let whole = noted(&[]);
     let length = wide(whole.documents.len());
     let (low, high) = if content(1) < content(2) { (1, 2) } else { (2, 1) };
     let pair = |first, second| [head(first, length), head(second, length)].concat();
@@ -226,14 +258,14 @@ fn blocks_that_do_not_cover_their_rows_in_ascending_order_are_damaged_when_the_l
     for (number, (documents, blocks)) in (0..).zip(lies) {
         assert_eq!(opened(documents, blocks), Err(broken()), "{number}");
     }
-    assert_eq!(opened(whole.documents.repeat(2), pair(low, high))?, [2]);
+    assert_eq!(opened(whole.documents.repeat(2), pair(low, high))?, [3]);
     Ok(())
 }
 
 #[test]
 fn bytes_after_the_counts_of_a_layer_are_damage() -> Tested {
-    let whole = waiting(&[]);
-    assert_eq!(Tray::new().opened(&whole.bytes())?.rows(), [2]);
+    let whole = noted(&[]);
+    assert_eq!(Tray::new().opened(&whole.bytes())?.rows(), [3]);
     let longer = Forged { after_counts: vec![0], ..whole };
     assert_eq!(Tray::new().opened(&longer.bytes()).map(|pages| pages.rows()), Err(broken()));
     Ok(())
@@ -242,10 +274,9 @@ fn bytes_after_the_counts_of_a_layer_are_damage() -> Tested {
 fn row_of(number: u64) -> Vec<u8> {
     written(|writer| {
         writer.raw(content(number).bytes());
-        (0..9).for_each(|_| writer.number(0));
+        writer.bytes(&[]);
+        (0..8).for_each(|_| writer.number(0));
         writer.text("");
-        writer.number(0);
-        writer.number(0);
     })
 }
 
@@ -275,7 +306,8 @@ fn rows() -> PageRows {
     for number in 0..40 {
         rows.note(PagedDocument { content: content(number), pages: number, without: 1, ..PagedDocument::default() });
         for page in 1..4 {
-            rows.keep(page_read(content(number), page, PageEnd::Whole), &[b'x'; 300]);
+            rows.keep(page_read(content(number), page, PageEnd::Whole));
+            rows.read(read_step(asked(content(number)), ReadingStep::Region(page), &[b'y'; 90]));
         }
     }
     rows
@@ -293,11 +325,10 @@ fn observed(bytes: &[u8]) -> Result<PageRows, Failure> {
             seen.note(document);
         }
         for record in pages.records(tray.io(), &content(number))? {
-            let text = pages.text(tray.io(), &record.key, unopened)?.unwrap_or_default();
-            if let PageOutcome::Read { picture, .. } = &record.outcome {
-                pictured(&pages, tray.io(), picture)?;
-            }
-            seen.keep(record, &text);
+            seen.keep(record);
+        }
+        for reading in readings_of(&pages, tray.io(), &asked(content(number)))? {
+            seen.read(reading);
         }
     }
     Ok(seen)

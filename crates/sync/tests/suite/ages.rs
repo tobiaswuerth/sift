@@ -49,14 +49,13 @@ fn packed(rig: &ReadingRig, name: &str, cover: &str) {
 
 fn read_beside_an_older_segment(cover: &str) -> Tested<ReadingRig> {
     let rig = reading_rig(4)?;
-    nest(&rig.converter, "early.aa", vec![outer("basalt")]);
-    rig.kit.tree.put("early.aa", "the bytes of early.aa");
+    nest(&rig.converter, "early.bb", vec![outer("basalt")]);
+    rig.kit.tree.put("early.bb", "the bytes of early.bb");
     rig.kit.sync()?;
-    packed(&rig, "pack.aa", cover);
-    rig.readable("pack.aa#one.md", 2)?;
+    packed(&rig, "pack.bb", cover);
+    rig.readable("pack.bb#one.md", 2)?;
     rig.kit.sync()?;
     rig.read()?;
-    rig.kit.sync()?;
     Ok(rig)
 }
 
@@ -65,18 +64,18 @@ fn what_was_read_of_a_scan_stays_its_text_when_its_segment_is_merged_with_one_ol
     for cover in ["cover of the scan", ""] {
         let rig = read_beside_an_older_segment(cover)?;
         let shown = |path: &str| rig.kit.read(&format!("kit/{path}#one.md"), ROOM).map(|lines| lines.text);
-        let before = shown("pack.aa")?;
-        assert_eq!(before.matches("pack.aa#one.md text").count(), 2, "{before}");
+        let before = shown("pack.bb")?;
+        assert_eq!(before.matches("pack.bb#one.md text").count(), 2, "{before}");
         let ids = segments(&rig.kit.collection);
         let [early, _, late] = ids.as_slice() else { return Err(format!("three segments: {ids:?}").into()) };
         assert_merged(&rig.kit.collection, vec![*early, *late]);
-        assert_eq!(shown("pack.aa")?, before);
-        rig.kit.tree.remove("pack.aa");
-        packed(&rig, "moved.aa", cover);
-        rig.kit.sync()?;
-        assert_eq!(shown("moved.aa")?, before);
+        assert_eq!(shown("pack.bb")?, before);
+        rig.kit.tree.remove("pack.bb");
+        packed(&rig, "moved.bb", cover);
+        rig.read()?;
+        assert_eq!(shown("moved.bb")?, before);
         let found = rig.kit.found("text")?;
-        assert_eq!(found.iter().map(|at| at.split(':').next()).collect::<Vec<_>>(), [Some("kit/moved.aa#one.md")]);
+        assert_eq!(found.iter().map(|at| at.split(':').next()).collect::<Vec<_>>(), [Some("kit/moved.bb#one.md")]);
     }
     Ok(())
 }

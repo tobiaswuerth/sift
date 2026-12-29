@@ -3,7 +3,8 @@ use std::time::Duration;
 
 use sift_encode::Encoder;
 use sift_index::lex::RULES;
-use sift_search::answer::{Missing, Refusal};
+use sift_search::answer::Missing;
+use sift_search::refusal::Refusal;
 use sift_store::failure::Failure;
 use sift_store::manifest::{Manifest, Segment};
 use sift_sync::Report;

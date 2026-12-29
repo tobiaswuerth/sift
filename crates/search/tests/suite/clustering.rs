@@ -245,6 +245,7 @@ fn kept(
         converter: None,
         encoder: Some(at_hand(Arc::clone(encoder))),
         dimensions,
+        readers: None,
     };
     let source: Arc<dyn Source> = Arc::<sift_testkit::tree::Tree>::clone(&kit.tree);
     sync(&kit.pool, &kit.collection, source, plan)?;

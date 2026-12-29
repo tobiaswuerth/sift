@@ -189,7 +189,8 @@ pub(crate) fn hinted(said: &str, home: &Path) -> String {
 
 pub(crate) fn json(output: &Output) -> Result<Value, Box<dyn Error>> {
     if output.status.code() != Some(0) {
-        return Err(format!("exit {:?}: {}", output.status.code(), String::from_utf8_lossy(&output.stderr)).into());
+        let (told, said) = (String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        return Err(format!("exit {:?}: {said}{told}", output.status.code()).into());
     }
     Ok(serde_json::from_slice(&output.stdout)?)
 }

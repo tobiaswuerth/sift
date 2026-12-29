@@ -3,9 +3,8 @@ use sift_index::snapshot::Snapshot;
 use sift_store::failure::Failure;
 use sift_store::manifest::Segment;
 
+use crate::disk_ledger::with_margin;
 use crate::report::Shortfall;
-
-const MARGIN_DIVISOR: u64 = 10;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fold {
@@ -23,15 +22,24 @@ impl Fold {
     }
 }
 
-pub(crate) fn room(collection: &Collection, snapshot: &Snapshot, folds: &[Fold]) -> Result<Option<Shortfall>, Failure> {
-    let needed = folds.iter().map(|fold| needed(snapshot, fold)).fold(0, u64::saturating_add);
-    let free = collection.working().files.free(collection.folder())?;
+pub(crate) fn needed(snapshot: &Snapshot, folds: &[Fold]) -> u64 {
+    folds.iter().map(|fold| needed_by(snapshot, fold)).fold(0, u64::saturating_add)
+}
+
+pub(crate) fn room(
+    collection: &Collection,
+    snapshot: &Snapshot,
+    folds: &[Fold],
+    promised: u64,
+) -> Result<Option<Shortfall>, Failure> {
+    let free = collection.working().files.free(collection.folder())?.saturating_sub(promised);
+    let needed = needed(snapshot, folds);
     Ok((free <= needed).then_some(Shortfall { free, needed }))
 }
 
-fn needed(snapshot: &Snapshot, fold: &Fold) -> u64 {
+fn needed_by(snapshot: &Snapshot, fold: &Fold) -> u64 {
     let Rewritten { files, vectors } = rewritten(snapshot, fold);
-    files.saturating_add(vectors).saturating_add(files / MARGIN_DIVISOR)
+    with_margin(files).saturating_add(vectors)
 }
 
 #[derive(Default)]

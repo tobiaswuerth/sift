@@ -135,11 +135,6 @@ crate::page::PageEnd # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::page::PageEnd enum {Whole, AtBound, InLoop}
 crate::page::PageEnd::of fn of (tag : u8) -> Result < Self , Damaged >
 crate::page::PageEnd::tag const fn tag (self) -> u8
-crate::page::PageTask # [derive (Clone , Copy , Debug , PartialEq , Eq)]
-crate::page::PageTask # [non_exhaustive]
-crate::page::PageTask enum {Page, Figure}
-crate::page::PageTask::of fn of (tag : u8) -> Result < Self , Damaged >
-crate::page::PageTask::tag const fn tag (self) -> u8
 crate::page::PageToRead # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::page::PageToRead struct
 crate::page::PageToRead.above field u32
@@ -151,7 +146,6 @@ crate::page::PageView struct
 crate::page::PageView.area field PageArea
 crate::page::PageView.page field u32
 crate::page::PageView.part field u32
-crate::page::PageView::task const fn task (& self) -> PageTask
 crate::page::PageView::whole const fn whole (page : u32) -> Self
 crate::page::ReadingCause # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::page::ReadingCause # [non_exhaustive]

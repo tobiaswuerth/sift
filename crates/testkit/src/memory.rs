@@ -17,7 +17,14 @@ struct Trip {
     after: u64,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FileUse {
+    Read,
+    Change,
+}
+
 struct Stalling {
+    at: FileUse,
     name: String,
     stall: Arc<Stall>,
 }
@@ -49,7 +56,7 @@ struct MemoryState {
     refusing: Option<Refusing>,
     spoiling: Option<Trip>,
     keeping: Option<Withholding>,
-    stalling: Option<Stalling>,
+    stalling: Vec<Stalling>,
 }
 
 impl MemoryState {
@@ -138,8 +145,17 @@ pub fn refuse_a_removal(faults: &Faults, name: &str, why: Failure) {
 
 #[must_use]
 pub fn stalled_write(faults: &Faults, name: &str) -> Arc<Stall> {
+    stalled(faults, FileUse::Change, name)
+}
+
+#[must_use]
+pub fn stalled_read(faults: &Faults, name: &str) -> Arc<Stall> {
+    stalled(faults, FileUse::Read, name)
+}
+
+fn stalled(faults: &Faults, at: FileUse, name: &str) -> Arc<Stall> {
     let stall = Arc::new(Stall::default());
-    locked(&faults.state).stalling = Some(Stalling { name: name.to_owned(), stall: Arc::clone(&stall) });
+    locked(&faults.state).stalling.push(Stalling { at, name: name.to_owned(), stall: Arc::clone(&stall) });
     stall
 }
 
@@ -218,14 +234,17 @@ fn alive<'a>(state: &'a Mutex<MemoryState>, path: &Path) -> Result<MutexGuard<'a
     if state.crashed { Err(crashed(path)) } else { Ok(state) }
 }
 
-fn stall(state: &Mutex<MemoryState>, path: &Path) {
-    let named = |stalling: &mut Stalling| path.to_string_lossy().contains(stalling.name.as_str());
-    let Some(stalling) = locked(state).stalling.take_if(named) else { return };
+fn stall(state: &Mutex<MemoryState>, at: FileUse, path: &Path) {
+    let named = |stalling: &Stalling| stalling.at == at && path.to_string_lossy().contains(stalling.name.as_str());
+    let mut held = locked(state);
+    let Some(first) = held.stalling.iter().position(named) else { return };
+    let stalling = held.stalling.remove(first);
+    drop(held);
     stalling.stall.hold();
 }
 
 fn change<'a>(state: &'a Mutex<MemoryState>, path: &Path) -> Result<MutexGuard<'a, MemoryState>, Failure> {
-    stall(state, path);
+    stall(state, FileUse::Change, path);
     let mut state = alive(state, path)?;
     if state.crash_at.is_some_and(|at| at <= state.changes) {
         state.crashed = true;
@@ -278,6 +297,7 @@ impl Files for Memory {
     }
 
     fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
+        stall(&self.faults.state, FileUse::Read, path);
         let mut state = alive(&self.faults.state, path)?;
         if let Some(name) = state.tripped(path) {
             drop(state);

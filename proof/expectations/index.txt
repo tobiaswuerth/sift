@@ -5,7 +5,7 @@ e520526f7cca699e7fff8e0c455d9307 tests/suite/attached.rs::attach
 4194e1acd7968cc541203b95d5056bcd tests/suite/attacks.rs::a_list_whose_heads_repeat_a_range_is_damaged
 8ded15b1583e27f43157c05ab95c4bd6 tests/suite/attacks.rs::a_list_whose_most_impact_is_understated_is_damaged
 15ff50ce96ea50b567395f1be3d4a4c4 tests/suite/attacks.rs::a_list_whose_range_would_run_past_the_last_row_is_damaged
-50e84d7f7f953621f10d09ed33d2b937 tests/suite/attacks.rs::a_loss_that_no_segment_owns_strips_nothing
+9c3d6491240dab3e38ad43b4b9c02ad5 tests/suite/attacks.rs::a_loss_that_no_segment_owns_strips_nothing
 6b4bcaa101bd806f477e28ebd5e429cf tests/suite/attacks.rs::a_segment_of_one_word_in_sixty_five_thousand_passages_is_built_and_read
 f8721a80b3468067be641228f49038b7 tests/suite/attacks.rs::a_segment_whose_row_count_differs_from_its_word_index_is_damaged
 4d29d72cdd354a18ac24264ccd73fd67 tests/suite/attacks.rs::a_segment_whose_rows_are_all_dead_midway_merges_to_nothing
@@ -24,12 +24,22 @@ a791cdee077d7cc60c223585ec83b1a7 tests/suite/attacks.rs::sorted_heads_that_do_no
 9fc52a0c73351489e4200205432b5dfd tests/suite/attacks.rs::term_blocks_that_do_not_start_at_zero_or_hide_terms_are_damaged
 bbaef238714db8545733795e6280998b tests/suite/attacks.rs::with_sections
 36e4c67d7c3cae0774976cf50ba45fe2 tests/suite/attacks.rs::zero_row_segments_open_and_merge
+ab9574e78ac400ae42a0e8b0bd4acf9c tests/suite/awaited_readings.rs::a_damaged_file_of_holds_is_left_out_only_once_the_others_can_be_read
+e951c2761c19ef0ab56f73bd9f7c1365 tests/suite/awaited_readings.rs::a_fold_of_held_documents_asks_for_room_and_waits_where_there_is_none
+15579efbf88d3e4801ba551bbf497ca3 tests/suite/awaited_readings.rs::a_path_that_is_released_lets_its_document_go_with_the_last_of_its_holders
+3d53fafb3335cbb11a06531bc032009b tests/suite/awaited_readings.rs::a_reading_is_written_once_a_held_document_lists_its_picture_or_a_page_shows_it_and_never_before
+8e66d23d1117eaa0d51e1a1e9512e5e5 tests/suite/awaited_readings.rs::documents_that_were_written_together_stand_in_that_file_once_a_state_names_them
+bbdce2c5a4ef3fbf53c1576c73eebbe2 tests/suite/awaited_readings.rs::nine_held
+c46bf3d1ffad4c9aeb28fe45287ca608 tests/suite/awaited_readings.rs::published
+e023a5b9aa66215f12949aefb8ebc656 tests/suite/awaited_readings.rs::reading
+c80484334ce3087c3cc73aa1d9af2e18 tests/suite/awaited_readings.rs::stored
+389199ef61fdc814fe5c529726148a55 tests/suite/awaited_readings.rs::written
 254ed33ba471e4425cea8977ab9101a8 tests/suite/bare_texts.rs::a_merge_keeps_every_text_without_a_passage_while_the_store_lacks_a_part_it_lost
 5bc7dc70c9c5490fd56fa11e1b090f5c tests/suite/bare_texts.rs::a_merge_keeps_the_newest_of_equal_texts_without_a_passage
 77ecd496ac303ea37574c6227066cd4d tests/suite/bare_texts.rs::a_text_without_a_passage_outlives_a_newer_one_whose_passages_are_all_dead
 c4891a67e7e236ce294f9dd57d28a91a tests/suite/bare_texts.rs::a_text_without_a_passage_stays_out_of_a_merge_beside_a_newer_copy_unless_that_one_is_all_dead
 cd37cfc3399517921baeb373547d9fa1 tests/suite/bare_texts.rs::const COPIED
-3144f90e5af71d5fc884e0d2d4a2683f tests/suite/bare_texts.rs::listed
+10d51dc8374ad09a0296e749c7e025f2 tests/suite/bare_texts.rs::listed
 5419d757c0389a28db3d999f004f1231 tests/suite/bare_texts.rs::silenced
 d2cf6fb15148468f2bd345caa6cd5000 tests/suite/bare_texts.rs::told
 52f2e3cc82c435d28fd517bf3432c562 tests/suite/bare_texts.rs::turns
@@ -309,6 +319,55 @@ a1ba928f0373de677dff64f7c65ff717 tests/suite/framing.rs::long
 f23ec198e80796784ce96cd630b1304c tests/suite/framing.rs::sections
 6fdf648a8a549231580fd51d9874ba1f tests/suite/framing.rs::spoiled
 11a54c4bb4a38463b5daa6dbbbac865b tests/suite/framing.rs::text_of
+db9c8fed4d7f44fe02af1a9e7f1d15b0 tests/suite/harness.rs::Publishing::arrive
+b413d099069c8c1507fe01bb2837c7f6 tests/suite/harness.rs::Publishing::enter
+a541d36186042df93ca8f0b12d2cec2a tests/suite/harness.rs::Publishing::fold
+9f883d0140882b7587d71d3396e255ed tests/suite/harness.rs::Publishing::into_manifest
+52ac59ba6a97da7131fedaa345239653 tests/suite/harness.rs::Publishing::read
+3b881ee68cbb851bb53c2011a6c79a18 tests/suite/harness.rs::Seen::after
+c2a7e3f896f48a59a1346a9642aa8389 tests/suite/harness.rs::carried_out
+2d3dc7fe640d20155b09f03fe59bc5d7 tests/suite/harness.rs::carried_out_with
+a871b0e82a5a316699d19a057f505489 tests/suite/harness.rs::content
+2182496aa0b75067f47393f2e75c18c3 tests/suite/harness.rs::described
+eb20cd5b061b9d3840da25754b1359c9 tests/suite/harness.rs::done
+862c4b0f66e44776c2a4fa29f37a953f tests/suite/harness.rs::entered
+e3e5a99d66675fcf65db382af880d091 tests/suite/harness.rs::enum Event
+7ba64dbdabd7a1f0a7c7926510132a82 tests/suite/harness.rs::held_texts
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/harness.rs::impl Publishing < '_ >
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/harness.rs::impl Seen
+600f5b8b3f03cf36e03cbfb384453166 tests/suite/harness.rs::is_read
+e04ad4512de9b53212f066364b9158ec tests/suite/harness.rs::made
+0d42fc26a4b987ca739f6821fbfa929b tests/suite/harness.rs::picture
+4a069cecae67ed4f9fbf3d6d31432ba8 tests/suite/harness.rs::row
+044f572005ff70b884d814441b8a3cd2 tests/suite/harness.rs::struct Publishing
+44890bb8c6600fcd33b494b13cefadcb tests/suite/harness.rs::struct Seen
+59cc70a7dfc527653ee6b7a535459ced tests/suite/harness.rs::type Pictures
+07e9814a46eccc09ffdb6330a09b1d47 tests/suite/harness.rs::undrawn
+10bd443ffe2f2f676f78781f5030e7de tests/suite/held_or_entered.rs::Readable::after
+15f03e7d34f0e9d13d664489393eda6e tests/suite/held_or_entered.rs::a_held_version_is_in_no_segment_and_the_older_one_stays_until_one_manifest_enters_the_new
+b96aff0b35ae3e45622db6d899415e86 tests/suite/held_or_entered.rs::a_kill_at_every_step_of_a_hold_a_reading_a_hand_over_and_a_fold_leaves_the_state_before_or_after
+f8cafb9a1fda63b864d32e54e5d6c669 tests/suite/held_or_entered.rs::any
+8e81fa65cd80eeb3fdc223db223220c4 tests/suite/held_or_entered.rs::assert_each_document_is_held_or_entered
+9eea6f35c301b9f4973117fc48dfbd8c tests/suite/held_or_entered.rs::assert_stands
+9ebda5012556f8efca6c204e3b03ba9a tests/suite/held_or_entered.rs::begun
+73990655d98846080902016351068198 tests/suite/held_or_entered.rs::const PATHS
+be14934b64a55a4ffe488d06de3d09a8 tests/suite/held_or_entered.rs::drawn_event
+146e7aea418976dca701f3abe48702b3 tests/suite/held_or_entered.rs::hashed
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/held_or_entered.rs::impl Readable
+0e905969a896a1d199d2f33fb795e0c5 tests/suite/held_or_entered.rs::in_another_order_of_holds_readings_hand_overs_folds_and_kills_each_document_is_held_or_entered_too
+21d6e760464eaa43ddc31eae4ec47e8c tests/suite/held_or_entered.rs::in_any_order_of_holds_readings_hand_overs_folds_and_kills_each_document_is_held_or_entered
+3f58c2525f23609c32c6046573ced05e tests/suite/held_or_entered.rs::struct Readable
+823f8ee53b90a8f540125bf89d3baab3 tests/suite/hold_loss.rs::a_damaged_file_of_held_documents_costs_what_it_and_the_older_ones_held_when_a_store_is_opened
+84dafeb21938234b501612b290d84932 tests/suite/hold_loss.rs::a_document_that_enters_leaves_no_file_of_held_documents_behind
+472cd21ffe0255f8445f964eb7b35a7b tests/suite/hold_loss.rs::a_file_of_held_documents_found_damaged_or_missing_later_is_forsaken_with_the_older_ones
+1519030a64e1cfe184a402d4021a3176 tests/suite/hold_loss.rs::a_file_of_held_documents_that_no_manifest_names_is_swept_and_one_that_is_named_is_not
+9c357d8746531c971b682199f763a1d8 tests/suite/hold_loss.rs::a_file_of_held_documents_that_reads_wrong_twice_as_a_store_opens_costs_nothing
+9e52ba0b8a4304dc83e183f7181bdac3 tests/suite/hold_loss.rs::a_store_that_lacks_a_part_and_names_held_documents_alone_is_swept
+d2a01ba1092cab0e0586530c3cf16781 tests/suite/hold_loss.rs::assert_only_the_newest_is_held
+8f4447f23173a73095a6fa456462e891 tests/suite/hold_loss.rs::held_file
+50be72915fd445a1a63868260989ab7e tests/suite/hold_loss.rs::holding
+97d92c84abd87bf0c1bf6c6a7c23ce2d tests/suite/hold_loss.rs::paths
+6e9ed8a6a9c03f10500a7c3e4b51b892 tests/suite/hold_loss.rs::what_was_read_for_documents_that_lost_their_hold_is_still_there_when_they_are_held_again
 1cd8bec6a3ac539b13b7d9e57ed6ace7 tests/suite/hostile.rs::Kind::tags
 006264841beff7a11f52af16dddaac13 tests/suite/hostile.rs::Kind::weak
 18d03792970bc0601c1f58612c597047 tests/suite/hostile.rs::bases
@@ -337,6 +396,9 @@ cf6509ce415c3cec4d2de4adc678d6e8 tests/suite/joining.rs::every_row_text_and_key_
 59b0e7d996685f0075785f2421849e74 tests/suite/joining.rs::offsets
 423275fb9030907984cf15439cbef8b5 tests/suite/joining.rs::parts_without_a_live_row_are_merged_without_vectors
 ea381227de6463fdec29c970216a5e15 tests/suite/joining.rs::struct Joined
+0bbd5dd3f2cc8986627ad406bf5f002f tests/suite/layers_folded.rs::const NAMES
+690b144f6eacf6d618e3042b9c9f4081 tests/suite/layers_folded.rs::four_files_alike_of_held_documents_of_pages_and_of_the_catalog_become_one_each_and_say_the_same
+1fca097c99cab095b94d7f539ab06073 tests/suite/layers_folded.rs::text
 419267a0ca6ac4cf6492da6121ab30b9 tests/suite/lexicon.rs::a_damaged_marked_rows_section_is_refused_as_damaged
 4d05ec7020d5cc7164e524aae918ce75 tests/suite/lexicon.rs::a_word_index_lists_its_rows_and_terms
 c2b3403d8920b5d80c29733d9c8ebbcd tests/suite/lexicon.rs::a_word_index_whose_lists_do_not_hold_is_damaged
@@ -401,6 +463,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/lots.rs::impl Scene
 bfa558f71ec6cc3ddf441320d79a4e02 tests/suite/lots.rs::the_clusters_of_a_probe_are_read_64_at_a_time_and_not_one_by_one
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod attached
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod attacks
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod awaited_readings
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod bare_texts
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod blank_rows
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod blanks
@@ -420,8 +483,12 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod forsaking
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod frame_starts
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod frames
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod framing
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod harness
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod held_or_entered
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod hold_loss
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod hostile
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod joining
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod layers_folded
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod lexicon
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod lineless
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod listing
@@ -490,7 +557,7 @@ bf946964f72119ab47e18d75e65ce28c tests/suite/opening.rs::a_file_swapped_for_anot
 5ee41aae6ad01c3ec1e9ee76598f3d9b tests/suite/opening.rs::a_store_of_another_format_is_refused_and_told_to_sync_anew
 dd1c5bebe29e86c4b14b62c6084cc3c7 tests/suite/opening.rs::a_store_of_another_format_is_refused_even_when_a_later_manifest_is_damaged
 40254e7e6f738c7051d852f562990548 tests/suite/opening.rs::catalog
-0f19bab474e02d97ff85184efea51131 tests/suite/opening.rs::held
+30df91fb34fecbc4d5d40b63afdafa74 tests/suite/opening.rs::held
 ff2e50997ed1b39731ece961048e2214 tests/suite/opening.rs::listed
 4223b75133b0c80a05aa681900b76f91 tests/suite/opening.rs::published
 876c4f6284d613cd6d17cd19e587cf7c tests/suite/opening.rs::restore
@@ -504,7 +571,7 @@ c83301773923f831e4cd9eac2f9d7695 tests/suite/outliving.rs::const SEGMENTS
 74f65c6310afea1936530e0fffed1f82 tests/suite/outliving.rs::kept
 ebde50e670c0f97211d791c899580679 tests/suite/outliving.rs::outliving
 5eb44b8889941a195587288e4d3851ad tests/suite/outliving.rs::postings
-e8b9f011cd8bf6877b5d107c33b7beba tests/suite/outliving.rs::published
+2c4524093500c737b83aad75daba73e7 tests/suite/outliving.rs::published
 8e956e23db2c8bb50b850c09bb41c279 tests/suite/outliving.rs::struct Kept
 f97f942eb98dd5267eb1df9129a7f787 tests/suite/outliving.rs::struct Outliving
 cae04715a48b3c54363bbfd38cf8044d tests/suite/outliving.rs::struct Written
@@ -515,14 +582,14 @@ d7f3835678385243222e3b4bb2c0c305 tests/suite/page_loss.rs::a_page_layer_found_da
 1305d5bc2da6aad0d633faa107035b36 tests/suite/page_loss.rs::a_page_layer_of_another_imprint_than_the_manifest_names_is_damaged
 5806f9d877bf97bf05822a6b120c7029 tests/suite/page_loss.rs::a_page_layer_that_is_damaged_when_a_store_is_opened_costs_its_rows_alone_wherever_it_lies
 a26aeeb54b49faa2bedeb89253b525ee tests/suite/page_loss.rs::a_page_layer_that_reads_wrong_twice_as_a_store_opens_costs_nothing
-f11084b45ee674fc0bc06dc818f7c4f9 tests/suite/page_loss.rs::const TOTALS
+fd123803a33781e2b233227615ba5ca6 tests/suite/page_loss.rs::const TOTALS
 745b3cb099786d995289abad1158812e tests/suite/page_loss.rs::content
 759093bafb30bb4ac4975cd12e8961e0 tests/suite/page_loss.rs::held
 ac44eada41103c4a792ee0955942429c tests/suite/page_loss.rs::page_layers_that_no_state_names_are_removed_when_a_store_is_opened_and_when_it_is_swept
 379b83b3565bf2a0ecc2dba6f230f043 tests/suite/page_loss.rs::paged
 9e020b4f4f34f08c1afc2f7801eb01f7 tests/suite/page_loss.rs::pages_path
 3a4ef843c74febd8cd54bb3a7730f32c tests/suite/page_loss.rs::paging
-773c6906b9ad2e8b2ca388469736f7ae tests/suite/page_loss.rs::two_layers
+e7c921f054da09e2c984e01bbba67f6c tests/suite/page_loss.rs::two_layers
 bfb71fb4d8468274ba19296572ac24b4 tests/suite/passages.rs::passages_of_several_contents_are_each_read_under_the_headings_of_their_own_content
 7a35ee7790339e34fc64029d7edb47c8 tests/suite/passes.rs::a_pass_over_the_passages_of_a_long_document_decodes_each_frame_once
 d284984efde63fd7b8a7f07532f7ce64 tests/suite/passes.rs::a_pass_over_the_passages_of_one_line_beyond_the_kept_bytes_decodes_its_frame_once
@@ -740,7 +807,7 @@ d01252f4a09c1aa09f6f506281c86ec6 tests/suite/speed.rs::Counted::remove
 b842ed5c143abee467b5558516336f06 tests/suite/speed.rs::Counted::settle
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/speed.rs::impl Files for Counted
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/speed.rs::impl Space for Counted
-44780e338372ab09d1ff0436491a3f49 tests/suite/speed.rs::opening_a_collection_reads_no_catalog_path_sieve
+e4b13fc3b5a3254ad16cee8f97469605 tests/suite/speed.rs::opening_a_collection_reads_no_catalog_path_sieve
 85d83a63522af9c5193bc2a1da2b3f3e tests/suite/speed.rs::struct Counted
 2011c87d4be5e5fb5c11bbb8418af565 tests/suite/streamed.rs::a_cell_that_holds_more_rows_than_a_run_is_clustered_in_pieces_and_loses_no_row
 61b6a143ada838be61305ad5d2910c47 tests/suite/streamed.rs::a_write_refused_while_the_runs_are_made_leaves_no_run_behind

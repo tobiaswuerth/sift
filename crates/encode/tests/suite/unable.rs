@@ -197,6 +197,7 @@ fn a_search_that_waited_for_a_join_that_failed_names_every_reason_however_old_th
     let found = searched(&rig, || {
         gate.entered.recv_timeout(HANG)?;
         gate.release.send(())?;
+        rig.settle();
         let mut agent = first.next()?;
         agent.assert_joining(&[used(1)])?;
         let id = agent.call()?.head.id;

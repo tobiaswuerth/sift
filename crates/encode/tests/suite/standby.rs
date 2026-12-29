@@ -3,7 +3,7 @@ use std::sync::{Arc, Barrier, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
-use sift_encode::{AgentSite, CallShape, Decoder, ModelSeam, Urgency, WorkerFault};
+use sift_encode::{AgentSite, CallShape, Decoder, ModelSeam, Urgency, WorkerFault, states_known};
 use sift_proto::agent::{AgentTold, MachineState};
 use sift_proto::asks::EngineAsk;
 
@@ -362,5 +362,34 @@ fn a_state_answers_one_ask_and_not_the_one_made_after_it() -> Tested {
     })?;
     assert_eq!(told.iter().filter(|state| state.is_ok()).count(), 1);
     assert_eq!(told.iter().filter(|state| **state == Err(WorkerFault::Ended(crate::rig::GONE.to_owned()))).count(), 1);
+    Ok(())
+}
+
+#[test]
+fn the_states_that_are_known_leave_out_an_agent_that_is_still_being_joined_and_name_one_that_is_away() -> Tested {
+    let (first, one) = host("first");
+    let (_second, other) = host("second");
+    let (third, off) = host("third");
+    let away = WorkerFault::Unreachable("off".to_owned());
+    third.set(Door { unreachable: Some(away.clone()), ..Door::default() });
+    let (gate, other) = gated(other);
+    let rig = rig(vec![off, one, other], vec![used(1)]);
+    assert_eq!(states_known(&rig.agents).len(), 0, "no agent was called yet");
+    let pending = write(&decoder(&rig.agents, 1), 1)?;
+    gate.entered.recv_timeout(HANG)?;
+    let mut agent = first.next()?;
+    agent.assert_joining(&[used(1)])?;
+    agent.call()?;
+    let shown = MachineState { devices: Vec::new(), hostings: Vec::new() };
+    let told = std::thread::scope(|scope| -> Result<_, Box<dyn std::error::Error>> {
+        let asking = scope.spawn(|| states_known(&rig.agents));
+        assert_eq!(agent.asked()?, EngineAsk::Status);
+        agent.say(&AgentTold::State(shown.clone()))?;
+        Ok(asking.join().map_err(|_broke| "the asker broke")?)
+    })?;
+    let told: Vec<_> = told.into_iter().map(|state| (state.name, state.state)).collect();
+    assert_eq!(told, [("third".to_owned(), Err(away)), ("first".to_owned(), Ok(shown))]);
+    gate.release.send(())?;
+    drop(pending);
     Ok(())
 }

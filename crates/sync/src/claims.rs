@@ -6,6 +6,8 @@ use sift_core::held::locked;
 use sift_store::catalog::Trial;
 use sift_store::failure::Failure;
 
+use crate::report::Shortfall;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mishap {
     pub reason: String,
@@ -17,6 +19,7 @@ enum Claim {
     Open,
     Sealed(u64),
     Failed(Mishap),
+    WithoutRoom(Shortfall),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,6 +27,7 @@ pub enum Claimed {
     Never,
     Pending,
     Failed(Mishap),
+    WithoutRoom(Shortfall),
 }
 
 #[derive(Default)]
@@ -52,6 +56,10 @@ impl Claims {
         locked(&self.held).insert(*content, Claim::Failed(mishap));
     }
 
+    pub fn lack_room(&self, content: &ContentHash, short: Shortfall) {
+        locked(&self.held).insert(*content, Claim::WithoutRoom(short));
+    }
+
     pub fn release(&self, segments: &[u64]) -> HashSet<ContentHash> {
         let mut held = locked(&self.held);
         let sealed = |claim: &Claim| matches!(claim, Claim::Sealed(segment) if segments.contains(segment));
@@ -67,6 +75,7 @@ impl Claims {
             None => Claimed::Never,
             Some(Claim::Open | Claim::Sealed(_)) => Claimed::Pending,
             Some(Claim::Failed(mishap)) => Claimed::Failed(mishap.clone()),
+            Some(Claim::WithoutRoom(short)) => Claimed::WithoutRoom(short.clone()),
         }
     }
 

@@ -141,14 +141,14 @@ fn entries() -> Vec<Entry> {
                     reason: "unreadable".to_owned(),
                     trial: trial(&mut Seeded::new(number)),
                 },
-                2 => State::Held { size: number, changed: 4, content: None },
+                2 => State::Entered { size: number, changed: 4, content: None },
                 3 => State::Unfolded {
                     size: number,
                     changed: 4,
                     content: content(number % CONTENTS),
                     converter: Conversion { name: "zip".to_owned(), version: number },
                 },
-                _ => State::Held { size: number, changed: 4, content: Some(content(number % CONTENTS)) },
+                _ => State::Entered { size: number, changed: 4, content: Some(content(number % CONTENTS)) },
             };
             Entry { path: path_of(number), state }
         })

@@ -1,4 +1,4 @@
-0d85700a23699b9437da227e305e51cd src/catalogs.rs::encoded
+a73e076fbd5e0d27ad8120135a2ec8f1 src/catalogs.rs::encoded
 9c1dcb7be9a41aba9316b48d8c8c3866 src/catalogs.rs::sifted
 b85cfd7036505b4d4bf444a55663461b src/catalogs.rs::trial
 9e51a3c6a3be7006089ef67016a7424f src/clock.rs::Counting::now
@@ -70,6 +70,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 src/converter.rs::impl Default for ConverterFak
 af1349b9f5f9a1a6a0404dea36dcc949 src/converter.rs::impl FilingConverter
 cc4699abd97bae230d036ae6087b21e6 src/converter.rs::is_off
 a160396fa0edd9782fa2512d1043b51a src/converter.rs::kind_of
+edf878c0e210959778539a3fb4b06def src/converter.rs::lay
 094e41cb4619376bc36994c73000f89b src/converter.rs::nest
 02339a277c60766f406c5439ff999dd9 src/converter.rs::pass
 a0b4096c5457c2d2a399d5b2f5494c0d src/converter.rs::read_file
@@ -108,18 +109,17 @@ eac2dafe373a7dd01a7f6b957b05f9b2 src/drawer.rs::DrawerFake::close
 772ded1706bace0bdead54a3941504b8 src/drawer.rs::DrawerFake::count
 95488a8110fb9c4e2ff9223b1f7304e9 src/drawer.rs::DrawerFake::figure
 97307b124aeb91c3a09e4de67c3bbee7 src/drawer.rs::DrawerFake::given
-6380f65a1f063a178dcf71745eb5c562 src/drawer.rs::DrawerFake::offered
 d7eb21a3a05caa728dd86e47f32140d9 src/drawer.rs::DrawerFake::opened
 97da803ebcd211b771a0a59cd9e49aa7 src/drawer.rs::DrawerFake::page
 29405b0d2c35d37e3006e50ca60c7932 src/drawer.rs::DrawerFake::refuse_file
-99a5e05b17366999a5c89e6e4be1ee9b src/drawer.rs::OneDrawer::draw
+2aadf47a1c0592daba8d30c340759400 src/drawer.rs::OneDrawer::draw
 b3efb24146dad8995970832bb57f5ac8 src/drawer.rs::OneDrawer::drawn
 fbb04d29ec86a9b6a4c5018a32fc36d6 src/drawer.rs::OneDrawer::ended
 a66357d7274876e9756d3e8d942701d8 src/drawer.rs::const LARGE_SIDE
-71519b8f131dd0cd47ded4b549c68d97 src/drawer.rs::const SHADE
+af79eb5ed7a4619985e3f19a0f7897b6 src/drawer.rs::const SHADE
 e8cfec519c5c7392f07c47aa353b6729 src/drawer.rs::const UNWANTED
 8915726a24d92077003d39b16f399a03 src/drawer.rs::const USED_AFTER_ITS_END
-1ee414227c914cc4e412b98add476036 src/drawer.rs::drawers
+12a56d993464fb4fbfa6544412fa35c9 src/drawer.rs::drawers
 83076bfe65ca8ab3506ddb38f8bc1fab src/drawer.rs::drawn
 f5db5f72add0c3b0e5bb3c9403b87e07 src/drawer.rs::enum DrawLot
 af1349b9f5f9a1a6a0404dea36dcc949 src/drawer.rs::impl DrawerFake
@@ -128,7 +128,8 @@ af1349b9f5f9a1a6a0404dea36dcc949 src/drawer.rs::impl PageDrawer for OneDrawer
 44f8aeb81d2b548cb9f31565f6c46fed src/drawer.rs::late
 fa2136b6af3453c6551479971694e30e src/drawer.rs::looking
 24cab148aeea1c46e9bd47700fc4bdf6 src/drawer.rs::narrow
-8c2d0f191f4f39443ac1c1af002e077b src/drawer.rs::struct DrawRoom
+c6413b1dbe603ea5105905227bc7073a src/drawer.rs::reopen
+7231cbd5bcff82a26fc247a01644ee71 src/drawer.rs::struct DrawRoom
 a2fb193ac17c87bd630d8620131d9bf5 src/drawer.rs::struct DrawerFake
 ae6eba76d813d5f5c0c588d6700a581a src/drawer.rs::struct OneDrawer
 3609d7e920cdc899bc2b971a370227c6 src/drawer.rs::struct WindowCall
@@ -185,6 +186,14 @@ af1349b9f5f9a1a6a0404dea36dcc949 src/gated.rs::impl Gated
 af1349b9f5f9a1a6a0404dea36dcc949 src/gated.rs::impl Source for Gated
 ee011e1bd8b14c1742cc4ba036d6ed24 src/gated.rs::struct Gated
 cc51bf5ba5acad62f705660b41d3580a src/golden.rs::assert_golden
+c16ac6d8b5064731c0e31d4c23035622 src/held.rs::const HELD_AT
+220edce21265e1a9ba65ea8a25441637 src/held.rs::drawn_pages
+7816687dbeac670b872030862ec912c5 src/held.rs::held_path
+3eaec1a9410a942a2d76f0a6a0754f05 src/held.rs::hold
+bd3a6099dd0d2f038c217d5427255478 src/held.rs::listed_page
+026e430951b8a094648e93ff645391b2 src/held.rs::pages_drawn
+fceff6b36900ede6470e68c14a967711 src/held.rs::put_holds
+c6ef734f02b6e3dd2a8f975f942ce85b src/held.rs::to_draw
 327927f0b7ff552fc0e7b07575110737 src/homes.rs::bare
 6e326fd705485909763d1ec36c3dd6bc src/homes.rs::beside_data
 282d3d03ab557b3ee87b60e908d3b8e7 src/homes.rs::const HOME_VARIABLE
@@ -223,7 +232,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 src/kit.rs::impl Drop for Kit
 af1349b9f5f9a1a6a0404dea36dcc949 src/kit.rs::impl Kit
 a20225b665ffe92d211da79184ec8037 src/kit.rs::named
 3554dfb75b969afb305e4f53d879490a src/kit.rs::nameless
-c8a3f45938a1567ec8b2e22d147448db src/kit.rs::plan_of
+6a9878a73e4475c2b72699ca6db8f536 src/kit.rs::plan_of
 eca39bafb416ed8bc6b4c791f2ad4f9b src/kit.rs::struct Kit
 c0740766c7561f95bd6e8c7fcdb1aead src/kit.rs::synced_from
 a7be31de0f651a73aad74b0cbce95db8 src/kit.rs::synced_in_order
@@ -346,6 +355,7 @@ e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod drawer
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod encoder
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod gated
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod golden
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod held
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod homes
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod imprints
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod kit
@@ -407,8 +417,9 @@ af1349b9f5f9a1a6a0404dea36dcc949 src/looking.rs::impl Decoder for FakePageModel
 af1349b9f5f9a1a6a0404dea36dcc949 src/looking.rs::impl FakePageModel
 af1349b9f5f9a1a6a0404dea36dcc949 src/looking.rs::impl ModelSeam for FakePageModel
 af1349b9f5f9a1a6a0404dea36dcc949 src/looking.rs::impl Outliner for FakePageModel
-bedce5e2bbf0d00eef7d9335266979c3 src/looking.rs::looker
+d327e9d3c109d3c65421fabcf0faae92 src/looking.rs::looker
 e4594461706077d42ad37fc49180293e src/looking.rs::outliner
+b693ab74dd0505240480d4eb303247ac src/looking.rs::read_through
 967c5e2cbb6d960862b3769aa76d9c40 src/looking.rs::struct FakePageModel
 a81bd328ce9b067bc7856dc0011d3f9c src/looking.rs::told
 d2b9171da70e797f0b4cfefa4616ecbb src/looking.rs::type FakeDecoder
@@ -417,8 +428,8 @@ d2b9171da70e797f0b4cfefa4616ecbb src/looking.rs::type FakeDecoder
 c18aaa29b92e842e7d71391899405693 src/machine.rs::FakeDevices::first
 2a0faeb0c6ade839d35e2a5bedbb03b7 src/machine.rs::FakeDevices::read
 4780241e8ab8cd5f47aa7d31f4340e0f src/machine.rs::FakeDevices::set
-203c320bdc97b80bf9fe016167434408 src/machine.rs::FakePricer::default
-9804a504d805fc7986893e1bdcc41a76 src/machine.rs::FakePricer::priced
+c532eed6605356200841a862fd2c0536 src/machine.rs::FakePricer::default
+cb45d3a77e7006d8893c89d208307b37 src/machine.rs::FakePricer::priced
 397316b1f63da22b2050cdab7131c659 src/machine.rs::const FAKE_LOAD
 fcb8eef2697d9629cc5a9f3b737b1ca4 src/machine.rs::const FAKE_MEMORY
 3a4112045c87934f4efef34a32d34e38 src/machine.rs::const FAKE_MODEL_BYTES
@@ -432,7 +443,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 src/machine.rs::impl DeviceReader for FakeDevic
 af1349b9f5f9a1a6a0404dea36dcc949 src/machine.rs::impl FakeDevices
 af1349b9f5f9a1a6a0404dea36dcc949 src/machine.rs::impl Pricer for FakePricer
 75e17bc73ad7c0fcbf5f671b67bebd0b src/machine.rs::struct FakeDevices
-a4a7543dd6df58981bb161041497c55d src/machine.rs::struct FakePricer
+8254308daf8467395f086ca6a07ff3fc src/machine.rs::struct FakePricer
 c7fa98f6e2cfa20a6ea555efb63d7d2a src/meaning.rs::meant
 532ae73aa5c53c50ec35006c288e9662 src/meaning.rs::ranked
 549f4f7024774e897fb7994e612db0fc src/memory.rs::Appended::append
@@ -453,7 +464,7 @@ e637c67cf3cc56424b9f9fb03bbe3602 src/memory.rs::Faults::restarted
 b84b95861a86d4aa6275dd1c9fd330a7 src/memory.rs::Memory::length
 7ee1785dfc87ca582961d7552c962992 src/memory.rs::Memory::link
 9bda6f4d5a8ac5b49657d46c7a8d5bbd src/memory.rs::Memory::list
-969910514114295be290229f7872ead7 src/memory.rs::Memory::read
+07473f8c52080ec59a077c3027af5125 src/memory.rs::Memory::read
 6df7053835f76859ec4bed5500513f65 src/memory.rs::Memory::remove
 b2a3c007b2b3ce466233ac4cd61d1b1b src/memory.rs::Memory::rename
 35b75e7bd6ca314434200b7673338d22 src/memory.rs::Memory::settle
@@ -464,9 +475,10 @@ b2a3c007b2b3ce466233ac4cd61d1b1b src/memory.rs::Memory::rename
 8d7226556499d13385206f1aba2f47bb src/memory.rs::MemoryState::tripped
 e8bfab556b33ef8aa0a2816e26ce2235 src/memory.rs::alive
 f58c37d92d6b6aae723a84b699f73f71 src/memory.rs::bytes_read
-c25316a76229d7eb5002450c7e2cd0cb src/memory.rs::change
+ed83b0c19b3377a71ae97435d306c5c6 src/memory.rs::change
 e1d15b0eb211138dc0c820bc138bcdea src/memory.rs::crashed
 83e4f5db1534ee9f004cda9f7a2a0be0 src/memory.rs::date
+d6cbf09d1ddb9807af46d57a70f196db src/memory.rs::enum FileUse
 840c954da895ac1baae4289396f96f38 src/memory.rs::fail_a_read
 af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Draft for Appended
 af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Faults
@@ -481,25 +493,29 @@ ab76cad787dcbf7f32cef9676b179ecc src/memory.rs::room
 c915691c6596e3ce812d2c807cfbda11 src/memory.rs::set_free
 ab6d9eb2ce9cdc83e98a13cefff804e5 src/memory.rs::settle_move
 87f4d3aa92ac9f444787c80bbefe6ef4 src/memory.rs::spoil_openings
-e66bc45a3631d63e2c3812d936d6dc2d src/memory.rs::stall
-c3d8355822bf7ad4cbb1863808016118 src/memory.rs::stalled_write
+0cc8fb2ccf8b743a8b3887f33d8ce48e src/memory.rs::stall
+7314ca24695cc066dabe5816e523ea7d src/memory.rs::stalled
+146a97f17df8ed4df3c89ba31b976a94 src/memory.rs::stalled_read
+4e9569cc315e0d73a93e9f9fdd971baf src/memory.rs::stalled_write
 10a75c36adc9746b85d6bf9a1e4da2b0 src/memory.rs::struct Appended
 f7581428f4fe1eb2c717ed28f318adcd src/memory.rs::struct Faults
 aa88ed179715d877673e806924831f06 src/memory.rs::struct Memory
-76b2b5a82715ec24fb5edbc6ab5e7bca src/memory.rs::struct MemoryState
+e0ee57dd4f239f1e9dd1e3210d1b0177 src/memory.rs::struct MemoryState
 264ad8024e89e73d695effde9a5bae0d src/memory.rs::struct Refusing
-06d8408d47ca0bbd1cc1cf5027ccdb18 src/memory.rs::struct Stalling
+c45970a9e70258c852681747b9ee6919 src/memory.rs::struct Stalling
 d3b8e4f6df921e33922bb318c9c3e0bb src/memory.rs::struct Trip
 05990d1a428e369f6e2f4368297143af src/memory.rs::struct Withholding
-0681482bcb649be2ecd3489068a784e6 src/pages.rs::PageRows::keep
+ee3230912696a0345bf4eb892d743741 src/pages.rs::PageRows::keep
 d4412173deeed80d63d44ade2dd5e832 src/pages.rs::PageRows::note
+2f39db690f8305e6689f09144212097a src/pages.rs::PageRows::read
+a356a0f03f47c41146d9ecea4a1381da src/pages.rs::asked
 af1349b9f5f9a1a6a0404dea36dcc949 src/pages.rs::impl PageRows
 eaf895df5c35c4c00a503237fb097a81 src/pages.rs::page_layer
-be8d543d655137f3f3c7497844766d0e src/pages.rs::page_read
-478a2043b32c9ac8a41bd1620f0924f3 src/pages.rs::page_writer
-5f082d10a7ab48e376ac2d34ccf0cd8c src/pages.rs::put_pages
-84eff4f3006d17f622f9c5688bae99f5 src/pages.rs::struct PackedPage
-6bb5084e1a6831590121fc3406bf6ff7 src/pages.rs::struct PageRows
+44307592b962b0c55f6982297708fdf4 src/pages.rs::page_read
+4365b5e47114ceb989c1070b31eeff46 src/pages.rs::page_writer
+15bd4c10dc48dafdd95f547d0a57829c src/pages.rs::put_pages
+0f7815cd904cd5ebb79a4a92077e0ce5 src/pages.rs::read_step
+cbca9961f2efdb9006dc094c06a44675 src/pages.rs::struct PageRows
 c8982a188639bfd38431d6f8ac4b1ec9 src/pages.rs::unopened
 b15cd03d16033dc902c43d4c07c8a22c src/papers.rs::armoured
 5e6301e5627a08d372875b2028c199ba src/papers.rs::authority
@@ -600,7 +616,7 @@ f24c130554042cb0b7fd9b3673e8f7d2 src/reader.rs::Desk::freed
 e614553171e346c8cafc4c4dc8505dc9 src/reader.rs::Desk::named
 8db9d4ee3afc8ac228d2c2dde86a971a src/reader.rs::Desk::outlined
 6a30bc1966c730c08b6a488bd42b6771 src/reader.rs::Desk::standing
-5527b5e716d3f629c26f4897472ca98b src/reader.rs::Desk::written
+fb5b7ad824b17f74cdffc57f69c867cb src/reader.rs::Desk::written
 5307661c3c4c30521c56880dc632be0a src/reader.rs::ReaderFake::asked
 b8f1ac32aa604f18caadcf1486686766 src/reader.rs::ReaderFake::end
 7ef391838be8c90b80525df1716bf70f src/reader.rs::ReaderFake::let_go
@@ -610,7 +626,9 @@ bd3d5489bc58b0d4e19e3ddf82096cc1 src/reader.rs::ReaderFake::page
 84af81317dd8eed44cc24835335b752b src/reader.rs::ReaderFake::regions
 97b59bc66a720af7b90d0fe107685366 src/reader.rs::ReaderFake::stranger
 dae1fee56817717f454a793e266952b6 src/reader.rs::ReaderFake::with
-4f11f869801e305327e94e4340b0b91c src/reader.rs::ReaderFake::written
+f2cff9ab434c06eea9842ff49fd6c1e6 src/reader.rs::ReaderFake::written
+3370daecb3de442eb3c9b5e80da8f330 src/reader.rs::answer_at_most
+b16adde642d4c2018fdb8749bb4a12ac src/reader.rs::being_written
 1abf94e40f32ad0ecdab1b349c664be1 src/reader.rs::const FIGURE_MARK
 db4a03c923853104ac89e048da4fe421 src/reader.rs::const HELD_PAUSE
 e38bb5c57ad9a84b9bd397d14c4122ad src/reader.rs::const LONGEST_WAIT
@@ -634,7 +652,7 @@ e08725df2a884150683de44c7c245135 src/reader.rs::pictured
 b5afe6863a35808aab7854670095c44a src/reader.rs::pixels_of
 6cef861153ac89f69a2b0dcbd1941060 src/reader.rs::reading_model
 e4c4be3015010f0346c4a3f7e351e24e src/reader.rs::shown_as
-564a141c33552c2f8fe7986222e72d4f src/reader.rs::struct Desk
+8910b6f03ed5e5cea742d9de36e24564 src/reader.rs::struct Desk
 ac8ed04b91700767e32936250c1e196c src/reader.rs::struct OpenPage
 15b560884d6e7f5b9b921a510a5b3808 src/reader.rs::struct ReaderFake
 c137eb76a9fa69bc0245c41d21772fe0 src/reader.rs::view_name
@@ -659,14 +677,17 @@ ef4d73071c8fbf69e82fbcd6a4fd23d2 src/reading_models.rs::told
 f23eb555df25b52de6d24497c9538ef3 src/reading_models.rs::type Identity
 11c07fdfda3611a3750eaef9aba1e2bd src/reading_models.rs::type Stubbed
 2c49f7873514f49971826e5814ba4b29 src/reading_models.rs::word_stub
+a4d5275207be6717fc6a98609867b21a src/recall.rs::LineRecall::before_a_look
 8367c38fc32eeafc56a15b705848d0d2 src/recall.rs::LineRecall::begin
 e2b045789344300fe6104c3ee504ab2e src/recall.rs::LineRecall::end
 f6b487cf24cdedc669ccf8a3ad1a7692 src/recall.rs::LineRecall::heeded
-7c349b451748b6a2c1f0149484b48bb8 src/recall.rs::LineRecall::told
+6b430ac5d5b320cb7be0af979a73863b src/recall.rs::LineRecall::looks
+4f3ccdff3d6216b5ce45d554adeb09a5 src/recall.rs::LineRecall::told
 af1349b9f5f9a1a6a0404dea36dcc949 src/recall.rs::impl LineRecall
 4c18dac6387a8ad99613609c52ba76d7 src/recall.rs::lent_on
+5438ec20e915dfc56d84ccc4a2641de7 src/recall.rs::reading_recall_of
 2a340700de2a7e5202adb377d29b7c05 src/recall.rs::recall_of
-b6c43f592c8c917ae8b7fb214a81ce91 src/recall.rs::struct LineRecall
+4f26942a862a8dbbff0c8cac51d67841 src/recall.rs::struct LineRecall
 aa82ea56a718d4d88b519d6de0226a52 src/recited.rs::applied
 44eaec69b356ee83619035a17add4256 src/recited.rs::dot
 7c78248b63d1637d02897d190e0a513d src/recited.rs::enum TokenSight
@@ -1124,6 +1145,7 @@ a2f9bca444d9b807b43e460da204864c src/withheld.rs::const LONGEST_WITHHELD
 af1349b9f5f9a1a6a0404dea36dcc949 src/withheld.rs::impl Files for Withheld
 af1349b9f5f9a1a6a0404dea36dcc949 src/withheld.rs::impl Space for Withheld
 fb633f6b6861c6e962590cee2f714228 src/withheld.rs::struct Withheld
+fa47107eca4443f36a61859fec353fe4 src/worker.rs::AgentRaising::at
 66b98937882c4c13f4266d2eea77e6ab src/worker.rs::CutAnswers::flush
 71b0047a28370e6d72b06ddec1348147 src/worker.rs::CutAnswers::write
 e9728267a22aeadf92cec4cdd28e28c5 src/worker.rs::CutDoor::arrived
@@ -1132,11 +1154,11 @@ a709d6291bbe6744f2d0939de2c52992 src/worker.rs::FakeWorkers::new
 43054f8079f0b4d3105d81496cda16bf src/worker.rs::FakeWorkers::orders
 9e596d8abf6329359245e770bd5d1682 src/worker.rs::FakeWorkers::start
 18c398df7010b8cb7d2912948b0bce9f src/worker.rs::Serving::asked
-ed08d0d6dc502d37f8561d0b15aa8e44 src/worker.rs::Serving::cutting
+89f0077f1b01b61a0b69d60bead25d90 src/worker.rs::Serving::cutting
 1c07c2ac9eb0a9732e34cd3f8548f298 src/worker.rs::Serving::deref
 37ea12d3699f1db6f482e5f9eec1dba8 src/worker.rs::Serving::drop
-38a0bc7de899ec52844fc128520dedd9 src/worker.rs::Serving::local
-7f1b71b9a3b8b3618e008cc6a66a2f6a src/worker.rs::Serving::on
+1d000f5f5717018203f3bb5156e27c11 src/worker.rs::Serving::local
+988019ecc8db5285a746211ec538b4d7 src/worker.rs::Serving::on
 f1f5343cf505a08f3e9f4209f2e6a546 src/worker.rs::Serving::orders
 2a57717740d96cbe6a2b04efb1dcefca src/worker.rs::Serving::pulse
 75e82513ff7ee56b3d7c0629c96f25b1 src/worker.rs::Serving::resume
@@ -1147,10 +1169,12 @@ cbe58957d61f2e1e95ead62a67f1273f src/worker.rs::StoppingClock::now
 b401c5e01d48621265f3f243a539c81b src/worker.rs::StoppingClock::rest
 225a70b17a6f1af1ea0d9ff80986b1f4 src/worker.rs::const KEEPER_NAME
 5ef2b4dfc97eae34630ddf1ad0f711c4 src/worker.rs::const KEEPER_PATIENCE
+77b4757ddfaba465783212976500b9ae src/worker.rs::const LOAD_ON_A_REAL_CLOCK
 100e3a71c9fa426565bf09fa036f22ed src/worker.rs::cut
 06deafe0b07f4fe948b414ab2802ed31 src/worker.rs::door
 c5626ae06cafd1239d8f44d582bc0660 src/worker.rs::enum AgentReach
 9d7bc9a0925eb83ae8e211a22afede62 src/worker.rs::has_ended
+af1349b9f5f9a1a6a0404dea36dcc949 src/worker.rs::impl AgentRaising
 af1349b9f5f9a1a6a0404dea36dcc949 src/worker.rs::impl Clock for StoppingClock
 7a63822739cae61b2cfe2bd65832122c src/worker.rs::impl Deref for Serving
 af1349b9f5f9a1a6a0404dea36dcc949 src/worker.rs::impl Drop for Serving
@@ -1163,9 +1187,10 @@ af1349b9f5f9a1a6a0404dea36dcc949 src/worker.rs::impl Write for CutAnswers
 ac861bdd7e44c931868d4141fad647f3 src/worker.rs::kept
 7e1f728d7814d60641a31ab5e82bd3fe src/worker.rs::loopback
 a5edf2cb87fa1533bb62d125eb4513ba src/worker.rs::played
-841a1a4e5bb6654713666661109344ad src/worker.rs::raised
+892c6593e26c9cbaa64a91f24cb695ff src/worker.rs::raised
+441a2241ca83a31299641d1dc0229f80 src/worker.rs::serving_all_but
 0d27649780c015942967759479a5802c src/worker.rs::spawning
-677f6de59be9996bd7f8aebbb7673782 src/worker.rs::struct AgentRaising
+ca2d3b48c1dbd4c676dfadcddb75384c src/worker.rs::struct AgentRaising
 471410cb36b667753a9fefdb280b813a src/worker.rs::struct CutAnswers
 d75c562ceda5d601f1a156cf6fd77d4a src/worker.rs::struct CutDoor
 a24e77dfa07907ab7fcbf95ddf28e979 src/worker.rs::struct FakeWorkers
@@ -1192,7 +1217,7 @@ d6eb465976d3b12043b76371f2bdfe33 tests/suite/converter.rs::type Tested
 8bebbddf813bcacdde134d10a1d223fe tests/suite/depot.rs::asked
 17675605501d2bab57647480724a4823 tests/suite/depot.rs::struct Heard
 362e112b32d63897c2133306a2a96898 tests/suite/depot.rs::type Tried
-6ccaf940dd21a34aace8568bc10906a3 tests/suite/drawer.rs::a_fake_drawer_that_was_ended_draws_nothing_more
+fcc3a7882146e4b063a621fae6e59dd5 tests/suite/drawer.rs::a_fake_drawer_that_was_ended_draws_nothing_more
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/drawer.rs::type Tested
 dd750cc68a92d2e1223132d5761cc1b1 tests/suite/encoder.rs::a_fake_fails_mute_or_is_crowded_on_demand
 6b656d0a20d6b5518392bd10a7ea54f6 tests/suite/encoder.rs::a_fake_waits_until_it_is_resumed_and_pauses_only_bulk_calls_when_told
@@ -1282,15 +1307,15 @@ d6eb465976d3b12043b76371f2bdfe33 tests/suite/programs.rs::type Tested
 590c7c6935bd590fa5ae6544f2722da8 tests/suite/ranker.rs::scored
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/ranker.rs::type Tested
 8e6e19461a16973dd1d54fe66af18599 tests/suite/reader.rs::a_fake_page_model_names_the_reading_model
-81f8577be3486c6c6bb8ac5eeeff8e07 tests/suite/reader.rs::a_held_page_gives_its_place_to_nobody_until_it_is_let_go
-4e07604fa4920202e180ec0260a4d8bd tests/suite/reader.rs::a_looked_at_page_is_answered_as_its_lot_says
-9fb845131ad7b6fc659aa071240e601b tests/suite/reader.rs::a_page_of_no_file_is_refused_unless_strangers_are_read_and_a_figure_is_read_as_told
+f4d10d878da3ba6c2cfbe61d5e560aa2 tests/suite/reader.rs::a_held_page_gives_its_place_to_nobody_until_it_is_let_go
+3efeeba13c25d1999c3ade8dbb19dd8e tests/suite/reader.rs::a_looked_at_page_is_answered_as_its_lot_says
+1b0be5d1c0f8ac03a6141fb8b99f7d99 tests/suite/reader.rs::a_page_of_no_file_is_refused_unless_strangers_are_read_and_a_figure_is_read_as_told
+f59f85e1eaef95363546950e973ceeab tests/suite/reader.rs::a_page_that_ends_its_reader_once_ends_it_at_its_words_too_and_is_written_when_asked_again
 d0d8fe93712a0acdb52953d4328c226d tests/suite/reader.rs::a_recall_begun_is_told_to_the_model_lent_on_it_until_it_ends
-913ab3167a8db7cc5fd1e29567524d3f tests/suite/reader.rs::a_silent_page_is_answered_only_when_its_reader_is_ended
-69f8f93aa643be3df65c1fe28ea31ca9 tests/suite/reader.rs::const NOW
-685e4944fdf4b1fecbcc3e60beb86086 tests/suite/reader.rs::read
+9945aea3179ad215971ac6aaa694dfa5 tests/suite/reader.rs::a_silent_page_is_answered_only_when_its_reader_is_ended
+3afd32103fbf1df57a1f7ec0211ef503 tests/suite/reader.rs::read
 a9b20adce594061a29e0ba0fd64a47ae tests/suite/reader.rs::the_picture_of_a_fake_page_tells_its_file_and_its_number
-1c0c1414753d1bdc7572d2d12713f3b5 tests/suite/reader.rs::the_regions_a_test_gives_are_outlined_and_their_crops_read
+5a97990a99f20ea0d3a85c0caa4e82d8 tests/suite/reader.rs::the_regions_a_test_gives_are_outlined_and_their_crops_read
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/reader.rs::type Tested
 948ff3f8cde8fa76b4a96dcd1b61c2e9 tests/suite/recited.rs::a_picture_whose_features_are_a_word_s_row_reads_like_that_word
 cf94fdbb354cbd02f733e074dcf2c3a7 tests/suite/recited.rs::const MOVED
@@ -1304,6 +1329,7 @@ a7a21b541df35dd85fa753a0d3614b90 tests/suite/runtime.rs::a_missing_runtime_libra
 94e4c824fa9111a5a7b557e36b424597 tests/suite/runtime.rs::a_runtime_that_would_send_telemetry_is_not_opened
 696fa5b902ea56c01871a58e3c83572f tests/suite/scripted.rs::a_crowded_encoder_and_a_ranker_without_an_agent_refuse_the_call_with_their_words
 1a115af377c5db9a3dbf4addcbe129a1 tests/suite/scripted.rs::a_grant_is_taken_without_a_word
+f720048b9e3602837f5adf43f2a4ad91 tests/suite/scripted.rs::a_reader_that_ends_while_it_writes_ends_the_worker_without_an_answer
 9e434fa39398689323dea89d5db59a12 tests/suite/scripted.rs::a_script_without_a_reader_outlines_reads_and_describes_a_picture_by_its_pixels
 678acbb95914a5d21f7a03da97593603 tests/suite/scripted.rs::answered
 21f9ef90535904590a49dc67f273fda9 tests/suite/scripted.rs::const CALL

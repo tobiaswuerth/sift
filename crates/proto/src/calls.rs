@@ -206,6 +206,17 @@ fn read_region(reader: &mut Reader<'_>) -> Result<OutlinedRegion, Damaged> {
     }
 }
 
+pub fn write_outline(writer: &mut Writer, regions: &[OutlinedRegion]) {
+    writer.number(wide(regions.len()));
+    for region in regions {
+        write_region(writer, region);
+    }
+}
+
+pub fn read_outline(reader: &mut Reader<'_>) -> Result<Vec<OutlinedRegion>, Damaged> {
+    read_listed(reader, MOST_REGIONS, read_region)
+}
+
 fn write_texts(writer: &mut Writer, texts: &[PageText]) {
     writer.number(wide(texts.len()));
     for written in texts {
@@ -237,10 +248,7 @@ pub(crate) fn write_answer(writer: &mut Writer, answer: &ModelAnswer) {
             writer.byte(ANSWER_OUTLINED);
             writer.number(wide(pages.len()));
             for regions in pages {
-                writer.number(wide(regions.len()));
-                for region in regions {
-                    write_region(writer, region);
-                }
+                write_outline(writer, regions);
             }
         }
         AnswerWork::Written { texts } => {
@@ -255,10 +263,7 @@ pub(crate) fn read_answer(reader: &mut Reader<'_>) -> Result<ModelAnswer, Damage
     let work = match reader.byte()? {
         ANSWER_VECTORS => AnswerWork::Vectors { width: reader.small()?, values: read_floats(reader)? },
         ANSWER_SCORES => AnswerWork::Scores { values: read_floats(reader)? },
-        ANSWER_OUTLINED => {
-            let regions = |held: &mut Reader<'_>| read_listed(held, MOST_REGIONS, read_region);
-            AnswerWork::Outlined { pages: read_listed(reader, MOST_OUTLINED, regions)? }
-        }
+        ANSWER_OUTLINED => AnswerWork::Outlined { pages: read_listed(reader, MOST_OUTLINED, read_outline)? },
         ANSWER_WRITTEN => AnswerWork::Written { texts: read_listed(reader, MOST_CROPS, read_text)? },
         _ => return Err(Damaged),
     };
