@@ -187,6 +187,17 @@ impl RowsWriting {
     }
 
     #[must_use]
+    pub fn words(&self, row: usize) -> &[u32] {
+        self.rows.get(row).map_or(&[], |seat| &seat.words)
+    }
+
+    pub fn stop(&mut self, row: usize) {
+        if let Some(seat) = self.rows.get_mut(row) {
+            seat.ended = true;
+        }
+    }
+
+    #[must_use]
     pub fn done(&self) -> bool {
         self.rows.iter().all(|seat| seat.ended)
     }

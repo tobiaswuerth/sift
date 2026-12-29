@@ -36,14 +36,14 @@ fn device_body(device: &DeviceStatus) -> DeviceBody {
         device: device.device.clone(),
         name: device.name.clone(),
         memory_bytes: device.memory.map(|memory| memory.total),
-        free_bytes: device.memory.map(|memory| memory.free),
+        free_bytes: device.memory.and_then(|memory| memory.free),
         models: device.models.iter().map(hosted_body).collect(),
     }
 }
 
 fn device(body: DeviceBody) -> DeviceStatus {
     DeviceStatus {
-        memory: body.memory_bytes.zip(body.free_bytes).map(|(total, free)| DeviceMemory { total, free }),
+        memory: body.memory_bytes.map(|total| DeviceMemory { total, free: body.free_bytes }),
         device: body.device,
         name: body.name,
         models: body.models.into_iter().map(hosted).collect(),

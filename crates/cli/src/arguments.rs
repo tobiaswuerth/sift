@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use sift_engine::call::{Call, MOST_PATIENCE, Reading, Searched, Syncing, View, Wait};
+use sift_engine::call::{Call, LeftOutPassages, MOST_PATIENCE, Reading, Searched, Syncing, View, Wait};
 
 #[derive(Parser)]
 #[command(
@@ -249,6 +249,8 @@ pub(crate) enum Question {
             help = "Return once found by words, by meaning too, or once pages without text are read"
         )]
         wait: Until,
+        #[arg(long, help = "Send the passages that were left out of meaning to the model again")]
+        left_out: bool,
     },
     #[command(about = "Find the spans that match a query")]
     Search {
@@ -344,8 +346,9 @@ impl From<Question> for Call {
         match question {
             Question::Collections => Self::Collections,
             Question::Status => Self::Status,
-            Question::Sync { names, wait } => {
-                Self::Sync(Syncing { collections: names, wait: wait.waited(), patience: MOST_PATIENCE })
+            Question::Sync { names, wait, left_out } => {
+                let left_out = if left_out { LeftOutPassages::AskedAgain } else { LeftOutPassages::Stay };
+                Self::Sync(Syncing { collections: names, wait: wait.waited(), patience: MOST_PATIENCE, left_out })
             }
             Question::Search { query, also, collections, filter, size, compact, fields, timed } => {
                 let queries = std::iter::once(query.join(" ")).chain(also).collect();

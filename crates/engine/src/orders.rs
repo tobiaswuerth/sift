@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use sift_core::held::locked;
 use sift_encode::Encoder;
 use sift_sched::pool::Pool;
+use sift_sync::LeftOutPassages;
 
 use crate::config::ModelChoice;
 use crate::fault::Fault;
@@ -61,6 +62,7 @@ impl Orders {
             local: Arc::clone(local),
             folder: setup.folder(name),
             dimensions: setup.config.dimensions.get(name).copied(),
+            left_out: LeftOutPassages::Stay,
             pool: Arc::clone(&self.pool),
             encoders: setup.models.encoders.as_ref().map(|_| encoders),
             readers: setup.models.readers.as_ref().map(|_| reading()),

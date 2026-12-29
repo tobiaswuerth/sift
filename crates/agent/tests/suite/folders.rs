@@ -10,8 +10,8 @@ use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::worker::{ModelKind, ModelLoad, WorkerNews, WorkerOrder};
 
 use crate::rig::{
-    CARD, GIB, LOAD, Lane, MODEL_BYTES, Rig, Tariff, answer, answered, call, called, card_and_processor, device, end,
-    facts_told, joined_with, load_order, loaded, package, quoted, rows, start, tell, waits, worker,
+    CARD, CPU, GIB, LOAD, Lane, MODEL_BYTES, Rig, Tariff, answer, answered, call, called, card_and_processor, device,
+    end, facts_told, joined_with, load_order, loaded, package, quoted, rows, start, tell, waits, worker,
 };
 
 pub(crate) const WHOLE: &str = "whole";
@@ -86,7 +86,7 @@ pub(crate) fn whys(rig: &mut Rig) -> Vec<String> {
     hostings(rig).into_iter().map(|hosting| hosting.why).collect()
 }
 
-fn refused_as_fetching(engine: u32, id: u64) -> [AgentEffect; 1] {
+fn put_off_as_fetching(engine: u32, id: u64) -> [AgentEffect; 1] {
     [tell(engine, AgentTold::NotNow { call: id, reason: FETCHING.to_owned() })]
 }
 
@@ -160,7 +160,7 @@ fn a_folder_that_cannot_load_does_not_take_the_place_of_one_that_is_being_fetche
     assert_eq!(rig.uses(1, 7, &text(SHELF)), []);
     assert_eq!(rig.uses(2, 3, &text(WORDS_ONLY)), []);
     assert_eq!(stands(&mut rig), [HostingStands::Fetching]);
-    assert_eq!(rig.ask(2, call(200, 3, Lane::Search, rows())), refused_as_fetching(2, 200));
+    assert_eq!(rig.ask(2, call(200, 3, Lane::Search, rows())), put_off_as_fetching(2, 200));
     assert_eq!(fetched(&mut rig, &text(SHELF), None), []);
     assert_loaded_from(&mut rig, SHELF);
 }
@@ -171,7 +171,7 @@ fn a_whole_folder_is_used_at_once_though_the_same_package_is_being_fetched_into_
         let mut rig = two_engines();
         fetching(&mut rig, &text(SHELF));
         rig.uses(2, 3, &text(SHELF));
-        assert_eq!(rig.ask(2, call(200, 3, Lane::Search, rows())), refused_as_fetching(2, 200));
+        assert_eq!(rig.ask(2, call(200, 3, Lane::Search, rows())), put_off_as_fetching(2, 200));
         assert_eq!(rig.uses(1, 7, &text(WHOLE)), []);
         let served = [start(rowed()), load_order(rowed(), 1, &text(WHOLE))];
         assert_eq!(rig.ask(2, call(201, 3, Lane::Search, rows())), served);
@@ -301,7 +301,7 @@ fn fetches_that_failed_leave_room_for_the_next_one() {
     let next = numbered(MOST_MODELS);
     fetching(&mut rig, &next);
     rig.uses(1, 7, &next);
-    assert_eq!(rig.ask(1, call(100, 7, Lane::Search, rows())), refused_as_fetching(1, 100));
+    assert_eq!(rig.ask(1, call(100, 7, Lane::Search, rows())), put_off_as_fetching(1, 100));
 }
 
 #[test]
@@ -313,7 +313,7 @@ fn a_fetch_past_the_bound_on_those_under_way_is_not_waited_for() {
     let (last, past) = (numbered(MOST_MODELS.saturating_sub(1)), numbered(MOST_MODELS));
     rig.uses(1, 7, &last);
     rig.uses(1, 8, &past);
-    assert_eq!(rig.ask(1, call(100, 7, Lane::Search, rows())), refused_as_fetching(1, 100));
+    assert_eq!(rig.ask(1, call(100, 7, Lane::Search, rows())), put_off_as_fetching(1, 100));
     let ordered = [start(rowed()), load_order(rowed(), 2, &past)];
     assert_eq!(rig.ask(1, call(101, 8, Lane::Search, rows())), ordered);
 }
@@ -347,4 +347,28 @@ fn a_size_that_only_the_old_folder_had_is_not_loaded_once_the_model_left() {
     let left = rig.news(rowed(), WorkerNews::Unloaded { model: 1 });
     let sizes: Vec<u32> = loads(left).into_iter().map(|load| load.size).collect();
     assert_eq!(sizes, [8]);
+}
+
+#[test]
+fn a_folder_that_was_deleted_keeps_no_folder_out_that_serves_fewer_devices() {
+    for deleted in [false, true] {
+        let there = Arc::new(AtomicBool::new(true));
+        let lying = Arc::clone(&there);
+        let mut rig = joined_with(
+            card_and_processor(),
+            Tariff(Box::new(move |package, device| match package.folder.as_str() {
+                SHELF if !lying.load(Ordering::SeqCst) => Err(Unfit::Config("no graph".to_owned())),
+                NARROW if device.place == CARD => Ok(ModelPriced { forms: Vec::new(), load: LOAD }),
+                _ => Ok(quoted(package, device, MODEL_BYTES, LOAD)),
+            })),
+        );
+        rig.join(2);
+        rig.uses(1, 7, &text(SHELF));
+        there.store(!deleted, Ordering::SeqCst);
+        rig.uses(2, 3, &text(NARROW));
+        let ordered = rig.ask(2, call(200, 3, Lane::Bulk, rows()));
+        let on_processor = load_order(worker(ModelKind::Embedding, CPU), 1, &text(NARROW));
+        let expected = if deleted { on_processor } else { load_order(rowed(), 1, &text(SHELF)) };
+        assert!(ordered.contains(&expected), "deleted {deleted}: {ordered:?}");
+    }
 }

@@ -203,6 +203,7 @@ crate::planner::Reasoned.directive field Directive
 crate::planner::Reasoned.reason field Reason
 crate::planner::failing fn failing (planner : & Planner , hosting : Hosting) -> Option < Failing >
 crate::planner::form_room fn form_room (planner : & Planner , form : FormAt , now : Moment) -> FormRoom
+crate::planner::free_before_load fn free_before_load (planner : & Planner , hosting : Hosting) -> Option < u64 >
 crate::planner::held_at fn held_at (planner : & Planner , hosting : Hosting) -> u64
 crate::planner::load_began fn load_began (planner : & Planner , hosting : Hosting) -> Option < Moment >
 crate::planner::load_turn fn load_turn (planner : & Planner , hosting : Hosting) -> Option < LoadTurn >

@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use sift_core::held::locked;
-use sift_encode::{WorkerFault, look_again};
+use sift_encode::{WorkerFault, probe_links};
 use sift_proto::agent::AgentTold;
 use sift_proto::asks::EngineAsk;
 
@@ -72,7 +72,7 @@ fn an_agent_that_unloaded_the_model_holds_it_no_longer_once_it_was_looked_at_aga
     rig.agents.seek(&[1]);
     assert_eq!(one.asked()?, sought(&[1]));
     locked(&one.lodged).clear();
-    look_again(&rig.agents);
+    probe_links(&rig.agents);
     for agent in [&mut one, &mut other] {
         assert_eq!(agent.asked()?, EngineAsk::Status);
         agent.say(&AgentTold::State(agent.state()))?;

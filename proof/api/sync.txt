@@ -1,4 +1,4 @@
-crate use crate :: plan :: { Drawers , OpenDrawer , PageReaders , Plan , ROOMS , ReaderGiven , ReadingModels , SEGMENT_BYTES }
+crate use crate :: plan :: { Drawers , LeftOutPassages , OpenDrawer , PageReaders , Plan , ROOMS , ReaderGiven , ReadingModels , SEGMENT_BYTES , }
 crate use crate :: report :: { AgentLosses , EnteredLate , FileNeeding , FilesLeft , Heard , HeldBack , LostWork , NamedFiles , NamedUpTo , PagesAtWork , PagesEntered , ReadingEnd , ReadingTold , ReadingsSoFar , Report , Shortfall , WithoutRoom , }
 crate use crate :: stages :: WORD_STAGES
 crate use crate :: sync :: { sync , watched }
@@ -139,6 +139,8 @@ crate::plan::Drawers # [derive (Clone)]
 crate::plan::Drawers struct
 crate::plan::Drawers.count field usize
 crate::plan::Drawers.open field Arc < OpenDrawer >
+crate::plan::LeftOutPassages # [derive (Clone , Copy , Debug , Default , PartialEq , Eq , PartialOrd , Ord)]
+crate::plan::LeftOutPassages enum {# [default] Stay, AskedAgain}
 crate::plan::OpenDrawer type = dyn Fn () -> Result < Box < dyn PageDrawer > , ConvertFault > + Send + Sync
 crate::plan::PageReaders # [derive (Clone)]
 crate::plan::PageReaders struct
@@ -152,6 +154,7 @@ crate::plan::Plan.converter field Option < Arc < dyn Converter > >
 crate::plan::Plan.dimensions field Option < u32 >
 crate::plan::Plan.encoder field Option < Lent < dyn Encoder > >
 crate::plan::Plan.every field Duration
+crate::plan::Plan.left_out field LeftOutPassages
 crate::plan::Plan.policy field Policy
 crate::plan::Plan.readers field Option < PageReaders >
 crate::plan::Plan.rooms field [u64 ; WORD_COUNT]

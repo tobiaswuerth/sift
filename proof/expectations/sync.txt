@@ -615,6 +615,7 @@ b1cbf873ac39eed8231d3d02c8491ab8 tests/suite/joining.rs::assert_whole
 d71a9d1ae0919f2e4354922b391790b7 tests/suite/joining.rs::blanking
 d364ccd67904bd771c0ddac9cd4fa6c9 tests/suite/joining.rs::change_the_folder
 9b8c613cfa5b7a29de684d9a43a21a07 tests/suite/joining.rs::const MOST_FILES
+abc7a86e518fc5dd6460dbcd64618544 tests/suite/joining.rs::const MOST_LOSSES
 84230f09106e8d4445011365996927b9 tests/suite/joining.rs::const RECALLED
 529fa5d558a70626f8abc77a6c9f5889 tests/suite/joining.rs::const RECALLED_FROM
 4415f9dfc05ec1f7e12ac2e43fab6210 tests/suite/joining.rs::const ROUNDS
@@ -622,7 +623,7 @@ d364ccd67904bd771c0ddac9cd4fa6c9 tests/suite/joining.rs::change_the_folder
 bda585865b4b2603f64bc32566aad7fe tests/suite/joining.rs::const SEEDS
 0469b3d30fc188aab162bc92c6fcdf41 tests/suite/joining.rs::craft_scattered
 ee407ac13b41c4e3284b1a0698f71b12 tests/suite/joining.rs::encoded_rows
-824c2622e0c930d2bf7169e4c39ab915 tests/suite/joining.rs::every_manifest_is_sound_while_files_are_attached_joined_merged_and_given_up_at_once
+9dc1bcb5e59aa8e53871201f6d639633 tests/suite/joining.rs::every_manifest_is_sound_while_files_are_attached_joined_merged_and_given_up_at_once
 6f1608b37d314cdfa258ad7d02629a8e tests/suite/joining.rs::files_are_joined_while_the_model_holds_more_segments_than_may_live
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/joining.rs::impl Encoder for LateModel
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/joining.rs::impl Encoder for Paced
@@ -637,6 +638,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/joining.rs::impl Stepwise
 ffb99b18f234600ab46ae55f60da6ac6 tests/suite/joining.rs::once_the_encoding_has_stopped_the_end_of_a_join_begins_no_further_fold
 826c780c19e743cd27d81c25f54c72d3 tests/suite/joining.rs::struct Late
 f06f3b5f66c93e645ac27d353f2b7f61 tests/suite/joining.rs::struct LateModel
+0f9011be243ae3198455325f22158ebd tests/suite/joining.rs::struct Losing
 c71a67aaa5ef1a2340852abdabab747b tests/suite/joining.rs::struct Paced
 8d279f729677681681442b31593e0eab tests/suite/joining.rs::struct Recalling
 aa5a329c9667f58f7a77d55d9ddc970e tests/suite/joining.rs::struct Stepwise
@@ -746,6 +748,8 @@ a0af4a09a390befde0d0eee3138a1e43 tests/suite/leavings.rs::leavings
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/leavings.rs::type Tested
 aa3bf994853f769651565f20ee833b2a tests/suite/leavings.rs::what_a_step_that_outlived_its_sync_still_writes_stays_until_that_step_has_ended
 d00257bf3cef1df14097ac09155c05f7 tests/suite/leavings.rs::worded
+6ae8b5178bd49f14382680f5afdbae8f tests/suite/left_out.rs::a_passage_left_out_is_sent_again_on_a_persons_word_alone_and_nothing_else_is_encoded_again
+f2ba0b206ecbcd585e2ba3859825573f tests/suite/left_out.rs::asked_again
 76317223ff4b60a48883b13afaf41ee2 tests/suite/left_out.rs::const MOST_ENDING
 bda585865b4b2603f64bc32566aad7fe tests/suite/left_out.rs::const SEEDS
 4e76716c7663a62958750e31264e5d0e tests/suite/left_out.rs::const SOUND
@@ -2026,7 +2030,7 @@ ed7ec03d181ffbf1c91016ac381e7b7b tests/suite/stages.rs::struct Fixed
 e98143375d25a1a1a1a7ef60963640a4 tests/suite/stages.rs::struct Huge
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/stages.rs::type Tested
 85c5d6d14d9579f4c5eaaf0a0fce705a tests/suite/support.rs::const ROOMS
-c7c993952b8a3efbdb02d399fd94eb17 tests/suite/support.rs::plan
+a7be3c361e8d0f2fb25a5e34f9ac5278 tests/suite/support.rs::plan
 766dbbffcf668c8a255672e1599f4d23 tests/suite/support.rs::put
 00a59ed56f5cc6c177ac01782149d673 tests/suite/support.rs::reopened
 25d9f76a40f092ee24c9ee1bfdfac2c8 tests/suite/support.rs::rows

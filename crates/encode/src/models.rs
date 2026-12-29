@@ -115,7 +115,7 @@ fn asked_before(tried: &[Arc<AgentLink>], link: &Arc<AgentLink>) -> bool {
 }
 
 fn declined(link: &AgentLink, model: u32, fault: &WorkerFault) -> bool {
-    let said = |mark: UnableHeard| !mark.stale && WorkerFault::Unreachable(mark.reason) == *fault;
+    let said = |mark: UnableHeard| !mark.stale && WorkerFault::Unserved(mark.reason) == *fault;
     link.broken().is_none() && link.unable(model).is_some_and(said)
 }
 
@@ -179,8 +179,8 @@ impl ModelAt {
         links.iter().map(|link| link.as_ref().map_or(absent, offered)).collect()
     }
 
-    fn judged(&self, links: &[LinkTried], tried: &[Arc<AgentLink>]) -> Prospect {
-        outlook(&self.agents, links, self.model, MarksRead::AfterCalls(tried))
+    fn judged(&self, links: &[LinkTried], read: MarksRead<'_>) -> Prospect {
+        outlook(&self.agents, links, self.model, read)
     }
 
     fn unserved(&self, links: &[LinkTried], tried: &[Arc<AgentLink>]) -> bool {
@@ -198,7 +198,7 @@ impl ModelAt {
             return lost.fault;
         }
         let links = self.agents.links(Joins::Aside);
-        untaken(&links, self.judged(&links, &[]))
+        untaken(&links, self.judged(&links, MarksRead::Fresh))
     }
 
     fn ask(
@@ -210,7 +210,7 @@ impl ModelAt {
     ) -> Result<Receipt, WorkerFault> {
         let found = self.agents.links(Joins::Aside);
         let unserved = urgency == Urgency::Search && self.unserved(&found, tried);
-        let links = if unserved { self.agents.links(Joins::AwaitedFirst) } else { found };
+        let links = if unserved { self.agents.links(Joins::AwaitedUnlessLost) } else { found };
         let taker = if urgency == Urgency::Search {
             let more = tried.len() < MOST_AGENTS;
             let unasked = |link: &LinkTried| more && link.as_ref().is_ok_and(|link| !asked_before(tried, link));
@@ -223,7 +223,7 @@ impl ModelAt {
             bulk_taker(&offers, measure.size, self.agents.owed.backlog(self.model))
         };
         let Some(link) = taker.and_then(|at| links.get(at)).and_then(|link| link.as_ref().ok()) else {
-            return Err(untaken(&links, self.judged(&links, tried)));
+            return Err(untaken(&links, self.judged(&links, MarksRead::FreshOrAsked(tried))));
         };
         let asked = link.ask(CallAsked { model: self.model, urgency, units: measure.size, work });
         asked.map_err(|lost| {
@@ -239,7 +239,7 @@ impl ModelAt {
         let link = taker.and_then(|at| links.get(at)).and_then(|link| link.as_ref().ok());
         ModelStanding {
             shape: link.map_or(FIRST_SHAPE, |link| link.shape(self.model)),
-            roomy: bulk.is_some() || matches!(self.judged(&links, &[]), Prospect::Never(_)),
+            roomy: bulk.is_some() || matches!(self.judged(&links, MarksRead::Fresh), Prospect::Never(_)),
         }
     }
 

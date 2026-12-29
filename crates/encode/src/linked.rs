@@ -157,8 +157,9 @@ pub(crate) fn with_link(broken: &WorkerFault) -> CallFault {
 
 pub(crate) fn call_fault(broken: &WorkerFault) -> WorkerFault {
     match broken {
-        WorkerFault::Refused(reason) => WorkerFault::Unreachable(reason.clone()),
+        WorkerFault::Refused(reason) => WorkerFault::Unserved(reason.clone()),
         WorkerFault::Unreachable(_)
+        | WorkerFault::Unserved(_)
         | WorkerFault::Ended(_)
         | WorkerFault::Crowded
         | WorkerFault::NotNow(_)
@@ -260,7 +261,7 @@ impl LinkHeld {
                 if let Some(heard) = self.models.get_mut(&model) {
                     heard.unable = Some(UnableSince { reason: reason.clone(), at: now });
                 }
-                self.settle(call, Err(WorkerFault::Unreachable(reason)), now);
+                self.settle(call, Err(WorkerFault::Unserved(reason)), now);
             }
             rest @ (AgentTold::Sign(_)
             | AgentTold::Facts { .. }

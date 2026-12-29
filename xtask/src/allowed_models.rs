@@ -46,7 +46,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/listening.rs accepted",
         kind: "accept",
-        hash: "3a7eb69b77db56c8d1bcd5a3444f0071",
+        hash: "90d75148a2e7c197ffb6bd86564cf0f9",
         reason: "the door waits for its next engine for as long as the agent runs: serve() does not wait for this thread, and it ends with the program",
     },
     Allowed {
@@ -58,55 +58,55 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "let Ok else",
-        hash: "e8d94b19a8ed4cc0b7440bea59d5454d",
+        hash: "123ede77f2de7625f8b2907d0f1c873f",
         reason: "a caller whose greeting fails, as one that does not finish the TLS greeting within ENGINE_GREETING, is let go and the door goes on: its own side of the greeting fails and says why to its person",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "drop",
-        hash: "360e7c496a683f57c2cf2f696637a8ad",
+        hash: "2068a66287e52cf1b025e55920f3dbe5",
         reason: "the send fails only where the loop of serve() has ended, which is what the caller asked for",
     },
     Allowed {
         place: "crates/agent/src/serving.rs Shell::hear",
         kind: "drop",
-        hash: "37e737ed3c0dddd9cc1ff2b4aa9471ed",
+        hash: "aa2db5aebcfe0de8e18977aa4b60dfc2",
         reason: "the channel holds one answer and this is the only one sent to it: the send fails only where the thread of the caller that asked for the end is gone, and then nobody is left to hear what the agent held",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "send",
-        hash: "360e7c496a683f57c2cf2f696637a8ad",
+        hash: "2068a66287e52cf1b025e55920f3dbe5",
         reason: "the thread of a caller waits with its arrival, or with its asking to close, while EVENTS_AHEAD events lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::hear",
         kind: "send",
-        hash: "d8339d3c2b2a4476a19967a148d6f935",
+        hash: "70efa63e910bfe7ea447e43f63748dc2",
         reason: "the engine's thread waits with what it heard while EVENTS_AHEAD events lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::hear",
         kind: "drop",
-        hash: "d8339d3c2b2a4476a19967a148d6f935",
+        hash: "70efa63e910bfe7ea447e43f63748dc2",
         reason: "the send fails only where the loop of serve() has ended, which hangs up every engine itself",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs admit",
         kind: "let Ok else",
-        hash: "77a78777fe30c54ed4c1ed6da78c7206",
+        hash: "cf3f8b78d9ca9c020838152ceaad3013",
         reason: "an accept that failed is tried again after SIGN_EVERY: the engine that called says on its side that it could not connect",
     },
     Allowed {
         place: "crates/agent/src/serving.rs watch",
         kind: "send",
-        hash: "4fad10d82109789597cbd173b1c3c2b0",
+        hash: "b479a52c6b00f3d473508d8673293798",
         reason: "the thread that reads the devices waits with a reading while EVENTS_AHEAD events lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
     },
     Allowed {
         place: "crates/agent/src/serving.rs WorkerLife::pass",
         kind: "send",
-        hash: "19a8988363dc7408db8f3008d0c5d59a",
+        hash: "b447e2626bffd9e63cac89c82b954ef0",
         reason: "a worker's thread waits with its news while EVENTS_AHEAD events lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
     },
     Allowed {
@@ -148,13 +148,13 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/models.rs ModelAt::ask",
         kind: "ok",
-        hash: "2e96c8cff37d0d355ca34d911df0a780",
+        hash: "4ef6d9222dc9e3613dab36805d72420b",
         reason: "a link that did not join takes no call: with none to take it, what the links say is returned just below as the fault, and states() names it for each agent",
     },
     Allowed {
         place: "crates/encode/src/models.rs ModelAt::standing",
         kind: "ok",
-        hash: "ea60ab72fd14cc8e79f4d82a8e4d2e7b",
+        hash: "2b69f69f3f780fa73ee958ffa9d36b05",
         reason: "a link that did not join offers nothing: where none can ever take the model the call is let through and ask() returns the fault, and where one may yet come the caller holds its work back",
     },
     Allowed {
@@ -188,22 +188,34 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
         reason: "the agent answers a close with what it held or with a refusal: any other end of the link, an older agent that hangs up without a word among them, leaves that untold, and ended() watches the door file and the lock and says so where the agent stays",
     },
     Allowed {
-        place: "crates/agent/src/greeting.rs refuse",
+        place: "crates/agent/src/greeting.rs turn_away",
         kind: "drop",
-        hash: "4bf943f049ab9983d2aea73576388194",
+        hash: "8721ae8fc8556c43dd04687c3ffd2946",
         reason: "a goodbye to a caller that is hung up on right after: one that does not hear why is turned away all the same, refused or put off, and its link reports that the connection ended",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::placed",
         kind: "drop",
-        hash: "78f49386789d8f7256706a261e694be1",
+        hash: "d374f08abe33f4e8a63a23e7a38330c0",
         reason: "the send fails only where the loop of serve() has ended, which has no engine left to tell of a model's files",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::placed",
         kind: "send",
-        hash: "78f49386789d8f7256706a261e694be1",
+        hash: "d374f08abe33f4e8a63a23e7a38330c0",
         reason: "the thread that brings a model's files waits with its news while EVENTS_AHEAD events lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
+    },
+    Allowed {
+        place: "crates/agent/src/rechecking.rs Recheck::run",
+        kind: "drop",
+        hash: "f4ee36afe5c297203532b14921731c1c",
+        reason: "the send fails only where the loop of serve() has ended, which has no engine left to tell of an altered package; the record of its check is forgotten by then, so the next load reads it whole and says so, and where the record could not be removed the next agent finds the package altered again",
+    },
+    Allowed {
+        place: "crates/agent/src/rechecking.rs Recheck::run",
+        kind: "send",
+        hash: "f4ee36afe5c297203532b14921731c1c",
+        reason: "the thread that checks the packages again waits with its news while EVENTS_AHEAD events lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
     },
     Allowed {
         place: "crates/agent/src/serving.rs WorkerHeld::dismiss",
@@ -218,9 +230,9 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
         reason: "join() has settled the seat with the link or with its fault before it returns: the next call reads it there",
     },
     Allowed {
-        place: "crates/encode/src/agents.rs look_again",
+        place: "crates/encode/src/agents.rs probe_links",
         kind: "drop",
-        hash: "a8f9952bd73267c04cf2dd3aa19e1a99",
+        hash: "f74468a351fca845a3b188caf0af0e56",
         reason: "the answer comes through the link's reader and is kept there: only the asking can fail, and tell() keeps that fault as the link's broken state, where the next call finds it",
     },
     Allowed {
@@ -230,10 +242,10 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
         reason: "the worker waits for what comes next for as long as the agent is there: hear() sends Closed when the input ends or says Bye, and Broken where it cannot be read",
     },
     Allowed {
-        place: "crates/infer/src/program.rs warn",
+        place: "crates/infer/src/program.rs unrecorded",
         kind: "drop",
-        hash: "49d3e442064832acc9aa464cc8750b52",
-        reason: "the line goes to standard error, the last place a worker has to tell a person: whether or not anyone reads it, the package was checked and the model loads",
+        hash: "c8f2397c204bbdd52e88747103831b47",
+        reason: "the note goes to the agent over the worker's one line to it: where that cannot be written, the agent is gone and the worker ends by itself, and the package was checked and loads whether or not anyone hears of it",
     },
     Allowed {
         place: "crates/model/src/checks.rs CheckRecords::make_room",

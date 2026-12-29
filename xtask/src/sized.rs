@@ -28,7 +28,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/snapshot.rs Part",
         kind: "vectors",
-        hash: "62c1169ce761631b004cc77182f05d2e",
+        hash: "23edbd37426ffe64b1546dab23d88f48",
         reason: "one entry per vector file attached to a segment part in the manifest: input size",
     },
     Allowed {
@@ -238,13 +238,13 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "fixed",
-        hash: "5d7f625ff0352216ed58e34fb7ce886e",
+        hash: "64d04db535bbbd82da9cdec59ab8f3b7",
         reason: "segment ids fixed by forbidden folds during one sync, bounded by the snapshot's segments: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folders",
-        hash: "f773a533f86e761378bf97b6b8eb95f8",
+        hash: "b593486e4c0d988fb925b9444100ce2f",
         reason: "folder hashes visited during one sync, bounded by the source tree's folders: input size",
     },
     Allowed {

@@ -63,9 +63,11 @@ fn folder_priced(machine: &Machine, model: ModelId, package: &PackageAt) -> Vec<
 }
 
 fn stands_elsewhere(machine: &Machine, model: ModelId, package: &PackageAt) -> bool {
-    machine.registry.model(model).is_some_and(|known| {
-        known.package.folder != package.folder && (known.listed() || machine.coming.awaited(&known.package))
-    })
+    let Some(known) = machine.registry.model(model).filter(|known| known.package.folder != package.folder) else {
+        return false;
+    };
+    let whole = |device| priced(machine, &known.package, device).is_ok_and(|list| !list.forms.is_empty());
+    machine.coming.awaited(&known.package) || (known.listed() && machine.devices.values().any(whole))
 }
 
 fn serves_as_much(machine: &Machine, model: ModelId, lists: &[FolderPriced]) -> bool {

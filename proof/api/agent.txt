@@ -42,7 +42,7 @@ crate::greeting::EngineWires.caller field Vicinity
 crate::greeting::EngineWires.from field Box < dyn LinkAtGreeting >
 crate::greeting::EngineWires.hang_up field Box < dyn Fn () + Send + Sync >
 crate::greeting::EngineWires.to field Box < dyn Write + Send >
-crate::greeting::FilesNews enum {Coming { package : ContentHash , folder : String }, Brought { package : ContentHash , failed : Option < String > }}
+crate::greeting::FilesNews enum {Arriving { package : ContentHash , arrived : FilesArrived }, Coming { package : ContentHash , folder : String }, Brought { package : ContentHash , failed : Option < String > }}
 crate::greeting::FilesTold type = Arc < dyn Fn (FilesNews) + Send + Sync >
 crate::greeting::LinkAtGreeting trait : Send
 crate::greeting::LinkAtGreeting::greeted fn greeted (self : Box < Self >) -> io :: Result < Box < dyn Read + Send > >
@@ -102,7 +102,12 @@ crate::machine mod
 crate::machine::AgentEffect # [derive (Debug , PartialEq)]
 crate::machine::AgentEffect enum {Start { worker : WorkerKey }, Order { worker : WorkerKey , order : WorkerOrder }, End { worker : WorkerKey }, Tell { engine : u32 , told : AgentTold }, Part { engine : u32 }, Close}
 crate::machine::AgentEvent # [derive (Debug)]
-crate::machine::AgentEvent enum {Joined { engine : u32 }, Asked { engine : u32 , ask : EngineAsk }, Left { engine : u32 }, News { worker : WorkerKey , news : WorkerNews }, Ended { worker : WorkerKey , why : String }, ProcessEnded { worker : WorkerKey }, Worked { worker : WorkerKey , used : Option < u64 > }, Read (DevicesSampled), Fetching { package : ContentHash , folder : String }, Fetched { package : ContentHash , failed : Option < String > }, Tick}
+crate::machine::AgentEvent enum {Joined { engine : u32 }, Asked { engine : u32 , ask : EngineAsk }, Left { engine : u32 }, News { worker : WorkerKey , news : WorkerNews }, Ended { worker : WorkerKey , why : String }, ProcessEnded { worker : WorkerKey }, Worked { worker : WorkerKey , used : Option < u64 > }, Read (DevicesSampled), Fetching { package : ContentHash , folder : String }, Arriving { package : ContentHash , arrived : FilesArrived }, Fetched { package : ContentHash , failed : Option < String > }, Altered { folder : String , why : String }, Tick}
+crate::machine::FilesArrived # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::machine::FilesArrived struct
+crate::machine::FilesArrived.held field u64
+crate::machine::FilesArrived.length field u64
+crate::machine::FilesArrived::share fn share (& self) -> u64
 crate::machine::MOST_ENGINES const usize
 crate::machine::MOST_WORKERS const usize
 crate::machine::Machine struct
@@ -118,8 +123,14 @@ crate::pricing::PackagePricer.prepared field bool
 crate::pricing::PackagePricer.threads field u32
 crate::reading mod
 crate::reading::MOST_DEVICES_READ const usize
+crate::rechecking mod
+crate::rechecking::ChecksKept # [derive (Clone)]
+crate::rechecking::ChecksKept struct
+crate::rechecking::ChecksKept.files field Arc < dyn Files >
+crate::rechecking::ChecksKept.records field Arc < CheckRecords >
 crate::serving mod
 crate::serving::AgentMeans struct
+crate::serving::AgentMeans.checks field Option < ChecksKept >
 crate::serving::AgentMeans.clock field Arc < dyn Clock >
 crate::serving::AgentMeans.lying field PackageLocator
 crate::serving::AgentMeans.pricer field Box < dyn Pricer >

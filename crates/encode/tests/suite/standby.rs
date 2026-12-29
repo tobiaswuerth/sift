@@ -50,7 +50,7 @@ pub(crate) fn unable(agent: &AgentEnd, call: u64, reason: &str) -> Tested {
 }
 
 fn both_unable() -> WorkerFault {
-    WorkerFault::Unreachable("first: the card is too small; second: the form is missing".to_owned())
+    WorkerFault::Unserved("first: the card is too small; second: the form is missing".to_owned())
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn an_agent_that_is_gone_leaves_the_marked_one_to_be_tried_after_ten_seconds() -
 fn with_one_agent_unable_and_one_away_the_fault_names_both_until_the_away_one_is_due() -> Tested {
     let (first, desk) = host("first");
     let (second, bench) = host("second");
-    second.set(Door { unreachable: Some(WorkerFault::Unreachable("off".to_owned())), ..Door::default() });
+    second.set(Door { unreachable: Some(WorkerFault::Unserved("off".to_owned())), ..Door::default() });
     let rig = rig(vec![desk, bench], vec![used(1)]);
     let model = decoder(&rig.agents, 1);
     let pending = write(&model, 1)?;
@@ -136,7 +136,7 @@ fn with_one_agent_unable_and_one_away_the_fault_names_both_until_the_away_one_is
     agent.assert_joining(&[used(1)])?;
     let call = agent.call()?.head.id;
     unable(&agent, call, "the card is too small")?;
-    let said = WorkerFault::Unreachable("first: the card is too small; second: off".to_owned());
+    let said = WorkerFault::Unserved("first: the card is too small; second: off".to_owned());
     assert_eq!(pending.finish(), Err(said.clone()));
     assert_eq!(model.write(asked_crop(2)?).err(), Some(said));
     second.set(Door::default());
@@ -181,7 +181,7 @@ fn facts_of_a_model_an_agent_could_not_load_let_its_calls_through_again() -> Tes
     let lost = write(&model, 1)?;
     let call = agent.call()?.head.id;
     unable(agent, call, "no room")?;
-    assert_eq!(lost.finish(), Err(WorkerFault::Unreachable("no room".to_owned())));
+    assert_eq!(lost.finish(), Err(WorkerFault::Unserved("no room".to_owned())));
     agent.say(&facts(1, 4, 4, 2))?;
     rig.fence(&mut [agent])?;
     assert_eq!(model.standing().shape, CallShape { size: 4, rows: 4 });

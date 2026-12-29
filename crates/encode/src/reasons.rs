@@ -18,17 +18,18 @@ pub(crate) enum Prospect {
 
 #[derive(Clone, Copy)]
 pub(crate) enum MarksRead<'a> {
-    AfterCalls(&'a [Arc<AgentLink>]),
-    OfTheMarks,
+    Fresh,
+    FreshOrAsked(&'a [Arc<AgentLink>]),
+    All,
 }
 
 impl MarksRead<'_> {
     fn closes(self, link: &Arc<AgentLink>, mark: Option<&UnableHeard>) -> bool {
+        let fresh = mark.is_some_and(|mark| !mark.stale);
         match self {
-            Self::AfterCalls(asked) => {
-                mark.is_some_and(|mark| !mark.stale) || asked.iter().any(|done| Arc::ptr_eq(done, link))
-            }
-            Self::OfTheMarks => mark.is_some(),
+            Self::Fresh => fresh,
+            Self::FreshOrAsked(asked) => fresh || asked.iter().any(|done| Arc::ptr_eq(done, link)),
+            Self::All => mark.is_some(),
         }
     }
 }
@@ -61,12 +62,12 @@ pub(crate) fn outlook(agents: &Agents, links: &[LinkTried], model: u32, asking: 
     let told = |one: &&AgentAway| one.said();
     let mending: Vec<String> = away.iter().filter_map(told).collect();
     if mending.is_empty() && unable.is_empty() {
-        return if any { Prospect::Open } else { Prospect::Never(WorkerFault::Unreachable(gone(&away))) };
+        return if any { Prospect::Open } else { Prospect::Never(WorkerFault::Unserved(gone(&away))) };
     }
     let settled = away.iter().filter(|one| told(one).is_none()).map(|one| format!("{}: {}", one.agent, one.fault));
     let waits = !mending.is_empty();
     let said = mending.into_iter().chain(unable).chain(settled).collect::<Vec<String>>().join(REASON_BREAK);
-    if waits { Prospect::NotNow(said) } else { Prospect::Never(WorkerFault::Unreachable(said)) }
+    if waits { Prospect::NotNow(said) } else { Prospect::Never(WorkerFault::Unserved(said)) }
 }
 
 pub(crate) fn untaken(links: &[LinkTried], outlook: Prospect) -> WorkerFault {
@@ -84,7 +85,7 @@ pub(crate) fn untaken(links: &[LinkTried], outlook: Prospect) -> WorkerFault {
 #[must_use]
 pub fn awaited_for(agents: &Agents, package: &PackageAt) -> Option<String> {
     let links = known_links(agents);
-    match outlook(agents, &links, agents.model(package)?, MarksRead::OfTheMarks) {
+    match outlook(agents, &links, agents.model(package)?, MarksRead::All) {
         Prospect::NotNow(why) => Some(why),
         Prospect::Open | Prospect::Never(_) => None,
     }

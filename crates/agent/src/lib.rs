@@ -16,5 +16,6 @@ pub mod devices;
 pub mod pricing;
 pub mod workers;
 pub mod greeting;
+pub mod rechecking;
 pub mod serving;
 pub mod listening;

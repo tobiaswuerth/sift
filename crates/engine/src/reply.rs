@@ -229,7 +229,7 @@ pub struct ModelHosted {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeviceMemory {
     pub total: u64,
-    pub free: u64,
+    pub free: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

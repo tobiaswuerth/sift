@@ -37,7 +37,9 @@ enum CallReply {
 fn faulted(fault: WorkerFault) -> CallReply {
     match fault {
         WorkerFault::Ended(_) => CallReply::Over,
-        WorkerFault::Refused(reason) | WorkerFault::Unreachable(reason) => CallReply::Refused(reason),
+        WorkerFault::Refused(reason) | WorkerFault::Unreachable(reason) | WorkerFault::Unserved(reason) => {
+            CallReply::Refused(reason)
+        }
         fault @ (WorkerFault::Crowded | WorkerFault::NotNow(_) | WorkerFault::Lost(_)) => {
             CallReply::Refused(fault.to_string())
         }

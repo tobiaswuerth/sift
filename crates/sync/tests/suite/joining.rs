@@ -33,6 +33,7 @@ const RECALLED_FROM: u64 = 8;
 const RECALLED: &str = "the model is needed elsewhere";
 const MOST_FILES: usize = 24;
 const SEEDS: u64 = 6;
+const MOST_LOSSES: u64 = 12;
 
 struct Paced {
     inner: Arc<Fake>,
@@ -121,6 +122,11 @@ fn a_segment_holds_few_vector_files_while_it_is_with_the_model() -> Tested {
     assert_whole(&observed.kit)
 }
 
+struct Losing {
+    random: Seeded,
+    left: u64,
+}
+
 fn lose_a_file(observed: &Observed, drawn: u64) -> bool {
     let collection = &observed.kit.collection;
     let snapshot = collection.snapshot();
@@ -157,16 +163,19 @@ fn every_manifest_is_sound_while_files_are_attached_joined_merged_and_given_up_a
     for seed in 0..SEEDS {
         let mut random = Seeded::new(seed);
         let observed = Observed::new()?;
-        let losses = Mutex::new(Seeded::new(random.draw()));
+        let losing = Mutex::new(Losing { random: Seeded::new(random.draw()), left: 0 });
         let hear = |heard: Heard| {
-            let mut losses = locked(&losses);
-            if matches!(heard, Heard::Stages(_)) && losses.below(8) == 0 {
-                given_up.fetch_add(u64::from(lose_a_file(&observed, losses.draw())), Ordering::SeqCst);
+            let mut losing = locked(&losing);
+            if matches!(heard, Heard::Stages(_)) && losing.left > 0 && losing.random.below(8) == 0 {
+                let lost = u64::from(lose_a_file(&observed, losing.random.draw()));
+                losing.left = losing.left.saturating_sub(lost);
+                given_up.fetch_add(lost, Ordering::SeqCst);
             }
         };
         let mut from = 0;
         for rows in [90, 25, 400] {
             from = change_the_folder(&observed.kit, &mut random, from)?;
+            locked(&losing).left = MOST_LOSSES;
             let amid_losses = observed.synced(rows, blanking(), &hear);
             let report = observed.synced(rows, blanking(), &|_| {})?;
             assert_eq!((report.meaning, report.failures), (None, 0), "seed {seed}: {amid_losses:?}");

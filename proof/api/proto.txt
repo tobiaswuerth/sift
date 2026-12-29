@@ -17,7 +17,7 @@ crate::agent::CloseAnswer enum {Held (AgentHeld), Told (AgentTold)}
 crate::agent::DeviceFacts # [derive (Clone , Debug , PartialEq , Eq)]
 crate::agent::DeviceFacts struct
 crate::agent::DeviceFacts.card field Option < u32 >
-crate::agent::DeviceFacts.free field u64
+crate::agent::DeviceFacts.free field Option < u64 >
 crate::agent::DeviceFacts.name field String
 crate::agent::DeviceFacts.total field u64
 crate::agent::HostingStands # [derive (Clone , Copy , Debug , PartialEq , Eq)]
@@ -251,7 +251,7 @@ crate::worker::ModelLoad.size field u32
 crate::worker::SIGN_EVERY const Duration
 crate::worker::VERSION const u32
 crate::worker::WorkerNews # [derive (Clone , Debug , PartialEq)]
-crate::worker::WorkerNews enum {Greeted { version : u32 }, Loaded { model : u32 , facts : ModelFacts , micros : u64 }, Unloaded { model : u32 }, Answer (ModelAnswer), Sign (WorkerSign), More { model : u32 , bytes : u64 }, Failed { call : u64 , model : u32 , reason : String }, Refused { call : u64 , reason : String }, Waits { model : u32 }, Turned { model : u32 , micros : u64 , waits : bool }}
+crate::worker::WorkerNews enum {Greeted { version : u32 }, Loaded { model : u32 , facts : ModelFacts , micros : u64 }, Unloaded { model : u32 }, Answer (ModelAnswer), Sign (WorkerSign), More { model : u32 , bytes : u64 }, Failed { call : u64 , model : u32 , reason : String }, Refused { call : u64 , reason : String }, Waits { model : u32 }, Turned { model : u32 , micros : u64 , waits : bool }, Unrecorded { package : String , reason : String }}
 crate::worker::WorkerOrder # [derive (Clone , Debug , PartialEq , Eq)]
 crate::worker::WorkerOrder enum {Hello { version : u32 }, Load (ModelLoad), Unload { model : u32 }, Call (ModelCall), Grant { model : u32 , bytes : u64 }, Turn { model : u32 }, Bye}
 crate::worker::WorkerSign # [derive (Clone , Debug , Default , PartialEq , Eq)]

@@ -101,6 +101,11 @@ pub fn load_turn(planner: &Planner, hosting: Hosting) -> Option<LoadTurn> {
 }
 
 #[must_use]
+pub fn free_before_load(planner: &Planner, hosting: Hosting) -> Option<u64> {
+    quarters(planner, hosting)?.free_before
+}
+
+#[must_use]
 pub fn load_usual(planner: &Planner, hosting: Hosting) -> Option<Duration> {
     quarters(planner, hosting).map(usual_of)
 }

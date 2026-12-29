@@ -53,7 +53,7 @@ fn a_call_waiting_on_a_link_the_agent_refuses_is_unreachable_with_its_reason() -
     let pending = write(&model, 1)?;
     agent.call()?;
     agent.say(&AgentTold::Refused { call: 0, reason: LEAVING.to_owned() })?;
-    assert_eq!(pending.finish(), Err(WorkerFault::Unreachable(LEAVING.to_owned())));
+    assert_eq!(pending.finish(), Err(WorkerFault::Unserved(LEAVING.to_owned())));
     Ok(())
 }
 
@@ -68,7 +68,7 @@ fn a_call_asked_on_a_link_the_agent_has_just_refused_is_unreachable_with_its_rea
         let _filed = answered.recv_timeout(HANG);
     });
     let fault = decoder(&watched.kept.agents, 1).write(asked_crop(1)?).err();
-    assert_eq!(fault, Some(WorkerFault::Unreachable(LEAVING.to_owned())));
+    assert_eq!(fault, Some(WorkerFault::Unserved(LEAVING.to_owned())));
     assert_eq!(watched.desk.joins(), 1);
     Ok(())
 }

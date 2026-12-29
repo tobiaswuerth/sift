@@ -16,9 +16,11 @@ use sift_model::layout_package::LayoutPackage;
 use sift_model::lines_package::LinesPackage;
 use sift_model::package::{Device, Package, Trust};
 use sift_model::reading_package::ReadingPackage;
+use sift_model::rechecks::{RECHECK_AFTER, Rechecking};
 use sift_model::unfit::Unfit;
 use sift_proto::stream::{receive, send};
 use sift_proto::worker::{ModelForm, ModelKind, WorkerNews, WorkerOrder};
+use sift_store::clock::machine_calendar;
 use sift_store::disk::Disk;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
@@ -319,22 +321,43 @@ fn the_program_records_a_check_in_the_folder_it_is_given_and_a_later_program_bel
 }
 
 #[test]
-fn a_check_that_cannot_be_recorded_is_said_once_on_standard_error_and_the_model_loads() -> Tested {
+fn a_check_that_cannot_be_recorded_is_told_once_with_its_package_and_the_model_loads() -> Tested {
     let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
     let (path, kept) = (model_folder(&folder, &package), tempfile::tempdir()?);
     age(&path, Duration::from_hours(1))?;
     let taken = kept.path().join("checks");
     fs::write(&taken, b"a file where the folder should be")?;
     let mut talk = recording(Some(&taken))?;
-    talk.loaded(HELD, ModelKind::Embedding, &path)?;
+    let told = talk.asked(&loading(HELD, ModelKind::Embedding, &path, graph_form(), 0))?;
+    let reason = Failure::Exists(taken.clone()).to_string();
+    assert_eq!(told, WorkerNews::Unrecorded { package: path.to_string_lossy().into_owned(), reason });
+    let landed = talk.hear()?;
+    assert!(matches!(landed, WorkerNews::Loaded { model: HELD, .. }), "{landed:?}");
     let ended = talk.finish()?;
-    assert_eq!(ended.code, Some(0));
-    let said = format!(
-        "sift-model: the check of the package in {} could not be recorded, so its next load reads it whole again: {}\n",
-        path.display(),
-        Failure::Exists(taken.clone())
-    );
-    assert_eq!(ended.errors, said);
+    assert_eq!((ended.code, ended.errors.as_str()), (Some(0), ""));
     assert_eq!(fs::read(&taken)?, b"a file where the folder should be");
+    Ok(())
+}
+
+#[test]
+fn a_package_that_was_read_again_and_is_whole_is_not_read_a_second_time_on_that_day() -> Tested {
+    let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
+    let (path, kept, files) = (model_folder(&folder, &package), tempfile::tempdir()?, Tallied::default());
+    age(&path, Duration::from_hours(1))?;
+    let records = CheckRecords {
+        folder: kept.path().to_owned(),
+        calendar: machine_calendar(),
+        told: Box::new(|place, failure| assert_eq!(Some(failure), None, "{}", place.display())),
+    };
+    Package::open(&files, &path, Trust::Recorded(&records), Deadline::never())?;
+    age(kept.path(), RECHECK_AFTER)?;
+    let read_again = || -> Result<u64, Failure> {
+        let before = total(&files);
+        let rechecking = Rechecking { files: &files, records: &records, pace: &Deadline::never };
+        rechecking.run(&mut |altered| assert_eq!(altered.why, ""))?;
+        Ok(total(&files).saturating_sub(before))
+    };
+    let (first, second) = (read_again()?, read_again()?);
+    assert!(first > second, "{first} and then {second} bytes");
     Ok(())
 }

@@ -25,7 +25,7 @@ use crate::fault::Fault;
 use crate::halt::Halt;
 use crate::handover::further;
 use crate::home::Home;
-use crate::job::Started;
+use crate::job::{Order, Started};
 use crate::jobs::{Jobs, losses_now};
 use crate::models::{ModelsShown, agent_away, pages_hindered};
 use crate::orders::Orders;
@@ -171,7 +171,9 @@ impl Handling<'_> {
             return Err(Fault::Misasked(NO_SYNC.to_owned()));
         }
         let Scoped { scopes, held, distant, broken } = self.setup.scoped(&syncing.collections, reach)?;
-        let ordered = scopes.iter().zip(&held).map(|(scope, local)| self.orders.order(&self.setup, &scope.name, local));
+        let left_out = syncing.left_out;
+        let asked = |name: &str, local| Order { left_out, ..self.orders.order(&self.setup, name, local) };
+        let ordered = scopes.iter().zip(&held).map(|(scope, local)| asked(&scope.name, local));
         let started: Vec<Result<_, Fault>> = ordered.map(|order| self.jobs.start(order)).collect();
         if let Some(agents) = self.setup.models.agents.as_ref().filter(|_| started.iter().any(Result::is_ok)) {
             agents.begin();

@@ -58,7 +58,7 @@ enum JoinedBy {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Joins {
     Aside,
-    AwaitedFirst,
+    AwaitedUnlessLost,
     AwaitedAll,
 }
 
@@ -258,7 +258,7 @@ pub fn rejoin(agents: &Agents) {
     }
 }
 
-pub fn look_again(agents: &Agents) {
+pub fn probe_links(agents: &Agents) {
     for link in known_links(agents).into_iter().flatten() {
         drop(ask_state(&link));
     }

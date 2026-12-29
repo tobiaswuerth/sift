@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 pub use sift_search::read::View;
+pub use sift_sync::LeftOutPassages;
 
 pub const MOST_POINTERS: usize = 20;
 pub const DEFAULT_SIZE: usize = 4_000;
@@ -39,6 +40,7 @@ pub struct Syncing {
     pub collections: Vec<String>,
     pub wait: Wait,
     pub patience: Duration,
+    pub left_out: LeftOutPassages,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -81,7 +81,7 @@ fn fail_calls(machine: &mut Machine, now: Moment, model: ModelId, reason: &str, 
     rebacklog(machine, now, model);
 }
 
-fn refuse_searches(machine: &mut Machine, now: Moment, model: ModelId, why: &str, out: &mut Vec<AgentEffect>) {
+fn put_off_searches(machine: &mut Machine, now: Moment, model: ModelId, why: &str, out: &mut Vec<AgentEffect>) {
     let mut any = false;
     while let Some(call) = pop_search(&mut machine.calls, model) {
         let told = AgentTold::NotNow { call: call.id, reason: format!("{why}; {BY_WORDS_TILL_THEN}") };
@@ -109,7 +109,7 @@ pub(crate) fn settle(machine: &mut Machine, now: Moment, out: &mut Vec<AgentEffe
         let said =
             judged.filter(|_| matches!(verdict, Verdict::NotNow | Verdict::Unable)).map_or_default(|one| why(&one));
         if verdict == Verdict::NotNow {
-            refuse_searches(machine, now, model, &said, out);
+            put_off_searches(machine, now, model, &said, out);
         }
         let reason = (verdict == Verdict::Unable).then(|| format!("{UNPRICED}: {said}"));
         if let Some(reason) = &reason {

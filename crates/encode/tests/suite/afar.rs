@@ -137,7 +137,7 @@ fn an_agent_elsewhere_that_refuses_the_join_is_told_with_its_reason_and_no_call_
     let wrong = "the token is wrong";
     let Beside { rig, own: _own, far: _far } = beside(shut(WorkerFault::Refused(wrong.to_owned())))?;
     let model = decoder(&rig.agents, 1);
-    let both = WorkerFault::Unreachable(format!("desk: {TOO_SMALL}; {FAR}: {wrong}"));
+    let both = WorkerFault::Unserved(format!("desk: {TOO_SMALL}; {FAR}: {wrong}"));
     assert_eq!(model.write(asked_crop(1)?).err(), Some(both.clone()));
     assert!(model.standing().roomy);
     let (_folder, encoder) = worded(&rig)?;

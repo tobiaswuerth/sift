@@ -1,4 +1,4 @@
-crate use agents :: { AgentSite , AgentState , Agents , AgentsMade , JOIN_WAIT , Joiner , MOST_AGENTS , Reached , Starting , look_again , name_models , rejoin , states_known , }
+crate use agents :: { AgentSite , AgentState , Agents , AgentsMade , JOIN_WAIT , Joiner , MOST_AGENTS , Reached , Starting , name_models , probe_links , rejoin , states_known , }
 crate use away :: { Absence , AgentAway }
 crate use checked :: { Encoding , encoding , parted , scores , undivided , unwhole , vectors }
 crate use fault :: { CROWDED , LinkLost , WorkerFault }
@@ -35,8 +35,8 @@ crate::agents::Reached struct
 crate::agents::Reached.token field String
 crate::agents::Reached.wires field Wires
 crate::agents::Starting type = Arc < dyn Fn (String , Task) -> std :: io :: Result < () > + Send + Sync >
-crate::agents::look_again fn look_again (agents : & Agents)
 crate::agents::name_models fn name_models (agents : & Agents)
+crate::agents::probe_links fn probe_links (agents : & Agents)
 crate::agents::rejoin fn rejoin (agents : & Agents)
 crate::agents::states_known fn states_known (agents : & Agents) -> Vec < AgentState >
 crate::away mod
@@ -73,7 +73,7 @@ crate::fault::LinkLost struct
 crate::fault::LinkLost.agent field String
 crate::fault::LinkLost.link field u64
 crate::fault::WorkerFault # [derive (Clone , Debug , PartialEq , Eq)]
-crate::fault::WorkerFault enum {Unreachable (String), Ended (String), Crowded, NotNow (String), Lost (LinkLost), Refused (String)}
+crate::fault::WorkerFault enum {Unreachable (String), Unserved (String), Ended (String), Crowded, NotNow (String), Lost (LinkLost), Refused (String)}
 crate::fault::WorkerFault::is_put_off const fn is_put_off (& self) -> bool
 crate::link mod
 crate::link::AgentPlace # [derive (Clone , Copy , Debug , PartialEq , Eq)]

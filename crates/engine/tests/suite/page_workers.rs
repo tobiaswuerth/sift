@@ -172,7 +172,12 @@ fn a_page_whose_agent_elsewhere_is_lost_again_and_again_is_counted_from_the_firs
         until(|| served.asked().len() == LAYOUT + losses + 1);
         until(|| detail(&engine, "scans").is_ok_and(|seen| seen.described.note == *note));
     }
-    let asked_meanwhile = Syncing { collections: Vec::new(), wait: Wait::Pages, patience: Duration::ZERO };
+    let asked_meanwhile = Syncing {
+        collections: Vec::new(),
+        wait: Wait::Pages,
+        patience: Duration::ZERO,
+        left_out: sift_engine::call::LeftOutPassages::Stay,
+    };
     let Reply::Synced(meanwhile) = engine.call(&Call::Sync(asked_meanwhile))? else { return Err("a sync".into()) };
     assert_eq!(meanwhile.into_iter().map(|one| one.note).collect::<Vec<_>>(), [said[1].clone()]);
     scans.answer_all(&["a.bmp"])?;

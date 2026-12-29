@@ -221,6 +221,7 @@ fn a_sync_asks_the_remote_for_its_collection_and_reports_it_under_the_local_name
         collections: pointers(&["shared"]),
         wait: Wait::Words,
         patience: Duration::from_secs(30),
+        left_out: sift_engine::call::LeftOutPassages::Stay,
     });
     assert_eq!(asked.last().map(|each| (each.call.clone(), each.wait)), Some((sent, CallWait::WhileAlive)));
     Ok(())

@@ -106,7 +106,12 @@ fn broken_off(call: &Call) -> Result<CutCall, Box<dyn std::error::Error>> {
 
 #[test]
 fn a_sync_and_a_load_that_broke_off_after_they_were_sent_are_told_and_not_made_again() -> Tested {
-    let syncing = Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Words, patience: NEVER });
+    let syncing = Call::Sync(Syncing {
+        collections: Vec::new(),
+        wait: Wait::Words,
+        patience: NEVER,
+        left_out: sift_engine::call::LeftOutPassages::Stay,
+    });
     for call in [syncing, Call::Load(NEVER)] {
         let CutCall { answered, started, address } = broken_off(&call)?;
         let said = format!("{address} {BROKEN_OFF}: {MAYBE_TAKEN_SAID}");

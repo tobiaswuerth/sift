@@ -14,11 +14,12 @@ use sift_proto::worker::{CallAt, LoadAt, MOST_SIGNED};
 
 use crate::able::{AND, Verdict, cards_hindered, coming, driver_told, judge, processor_told, remarks, why};
 use crate::calls::{asked_for, unanswered};
-use crate::known::{SEATS_AHEAD, WorkerKey, decodes};
+use crate::known::{CardsRead, SEATS_AHEAD, WorkerKey, decodes};
 use crate::machine::{AgentEffect, HostedAt, Machine, Stands, WorkerSeat, first_in_turn};
 
 const QUEUED: &str = "it waits in the model worker until the load of another model there has ended";
 const FILES_COMING: &str = "its files are being fetched to the agent's machine";
+const CHECK_UNRECORDED: &str = "the check of its files could not be recorded, so each load reads them whole";
 const CALLS_AHEAD: u32 = 2;
 
 const fn card(place: DevicePlace) -> Option<u32> {
@@ -29,11 +30,12 @@ const fn card(place: DevicePlace) -> Option<u32> {
 }
 
 pub(crate) fn devices_told(machine: &Machine) -> Vec<DeviceFacts> {
+    let silent = matches!(machine.cards, CardsRead::Unanswered { .. });
     let told = |device: &crate::known::DeviceRead| DeviceFacts {
         card: card(device.place),
         name: device.name.clone(),
         total: device.total,
-        free: device.free,
+        free: (device.place == DevicePlace::Processor || !silent).then_some(device.free),
     };
     machine.devices.values().map(told).collect()
 }
@@ -173,6 +175,8 @@ fn lodged(machine: &Machine, now: Moment) -> Vec<HostingTold> {
                 said.extend(fresh);
             }
             said.extend(queued(machine, *key, *model).then(|| QUEUED.to_owned()));
+            said.extend(hosted.unrecorded.as_ref().map(|reason| format!("{CHECK_UNRECORDED}: {reason}")));
+            said.extend(machine.registry.altered.why(known));
             let stands = match hosted.stands {
                 Stands::Loading { .. } => HostingStands::Loading,
                 Stands::In => HostingStands::In,
@@ -191,17 +195,28 @@ fn lodged(machine: &Machine, now: Moment) -> Vec<HostingTold> {
     told
 }
 
+fn files_coming(machine: &Machine, model: ModelId) -> String {
+    let known = machine.registry.model(model);
+    let beside = known.and_then(|known| machine.registry.model(known.beside?));
+    let arrived = known.into_iter().chain(beside).find_map(|one| machine.coming.arrived(&one.package));
+    arrived.map_or_else(
+        || FILES_COMING.to_owned(),
+        |arrived| format!("{FILES_COMING}: {} % of {} are here", arrived.share(), gigabytes(arrived.length)),
+    )
+}
+
 fn unlodged(machine: &Machine, now: Moment, wanted: &BTreeSet<ModelId>, model: ModelId) -> Option<HostingTold> {
     let known = machine.registry.model(model)?;
     let package = known.package.hash;
     let told = |stands: HostingStands, why: String| HostingTold { package, card: None, stands, size: 0, bytes: 0, why };
     if coming(machine, model) {
-        return Some(told(HostingStands::Fetching, FILES_COMING.to_owned()));
+        return Some(told(HostingStands::Fetching, files_coming(machine, model)));
     }
-    let judged = judge(machine, model, now);
+    let (judged, altered) = (judge(machine, model, now), machine.registry.altered.why(known));
     let stands = if judged.verdict == Verdict::Unable { HostingStands::Out } else { HostingStands::Awaited };
-    let said = stands == HostingStands::Out || wanted.contains(&model);
-    said.then(|| told(stands, why(&judged)))
+    let said = stands == HostingStands::Out || wanted.contains(&model) || altered.is_some();
+    let reasons = altered.into_iter().chain(Some(why(&judged)).filter(|why| !why.is_empty()));
+    said.then(|| told(stands, reasons.collect::<Vec<String>>().join(AND)))
 }
 
 pub(crate) fn state(machine: &Machine, now: Moment) -> MachineState {

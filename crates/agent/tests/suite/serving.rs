@@ -125,6 +125,7 @@ fn an_agent_that_no_engine_joins_ends_after_ten_silent_seconds() {
         stays: AgentStay::WhileNeeded,
         spawn: spawning(&handles),
         stop: Arc::new(AtomicBool::new(false)),
+        checks: None,
     };
     assert_eq!(serve(means, Vec::new()).map_err(|error| error.kind()), Ok(()));
     joined_all(&handles);

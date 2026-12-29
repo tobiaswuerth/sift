@@ -41,7 +41,9 @@ impl From<WorkerFault> for Unserved {
             WorkerFault::Crowded => Self::Crowded,
             WorkerFault::Refused(reason) => Self::Refused(reason),
             WorkerFault::NotNow(reason) => Self::NotNow(reason),
-            WorkerFault::Unreachable(_) | WorkerFault::Ended(_) | WorkerFault::Lost(_) => Self::Silent,
+            WorkerFault::Unreachable(_) | WorkerFault::Unserved(_) | WorkerFault::Ended(_) | WorkerFault::Lost(_) => {
+                Self::Silent
+            }
         }
     }
 }

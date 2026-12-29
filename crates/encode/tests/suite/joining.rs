@@ -78,23 +78,23 @@ fn no_more_than_the_most_models_are_numbered_and_told_and_leaving_says_bye() -> 
 #[test]
 fn an_agent_of_another_release_is_refused() -> Tested {
     let other = AgentTold::Joined { version: VERSION.saturating_add(1), devices: Vec::new() };
-    assert_eq!(fault_of_a_call(said(other))?, WorkerFault::Unreachable(OTHER_RELEASE.to_owned()));
+    assert_eq!(fault_of_a_call(said(other))?, WorkerFault::Unserved(OTHER_RELEASE.to_owned()));
     Ok(())
 }
 
 #[test]
 fn an_agent_that_refuses_the_join_is_quoted() -> Tested {
     let refused = AgentTold::Refused { call: 0, reason: "the token is wrong".to_owned() };
-    assert_eq!(fault_of_a_call(said(refused))?, WorkerFault::Unreachable("the token is wrong".to_owned()));
+    assert_eq!(fault_of_a_call(said(refused))?, WorkerFault::Unserved("the token is wrong".to_owned()));
     let failed = AgentTold::Failed { call: 0, model: 0, reason: "the agent is leaving".to_owned() };
-    assert_eq!(fault_of_a_call(said(failed))?, WorkerFault::Unreachable("the agent is leaving".to_owned()));
+    assert_eq!(fault_of_a_call(said(failed))?, WorkerFault::Unserved("the agent is leaving".to_owned()));
     Ok(())
 }
 
 #[test]
 fn an_agent_that_ends_before_it_greets_has_ended_the_connection() -> Tested {
     let door = Door { greeting: Vec::new(), hangs_up: true, ..Door::default() };
-    assert_eq!(fault_of_a_call(door)?, WorkerFault::Unreachable(GONE.to_owned()));
+    assert_eq!(fault_of_a_call(door)?, WorkerFault::Unserved(GONE.to_owned()));
     Ok(())
 }
 
@@ -107,7 +107,7 @@ fn an_agent_that_does_not_greet_within_ten_seconds_is_given_up() -> Tested {
     let kept = clocked(vec![site], vec![used(1)], ticking);
     let model = decoder(&kept.agents, 1);
     let fault = model.write(asked_crop(1)?).err().ok_or("a fault")?;
-    assert_eq!(fault, WorkerFault::Unreachable(UNJOINED.to_owned()));
+    assert_eq!(fault, WorkerFault::Unserved(UNJOINED.to_owned()));
     Ok(())
 }
 
@@ -153,7 +153,7 @@ fn a_thread_that_cannot_start_ends_the_join_with_its_cause() -> Tested {
 #[test]
 fn an_agent_that_cannot_be_reached_is_not_tried_again_for_ten_seconds() -> Tested {
     let (desk, rig) = alone();
-    let unreachable = WorkerFault::Unreachable("nobody answers at desk.example".to_owned());
+    let unreachable = WorkerFault::Unserved("nobody answers at desk.example".to_owned());
     desk.set(Door { unreachable: Some(unreachable.clone()), ..Door::default() });
     let model = decoder(&rig.agents, 1);
     let fault = |asked: &dyn Decoder| -> Result<Option<WorkerFault>, sift_core::wire::Damaged> {
@@ -174,7 +174,7 @@ fn an_agent_that_cannot_be_reached_is_not_tried_again_for_ten_seconds() -> Teste
 fn with_no_agent_named_a_call_is_let_through_and_says_so() -> Tested {
     let rig = rig(Vec::new(), vec![used(1)]);
     let model = decoder(&rig.agents, 1);
-    assert_eq!(model.write(asked_crop(1)?).err(), Some(WorkerFault::Unreachable(NO_AGENT.to_owned())));
+    assert_eq!(model.write(asked_crop(1)?).err(), Some(WorkerFault::Unserved(NO_AGENT.to_owned())));
     assert_eq!(model.standing().shape, FIRST_SHAPE);
     assert!(model.standing().roomy);
     assert_eq!(rig.agents.states().len(), 0);

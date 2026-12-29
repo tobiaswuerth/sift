@@ -4,13 +4,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use sift_agent::greeting::{FilesNews, FilesTold, PackageLocator, Vicinity};
+use sift_agent::machine::FilesArrived;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_engine::home::Home;
 use sift_engine::starter::Starter;
 use sift_fetch::abreast::FILES_AT_ONCE;
 use sift_fetch::named::{Bringing, CHECK_PATIENCE, STALL_PATIENCE, Wish, brought};
-use sift_fetch::progress::Silent;
+use sift_fetch::progress::{Arrived, Onlooker};
 use sift_fetch::transport::Transport;
 use sift_fetch::unfetched::Unfetched;
 use sift_model::formula::RECIPE_FILE;
@@ -60,13 +61,30 @@ impl FetchesRunning {
     }
 }
 
+struct ShelfWatch {
+    package: ContentHash,
+    files: FilesTold,
+    share: Option<u64>,
+}
+
+impl Onlooker for ShelfWatch {
+    fn tell(&mut self, step: &Arrived<'_>) {
+        let arrived = FilesArrived { held: step.held, length: step.length };
+        let share = Some(arrived.share());
+        if share != self.share {
+            self.share = share;
+            (self.files)(FilesNews::Arriving { package: self.package, arrived });
+        }
+    }
+}
+
 struct AgentShelf {
     made: ShelfMade,
     fetching: Mutex<FetchesRunning>,
 }
 
 impl AgentShelf {
-    fn fetch(&self, entry: &Provided) -> Option<String> {
+    fn fetch(&self, entry: &Provided, watch: &mut ShelfWatch) -> Option<String> {
         let ShelfMade { home, folder, entries, dial, .. } = &self.made;
         let bringing = Bringing {
             files: home.files.as_ref(),
@@ -77,13 +95,13 @@ impl AgentShelf {
             at_once: FILES_AT_ONCE,
         };
         let wish = Wish { entries, name: entry.name, kind: Some(entry.kind), shelf: folder };
-        brought(&bringing, &wish, &mut Silent).err().map(|unfetched| unfetched.to_string())
+        brought(&bringing, &wish, watch).err().map(|unfetched| unfetched.to_string())
     }
 
-    fn fetched(&self, entry: &Provided) -> Option<String> {
+    fn fetched(&self, entry: &Provided, mut watch: ShelfWatch) -> Option<String> {
         let (told, name) = (self.made.told.as_ref(), entry.name);
         told(&ShelfNews::Begun { name, shelf: &self.made.folder });
-        let failed = unbroken(|| self.fetch(entry)).unwrap_or_else(|lost| Some(lost.to_string()));
+        let failed = unbroken(|| self.fetch(entry, &mut watch)).unwrap_or_else(|lost| Some(lost.to_string()));
         told(&failed.as_deref().map_or(ShelfNews::Brought { name }, |why| ShelfNews::Unfetched { name, why }));
         failed
     }
@@ -99,7 +117,8 @@ impl AgentShelf {
         }
         let (held, ended) = (Arc::clone(self), Arc::clone(files));
         let bringing = move || {
-            let failed = held.fetched(entry);
+            let watch = ShelfWatch { package, files: Arc::clone(&ended), share: None };
+            let failed = held.fetched(entry, watch);
             let mut running = locked(&held.fetching);
             running.packages.remove(&package);
             ended(FilesNews::Brought { package, failed });

@@ -177,7 +177,7 @@ pub fn completed(done: Option<Synced>, round: RoundTold) -> Synced {
     }
 }
 
-pub(crate) fn count(synced: &mut Synced, report: &Report) {
+pub(crate) fn take_counts(synced: &mut Synced, report: &Report) {
     synced.added = report.added;
     synced.changed = report.changed;
     synced.removed = report.removed;

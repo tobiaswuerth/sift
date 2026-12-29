@@ -2,6 +2,7 @@ use std::io;
 use std::sync::Arc;
 
 use sift_agent::greeting::{FilesNews, PackageLocator};
+use sift_agent::machine::FilesArrived;
 use sift_proto::agent::{AgentTold, HostingStands};
 use sift_proto::asks::EngineAsk;
 use sift_proto::worker::{VERSION, WorkerOrder};
@@ -9,7 +10,7 @@ use sift_testkit::latch::Latch;
 use sift_testkit::machine::FakePricer;
 
 use crate::piped::{Engine, Served, Setting, TOKEN, package_used, served_as, usual};
-use crate::rig::{Lane, call, rows};
+use crate::rig::{GIB, Lane, call, rows};
 
 const UNABLE: &str = "the model cannot be loaded on any device of this agent";
 const NO_FILES: &str = "the agent holds no files of that model, and it is none that sift provides: put its folder, \
@@ -31,18 +32,13 @@ fn located_in(setting: Setting) -> io::Result<(Served, Engine)> {
     Ok((served, engine))
 }
 
-fn stands(engine: &mut Engine) -> Option<Vec<HostingStands>> {
-    engine.ask(&EngineAsk::Status);
-    let Some(AgentTold::State(state)) = engine.told() else { return None };
-    Some(state.hostings.iter().map(|hosting| hosting.stands).collect())
-}
-
 #[test]
 fn files_that_come_while_the_engine_is_joined_are_loaded_once_they_are_brought() -> io::Result<()> {
     let arrived = Arc::new(Latch::default());
     let awaited = Arc::clone(&arrived);
     let lying: PackageLocator = Arc::new(move |_caller, told, files| {
         files(FilesNews::Coming { package: told.hash, folder: told.folder.clone() });
+        files(FilesNews::Arriving { package: told.hash, arrived: FilesArrived { held: GIB, length: 4 * GIB } });
         let (package, latch) = (told.hash, Arc::clone(&awaited));
         std::thread::spawn(move || {
             latch.closed_after(LONG);
@@ -52,7 +48,11 @@ fn files_that_come_while_the_engine_is_joined_are_loaded_once_they_are_brought()
     });
     let (served, mut engine) = located_by(lying)?;
     engine.ask(&call(100, 7, Lane::Bulk, rows()));
-    assert_eq!(stands(&mut engine), Some(vec![HostingStands::Fetching]));
+    engine.ask(&EngineAsk::Status);
+    let Some(AgentTold::State(state)) = engine.told() else { return Err(io::Error::other("no state")) };
+    let told: Vec<_> = state.hostings.iter().map(|hosting| (hosting.stands, hosting.why.as_str())).collect();
+    let coming = "its files are being fetched to the agent's machine: 25 % of 4.3 GB are here";
+    assert_eq!(told, [(HostingStands::Fetching, coming)]);
     arrived.release();
     let mut worker = served.peers.recv().map_err(io::Error::other)?;
     assert_eq!(worker.order(), Some(WorkerOrder::Hello { version: VERSION }));

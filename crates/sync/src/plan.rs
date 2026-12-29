@@ -9,6 +9,13 @@ use sift_encode::paging::PageModels;
 
 use crate::lent::{Lent, ReadingRecall};
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LeftOutPassages {
+    #[default]
+    Stay,
+    AskedAgain,
+}
+
 #[derive(Clone)]
 pub struct Plan {
     pub policy: Policy,
@@ -20,6 +27,7 @@ pub struct Plan {
     pub converter: Option<Arc<dyn Converter>>,
     pub encoder: Option<Lent<dyn Encoder>>,
     pub dimensions: Option<u32>,
+    pub left_out: LeftOutPassages,
     pub readers: Option<PageReaders>,
 }
 

@@ -1,15 +1,21 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
+use sift_encode::Encoder;
+use sift_store::failure::Failure;
 use sift_sync::numberless::MOST_NUMBERLESS;
 use sift_sync::pass::Stopped;
-use sift_testkit::encoder::{Manner, times};
+use sift_sync::{LeftOutPassages, Plan, Report, watched};
+use sift_testkit::encoder::{Manner, at_hand, times};
 use sift_testkit::kit::Kit;
 use sift_testkit::seeded::Seeded;
+use sift_testkit::tree::Tree;
 
 use crate::faltering::{Falter, Faltering, Judging, ended, word};
+use crate::numberless::blank_rows;
 use crate::retrials::{fake, synced};
-use crate::support::{put, rows, tag, vectors};
+use crate::support::{plan, put, rows, tag, vectors};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -82,5 +88,29 @@ fn more_passages_that_end_the_worker_than_a_sync_may_leave_out_end_the_sync() ->
     put_ending(&kit, MOST_NUMBERLESS.saturating_add(1), &mut Seeded::new(1));
     let report = synced(&kit, &ending_on_poison()?.model)?;
     assert_eq!(report.meaning, Some(Stopped::Numberless.to_string()));
+    Ok(())
+}
+
+fn asked_again(kit: &Kit, model: &Arc<Faltering>) -> Result<Report, Failure> {
+    let encoder: Arc<dyn Encoder> = Arc::<Faltering>::clone(model);
+    let planned =
+        Plan { encoder: Some(at_hand(encoder)), left_out: LeftOutPassages::AskedAgain, ..plan(3, Duration::ZERO) };
+    watched(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), planned, &|_| {})
+}
+
+#[test]
+fn a_passage_left_out_is_sent_again_on_a_persons_word_alone_and_nothing_else_is_encoded_again() -> Tested {
+    let kit = Kit::new()?;
+    put(&kit, 0, SOUND);
+    put_ending(&kit, 1, &mut Seeded::new(3));
+    assert_eq!(synced(&kit, &ending_on_poison()?.model)?.numberless, 1);
+    let mended = Faltering::over(fake(Manner::default()), Box::new(|_, _| Falter::Sound));
+    assert_eq!((synced(&kit, &mended)?.encoded, mended.log.sent().len()), (0, 0));
+    let again = asked_again(&kit, &mended)?;
+    assert_eq!((again.meaning, again.numberless), (None, 0));
+    assert_eq!((times(&mended.inner, &ending(0))?, mended.log.sent().len()), (1, 1));
+    assert_eq!((vectors(&kit), blank_rows(&kit)?), (rows(&kit), 0));
+    let settled = asked_again(&kit, &mended)?;
+    assert_eq!((settled.meaning, mended.log.sent().len()), (None, 1));
     Ok(())
 }

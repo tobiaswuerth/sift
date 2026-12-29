@@ -144,7 +144,9 @@ impl<'a> PageReader<'a> {
                 self.prove(next)?;
             }
             PictureProgress::Lost(fault) if !is_wanted(&one, &self.hand.wanted) => self.telling.note_loss(&fault),
-            PictureProgress::Lost(WorkerFault::Unreachable(reason)) => self.unserved = Some(reason),
+            PictureProgress::Lost(WorkerFault::Unreachable(reason) | WorkerFault::Unserved(reason)) => {
+                self.unserved = Some(reason);
+            }
             PictureProgress::Lost(fault) => self.recover(one, fault)?,
         }
         Ok(())

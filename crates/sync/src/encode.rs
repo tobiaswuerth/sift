@@ -269,7 +269,7 @@ impl Flights<'_> {
             WorkerFault::Crowded | WorkerFault::NotNow(_) => self.put_back(batch),
             WorkerFault::Lost(link) => lose(self, Batch { runs, ..batch }, link),
             WorkerFault::Refused(_) => self.run.fail(Stopped::Model(fault)),
-            WorkerFault::Unreachable(reason) => self.run.fail(Stopped::Unready(reason)),
+            WorkerFault::Unreachable(reason) | WorkerFault::Unserved(reason) => self.run.fail(Stopped::Unready(reason)),
             WorkerFault::Ended(_) if runs.left() == 0 => {
                 count_restart(self.run);
                 give_up(self, Batch { runs, ..batch });

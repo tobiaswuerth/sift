@@ -313,6 +313,7 @@ fn raised(raising: AgentRaising, token: &str, script: WorkerScript) -> io::Resul
         stays: AgentStay::WhileNeeded,
         spawn: spawning(&threads),
         stop: Arc::clone(&stop),
+        checks: None,
     };
     let entrance: Box<dyn EngineDoor> = Box::new(CutDoor { door: door(listener, over)?, arrivals: 0, answers });
     let served = std::thread::spawn(move || drop(serve(means, vec![entrance])));

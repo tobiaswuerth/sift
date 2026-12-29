@@ -20,6 +20,7 @@ use crate::lent::{CalledBack, Lent};
 use crate::losses::LossesTold;
 use crate::naming::VectorlessNotes;
 use crate::numberless::{MOST_NUMBERLESS, Numberless};
+use crate::plan::{LeftOutPassages, Plan};
 use crate::report::RecallCause;
 
 const ANOTHER_MODEL: &str = "its vectors come from another model: set that model again, or build the collection anew with `sift stop`, `sift remove` and `sift add`";
@@ -93,6 +94,7 @@ pub(crate) struct Pass {
     pub(crate) retaken: AtomicU64,
     pub(crate) losses: Mutex<LossesTold>,
     pub(crate) dimensions: Option<u32>,
+    pub(crate) left_out: LeftOutPassages,
 }
 
 #[derive(Clone, Copy)]
@@ -159,7 +161,7 @@ impl Pass {
         collection: &Arc<Collection>,
         lent: &Lent<dyn Encoder>,
         donors: &Arc<Snapshot>,
-        dimensions: Option<u32>,
+        plan: &Plan,
     ) -> Self {
         Self {
             collection: Arc::clone(collection),
@@ -179,7 +181,8 @@ impl Pass {
             restarts: AtomicU64::new(0),
             losses: Mutex::default(),
             retaken: AtomicU64::new(0),
-            dimensions,
+            dimensions: plan.dimensions,
+            left_out: plan.left_out,
         }
     }
 

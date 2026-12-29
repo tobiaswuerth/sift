@@ -208,7 +208,7 @@ fn a_refusal_or_failure_of_no_call_breaks_the_link_with_its_reason() -> Tested {
         AgentTold::Refused { call: 0, reason: "too many models".to_owned() },
         AgentTold::Failed { call: 0, model: 0, reason: "the agent is leaving".to_owned() },
     ];
-    let unreachable = WorkerFault::Unreachable("too many models".to_owned());
+    let unreachable = WorkerFault::Unserved("too many models".to_owned());
     let faults = [unreachable, WorkerFault::Ended("the agent is leaving".to_owned())];
     for (told, fault) in breaks.iter().zip(faults) {
         let (desk, rig) = alone();

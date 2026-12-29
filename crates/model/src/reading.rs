@@ -29,12 +29,18 @@ pub(crate) fn exact(
     if wide(bytes.len()) == length { Ok(bytes) } else { Err(Failure::Damaged(path.to_owned())) }
 }
 
+pub(crate) type Pace<'a> = dyn Fn() -> Deadline + 'a;
+
 pub(crate) fn hashed(files: &dyn Files, path: &Path, deadline: Deadline) -> Result<ContentHash, Failure> {
+    hashed_at(files, path, &|| deadline)
+}
+
+pub(crate) fn hashed_at(files: &dyn Files, path: &Path, pace: &Pace<'_>) -> Result<ContentHash, Failure> {
     let length = files.length(path)?;
     let mut hashing = Hashing::default();
     let mut from = 0_u64;
     while from < length {
-        let piece = exact(files, path, from, PIECE.min(length.saturating_sub(from)), deadline)?;
+        let piece = exact(files, path, from, PIECE.min(length.saturating_sub(from)), pace())?;
         hashing.add(&piece);
         from = from.saturating_add(PIECE);
     }

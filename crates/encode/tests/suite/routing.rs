@@ -129,7 +129,7 @@ fn faulted(model: &LinkedModel<RowWords>, urgency: Urgency) -> Option<WorkerFaul
 #[test]
 fn with_one_agent_that_is_away_its_own_words_are_told_as_unreachable() -> Tested {
     let faults = [
-        WorkerFault::Unreachable("desk.example does not answer".to_owned()),
+        WorkerFault::Unserved("desk.example does not answer".to_owned()),
         WorkerFault::Ended("the desk ended".to_owned()),
         WorkerFault::Refused("the token is wrong".to_owned()),
         WorkerFault::Crowded,
@@ -138,7 +138,7 @@ fn with_one_agent_that_is_away_its_own_words_are_told_as_unreachable() -> Tested
         let (desk, site) = host("desk");
         desk.set(Door { unreachable: Some(fault.clone()), ..Door::default() });
         let rig = rig(vec![site], vec![used(1)]);
-        let told = WorkerFault::Unreachable(fault.to_string());
+        let told = WorkerFault::Unserved(fault.to_string());
         assert_eq!(decoder(&rig.agents, 1).write(asked_crop(1)?).err(), Some(told));
     }
     Ok(())
@@ -156,7 +156,7 @@ fn with_several_agents_all_away_each_is_named_with_its_fault_in_their_order() ->
     let (_folder, model) = worded(&rig)?;
     let said = format!("first: the token is wrong; second: it ended; third: {CROWDED}");
     for urgency in [Urgency::Bulk, Urgency::Search] {
-        assert_eq!(faulted(&model, urgency), Some(WorkerFault::Unreachable(said.clone())));
+        assert_eq!(faulted(&model, urgency), Some(WorkerFault::Unserved(said.clone())));
     }
     Ok(())
 }

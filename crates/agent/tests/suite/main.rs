@@ -31,6 +31,7 @@ mod placing;
 mod programs;
 mod prompt;
 mod properties;
+mod rechecking;
 mod registry;
 mod renewal;
 mod rig;

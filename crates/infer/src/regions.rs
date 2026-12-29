@@ -255,6 +255,11 @@ impl RegionReader {
     }
 }
 
+#[must_use]
+pub const fn most_words(reader: &RegionReader) -> usize {
+    reader.settings.most_tokens
+}
+
 fn prompts_of(reader: &mut RegionReader, regions: &[RegionAsked<'_>]) -> Result<PromptsMade, Breakdown> {
     let settings = reader.settings;
     let cut = prepared(regions, &settings)?;
@@ -294,6 +299,10 @@ pub struct ReadingSeats {
     fed: usize,
 }
 
+fn row_of(tickets: &[Option<usize>], ticket: usize) -> Option<usize> {
+    tickets.iter().position(|held| *held == Some(ticket))
+}
+
 impl ReadingSeats {
     pub fn begin(reader: &mut RegionReader, count: usize, ends: &[i64]) -> Result<Self, Breakdown> {
         let count = count.clamp(1, MOST_ROWS_WRITING);
@@ -320,6 +329,17 @@ impl ReadingSeats {
     #[must_use]
     pub fn idle(&self) -> bool {
         self.tickets.iter().all(Option::is_none)
+    }
+
+    #[must_use]
+    pub fn written(&self, ticket: usize) -> &[u32] {
+        row_of(&self.tickets, ticket).map_or(&[], |row| self.writing.words(row))
+    }
+
+    pub fn stop(&mut self, ticket: usize) {
+        if let Some(row) = row_of(&self.tickets, ticket) {
+            self.writing.stop(row);
+        }
     }
 
     fn hear(&mut self, rows: &[usize], chosen: &WordsChosen) {

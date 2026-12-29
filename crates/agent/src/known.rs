@@ -172,7 +172,25 @@ struct Paired {
 }
 
 #[derive(Default)]
+pub(crate) struct FoldersAltered {
+    folders: BTreeMap<String, String>,
+}
+
+impl FoldersAltered {
+    pub(crate) fn note(&mut self, folder: String, why: String) {
+        if self.folders.len() < MOST_MODELS || self.folders.contains_key(&folder) {
+            self.folders.insert(folder, why);
+        }
+    }
+
+    pub(crate) fn why(&self, known: &ModelKnown) -> Option<String> {
+        self.folders.get(&known.package.folder).cloned()
+    }
+}
+
+#[derive(Default)]
 pub(crate) struct Registry {
+    pub(crate) altered: FoldersAltered,
     models: BTreeMap<ModelId, ModelKnown>,
     named: BTreeMap<Paired, ModelId>,
 }
@@ -253,7 +271,11 @@ impl Registry {
 
     pub(crate) fn record(&mut self, hosting: Hosting, tried: LoadTried) {
         let known = self.models.get_mut(&hosting.model);
-        let Some(there) = known.and_then(|known| known.tried.get_mut(&hosting.device)) else { return };
+        let Some(known) = known else { return };
+        if matches!(tried, LoadTried::Landed) {
+            self.altered.folders.remove(&known.package.folder);
+        }
+        let Some(there) = known.tried.get_mut(&hosting.device) else { return };
         there.failed = None;
         match tried {
             LoadTried::Landed => {

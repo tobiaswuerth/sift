@@ -10,7 +10,7 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/pass.rs Pass",
         kind: "done",
-        hash: "d1ce5601c94175bb2b970802cbd8942c",
+        hash: "474b66f87c37cbc609957523fc45a0cc",
         reason: "one entry per passage that one sync encoded or took over from an older vector file and that no vector file of its segment holds yet, bounded by the rows of the snapshot without vectors: call life",
     },
     Allowed {
@@ -64,19 +64,19 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folding",
-        hash: "59569ee2cc77b01e550cfd4fd53ab733",
+        hash: "e769c674cf9e1927bebe6eea618a1345",
         reason: "folds in flight, held to MOST_FOLDS by next() and most_folds() in folding.rs: call life",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "skipped",
-        hash: "e46180f90fa8a1f077ea145d5bcd13ce",
+        hash: "1f3c13bc8f596c710bb626d1351d3b48",
         reason: "held to MOST_NAMED entries by remember() in report.rs, through which skip() in run.rs adds; the count carries the total",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "long_files",
-        hash: "206fc53315ac25ccd82d6590f91138c6",
+        hash: "f56ef400a57e510a6ae0ec15b9919fb0",
         reason: "held to MOST_NAMED entries by note_turns() in run.rs",
     },
     Allowed {
@@ -232,31 +232,31 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "skipped_files",
-        hash: "6bc0159b4e729ae8344d3c8f2d7ade0b",
+        hash: "6d17b94d4adc9cc35e8535af5510eb5f",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "failed",
-        hash: "b9325e63e158b9efd0db32e51f13ebb5",
+        hash: "0fe67a5bb97398ca527a02ae08792364",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "lost",
-        hash: "6bfc086fd61f14dae982e9203a4a7d39",
+        hash: "b53963a7c59d2cdd80b6dec4fd43974e",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "dropped_fields",
-        hash: "7a88591038bb417add92f766334cb38c",
+        hash: "fd288b10320e638fec87a9c6dc2992bc",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "long_files",
-        hash: "d70ee8610158b0371914214d77ef6f9d",
+        hash: "0152e3e162327a9a55c7a2dea7f69dd3",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
@@ -268,7 +268,7 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "stages",
-        hash: "8c06bf3304a21158ab687acef3b2692c",
+        hash: "93534028b7d623ea096dd6bcab9c2020",
         reason: "one for each stage of the fixed tables WORD_STAGES and MEANING_STAGES",
     },
     Allowed {

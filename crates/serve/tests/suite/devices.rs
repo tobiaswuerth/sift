@@ -15,7 +15,7 @@ fn agents_of_every_kind() -> Vec<AgentStatus> {
     let card = DeviceStatus {
         device: "GPU 0".to_owned(),
         name: "an invented card".to_owned(),
-        memory: Some(DeviceMemory { total: 100, free: 40 }),
+        memory: Some(DeviceMemory { total: 100, free: Some(40) }),
         models: vec![
             model_hosted("alder", HostedState::Loading, "work waits for it"),
             model_hosted("birch", HostedState::Loaded, ""),
@@ -128,7 +128,12 @@ fn what_a_newer_or_older_engine_says_of_an_agent_is_read_as_far_as_it_goes() -> 
     };
     let strange =
         ModelHosted { package: "fir".to_owned(), state: HostedState::Out, rows: 0, bytes: 0, why: String::new() };
-    let device = DeviceStatus { device: "GPU 1".to_owned(), name: String::new(), memory: None, models: vec![strange] };
+    let device = DeviceStatus {
+        device: "GPU 1".to_owned(),
+        name: String::new(),
+        memory: Some(DeviceMemory { total: 9, free: None }),
+        models: vec![strange],
+    };
     let agent = AgentStatus {
         agent: "a".to_owned(),
         fault: None,

@@ -11,6 +11,7 @@ pub struct LinkLost {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WorkerFault {
     Unreachable(String),
+    Unserved(String),
     Ended(String),
     Crowded,
     NotNow(String),
@@ -27,13 +28,17 @@ impl WorkerFault {
 
 impl fmt::Display for WorkerFault {
     fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Unreachable(reason) | Self::Ended(reason) | Self::NotNow(reason) | Self::Refused(reason) => {
-                shown.write_str(reason)
+        shown.write_str(match self {
+            Self::Unreachable(reason)
+            | Self::Unserved(reason)
+            | Self::Ended(reason)
+            | Self::NotNow(reason)
+            | Self::Refused(reason) => reason,
+            Self::Lost(LinkLost { agent, .. }) => {
+                return write!(shown, "the connection to the agent at {agent} was lost");
             }
-            Self::Lost(LinkLost { agent, .. }) => write!(shown, "the connection to the agent at {agent} was lost"),
-            Self::Crowded => shown.write_str(CROWDED),
-        }
+            Self::Crowded => CROWDED,
+        })
     }
 }
 

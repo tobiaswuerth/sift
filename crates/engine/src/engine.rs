@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::help::Helpers;
 use sift_core::time::{Clock, Moment};
-use sift_encode::{look_again, rejoin};
+use sift_encode::{probe_links, rejoin};
 use sift_index::collection::note_doubts;
 use sift_sched::pool::{Naps, Pool};
 use sift_store::clock::Calendar;
@@ -19,7 +19,7 @@ use crate::fault::Fault;
 use crate::halt::Halt;
 use crate::handle::Handling;
 use crate::home::{Home, Standing, standing, stood};
-use crate::jobs::{Jobs, cut_off, let_go};
+use crate::jobs::{Jobs, cut_off, wait_out};
 use crate::models::{Outfit, OwnAgent};
 use crate::orders::Orders;
 use crate::reply::{LeftUndone, Reply};
@@ -55,7 +55,7 @@ pub struct Engine {
     jobs: Arc<Jobs>,
     far: Arc<dyn Far>,
     usage: Mutex<Usage>,
-    parted: OnceLock<()>,
+    syncs_ended: OnceLock<()>,
     _lock: Lock,
 }
 
@@ -71,8 +71,8 @@ impl Engine {
         let jobs = Arc::new(Jobs::new(Arc::clone(&home.clock), Arc::clone(&options.starter)));
         let orders = Arc::new(Orders { live: setup, pool: Arc::new(pool) });
         let usage = Mutex::new(Usage { underway: 0, last: home.clock.now() });
-        let parted = OnceLock::new();
-        Ok(Self { home, halt: Halt::default(), options, orders, jobs, far, usage, parted, _lock: lock })
+        let syncs_ended = OnceLock::new();
+        Ok(Self { home, halt: Halt::default(), options, orders, jobs, far, usage, syncs_ended, _lock: lock })
     }
 
     #[must_use]
@@ -100,13 +100,13 @@ impl Engine {
         if let Some(agents) = setup.models.agents.as_ref() {
             agents.rest(|| self.jobs.quiet(Duration::ZERO));
             rejoin(agents);
-            look_again(agents);
+            probe_links(agents);
         }
     }
 
     pub fn close(&self) -> Result<LeftUndone, Fault> {
         self.jobs.stop();
-        part(self);
+        await_syncs(self);
         let left = cut_off(&self.jobs);
         let closed = self.orders.pool.close();
         let setup = Arc::clone(&locked(&self.orders.live));
@@ -176,7 +176,7 @@ fn outfit<'a>(options: &'a Options, helpers: &'a Arc<dyn Helpers>) -> Outfit<'a>
 impl Drop for Engine {
     fn drop(&mut self) {
         self.jobs.stop();
-        part(self);
+        await_syncs(self);
         self.orders.pool.close().ok();
     }
 }
@@ -208,8 +208,8 @@ pub fn call_with(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply,
     told(reach, answered(engine, call, reach))
 }
 
-fn part(engine: &Engine) {
-    engine.parted.get_or_init(|| let_go(&engine.jobs, engine.options.naps.patience));
+fn await_syncs(engine: &Engine) {
+    engine.syncs_ended.get_or_init(|| wait_out(&engine.jobs, engine.options.naps.patience));
 }
 
 fn answered(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply, Fault> {

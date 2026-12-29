@@ -18,7 +18,8 @@ use crate::greeting::{
     Admitting, AgentHeard, EngineDoor, EnginesJoined, Greeter, PackageLocator, Spawning, admit, write_on,
 };
 use crate::known::{DevicesSampled, Pricer, WorkerKey};
-use crate::machine::{AgentEffect, AgentEvent, Machine};
+use crate::machine::{AgentEffect, AgentEvent, Machine, at_work, package_loading};
+use crate::rechecking::{ChecksKept, Recheck};
 use crate::telling::held;
 use crate::workers::{WorkerLeave, WorkerStarter, WorkerWires};
 
@@ -44,6 +45,7 @@ pub struct AgentMeans {
     pub stays: AgentStay,
     pub spawn: Spawning,
     pub stop: Arc<AtomicBool>,
+    pub checks: Option<ChecksKept>,
 }
 
 struct WorkerHeld {
@@ -142,6 +144,8 @@ struct Shell {
     owed: VecDeque<AgentEvent>,
     stays: AgentStay,
     stop: Arc<AtomicBool>,
+    checks: Option<ChecksKept>,
+    busy: Arc<AtomicBool>,
 }
 
 struct WorkerPipes {
@@ -161,6 +165,13 @@ fn attach(spawn: &Spawning, living: WorkerLife, pipes: WorkerPipes) -> io::Resul
 fn ticking(workers: &BTreeMap<WorkerKey, WorkerHeld>) -> Vec<AgentEvent> {
     let sampled = workers.iter().map(|(worker, held)| AgentEvent::Worked { worker: *worker, used: (held.worked)() });
     sampled.chain(std::iter::once(AgentEvent::Tick)).collect()
+}
+
+fn distrust(shell: &Shell, worker: WorkerKey, event: &AgentEvent) {
+    let ended = matches!(event, AgentEvent::Ended { .. });
+    if let Some(package) = ended.then(|| package_loading(&shell.machine, worker)).flatten() {
+        shell.checks.iter().for_each(|kept| kept.distrust(&package));
+    }
 }
 
 impl Shell {
@@ -251,6 +262,7 @@ impl Shell {
             AgentHeard::Event(event) => self.take(event),
             AgentHeard::Worker { worker, life, event } => {
                 if self.workers.get(&worker).is_some_and(|held| held.life == life) {
+                    distrust(self, worker, &event);
                     self.take(event);
                 } else if matches!(event, AgentEvent::Ended { .. }) {
                     self.take(AgentEvent::ProcessEnded { worker });
@@ -279,6 +291,7 @@ impl Shell {
             for event in if due { ticking(&self.workers) } else { Vec::new() } {
                 self.take(event);
             }
+            self.busy.store(at_work(&self.machine), Ordering::SeqCst);
             if !self.machine.idle() {
                 busy = now;
             }
@@ -291,7 +304,7 @@ impl Shell {
 }
 
 pub fn serve(means: AgentMeans, doors: Vec<Box<dyn EngineDoor>>) -> io::Result<()> {
-    let AgentMeans { clock, starter, mut reader, pricer, token, lying, stays, spawn, stop } = means;
+    let AgentMeans { clock, starter, mut reader, pricer, token, lying, stays, spawn, stop, checks } = means;
     let (events, heard) = sync_channel(EVENTS_AHEAD);
     let engines = Arc::new(Mutex::new(EnginesJoined::default()));
     let greeter = Arc::new(Greeter {
@@ -314,6 +327,8 @@ pub fn serve(means: AgentMeans, doors: Vec<Box<dyn EngineDoor>>) -> io::Result<(
         owed: VecDeque::new(),
         stays,
         stop: Arc::clone(&stop),
+        checks,
+        busy: Arc::new(AtomicBool::new(true)),
     };
     let at = shell.clock.now();
     shell.take(AgentEvent::Read(DevicesSampled { read: reader.first(), at }));
@@ -326,6 +341,11 @@ pub fn serve(means: AgentMeans, doors: Vec<Box<dyn EngineDoor>>) -> io::Result<(
             stop: Arc::clone(&stop),
         };
         spawn("sift-agent-door".to_owned(), Box::new(move || admit(door, &admitting)))?;
+    }
+    if let Some(kept) = shell.checks.clone() {
+        let (clock, busy, stop) = (Arc::clone(&clock), Arc::clone(&shell.busy), Arc::clone(&stop));
+        let recheck = Recheck { kept, clock, events: events.clone(), busy, stop };
+        spawn("sift-agent-recheck".to_owned(), Box::new(move || recheck.run()))?;
     }
     let stopped = Arc::clone(&stop);
     spawn("sift-agent-devices".to_owned(), Box::new(move || watch(reader, clock.as_ref(), &events, &stopped)))?;

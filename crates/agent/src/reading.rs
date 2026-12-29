@@ -80,8 +80,9 @@ fn take_device(machine: &mut Machine, now: Moment, device: &DeviceRead, news: &D
 
 pub(crate) fn read(machine: &mut Machine, now: Moment, mut news: DevicesSampled, out: &mut Vec<AgentEffect>) {
     news.read.devices.truncate(MOST_DEVICES_READ);
-    let there = |known: &DeviceId| news.read.devices.iter().any(|read| read.id() == *known);
-    let gone: Vec<DeviceId> = machine.devices.keys().filter(|known| !there(known)).copied().collect();
+    let same = |known: &DeviceRead, read: &DeviceRead| read.id() == known.id() && read.name == known.name;
+    let there = |known: &DeviceRead| news.read.devices.iter().any(|read| same(known, read));
+    let gone: Vec<DeviceId> = machine.devices.values().filter(|known| !there(known)).map(DeviceRead::id).collect();
     for device in gone {
         go(machine, now, device, out);
     }
