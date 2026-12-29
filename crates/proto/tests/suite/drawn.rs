@@ -13,7 +13,7 @@ use sift_proto::worker::{
 use sift_testkit::seeded::Seeded;
 
 pub(crate) const ORDERS: u64 = 7;
-pub(crate) const NEWS: u64 = 10;
+pub(crate) const NEWS: u64 = 11;
 pub(crate) const ASKS: u64 = 12;
 pub(crate) const TELLINGS: u64 = 10;
 pub(crate) const CLOSINGS: u64 = 10;
@@ -202,6 +202,7 @@ pub(crate) fn news(seeded: &mut Seeded, kind: u64) -> WorkerNews {
         6 => WorkerNews::Failed { call: seeded.draw(), model: small(seeded), reason: text(seeded) },
         7 => WorkerNews::Refused { call: seeded.draw(), reason: text(seeded) },
         8 => WorkerNews::Waits { model: small(seeded) },
+        9 => WorkerNews::Unrecorded { package: text(seeded), reason: text(seeded) },
         _ => WorkerNews::Turned { model: small(seeded), micros: seeded.draw(), waits: seeded.below(2) == 1 },
     }
 }
@@ -243,7 +244,12 @@ pub(crate) fn ask(seeded: &mut Seeded, kind: u64) -> EngineAsk {
 
 fn devices(seeded: &mut Seeded) -> Vec<DeviceFacts> {
     (0..few(seeded))
-        .map(|_| DeviceFacts { card: card(seeded), name: text(seeded), total: seeded.draw(), free: seeded.draw() })
+        .map(|_| DeviceFacts {
+            card: card(seeded),
+            name: text(seeded),
+            total: seeded.draw(),
+            free: (seeded.below(2) == 1).then(|| seeded.draw()),
+        })
         .collect()
 }
 

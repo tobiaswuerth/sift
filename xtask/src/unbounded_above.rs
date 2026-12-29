@@ -4,31 +4,31 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "collections",
-        hash: "fc20dd21f55f997af298ce2974bfddfe",
+        hash: "ba0d650c67a86c76e1db0ba6dafa14b7",
         reason: "one entry per collection in sift.toml, the size of the configuration read at start, each name at most MOST_NAME",
     },
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "dimensions",
-        hash: "00e622a964cb9f11eb11d83fa2349ce3",
+        hash: "6f2ae7532371ceaf16d7474916b90f1d",
         reason: "at most one entry per collection in sift.toml, read from that collection's own section",
     },
     Allowed {
         place: "crates/engine/src/round_heard.rs RoundHeard",
         kind: "stages",
-        hash: "123be4b29acd0c4f7bf7fbd0029ca97d",
+        hash: "6958d85ba643027fb204d9e99067c6ff",
         reason: "one for each stage of the fixed tables WORD_STAGES and MEANING_STAGES, as the sync of one round tells them",
     },
     Allowed {
         place: "crates/engine/src/jobs.rs Jobs",
         kind: "held",
-        hash: "8a1236010a30fc47e2f170d9c8066cee",
+        hash: "3e2584b72b68759c9d7d10c22b555067",
         reason: "one job per collection a sync named since the engine began, at most the names sift.toml held, reused across syncs",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "skipped_files",
-        hash: "18fad5316a011c24c2c6fd1e02110783",
+        hash: "6d3dc8dbcf5f87944f33dea05a4878bd",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it and cut to MOST_NAMED where completed() joins two rounds, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
@@ -40,25 +40,25 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "failed",
-        hash: "6f009d68f7626c7c3f60b7b824e5caa6",
+        hash: "e1ec9fda1f669db51cf7936770108e51",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "lost",
-        hash: "18fad5316a011c24c2c6fd1e02110783",
+        hash: "6d3dc8dbcf5f87944f33dea05a4878bd",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it and cut to MOST_NAMED where completed() joins two rounds, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "long_files",
-        hash: "18fad5316a011c24c2c6fd1e02110783",
+        hash: "6d3dc8dbcf5f87944f33dea05a4878bd",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it and cut to MOST_NAMED where completed() joins two rounds, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "dropped_fields",
-        hash: "18fad5316a011c24c2c6fd1e02110783",
+        hash: "6d3dc8dbcf5f87944f33dea05a4878bd",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it and cut to MOST_NAMED where completed() joins two rounds, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
@@ -70,7 +70,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/setup.rs Setup",
         kind: "local",
-        hash: "47c5b27a1375d625af6d6d0e46dc0183",
+        hash: "2ff6fdf8bbad498a29afa65b32e14ed3",
         reason: "one opened collection per configured folder collection in sift.toml, the size of the configuration, rebuilt when it changes",
     },
     Allowed {

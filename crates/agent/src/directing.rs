@@ -58,6 +58,7 @@ fn load(machine: &mut Machine, now: Moment, at: Hosting, size: u32, out: &mut Ve
             turned: 0,
             spent: 0,
             served: BTreeSet::new(),
+            unrecorded: None,
         },
     );
     if let Some(companion) = beside {

@@ -63,7 +63,14 @@ impl From<Failure> for Fault {
 
 impl From<WorkerFault> for Fault {
     fn from(fault: WorkerFault) -> Self {
-        if let WorkerFault::Unreachable(reason) = fault { Self::Unreachable(reason) } else { Self::failed(fault) }
+        match fault {
+            WorkerFault::Unreachable(reason) | WorkerFault::Unserved(reason) => Self::Unreachable(reason),
+            fault @ (WorkerFault::Ended(_)
+            | WorkerFault::Crowded
+            | WorkerFault::NotNow(_)
+            | WorkerFault::Lost(_)
+            | WorkerFault::Refused(_)) => Self::failed(fault),
+        }
     }
 }
 

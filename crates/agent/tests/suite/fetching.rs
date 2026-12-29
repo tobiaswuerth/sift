@@ -1,5 +1,5 @@
 use sift_agent::known::WorkerKey;
-use sift_agent::machine::{AgentEffect, AgentEvent};
+use sift_agent::machine::{AgentEffect, AgentEvent, FilesArrived};
 use sift_model::unfit::Unfit;
 use sift_proto::agent::{AgentTold, HostingStands};
 use sift_proto::asks::EngineAsk;
@@ -72,7 +72,7 @@ fn a_bulk_call_waits_while_the_files_are_fetched_and_is_loaded_for_once_they_are
 }
 
 #[test]
-fn a_searchs_call_is_refused_while_the_files_are_fetched() {
+fn a_searchs_call_is_put_off_while_the_files_are_fetched() {
     let mut rig = coming();
     let refused = tell(1, AgentTold::NotNow { call: 100, reason: FETCHING.to_owned() });
     assert_eq!(rig.ask(1, call(100, 7, Lane::Search, rows())), [refused]);
@@ -97,4 +97,18 @@ fn one_fetch_serves_every_engine_that_waits_for_the_package() {
     rig.ask(1, call(100, 7, Lane::Bulk, rows()));
     rig.ask(2, call(200, 3, Lane::Bulk, rows()));
     assert_eq!(brought(&mut rig, None), [start(rowed()), load_order(rowed(), 1, &text)]);
+}
+
+#[test]
+fn a_model_whose_files_arrive_is_told_with_the_share_that_is_here() {
+    let hash = package(1, ModelKind::Embedding).hash;
+    let mut rig = coming();
+    for (held, length, said) in [(860_000_000, 2_000_000_000, "43 % of 2.0 GB"), (0, 0, "0 % of 0.0 GB")] {
+        rig.feed(AgentEvent::Arriving { package: hash, arrived: FilesArrived { held, length } });
+        let told = [(HostingStands::Fetching, None, format!("{COMING}: {said} are here"))];
+        assert_eq!(told_hostings(&mut rig), told);
+    }
+    brought(&mut rig, None);
+    rig.feed(AgentEvent::Arriving { package: hash, arrived: FilesArrived { held: 1, length: 2 } });
+    assert_eq!(told_hostings(&mut rig), []);
 }

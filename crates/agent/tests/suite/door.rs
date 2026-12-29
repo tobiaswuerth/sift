@@ -133,7 +133,7 @@ fn an_agent_that_says_nothing_in_time_or_something_else_refused_nothing_and_its_
 
 #[test]
 fn an_agent_that_holds_as_much_as_a_state_can_tell_is_heard_whole() {
-    let device = DeviceFacts { card: Some(u32::MAX), name: "n".repeat(1_024), total: u64::MAX, free: u64::MAX };
+    let device = DeviceFacts { card: Some(u32::MAX), name: "n".repeat(1_024), total: u64::MAX, free: Some(u64::MAX) };
     let hosting = HostingTold {
         package: ContentHash::of(b"model"),
         card: Some(u32::MAX),

@@ -37,6 +37,7 @@ fn a_scoped_reach_searches_reads_lists_and_syncs_only_its_collections() -> Teste
         collections: vec!["beta".to_owned()],
         wait: Wait::Words,
         patience: crate::rig::PATIENCE,
+        left_out: sift_engine::call::LeftOutPassages::Stay,
     });
     let syncing = granted(&rig, "syncer", &["alpha"], Rights { sync: true })?;
     assert_eq!(
@@ -102,6 +103,7 @@ fn a_token_with_the_sync_right_syncs_only_the_collections_it_names() -> Tested {
             collections: Vec::new(),
             wait: Wait::Words,
             patience: crate::rig::PATIENCE,
+            left_out: sift_engine::call::LeftOutPassages::Stay,
         }),
         &reach,
     )?
@@ -116,6 +118,7 @@ fn a_token_with_the_sync_right_syncs_only_the_collections_it_names() -> Tested {
             collections: Vec::new(),
             wait: Wait::Words,
             patience: crate::rig::PATIENCE,
+            left_out: sift_engine::call::LeftOutPassages::Stay,
         }),
         &no_right,
     );

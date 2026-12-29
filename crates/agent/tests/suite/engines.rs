@@ -17,7 +17,7 @@ fn devices_told() -> Vec<DeviceFacts> {
             card: (read.place == CARD).then_some(0),
             name: read.name,
             total: read.total,
-            free: read.free,
+            free: Some(read.free),
         })
         .collect()
 }

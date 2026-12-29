@@ -157,7 +157,7 @@ fn a_greeting_of_an_engine_and_its_search_are_bounded() {
 }
 
 fn device(name: usize) -> DeviceFacts {
-    DeviceFacts { card: None, name: "n".repeat(name), total: 1, free: 1 }
+    DeviceFacts { card: None, name: "n".repeat(name), total: 1, free: Some(1) }
 }
 
 fn hosting(why: usize) -> HostingTold {

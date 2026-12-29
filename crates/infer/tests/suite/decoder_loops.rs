@@ -20,11 +20,11 @@ const COPIES: usize = 300;
 const WORDS: usize = 6;
 const MOST_TURNS: usize = 64;
 
-fn repeating(bench: &Bench, word: &str) -> Result<RegionReader, Box<dyn std::error::Error>> {
+fn repeating(bench: &Bench, word: &str, room: usize) -> Result<RegionReader, Box<dyn std::error::Error>> {
     let package = &bench.package;
     let told = String::from_utf8_lossy(package.tokenizer()).into_owned();
     let looping = format!("\"{}\":", COMES_AGAIN.repeat(COPIES));
-    let mut parts = reading_parts(package, ReaderBatching::whole(8))?;
+    let mut parts = reading_parts(package, ReaderBatching { room, ..ReaderBatching::whole(8) })?;
     parts.tokens =
         Tokens::load(told.replace(&format!("\"{word}\":"), &looping).as_bytes(), package.recipe().most_words)?;
     Ok(seated(shared()?, &processor_files(&package.files(Device::Cpu)), parts)?.bounded(WORDS))
@@ -72,8 +72,8 @@ fn a_text_that_repeats_itself_is_kept_once_and_the_texts_beside_it_whole() -> Te
     )?;
     let last: Vec<&str> = plain.iter().filter_map(|(_, _, text)| text.split_whitespace().last()).collect();
     let word = last.first().copied().ok_or("a text that was read")?;
-    let written = desk_read(repeating(&bench, word)?, &seeds)?;
-    let mut alone = repeating(&bench, word)?;
+    let written = desk_read(repeating(&bench, word, 8)?, &seeds)?;
+    let mut alone = repeating(&bench, word, 8)?;
     let wanted = seeds.iter().map(|seed| expected(&mut alone, *seed)).collect::<Result<Vec<_>, _>>()?;
     assert_eq!(written, wanted);
     let looped = written.iter().filter(|(_, end, _)| *end == PageEnd::InLoop).count();
@@ -103,5 +103,41 @@ fn a_text_that_ends_before_the_bound_ends_whole() -> Tested {
     let bench = bench()?;
     let read = desk_read(ending_at_a_word_it_writes(&bench)?, &[1])?;
     assert_eq!(read, [(1, PageEnd::Whole, "Assistant".to_owned())]);
+    Ok(())
+}
+
+fn turns_to_read(reader: RegionReader, seed: u64) -> Result<(usize, PageEnd), Box<dyn std::error::Error>> {
+    let mut desk = DecoderDesk::new(reader, 1);
+    desk.admit(seed, CropAsked { task: DecoderTask::Text, picture: crop(seed)? });
+    for turn in 1..=MOST_TURNS {
+        if let Some(done) = desk.turn()?.into_iter().next() {
+            return Ok((turn, done.text.end));
+        }
+    }
+    Err("never done".into())
+}
+
+#[test]
+fn a_text_that_goes_on_repeating_itself_is_ended_before_its_bound_and_any_other_is_not() -> Tested {
+    let bench = bench()?;
+    let one_word = || ReaderBatching { room: 1, ..ReaderBatching::whole(1) };
+    let seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+    let plain = || -> Result<RegionReader, Box<dyn std::error::Error>> {
+        Ok(RegionReader::of(shared()?, &bench.package, Device::Cpu, one_word())?.bounded(WORDS))
+    };
+    let read = desk_read(plain()?, &seeds)?;
+    let word = read.iter().find_map(|(_, _, text)| text.split_whitespace().last()).ok_or("a text that was read")?;
+    let (mut ended_early, mut whole) = (0, 0);
+    for seed in seeds {
+        let (usual, _) = turns_to_read(plain()?, seed)?;
+        let (turns, end) = turns_to_read(repeating(&bench, word, 1)?, seed)?;
+        if end == PageEnd::InLoop {
+            assert!(turns <= usual, "seed {seed}: {turns} turns, and {usual} without the repetition");
+            ended_early += usize::from(turns < usual);
+        } else {
+            whole += usize::from(turns == usual);
+        }
+    }
+    assert!(ended_early > 0 && whole > 0, "{ended_early} ended early, {whole} read to their end");
     Ok(())
 }

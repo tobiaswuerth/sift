@@ -355,3 +355,17 @@ fn a_region_seated_beside_others_at_work_reads_as_it_does_alone() -> Tested {
     assert_eq!(refused.as_deref(), Some("the reader was given 2 regions for 1 free seats"));
     Ok(())
 }
+
+#[test]
+fn a_row_or_a_ticket_that_is_not_there_has_written_nothing_and_to_stop_it_stops_no_other() -> Tested {
+    let mut writing = RowsWriting::seats(1, &[2], MOST_WORDS_A_ROW);
+    let before = writing.done();
+    writing.stop(1);
+    assert_eq!((writing.words(1).len(), writing.done()), (0, before));
+    let bench = bench()?;
+    let mut reader = reader_with(&bench, ReaderBatching::whole(1))?;
+    let mut seats = ReadingSeats::begin(&mut reader, 1, &[])?;
+    seats.stop(9);
+    assert_eq!((seats.written(9).len(), seats.free()), (0, 1));
+    Ok(())
+}

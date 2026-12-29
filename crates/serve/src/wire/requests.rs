@@ -4,7 +4,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sift_core::num::{far, wide};
-use sift_engine::call::{Call, DEFAULT_SIZE, MOST_PATIENCE, Reading, Searched, Syncing, View, Wait};
+use sift_engine::call::{Call, DEFAULT_SIZE, LeftOutPassages, MOST_PATIENCE, Reading, Searched, Syncing, View, Wait};
 use sift_engine::fault::Fault;
 use sift_search::answer::MOST_SIZE;
 
@@ -67,6 +67,8 @@ pub(crate) struct SyncBody {
     collections: Vec<String>,
     wait: Option<WaitWord>,
     patience_s: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    left_out_again: Option<bool>,
 }
 
 fn bounded(found: Option<u64>, key: &str, most: u64) -> Result<Option<u64>, Fault> {
@@ -122,7 +124,9 @@ impl TryFrom<SyncBody> for Call {
             Some(WaitWord::Pages) => Wait::Pages,
             Some(WaitWord::Nothing) => Wait::Nothing,
         };
-        Ok(Self::Sync(Syncing { collections: body.collections, wait, patience: patient(body.patience_s)? }))
+        let left_out =
+            if body.left_out_again == Some(true) { LeftOutPassages::AskedAgain } else { LeftOutPassages::Stay };
+        Ok(Self::Sync(Syncing { collections: body.collections, wait, patience: patient(body.patience_s)?, left_out }))
     }
 }
 
@@ -207,6 +211,7 @@ pub(crate) fn encoded(call: &Call) -> Vec<u8> {
             collections: syncing.collections.clone(),
             wait: Some(waited(syncing.wait)),
             patience_s: Some(syncing.patience.as_secs()),
+            left_out_again: (syncing.left_out == LeftOutPassages::AskedAgain).then_some(true),
         }),
         Call::Load(patience) => json!(LoadBody { patience_s: Some(patience.as_secs()) }),
         Call::Collections | Call::Status | Call::Stop => return EMPTY.to_vec(),

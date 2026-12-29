@@ -1,19 +1,25 @@
 use sift_model::priced::FormPriced;
 use sift_model::unfit::Unfit;
 use sift_proto::agent::{AgentTold, DeviceFacts, HostingStands, HostingTold, MachineState};
-use sift_proto::asks::EngineAsk;
+use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::worker::{ModelKind, WorkerNews};
 
-use sift_agent::machine::AgentEffect;
+use sift_agent::known::{CardsRead, DeviceRead, MOST_MODELS};
+use sift_agent::machine::{AgentEffect, AgentEvent};
+use sift_core::time::Moment;
 
 use crate::rig::{
     CARD, CPU, GIB, LOAD, MODEL_BYTES, ROWS_SIZE, Rig, Tariff, card_and_processor, device, embedding_in, joined_with,
-    loaded, package, processor_only, quoted, tariff, tell, waits, worker,
+    loaded, package, processor_only, quoted, sampled, tariff, tell, waits, worker,
 };
 
 fn devices() -> Vec<DeviceFacts> {
-    let told =
-        |card: Option<u32>, name: &str, total: u64| DeviceFacts { card, name: name.to_owned(), total, free: total };
+    let told = |card: Option<u32>, name: &str, total: u64| DeviceFacts {
+        card,
+        name: name.to_owned(),
+        total,
+        free: Some(total),
+    };
     vec![told(Some(0), "card 0", 10 * GIB), told(None, "the processor", 64 * GIB)]
 }
 
@@ -83,7 +89,7 @@ fn status_tells_how_much_memory_another_program_left_short() {
     rig.read(card(40));
     let why = "the device was short of memory: 0.1 GB were missing of the tenth kept free".to_owned();
     let told = HostingTold { why, ..hosting(HostingStands::Leaving, "") };
-    let devices = vec![DeviceFacts { card: Some(0), name: "card 0".to_owned(), total: 1_000, free: 40 }];
+    let devices = vec![DeviceFacts { card: Some(0), name: "card 0".to_owned(), total: 1_000, free: Some(40) }];
     let expected = tell(1, AgentTold::State(MachineState { devices, hostings: vec![told] }));
     assert_eq!(rig.ask(1, EngineAsk::Status), [expected]);
 }
@@ -217,7 +223,85 @@ fn status_tells_a_model_by_the_memory_it_was_seen_to_take_and_not_by_its_price_l
     let mut rig = embedding_in(card(1_000), CARD);
     rig.read(card(400));
     let told = HostingTold { bytes: 600, ..hosting(HostingStands::In, "a search asks for it") };
-    let devices = vec![DeviceFacts { card: Some(0), name: "card 0".to_owned(), total: 1_000, free: 400 }];
+    let devices = vec![DeviceFacts { card: Some(0), name: "card 0".to_owned(), total: 1_000, free: Some(400) }];
     let expected = tell(1, AgentTold::State(MachineState { devices, hostings: vec![told] }));
     assert_eq!(rig.ask(1, EngineAsk::Status), [expected]);
+}
+
+#[test]
+fn status_says_of_a_model_whose_check_could_not_be_recorded_that_each_load_reads_its_files_whole() {
+    let (text, other) = (package(1, ModelKind::Embedding), package(2, ModelKind::Ranking));
+    let mut rig = joined_with(card_and_processor(), tariff());
+    rig.uses(1, 7, &text);
+    rig.sought(1, &[7]);
+    let unrecorded =
+        |of: &PackageAt| WorkerNews::Unrecorded { package: of.folder.clone(), reason: "a full disk".to_owned() };
+    rig.news(worker(ModelKind::Embedding, CARD), unrecorded(&other));
+    assert_eq!(rig.ask(1, EngineAsk::Status), [state(vec![hosting(HostingStands::Loading, "a search asks for it")])]);
+    rig.news(worker(ModelKind::Embedding, CARD), unrecorded(&text));
+    let said = "the check of its files could not be recorded, so each load reads them whole: a full disk";
+    rig.news(worker(ModelKind::Embedding, CARD), loaded(1, &text));
+    assert_eq!(rig.ask(1, EngineAsk::Status), [state(vec![hosting(HostingStands::In, said)])]);
+}
+
+#[test]
+fn status_says_that_a_packages_files_were_altered_until_a_load_has_read_them_whole() {
+    let text = package(1, ModelKind::Embedding);
+    let mut rig = joined_with(card_and_processor(), tariff());
+    rig.uses(1, 7, &text);
+    let altered = |folder: &str| AgentEvent::Altered { folder: folder.to_owned(), why: "it was changed".to_owned() };
+    rig.feed(altered("another folder"));
+    assert_eq!(rig.ask(1, EngineAsk::Status), [state(Vec::new())]);
+    rig.feed(altered(&text.folder));
+    let nowhere = HostingTold { card: None, size: 0, bytes: 0, ..hosting(HostingStands::Awaited, "it was changed") };
+    let told = rig.ask(1, EngineAsk::Status);
+    assert!(
+        matches!(told.as_slice(), [AgentEffect::Tell { told: AgentTold::State(state), .. }]
+        if state.hostings.iter().any(|one| one.why.starts_with(&nowhere.why) && one.stands == nowhere.stands)),
+        "{told:?}"
+    );
+    rig.sought(1, &[7]);
+    assert_eq!(rig.ask(1, EngineAsk::Status), [state(vec![hosting(HostingStands::Loading, "it was changed")])]);
+    rig.news(worker(ModelKind::Embedding, CARD), loaded(1, &text));
+    assert_eq!(rig.ask(1, EngineAsk::Status), [state(vec![hosting(HostingStands::In, "a search asks for it")])]);
+}
+
+#[test]
+fn the_free_memory_of_a_card_is_not_told_while_the_driver_is_silent() {
+    let mut rig = joined_with(card_and_processor(), tariff());
+    let cards = CardsRead::Unanswered { why: "no answer".to_owned() };
+    rig.feed(sampled(card_and_processor(), cards, Moment::at(1)));
+    let told = rig.ask(1, EngineAsk::Status);
+    let free = |state: &MachineState| state.devices.iter().map(|device| (device.card, device.free)).collect::<Vec<_>>();
+    assert!(
+        matches!(told.as_slice(), [AgentEffect::Tell { told: AgentTold::State(state), .. }]
+        if free(state) == [(Some(0), None), (None, Some(64 * GIB))]),
+        "{told:?}"
+    );
+}
+
+#[test]
+fn another_card_under_the_number_of_a_card_that_was_known_takes_none_of_its_models() {
+    let mut rig = joined_with(card_and_processor(), tariff());
+    rig.uses(1, 7, &package(1, ModelKind::Embedding));
+    rig.sought(1, &[7]);
+    rig.news(worker(ModelKind::Embedding, CARD), loaded(1, &package(1, ModelKind::Embedding)));
+    let other = |read: DeviceRead| {
+        if read.place == CARD { DeviceRead { name: "another card".to_owned(), ..read } } else { read }
+    };
+    let told = rig.read(card_and_processor().into_iter().map(other).collect());
+    assert!(told.contains(&AgentEffect::End { worker: worker(ModelKind::Embedding, CARD) }), "{told:?}");
+}
+
+#[test]
+fn as_many_altered_packages_are_remembered_as_models_are_known_and_no_more() {
+    let text = package(1, ModelKind::Embedding);
+    let mut rig = joined_with(card_and_processor(), tariff());
+    rig.uses(1, 7, &text);
+    let altered = |folder: String| AgentEvent::Altered { folder, why: "it was changed".to_owned() };
+    for number in 0..MOST_MODELS {
+        rig.feed(altered(format!("folder {number}")));
+    }
+    rig.feed(altered(text.folder));
+    assert_eq!(rig.ask(1, EngineAsk::Status), [state(Vec::new())]);
 }

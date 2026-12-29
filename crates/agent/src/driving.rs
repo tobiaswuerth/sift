@@ -16,6 +16,17 @@ fn look(machine: &mut Machine, now: Moment, process: &AgentEvent, out: &mut Vec<
     machine.planner.supply(now, Supply::Moved { device: worker.device });
 }
 
+fn follow(machine: &mut Machine, now: Moment, files: AgentEvent) {
+    if let AgentEvent::Fetching { package, folder } = files {
+        return folders::await_files(machine, package, folder);
+    }
+    if let AgentEvent::Arriving { package, arrived } = files {
+        return machine.coming.arrive(package, arrived);
+    }
+    let AgentEvent::Fetched { package, failed } = files else { return };
+    folders::take_files(machine, now, Brought { package, failed });
+}
+
 fn hear(machine: &mut Machine, now: Moment, event: AgentEvent, out: &mut Vec<AgentEffect>) {
     match event {
         AgentEvent::Joined { engine } => asks::join(machine, engine, out),
@@ -27,10 +38,10 @@ fn hear(machine: &mut Machine, now: Moment, event: AgentEvent, out: &mut Vec<Age
         }
         process @ (AgentEvent::ProcessEnded { .. } | AgentEvent::Worked { .. }) => look(machine, now, &process, out),
         AgentEvent::Read(sampled) => reading::read(machine, now, sampled, out),
-        AgentEvent::Fetching { package, folder } => folders::await_files(machine, package, folder),
-        AgentEvent::Fetched { package, failed } => {
-            folders::take_files(machine, now, Brought { package, failed });
+        files @ (AgentEvent::Fetching { .. } | AgentEvent::Arriving { .. } | AgentEvent::Fetched { .. }) => {
+            follow(machine, now, files);
         }
+        AgentEvent::Altered { folder, why } => machine.registry.altered.note(folder, why),
         AgentEvent::Tick => tick(machine, now, out),
     }
 }

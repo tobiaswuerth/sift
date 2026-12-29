@@ -136,3 +136,20 @@ fn an_engine_told_an_agent_folder_that_is_no_whole_path_says_so_under_its_own_ag
     assert_no_folder_was_made(&kit);
     Ok(())
 }
+
+#[test]
+fn an_agent_that_cannot_read_its_records_of_checked_packages_says_so_and_goes_on() -> Tested {
+    let kit = sandbox()?;
+    let folder = kit.root.join("agent-ending");
+    fs::create_dir_all(&folder)?;
+    fs::write(folder.join("checks"), "a file where the folder should be")?;
+    let said = kit.root.join("said.txt");
+    let mut agent = command(Some(&kit.home), &["agent", "--folder", &text(&folder)]);
+    agent.stdin(Stdio::null()).stdout(Stdio::null()).stderr(fs::File::create(&said)?);
+    let mut running = Running(agent.spawn()?, folder.clone());
+    let trouble =
+        format!("the records of checked packages could not be kept in order at {}: ", folder.join("checks").display());
+    until(|| fs::read_to_string(&said).is_ok_and(|said| said.contains(&trouble)));
+    assert_eq!(running.0.try_wait()?, None);
+    Ok(())
+}

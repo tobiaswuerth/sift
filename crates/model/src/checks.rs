@@ -11,13 +11,14 @@ use sift_store::failure::Failure;
 use sift_store::files::{DRAFT, Files, clear, promote};
 
 use crate::formula::RECIPE_FILE;
-use crate::reading::hashed;
+use crate::reading::{Pace, hashed_at};
 use crate::unfit::Unfit;
 
 pub const MOST_CHECK_RECORDS: usize = 64;
 pub const CLEARLY_OLDER: Duration = Duration::from_secs(3);
 const CHECK_RECORD: &str = "check";
 const MOST_FOLDER_LINE: u64 = 64 << 10;
+const MOST_RECORD: u64 = 1 << 20;
 
 pub type CheckTold = Box<dyn Fn(&Path, &Failure) + Send + Sync>;
 
@@ -47,16 +48,38 @@ struct CheckRecord {
     text: String,
 }
 
+pub(crate) struct RecordKept {
+    pub(crate) place: PathBuf,
+    pub(crate) text: String,
+}
+
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct RecordBeside {
     changed: u64,
     place: PathBuf,
 }
 
+fn record_at(files: &dyn Files, place: PathBuf, deadline: Deadline) -> Result<RecordKept, Failure> {
+    let length = files.length(&place)?.min(MOST_RECORD);
+    let text = String::from_utf8_lossy(&files.read(&place, 0, length, deadline)?).into_owned();
+    Ok(RecordKept { place, text })
+}
+
 impl CheckRecords {
     fn place(&self, package: &Path) -> PathBuf {
         let named = ContentHash::of(package.as_os_str().as_encoded_bytes()).to_string();
         self.folder.join(named).with_extension(CHECK_RECORD)
+    }
+
+    pub(crate) fn kept(&self, files: &dyn Files, deadline: Deadline) -> Result<Vec<RecordKept>, Failure> {
+        let mut kept = Vec::new();
+        for name in files.list(&self.folder)?.iter().filter(|name| of_a_check(name) && name.ends_with(CHECK_RECORD)) {
+            match record_at(files, self.folder.join(name), deadline) {
+                Err(Failure::Missing(_)) => {}
+                record => kept.push(record?),
+            }
+        }
+        Ok(kept)
     }
 
     pub fn forget(&self, files: &dyn Files, package: &Path) -> Result<(), Failure> {
@@ -190,10 +213,18 @@ pub(crate) fn named_by_contents(
     listed: &[&str],
     deadline: Deadline,
 ) -> Result<ContentHash, Unfit> {
+    Ok(contents_at(files, folder, listed, &|| deadline)?)
+}
+
+pub(crate) fn contents_at(
+    files: &dyn Files,
+    folder: &Path,
+    listed: &[&str],
+    pace: &Pace<'_>,
+) -> Result<ContentHash, Failure> {
     let mut hashing = Hashing::default();
-    hashing.add(hashed(files, &folder.join(RECIPE_FILE), deadline)?.bytes());
-    for file in listed {
-        hashing.add(hashed(files, &folder.join(file), deadline)?.bytes());
+    for file in once(RECIPE_FILE).chain(listed.iter().copied()) {
+        hashing.add(hashed_at(files, &folder.join(file), pace)?.bytes());
     }
     Ok(hashing.done())
 }

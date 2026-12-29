@@ -62,7 +62,8 @@ impl Jobs {
             return Ok(Started { name, round: 0, begun: false });
         }
         if let Some(running) = held.get_mut(&name).filter(|job| job.runs()) {
-            running.again = Some(order);
+            let waiting = running.again.as_ref().map_or(order.left_out, |waiting| waiting.left_out);
+            running.again = Some(Order { left_out: order.left_out.max(waiting), ..order });
             return Ok(Started { name, round: running.round.saturating_add(1), begun: true });
         }
         let now = self.clock.now();
@@ -132,7 +133,7 @@ pub(crate) fn losses_now(jobs: &Jobs, name: &str) -> LossesHeld {
     locked(&jobs.held).get(name).map_or_else(LossesHeld::default, losses)
 }
 
-pub(crate) fn let_go(jobs: &Jobs, patience: Duration) {
+pub(crate) fn wait_out(jobs: &Jobs, patience: Duration) {
     let runs = |held: &mut BTreeMap<String, SyncJob>| held.values().any(SyncJob::runs);
     let mut held = awaited(&jobs.changed, locked(&jobs.held), THREADS_END, runs);
     let mut before = None;
@@ -228,6 +229,7 @@ impl SyncRound<'_> {
             converter: Some(Arc::clone(&order.converter)),
             encoder,
             dimensions: order.dimensions,
+            left_out: order.left_out,
             readers: order.readers.as_ref().and_then(|readers| page_readers(readers, wanted_back)),
         }
     }

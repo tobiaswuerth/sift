@@ -35,11 +35,11 @@ fn modelled_rig(agent: &ToldAgent) -> Result<(Rig, ContentHash, Engine), Box<dyn
 }
 
 fn processor() -> DeviceFacts {
-    DeviceFacts { card: None, name: "a processor".to_owned(), total: 16 * GIB, free: 8 * GIB }
+    DeviceFacts { card: None, name: "a processor".to_owned(), total: 16 * GIB, free: Some(8 * GIB) }
 }
 
 fn card() -> DeviceFacts {
-    DeviceFacts { card: Some(1), name: "a card".to_owned(), total: 24 * GIB, free: 6 * GIB }
+    DeviceFacts { card: Some(1), name: "a card".to_owned(), total: 24 * GIB, free: Some(6 * GIB) }
 }
 
 fn hosting(package: ContentHash, card: Option<u32>, stands: HostingStands, why: &str) -> HostingTold {
@@ -78,7 +78,7 @@ fn a_status_shows_each_device_of_the_agent_with_its_memory_and_the_models_it_hol
         DeviceStatus {
             device: "GPU 1".to_owned(),
             name: "a card".to_owned(),
-            memory: Some(DeviceMemory { total: 24 * GIB, free: 6 * GIB }),
+            memory: Some(DeviceMemory { total: 24 * GIB, free: Some(6 * GIB) }),
             models: vec![held(package, HostedState::Loaded, "")],
         },
     ];

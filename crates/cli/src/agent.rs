@@ -9,6 +9,7 @@ use sift_agent::door::{AgentDoor, announce, withdraw};
 use sift_agent::greeting::{ENGINE_GREETING, EngineDoor, PackageLocator};
 use sift_agent::listening::{LoopbackDoor, TrustedDoor};
 use sift_agent::pricing::PackagePricer;
+use sift_agent::rechecking::ChecksKept;
 use sift_agent::serving::{AgentMeans, AgentStay, serve};
 use sift_agent::workers::ProgramStarter;
 use sift_encode::WorkerFault;
@@ -18,6 +19,7 @@ use sift_engine::models::OwnAgent;
 use sift_engine::runtimes::{WorkerFolders, worker_folders};
 use sift_engine::starter::threaded;
 use sift_fetch::https::secure;
+use sift_model::checks::CheckRecords;
 use sift_model::libraries::RTX_PROVIDER_FILE;
 use sift_model::provided::PROVIDED;
 use sift_sched::pool::cores;
@@ -26,6 +28,8 @@ use sift_serve::agent::joining::reached_or_started;
 use sift_serve::agent::parting::Parting;
 use sift_serve::agent::shelf::{ShelfMade, package_places};
 use sift_start::SEARCH_PATH;
+use sift_store::clock::machine_calendar;
+use sift_store::failure::Failure;
 use sift_store::lock::Lock;
 use sift_tls::identity::{Presented, Sourced};
 use sift_tls::pem::pem;
@@ -39,6 +43,7 @@ use crate::words::say;
 const AGENT_LOOPBACK: &str = "127.0.0.1:0";
 const MODELS_FOLDER: &str = "packages";
 const CHECKS_FOLDER: &str = "checks";
+const CHECK_TROUBLE: &str = "the records of checked packages could not be kept in order at";
 const PARTIAL_AGENT_FOLDER: &str = "name the agent's folder by its whole path, from the root";
 const NO_AGENT_FOLDER: &str = "no folder for sift's agent is known: set SIFT4_AGENT";
 const FOLDERS_UNKNOWN: &str = "where this machine's home keeps the runtime could not be read, so the model workers look beside the \
@@ -151,6 +156,13 @@ fn worker_places(arguments: &AgentArguments, given: Option<PathBuf>) -> WorkerFo
     places
 }
 
+fn checks_kept(home: &Home, folder: &Path) -> ChecksKept {
+    let told = |place: &Path, failure: &Failure| say(&format!("{CHECK_TROUBLE} {}: {failure}", place.display()));
+    let records =
+        CheckRecords { folder: folder.join(CHECKS_FOLDER), calendar: machine_calendar(), told: Box::new(told) };
+    ChecksKept { records: Arc::new(records), files: Arc::clone(&home.files) }
+}
+
 struct AgentMade<'a> {
     home: &'a Home,
     folder: &'a Path,
@@ -186,6 +198,7 @@ fn agent_means(made: &AgentMade<'_>, given: Option<PathBuf>) -> Result<AgentMean
         stays: if arguments.listen.is_some() { AgentStay::Always } else { AgentStay::WhileNeeded },
         spawn: threaded(),
         stop: Arc::new(AtomicBool::new(false)),
+        checks: Some(checks_kept(home, folder)),
     })
 }
 

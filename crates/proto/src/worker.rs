@@ -9,7 +9,7 @@ use crate::calls::{ModelAnswer, ModelCall, read_answer, read_call, write_answer,
 use crate::readout::{brief, hash, short};
 use crate::wired::TalkMessage;
 
-pub const VERSION: u32 = 14;
+pub const VERSION: u32 = 15;
 pub const SIGN_EVERY: Duration = Duration::from_secs(1);
 pub const MOST_PATH: usize = 4 << 10;
 pub const MOST_LADDER: u64 = 16;
@@ -46,6 +46,7 @@ const NEWS_FAILED: u8 = 67;
 const NEWS_REFUSED: u8 = 68;
 const NEWS_WAITS: u8 = 69;
 const NEWS_TURNED: u8 = 70;
+const NEWS_UNRECORDED: u8 = 71;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ModelKind {
@@ -136,6 +137,7 @@ pub enum WorkerNews {
     Refused { call: u64, reason: String },
     Waits { model: u32 },
     Turned { model: u32, micros: u64, waits: bool },
+    Unrecorded { package: String, reason: String },
 }
 
 fn path(reader: &mut Reader<'_>) -> Result<String, Damaged> {
@@ -265,6 +267,24 @@ impl TalkMessage for WorkerOrder {
     }
 }
 
+fn write_trouble(writer: &mut Writer, news: &WorkerNews) {
+    if let WorkerNews::Failed { call, model, reason } = news {
+        writer.byte(NEWS_FAILED);
+        writer.number(*call);
+        writer.number(u64::from(*model));
+        return writer.text(brief(reason));
+    }
+    if let WorkerNews::Refused { call, reason } = news {
+        writer.byte(NEWS_REFUSED);
+        writer.number(*call);
+        return writer.text(brief(reason));
+    }
+    let WorkerNews::Unrecorded { package, reason } = news else { return };
+    writer.byte(NEWS_UNRECORDED);
+    writer.text(package);
+    writer.text(brief(reason));
+}
+
 fn write_news(writer: &mut Writer, news: &WorkerNews) {
     match news {
         WorkerNews::Greeted { version } => {
@@ -294,17 +314,6 @@ fn write_news(writer: &mut Writer, news: &WorkerNews) {
             writer.number(u64::from(*model));
             writer.number(*bytes);
         }
-        WorkerNews::Failed { call, model, reason } => {
-            writer.byte(NEWS_FAILED);
-            writer.number(*call);
-            writer.number(u64::from(*model));
-            writer.text(brief(reason));
-        }
-        WorkerNews::Refused { call, reason } => {
-            writer.byte(NEWS_REFUSED);
-            writer.number(*call);
-            writer.text(brief(reason));
-        }
         WorkerNews::Waits { model } => {
             writer.byte(NEWS_WAITS);
             writer.number(u64::from(*model));
@@ -314,6 +323,9 @@ fn write_news(writer: &mut Writer, news: &WorkerNews) {
             writer.number(u64::from(*model));
             writer.number(*micros);
             writer.byte(u8::from(*waits));
+        }
+        trouble @ (WorkerNews::Failed { .. } | WorkerNews::Refused { .. } | WorkerNews::Unrecorded { .. }) => {
+            write_trouble(writer, trouble);
         }
     }
 }
@@ -340,6 +352,7 @@ fn read_turning(tag: u8, reader: &mut Reader<'_>) -> Result<WorkerNews, Damaged>
         NEWS_TURNED => {
             Ok(WorkerNews::Turned { model: reader.small()?, micros: reader.number()?, waits: flag(reader)? })
         }
+        NEWS_UNRECORDED => Ok(WorkerNews::Unrecorded { package: path(reader)?, reason: short(reader)? }),
         _ => Err(Damaged),
     }
 }

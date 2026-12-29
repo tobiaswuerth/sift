@@ -8,7 +8,7 @@ use sift_proto::reading::PageText;
 
 use crate::patches::Raster;
 use crate::prompting::ReadingAsk;
-use crate::regions::{ReadingSeats, RegionAsked, RegionReader};
+use crate::regions::{ReadingSeats, RegionAsked, RegionReader, most_words};
 use crate::session::Breakdown;
 
 pub const MOST_POOLED: usize = 1 << 10;
@@ -19,9 +19,17 @@ struct CropWaiting {
     picture: Picture,
 }
 
+const LOOKS_A_TEXT: usize = 8;
+
+fn looks_after(reader: &RegionReader) -> usize {
+    most_words(reader).div_euclid(LOOKS_A_TEXT).max(1)
+}
+
 struct SeatHeld {
     ticket: usize,
     call: u64,
+    look_at: usize,
+    repeats: bool,
 }
 
 pub struct CropRead {
@@ -91,9 +99,14 @@ impl DecoderDesk {
             None => ReadingSeats::of(&mut self.reader, self.rows)?,
         };
         let fresh: Vec<CropWaiting> = self.pool.drain(..seats.free().min(self.pool.len())).collect();
-        let first = seats.fed();
+        let (first, after) = (seats.fed(), looks_after(&self.reader));
         let tickets = fresh.iter().enumerate();
-        self.seated.extend(tickets.map(|(at, crop)| SeatHeld { ticket: first.saturating_add(at), call: crop.call }));
+        self.seated.extend(tickets.map(|(at, crop)| SeatHeld {
+            ticket: first.saturating_add(at),
+            call: crop.call,
+            look_at: after,
+            repeats: false,
+        }));
         let regions: Vec<RegionAsked<'_>> = fresh.iter().map(asked).collect();
         let mut read = Vec::new();
         for done in seats.turn(&mut self.reader, &regions)? {
@@ -108,7 +121,25 @@ impl DecoderDesk {
             };
             read.push(CropRead { call, text: PageText { text: once.unwrap_or(written), end } });
         }
+        self.end_loops(&mut seats)?;
         self.seats = Some(seats);
         Ok(read)
+    }
+
+    fn end_loops(&mut self, seats: &mut ReadingSeats) -> Result<(), Breakdown> {
+        let after = looks_after(&self.reader);
+        for seated in &mut self.seated {
+            let words = seats.written(seated.ticket);
+            if words.len() < seated.look_at {
+                continue;
+            }
+            seated.look_at = words.len().saturating_add(after);
+            let repeats = unlooped(&self.reader.worded(words)?).is_some();
+            if repeats && seated.repeats {
+                seats.stop(seated.ticket);
+            }
+            seated.repeats = repeats;
+        }
+        Ok(())
     }
 }

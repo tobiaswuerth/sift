@@ -18,7 +18,7 @@ use sift_store::failure::Failure;
 use sift_store::files::Files;
 pub use sift_sync::convert::drafted;
 use sift_sync::source::Source;
-use sift_sync::{Plan, Report, sync};
+use sift_sync::{LeftOutPassages, Plan, Report, sync};
 
 use crate::encoder::at_hand;
 use crate::memory::Memory;
@@ -151,6 +151,7 @@ fn plan_of(kit: &Kit, every: Duration, encoder: Option<Arc<dyn Encoder>>) -> Pla
         converter: kit.converter.clone(),
         encoder: encoder.map(at_hand),
         dimensions: None,
+        left_out: LeftOutPassages::Stay,
         readers: None,
     }
 }

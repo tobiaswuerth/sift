@@ -272,7 +272,9 @@ crate::prompting::RowsWriting::rested fn rested (& self) -> Vec < usize >
 crate::prompting::RowsWriting::seat fn seat (& mut self , row : usize , prompt : & PromptRow)
 crate::prompting::RowsWriting::seats fn seats (count : usize , ends : & [i64] , most : usize) -> Self
 crate::prompting::RowsWriting::step fn step (& mut self , hidden : usize) -> PromptBatch
+crate::prompting::RowsWriting::stop fn stop (& mut self , row : usize)
 crate::prompting::RowsWriting::taken fn taken (& mut self , row : usize) -> RowWritten
+crate::prompting::RowsWriting::words fn words (& self , row : usize) -> & [u32]
 crate::prompting::end_token fn end_token (tokens : & Tokens) -> Result < i64 , Unfit >
 crate::reader_engines mod
 crate::reader_engines::DESCRIBED_MOST const u32
@@ -329,7 +331,9 @@ crate::regions::ReadingSeats::fed const fn fed (& self) -> usize
 crate::regions::ReadingSeats::free fn free (& self) -> usize
 crate::regions::ReadingSeats::idle fn idle (& self) -> bool
 crate::regions::ReadingSeats::of fn of (reader : & mut RegionReader , count : usize) -> Result < Self , Breakdown >
+crate::regions::ReadingSeats::stop fn stop (& mut self , ticket : usize)
 crate::regions::ReadingSeats::turn fn turn (& mut self , reader : & mut RegionReader , fresh : & [RegionAsked < '_ >]) -> Result < Vec < RegionRead > , Breakdown >
+crate::regions::ReadingSeats::written fn written (& self , ticket : usize) -> & [u32]
 crate::regions::RegionAsked struct < 'a >
 crate::regions::RegionAsked.ask field ReadingAsk
 crate::regions::RegionAsked.raster field Raster < 'a >
@@ -360,6 +364,7 @@ crate::regions::SeatedParts struct
 crate::regions::SeatedParts.prompts field SeatPrompts
 crate::regions::SeatedParts.settings field ReaderSettings
 crate::regions::SeatedParts.tokens field Tokens
+crate::regions::most_words const fn most_words (reader : & RegionReader) -> usize
 crate::regions::reading_parts fn reading_parts (package : & ReadingPackage , batching : ReaderBatching) -> Result < SeatedParts , Breakdown >
 crate::regions::seated fn seated (runtime : & Runtime , files : & ReaderFiles < '_ > , parts : SeatedParts) -> Result < RegionReader , Breakdown >
 crate::session impl From < std :: io :: Error > for Breakdown

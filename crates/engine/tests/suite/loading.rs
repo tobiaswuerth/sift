@@ -70,7 +70,12 @@ fn a_sync_whose_agent_is_still_at_work_indexes_its_words_and_encodes_in_the_same
 fn a_sync_asked_while_another_runs_is_answered_by_a_fresh_round() -> Tested {
     let Waiting { engine, served, rig: _rig, .. } = waiting()?;
     sync(&engine, &[], Wait::Words)?;
-    let impatient = Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Meaning, patience: Duration::ZERO });
+    let impatient = Call::Sync(Syncing {
+        collections: Vec::new(),
+        wait: Wait::Meaning,
+        patience: Duration::ZERO,
+        left_out: sift_engine::call::LeftOutPassages::Stay,
+    });
     let Reply::Synced(early) = engine.call(&impatient)? else { return Err("no sync".into()) };
     assert_eq!(early.first().map(|one| (one.unchanged, one.fault.clone())), Some((0, None)));
     served.resume();

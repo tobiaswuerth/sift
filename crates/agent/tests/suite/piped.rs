@@ -8,6 +8,7 @@ use std::time::Duration;
 use sift_agent::devices::DeviceReader;
 use sift_agent::greeting::{EngineArriving, EngineDoor, EngineWires, FilesNews, PackageLocator, Spawning, Vicinity};
 use sift_agent::known::WorkerKey;
+use sift_agent::rechecking::ChecksKept;
 use sift_agent::serving::{AgentMeans, AgentStay, serve};
 use sift_agent::workers::{WorkerLeave, WorkerStarter, WorkerWires};
 use sift_core::held::locked;
@@ -62,6 +63,7 @@ pub(crate) fn joined_all(handles: &Handles) {
 }
 
 pub(crate) const DOOR_THREAD: &str = "sift-agent-door";
+const RECHECK_THREAD: &str = "sift-agent-recheck";
 
 pub(crate) type Departures = Arc<Mutex<Vec<Departure>>>;
 
@@ -125,6 +127,8 @@ impl Clock for HeldClock {
     fn rest(&self, _span: Duration) {
         if std::thread::current().name() == Some(DOOR_THREAD) {
             self.door_rests.fetch_add(1, Ordering::SeqCst);
+        } else if std::thread::current().name() == Some(RECHECK_THREAD) {
+            std::thread::yield_now();
         } else {
             locked(&self.reads).recv_timeout(LONG).ok();
         }
@@ -251,6 +255,7 @@ pub(crate) struct Setting {
     pub(crate) lying: PackageLocator,
     pub(crate) unstarted: Option<&'static str>,
     pub(crate) reader: Option<Box<dyn DeviceReader>>,
+    pub(crate) checks: Option<ChecksKept>,
 }
 
 pub(crate) fn usual() -> Setting {
@@ -264,6 +269,7 @@ pub(crate) fn usual() -> Setting {
         lying: lying(),
         unstarted: None,
         reader: None,
+        checks: None,
     }
 }
 
@@ -285,7 +291,7 @@ pub(crate) fn served_gated(pricer: FakePricer) -> (Served, Arc<Latch>) {
 }
 
 pub(crate) fn served_as(setting: Setting) -> Served {
-    let Setting { program, pricer, gate, stays, lying, unstarted, reader } = setting;
+    let Setting { program, pricer, gate, stays, lying, unstarted, reader, checks } = setting;
     let (doorway, knocks) = channel();
     let (other_doorway, other_knocks) = channel();
     let (peers_out, peers) = channel();
@@ -304,6 +310,7 @@ pub(crate) fn served_as(setting: Setting) -> Served {
         stays,
         spawn: spawning_without_one(&handles, unstarted),
         stop: Arc::clone(&stop),
+        checks,
     };
     let door: Box<dyn EngineDoor> = Box::new(PipedDoor { knocks });
     let other: Box<dyn EngineDoor> = Box::new(PipedDoor { knocks: other_knocks });

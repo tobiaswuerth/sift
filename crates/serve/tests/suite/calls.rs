@@ -85,7 +85,10 @@ fn a_read_or_a_sync_with_an_unknown_key_a_wrong_type_or_a_value_out_of_bounds_is
         (
             "sync",
             "{\"deadline_ms\": 5}",
-            refused("sync", "unknown field `deadline_ms`, expected one of `collections`, `wait`, `patience_s`"),
+            refused(
+                "sync",
+                "unknown field `deadline_ms`, expected one of `collections`, `wait`, `patience_s`, `left_out_again`",
+            ),
         ),
     ])
 }

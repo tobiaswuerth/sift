@@ -232,7 +232,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 src/kit.rs::impl Drop for Kit
 af1349b9f5f9a1a6a0404dea36dcc949 src/kit.rs::impl Kit
 a20225b665ffe92d211da79184ec8037 src/kit.rs::named
 3554dfb75b969afb305e4f53d879490a src/kit.rs::nameless
-6a9878a73e4475c2b72699ca6db8f536 src/kit.rs::plan_of
+0b2ccedf2c00c7bf5875371326240e86 src/kit.rs::plan_of
 eca39bafb416ed8bc6b4c791f2ad4f9b src/kit.rs::struct Kit
 c0740766c7561f95bd6e8c7fcdb1aead src/kit.rs::synced_from
 a7be31de0f651a73aad74b0cbce95db8 src/kit.rs::synced_in_order
@@ -754,7 +754,7 @@ f16d31d6b162638f13514719942eaa10 src/scripted.rs::WorkerScript::written
 f1531bae78214401638b161a5d0b1dc9 src/scripted.rs::converse
 5def8b69541999b03bf238481b26a317 src/scripted.rs::enum CallReply
 83c04c86d4d73e76126fc411fe83b9e9 src/scripted.rs::facts
-af08947ec96d5e80cf4b0dfc456b1d9c src/scripted.rs::faulted
+50b780e6215e10319fbb552cddb8f4bb src/scripted.rs::faulted
 af1349b9f5f9a1a6a0404dea36dcc949 src/scripted.rs::impl PlayedWorker < '_ >
 af1349b9f5f9a1a6a0404dea36dcc949 src/scripted.rs::impl WorkerScript
 0cb18c18a5eb6184691d409de11d4051 src/scripted.rs::length_score
@@ -1187,7 +1187,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 src/worker.rs::impl Write for CutAnswers
 ac861bdd7e44c931868d4141fad647f3 src/worker.rs::kept
 7e1f728d7814d60641a31ab5e82bd3fe src/worker.rs::loopback
 a5edf2cb87fa1533bb62d125eb4513ba src/worker.rs::played
-892c6593e26c9cbaa64a91f24cb695ff src/worker.rs::raised
+c7cdf8358a6104894fcc17197e45b9bd src/worker.rs::raised
 441a2241ca83a31299641d1dc0229f80 src/worker.rs::serving_all_but
 0d27649780c015942967759479a5802c src/worker.rs::spawning
 ca2d3b48c1dbd4c676dfadcddb75384c src/worker.rs::struct AgentRaising

@@ -4,8 +4,9 @@ use sift_core::num::real;
 use sift_core::time::Moment;
 use sift_plan::hosting::{Hosting, ModelId};
 use sift_plan::hung::LoadNews;
+use sift_plan::ledger::KEPT_FREE;
 use sift_plan::lodgings::Supply;
-use sift_plan::planner::Happening;
+use sift_plan::planner::{Happening, free_before_load};
 use sift_plan::sizes::CallSizes;
 use sift_proto::agent::AgentTold;
 use sift_proto::calls::ModelAnswer;
@@ -15,7 +16,7 @@ use crate::asks::rebacklog;
 use crate::calls::{HeldAt, InHandCall, QueuedCall};
 use crate::folders::supply;
 use crate::known::{LoadTried, WorkerKey, folders_of};
-use crate::machine::{AgentEffect, Hand, LoadCompany, Machine, Stale, Stands, begin_loads, first_in_turn};
+use crate::machine::{AgentEffect, Hand, LoadCompany, Machine, Stale, Stands, begin_loads, first_in_turn, note_check};
 use crate::telling::facts_told;
 
 const WORKER_OTHER_RELEASE: &str = "the model worker is of another release of sift than its agent";
@@ -152,6 +153,12 @@ struct LoadHeld {
     company: LoadCompany,
 }
 
+fn held_by_others(machine: &Machine, at: Hosting) -> bool {
+    let device = machine.devices.get(&at.device);
+    let taken = |total: u64, free: u64| total.saturating_sub(free) > total / KEPT_FREE;
+    device.zip(free_before_load(&machine.planner, at)).is_some_and(|(device, free)| taken(device.total, free))
+}
+
 fn judge(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, held: LoadHeld) {
     let LoadLost { at, reason, end } = *lost;
     let LoadHeld { size, company } = held;
@@ -162,8 +169,8 @@ fn judge(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, held: LoadHeld
             machine.planner.hear(now, Happening::Load { hosting: at, news: LoadNews::Failed });
             LoadTried::Failed { reason }
         }
-        (LoadEnd::Refused, LoadCompany::Alone) => LoadTried::Refused { size, reason },
-        (LoadEnd::Refused, LoadCompany::Beside) => {
+        (LoadEnd::Refused, LoadCompany::Alone) if !held_by_others(machine, at) => LoadTried::Refused { size, reason },
+        (LoadEnd::Refused, _) => {
             machine.planner.supply(now, Supply::Crowded { hosting: at, size });
             LoadTried::Crowded { reason }
         }
@@ -305,6 +312,7 @@ fn hear_aside(machine: &mut Machine, now: Moment, worker: WorkerKey, news: Worke
         | WorkerNews::Answer(_)
         | WorkerNews::Failed { .. }
         | WorkerNews::Refused { .. } => {}
+        WorkerNews::Unrecorded { package, reason } => note_check(machine, worker, &package, &reason),
     }
 }
 
@@ -338,7 +346,8 @@ pub(crate) fn hear(
         | WorkerNews::Sign(_)
         | WorkerNews::More { .. }
         | WorkerNews::Waits { .. }
-        | WorkerNews::Turned { .. }) => hear_aside(machine, now, worker, aside, out),
+        | WorkerNews::Turned { .. }
+        | WorkerNews::Unrecorded { .. }) => hear_aside(machine, now, worker, aside, out),
     }
 }
 

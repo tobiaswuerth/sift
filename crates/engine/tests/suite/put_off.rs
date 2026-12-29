@@ -73,14 +73,14 @@ fn a_sync_waits_for_an_agent_that_cannot_take_the_engine_just_now_and_goes_on_on
     for reason in REASONS {
         let full = beside(Some(reason))?;
         let first = full.waiting()?;
-        let seen = status(&full.engine)?;
+        let seen = status(&full.engine);
+        put_off(&full.far, None);
+        full.kit.rig.clock.advance(TRY);
+        let (told, seen) = (heard(first)?, seen?);
         assert_eq!(seen.model, ModelStatus::Unanswered(full.sentence(reason)));
         let named = seen.agents.into_iter().find(|agent| agent.agent == full.address).ok_or("the named agent")?;
         assert_eq!((named.put_off, named.refused), (true, false));
         assert_eq!(named.fault.as_deref(), Some(reason));
-        put_off(&full.far, None);
-        full.kit.rig.clock.advance(TRY);
-        let told = heard(first)?;
         assert_eq!((told.phase, told.fault, told.encoded), (SyncPhase::Done, None, 3));
     }
     Ok(())
@@ -107,11 +107,13 @@ fn a_stop_ends_the_wait_for_an_agent_that_cannot_take_the_engine_just_now() -> T
     for reason in REASONS {
         let full = beside(Some(reason))?;
         let first = full.waiting()?;
-        assert_eq!(status(&full.engine)?.model, ModelStatus::Unanswered(full.sentence(reason)));
+        let (seen, stopping) = (status(&full.engine), full.engine.call(&Call::Stop));
+        let told = heard(first)?;
+        assert_eq!(seen?.model, ModelStatus::Unanswered(full.sentence(reason)));
         let note = "a sync of `notes` was still running: `sift sync` finishes it";
-        assert_eq!(full.engine.call(&Call::Stop)?, Reply::Stopping { note: Some(note.to_owned()) });
+        assert_eq!(stopping?, Reply::Stopping { note: Some(note.to_owned()) });
         let stopped = "the engine stopped while a sync was running: run `sift sync` again to finish it";
-        assert_eq!(heard(first)?.fault.as_deref(), Some(stopped));
+        assert_eq!(told.fault.as_deref(), Some(stopped));
         settled(&full.engine);
     }
     Ok(())

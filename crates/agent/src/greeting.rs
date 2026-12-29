@@ -16,7 +16,7 @@ use sift_proto::worker::{SIGN_EVERY, VERSION};
 use sift_sched::pool::Task;
 
 use crate::known::WorkerKey;
-use crate::machine::{AgentEvent, MOST_ENGINES};
+use crate::machine::{AgentEvent, FilesArrived, MOST_ENGINES};
 
 pub const TOLD_AHEAD: usize = 1 << 9;
 pub const MOST_GREETINGS: usize = 64;
@@ -60,6 +60,7 @@ pub trait EngineDoor: Send {
 }
 
 pub enum FilesNews {
+    Arriving { package: ContentHash, arrived: FilesArrived },
     Coming { package: ContentHash, folder: String },
     Brought { package: ContentHash, failed: Option<String> },
 }
@@ -160,6 +161,7 @@ struct EngineJoined {
 fn fetch_event(news: FilesNews) -> AgentEvent {
     match news {
         FilesNews::Coming { package, folder } => AgentEvent::Fetching { package, folder },
+        FilesNews::Arriving { package, arrived } => AgentEvent::Arriving { package, arrived },
         FilesNews::Brought { package, failed } => AgentEvent::Fetched { package, failed },
     }
 }
@@ -169,7 +171,7 @@ fn same(given: &str, own: &str) -> bool {
     given.len() == own.len() && differing == 0
 }
 
-fn refuse(mut to: Box<dyn Write + Send>, told: &AgentTold) {
+fn turn_away(mut to: Box<dyn Write + Send>, told: &AgentTold) {
     drop(send(&mut to, told));
 }
 
@@ -195,7 +197,7 @@ impl Greeter {
         let mut engines = locked(&self.engines);
         if engines.held.len() >= MOST_ENGINES {
             drop(engines);
-            refuse(to, &AgentTold::NotNow { call: 0, reason: AGENT_FULL.to_owned() });
+            turn_away(to, &AgentTold::NotNow { call: 0, reason: AGENT_FULL.to_owned() });
             hang_up();
             return None;
         }
@@ -226,18 +228,18 @@ impl Greeter {
                 return hang_up();
             }
             Greeted::Late => {
-                refuse(to, &AgentTold::NotNow { call: 0, reason: UNGREETED_IN_TIME.to_owned() });
+                turn_away(to, &AgentTold::NotNow { call: 0, reason: UNGREETED_IN_TIME.to_owned() });
                 return hang_up();
             }
             Greeted::Refused(reason) => {
-                refuse(to, &AgentTold::Refused { call: 0, reason });
+                turn_away(to, &AgentTold::Refused { call: 0, reason });
                 return hang_up();
             }
         }
         let from = match from.greeted() {
             Ok(from) => from,
             Err(error) => {
-                refuse(to, &AgentTold::NotNow { call: 0, reason: format!("{LINK_UNSETTLED}: {error}") });
+                turn_away(to, &AgentTold::NotNow { call: 0, reason: format!("{LINK_UNSETTLED}: {error}") });
                 return hang_up();
             }
         };

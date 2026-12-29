@@ -37,7 +37,7 @@ pub struct DeviceFacts {
     pub card: Option<u32>,
     pub name: String,
     pub total: u64,
-    pub free: u64,
+    pub free: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,6 +113,17 @@ fn write_card(writer: &mut Writer, card: Option<u32>) {
     writer.number(u64::from(card.unwrap_or_default()));
 }
 
+fn write_free(writer: &mut Writer, free: Option<u64>) {
+    writer.byte(u8::from(free.is_some()));
+    if let Some(bytes) = free {
+        writer.number(bytes);
+    }
+}
+
+fn read_free(reader: &mut Reader<'_>) -> Result<Option<u64>, Damaged> {
+    if flag(reader)? { Ok(Some(reader.number()?)) } else { Ok(None) }
+}
+
 fn read_card(reader: &mut Reader<'_>) -> Result<Option<u32>, Damaged> {
     let (carded, card) = (flag(reader)?, reader.small()?);
     Ok(carded.then_some(card))
@@ -124,12 +135,17 @@ fn write_devices(writer: &mut Writer, devices: &[DeviceFacts]) {
         write_card(writer, device.card);
         writer.text(brief(&device.name));
         writer.number(device.total);
-        writer.number(device.free);
+        write_free(writer, device.free);
     }
 }
 
 fn read_device(reader: &mut Reader<'_>) -> Result<DeviceFacts, Damaged> {
-    Ok(DeviceFacts { card: read_card(reader)?, name: short(reader)?, total: reader.number()?, free: reader.number()? })
+    Ok(DeviceFacts {
+        card: read_card(reader)?,
+        name: short(reader)?,
+        total: reader.number()?,
+        free: read_free(reader)?,
+    })
 }
 
 fn write_hostings(writer: &mut Writer, hostings: &[HostingTold]) {

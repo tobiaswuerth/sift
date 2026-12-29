@@ -76,6 +76,7 @@ pub(crate) fn synced_whole(kit: &Kit) -> Tested {
         encoder: None,
         dimensions: None,
         readers: None,
+        left_out: sift_sync::LeftOutPassages::Stay,
     };
     sync(&pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), plan)?;
     Ok(pool.close()?)
@@ -262,6 +263,7 @@ fn kept(
         encoder: Some(at_hand(Arc::clone(encoder))),
         dimensions,
         readers: None,
+        left_out: sift_sync::LeftOutPassages::Stay,
     };
     let source: Arc<dyn Source> = Arc::<sift_testkit::tree::Tree>::clone(&kit.tree);
     sync(&kit.pool, &kit.collection, source, plan)?;

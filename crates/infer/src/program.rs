@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,7 +14,7 @@ use sift_fetch::screen::Screen;
 use sift_infer::session::Runtime;
 use sift_infer::tether::{CutOff, Vigil, WayOut, tethered};
 use sift_infer::work::serving::{NewsOut, WorkerMeans, serve};
-use sift_model::checks::CheckRecords;
+use sift_model::checks::{CheckRecords, CheckTold};
 use sift_model::offered;
 use sift_model::provided::PROVIDED;
 use sift_proto::stream::send;
@@ -22,7 +22,6 @@ use sift_proto::worker::WorkerNews;
 use sift_sched::pool::spawned;
 use sift_store::clock::{SystemClock, machine_calendar};
 use sift_store::disk::Disk;
-use sift_store::failure::Failure;
 use sift_store::files::Files;
 
 use crate::engines::{EngineArguments, run_engine};
@@ -102,24 +101,26 @@ pub(crate) fn run(arguments: &WorkerArguments, located: &RuntimePlace, ending: W
     }
 }
 
-fn warn(package: &Path, failure: &Failure) {
-    let package = package.display();
-    let said =
-        format!("the check of the package in {package} could not be recorded, so its next load reads it whole again");
-    drop(writeln!(io::stderr(), "sift-model: {said}: {failure}"));
+fn unrecorded(out: &Arc<NewsOut>) -> CheckTold {
+    let out = Arc::clone(out);
+    Box::new(move |package, failure| {
+        let package = package.to_string_lossy().into_owned();
+        drop(out.tell(&WorkerNews::Unrecorded { package, reason: failure.to_string() }));
+    })
 }
 
 fn worker(located: &RuntimePlace, checks: Option<PathBuf>, ending: WayOut) -> Result<(), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files: Arc<dyn Files> = Arc::new(Disk::from(Arc::clone(&clock)));
+    let out = Arc::new(NewsOut::new(Box::new(io::stdout())));
     let means = WorkerMeans {
         runtime: Runtime::open(&located.library)?.provided(&located.providers),
         providers: located.providers.clone(),
         files,
         clock: Arc::clone(&clock),
         checks: checks
-            .map(|folder| Arc::new(CheckRecords { folder, calendar: machine_calendar(), told: Box::new(warn) })),
-        out: Arc::new(NewsOut::new(Box::new(io::stdout()))),
+            .map(|folder| Arc::new(CheckRecords { folder, calendar: machine_calendar(), told: unrecorded(&out) })),
+        out: Arc::clone(&out),
     };
     let cutting = CutOff { log: &mut io::stderr(), ending };
     Ok(tethered(io::stdin(), &clock, cutting, move |orders| serve(orders, means))?)

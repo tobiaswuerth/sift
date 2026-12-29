@@ -77,7 +77,7 @@ fn a_search_no_agent_can_run_asks_each_once_and_says_why_each_could_not() -> Tes
         }
         Ok(())
     })?;
-    assert_eq!(found, Err(WorkerFault::Unreachable("first: too small; second: no form; third: no files".to_owned())));
+    assert_eq!(found, Err(WorkerFault::Unserved("first: too small; second: no form; third: no files".to_owned())));
     assert_asked_nothing_more(&rig, &mut ends)
 }
 
@@ -191,7 +191,7 @@ fn a_search_answered_as_unable_while_another_agent_is_being_joined_waits_for_it(
 fn a_search_that_waited_for_a_join_that_failed_names_every_reason_however_old_the_first_one_is() -> Tested {
     let (first, desk) = host("first");
     let (second, bench) = host("second");
-    second.set(Door { unreachable: Some(WorkerFault::Unreachable("off".to_owned())), ..Door::default() });
+    second.set(Door { unreachable: Some(WorkerFault::Unserved("off".to_owned())), ..Door::default() });
     let (gate, bench) = gated(bench);
     let rig = rig(vec![desk, bench], vec![used(1)]);
     let found = searched(&rig, || {
@@ -209,7 +209,7 @@ fn a_search_that_waited_for_a_join_that_failed_names_every_reason_however_old_th
         gate.release.send(())?;
         Ok(())
     })?;
-    assert_eq!(found, Err(WorkerFault::Unreachable("first: the card is too small; second: off".to_owned())));
+    assert_eq!(found, Err(WorkerFault::Unserved("first: the card is too small; second: off".to_owned())));
     assert_eq!(second.joins(), 2);
     Ok(())
 }
@@ -236,7 +236,7 @@ fn with_one_agent_that_said_ahead_it_cannot_a_call_is_never_sent() -> Tested {
     let model = decoder(&rig.agents, 1);
     unable(&desk, 0, "the files could not be fetched")?;
     rig.fence(&mut [&mut desk])?;
-    let said = WorkerFault::Unreachable("the files could not be fetched".to_owned());
+    let said = WorkerFault::Unserved("the files could not be fetched".to_owned());
     assert_eq!(model.write(asked_crop(1)?).err(), Some(said));
     assert_asked_nothing_more(&rig, &mut [desk])
 }
@@ -304,7 +304,7 @@ fn marked_and_stale() -> Result<Joined<2>, Box<dyn std::error::Error>> {
 }
 
 fn both_refused() -> WorkerFault {
-    WorkerFault::Unreachable("first: the card is too small; second: the form is missing".to_owned())
+    WorkerFault::Unserved("first: the card is too small; second: the form is missing".to_owned())
 }
 
 #[test]
@@ -348,6 +348,7 @@ fn a_search_refused_or_crowded_by_an_agent_with_an_old_mark_ends_with_that_after
                 WorkerFault::Crowded => AgentTold::Crowded { call: id },
                 WorkerFault::Refused(_)
                 | WorkerFault::Unreachable(_)
+                | WorkerFault::Unserved(_)
                 | WorkerFault::Ended(_)
                 | WorkerFault::NotNow(_)
                 | WorkerFault::Lost(_) => AgentTold::Refused { call: id, reason: "too long".to_owned() },

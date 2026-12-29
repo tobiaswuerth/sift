@@ -32,7 +32,9 @@ pub enum AgentEvent {
     Worked { worker: WorkerKey, used: Option<u64> },
     Read(DevicesSampled),
     Fetching { package: ContentHash, folder: String },
+    Arriving { package: ContentHash, arrived: FilesArrived },
     Fetched { package: ContentHash, failed: Option<String> },
+    Altered { folder: String, why: String },
     Tick,
 }
 
@@ -97,6 +99,7 @@ pub(crate) struct HostedAt {
     pub(crate) turned: u64,
     pub(crate) spent: u64,
     pub(crate) served: BTreeSet<u32>,
+    pub(crate) unrecorded: Option<String>,
 }
 
 impl HostedAt {
@@ -142,9 +145,25 @@ pub(crate) enum Stale {
     Now,
 }
 
+const PER_CENT: u64 = 100;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FilesArrived {
+    pub held: u64,
+    pub length: u64,
+}
+
+impl FilesArrived {
+    #[must_use]
+    pub fn share(&self) -> u64 {
+        self.held.saturating_mul(PER_CENT).checked_div(self.length).unwrap_or(0)
+    }
+}
+
 struct FilesFolder {
     folder: String,
     failed: Option<String>,
+    arrived: Option<FilesArrived>,
 }
 
 #[derive(Default)]
@@ -158,15 +177,23 @@ impl FilesComing {
             self.folders.retain(|_, files| files.failed.is_none());
         }
         if self.folders.len() < MOST_MODELS || self.folders.contains_key(&package) {
-            self.folders.insert(package, FilesFolder { folder, failed: None });
+            self.folders.insert(package, FilesFolder { folder, failed: None, arrived: None });
         }
+    }
+
+    pub(crate) fn arrive(&mut self, package: ContentHash, arrived: FilesArrived) {
+        self.folders.entry(package).and_modify(|files| files.arrived = Some(arrived));
+    }
+
+    pub(crate) fn arrived(&self, package: &PackageAt) -> Option<FilesArrived> {
+        self.at(package)?.arrived
     }
 
     pub(crate) fn end(&mut self, package: &ContentHash, failed: Option<String>) -> Option<String> {
         let ended = self.folders.remove(package)?;
         let awaited = ended.failed.is_none().then(|| ended.folder.clone());
         if let Some(reason) = ended.failed.or(failed) {
-            self.folders.insert(*package, FilesFolder { folder: ended.folder, failed: Some(reason) });
+            self.folders.insert(*package, FilesFolder { folder: ended.folder, failed: Some(reason), arrived: None });
         }
         awaited
     }
@@ -288,6 +315,27 @@ pub(crate) fn first_in_turn(machine: &Machine, worker: WorkerKey) -> Option<Mode
     let turn = |model: &ModelId| load_turn(&machine.planner, Hosting { model: *model, device: worker.device });
     let turns = machine.workers.get(&worker)?.hosted.keys().filter_map(|model| Some((turn(model)?, *model)));
     turns.min().map(|(_, model)| model)
+}
+
+pub(crate) fn at_work(machine: &Machine) -> bool {
+    let loading = |hosted: &HostedAt| matches!(hosted.stands, Stands::Loading { .. });
+    let loads = machine.workers.values().any(|seat| seat.hosted.values().any(loading));
+    loads || machine.owing() || !machine.hands.is_empty()
+}
+
+pub(crate) fn note_check(machine: &mut Machine, worker: WorkerKey, package: &str, reason: &str) {
+    let Machine { workers, registry, .. } = machine;
+    let Some(seat) = workers.get_mut(&worker) else { return };
+    for (model, hosted) in &mut seat.hosted {
+        if registry.model(*model).is_some_and(|known| known.package.folder == package) {
+            hosted.unrecorded = Some(reason.to_owned());
+        }
+    }
+}
+
+pub(crate) fn package_loading(machine: &Machine, worker: WorkerKey) -> Option<String> {
+    let model = first_in_turn(machine, worker)?;
+    Some(machine.registry.model(model)?.package.folder.clone())
 }
 
 pub(crate) fn begin_loads(machine: &mut Machine, now: Moment, device: DeviceId, signed: &[LoadAt]) {

@@ -8,7 +8,7 @@ use sift_store::totals::PageSum;
 use sift_sync::report::RecallCause;
 use sift_sync::{AgentLosses, EnteredLate, LostWork, ReadingEnd, Report};
 
-use crate::handover::{RoundTold, count};
+use crate::handover::{RoundTold, take_counts};
 use crate::local::Local;
 use crate::models::PagesHindered;
 use crate::reading::{PagesCounted, ReadingFacts, ReadingStage};
@@ -80,7 +80,7 @@ impl RoundHeard {
     }
 
     fn count(&mut self, report: &Report, round: &RoundPlan) {
-        count(&mut self.synced, report);
+        take_counts(&mut self.synced, report);
         self.late = report.entered_late;
         (self.pages.told, self.pages.owed) = (report.reading.clone(), round.owed());
         self.stages.clone_from(&report.stages);

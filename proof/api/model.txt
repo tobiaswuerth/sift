@@ -637,6 +637,16 @@ crate::reading_recipe::ReadingRecipe.vocabulary field u32
 crate::reading_recipe::ReadingRecipe::listed fn listed (& self) -> Vec < & str >
 crate::reading_recipe::ReadingRecipe::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::reading_recipe::ReadingRecipe::text fn text (& self) -> String
+crate::rechecks mod
+crate::rechecks::PackageAltered struct
+crate::rechecks::PackageAltered.folder field PathBuf
+crate::rechecks::PackageAltered.why field String
+crate::rechecks::RECHECK_AFTER const Duration
+crate::rechecks::Rechecking struct < 'a >
+crate::rechecks::Rechecking.files field & 'a dyn Files
+crate::rechecks::Rechecking.pace field & 'a (dyn Fn () -> Deadline + 'a)
+crate::rechecks::Rechecking.records field & 'a CheckRecords
+crate::rechecks::Rechecking::run fn run (& self , tell : & mut dyn FnMut (PackageAltered)) -> Result < () , Failure >
 crate::reference mod
 crate::reference::Case # [derive (Clone , Debug , PartialEq)]
 crate::reference::Case struct

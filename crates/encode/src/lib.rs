@@ -15,8 +15,8 @@ pub mod dial;
 pub mod paging;
 
 pub use agents::{
-    AgentSite, AgentState, Agents, AgentsMade, JOIN_WAIT, Joiner, MOST_AGENTS, Reached, Starting, look_again,
-    name_models, rejoin, states_known,
+    AgentSite, AgentState, Agents, AgentsMade, JOIN_WAIT, Joiner, MOST_AGENTS, Reached, Starting, name_models,
+    probe_links, rejoin, states_known,
 };
 pub use away::{Absence, AgentAway};
 pub use checked::{Encoding, encoding, parted, scores, undivided, unwhole, vectors};

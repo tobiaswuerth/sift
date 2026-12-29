@@ -2,7 +2,7 @@ use std::fs;
 use std::sync::Arc;
 
 use sift_engine::access::Rights;
-use sift_engine::call::{Call, Syncing, Wait};
+use sift_engine::call::{Call, LeftOutPassages, Syncing, Wait};
 use sift_engine::engine::{Engine, call_with};
 use sift_engine::reply::{Detail, MOST_WITHOUT_VECTOR_NAMED, Reply, Synced, WithoutVector};
 use sift_sync::numberless::MOST_NUMBERLESS;
@@ -11,7 +11,9 @@ use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::scripted::WorkerScript;
 use sift_testkit::worker::Serving;
 
-use crate::rig::{PATIENCE, Rig, Tested, answered, listed, searching, served_by, settled, status};
+use crate::rig::{
+    Gate, PATIENCE, Rig, Tested, Unplugged, answered, gated_options, listed, searching, served_by, settled, status,
+};
 use crate::tokens::granted;
 
 const NOTES: [(&str, &str); 2] = [("a.md", "amber cedar delta"), ("b.md", "fjord garnet harbor")];
@@ -26,7 +28,12 @@ fn a_network_caller_gets_the_count_of_passages_without_a_vector_and_the_local_ca
     let served = Serving::with("tok", WorkerScript::new(failing()))?;
     served_by(&rig, &served)?;
     let engine = Arc::new(rig.engine()?);
-    let call = Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Meaning, patience: PATIENCE });
+    let call = Call::Sync(Syncing {
+        collections: Vec::new(),
+        wait: Wait::Meaning,
+        patience: PATIENCE,
+        left_out: LeftOutPassages::Stay,
+    });
     let Reply::Synced(told) = call_with(&engine, &call, &reach)? else { return Err("a sync".into()) };
     let told = told.first().ok_or("a report")?;
     assert_eq!((told.fault.as_deref(), told.encoded, told.numberless, told.failures), (None, 2, 1, 0));
@@ -47,7 +54,12 @@ fn synced_with(rig: &Rig, model: Fake) -> Result<Synced, Box<dyn std::error::Err
 fn synced_on(rig: &Rig, served: &Serving) -> Result<Synced, Box<dyn std::error::Error>> {
     served_by(rig, served)?;
     let engine = Arc::new(rig.engine()?);
-    let call = Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Meaning, patience: PATIENCE });
+    let call = Call::Sync(Syncing {
+        collections: Vec::new(),
+        wait: Wait::Meaning,
+        patience: PATIENCE,
+        left_out: LeftOutPassages::Stay,
+    });
     let Reply::Synced(told) = engine.call(&call)? else { return Err("a sync".into()) };
     settled(&engine);
     Ok(told.into_iter().next().ok_or("a report")?)
@@ -148,5 +160,24 @@ fn a_model_that_fails_too_many_passages_leaves_none_out_and_a_mended_one_encodes
     assert_eq!((stopped.passages, stopped.encoded), (101, 0));
     let mended = synced_with(&rig, Fake::new("m"))?;
     assert_eq!((mended.fault, mended.encoded, mended.numberless), (None, 101, 0));
+    Ok(())
+}
+
+#[test]
+fn the_wish_to_ask_again_for_what_was_left_out_outlives_a_plain_sync_asked_after_it() -> Tested {
+    let rig = Rig::new()?;
+    rig.add("notes", &rig.folder("notes", &NOTES)?)?;
+    assert_eq!(synced_with(&rig, failing())?.numberless, 1);
+    let served = Serving::with("tok", WorkerScript::new(Fake::new("m")))?;
+    served_by(&rig, &served)?;
+    let gate = Gate::closed();
+    let engine = Engine::open(rig.home.clone(), gated_options(&rig, Arc::clone(&gate), 1), Arc::new(Unplugged))?;
+    for left_out in [LeftOutPassages::Stay, LeftOutPassages::AskedAgain, LeftOutPassages::Stay] {
+        let (collections, wait) = (Vec::new(), Wait::Nothing);
+        engine.call(&Call::Sync(Syncing { collections, wait, patience: PATIENCE, left_out }))?;
+    }
+    gate.open();
+    settled(&engine);
+    assert_eq!((shown(&engine)?.described.numberless, served.asked().len()), (0, 1));
     Ok(())
 }

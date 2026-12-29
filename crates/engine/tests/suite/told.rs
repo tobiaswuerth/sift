@@ -37,7 +37,12 @@ fn served() -> Result<Served, Box<dyn std::error::Error>> {
 }
 
 const fn syncing() -> Call {
-    Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Words, patience: PATIENCE })
+    Call::Sync(Syncing {
+        collections: Vec::new(),
+        wait: Wait::Words,
+        patience: PATIENCE,
+        left_out: sift_engine::call::LeftOutPassages::Stay,
+    })
 }
 
 fn unplaced(served: &Served, reply: &Reply) -> bool {

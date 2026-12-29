@@ -308,7 +308,12 @@ pub(crate) fn reading(pointers: &[&str], size: usize) -> Call {
 }
 
 pub(crate) fn syncing(collections: &[&str], wait: Wait) -> Call {
-    Call::Sync(Syncing { collections: owned(collections), wait, patience: PATIENCE })
+    Call::Sync(Syncing {
+        collections: owned(collections),
+        wait,
+        patience: PATIENCE,
+        left_out: sift_engine::call::LeftOutPassages::Stay,
+    })
 }
 
 pub(crate) fn answered(engine: &Engine, call: &Call) -> Result<Answer, Box<dyn Error>> {

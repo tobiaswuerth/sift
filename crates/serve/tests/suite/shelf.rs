@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use sift_agent::greeting::{FilesNews, FilesTold, PackageLocator, Vicinity};
+use sift_agent::machine::FilesArrived;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::time::Clock;
@@ -80,6 +81,9 @@ impl Bench {
         let files: FilesTold = Arc::new(move |told| {
             locked(&news).push(match told {
                 FilesNews::Coming { package, folder } => format!("coming {package} {folder}"),
+                FilesNews::Arriving { package, arrived: FilesArrived { held, length } } => {
+                    format!("arriving {package} {held} of {length}")
+                }
                 FilesNews::Brought { package, failed: None } => format!("brought {package}"),
                 FilesNews::Brought { package, failed: Some(why) } => format!("failed {package} {why}"),
             });
@@ -140,14 +144,17 @@ fn a_package_that_a_far_engine_lacks_is_fetched_whole_and_told_and_is_then_found
     assert_eq!(*locked(&bench.news), [bench.coming(hash)]);
     assert_eq!(waiting.run(), 1);
     assert_eq!(*locked(&bench.said), [bench.begun(NAME), format!("the files of {NAME} are here")]);
-    assert_eq!(*locked(&bench.news), [bench.coming(hash), format!("brought {hash}")]);
+    let length: u64 = source.files.iter().map(|pin| pin.length).sum();
+    let arriving = |held: u64| format!("arriving {hash} {held} of {length}");
+    let told = [bench.coming(hash), arriving(0), arriving(length), format!("brought {hash}")];
+    assert_eq!(*locked(&bench.news), told);
     for pin in source.files {
         assert_eq!(std::fs::read(bench.folder.join(source.hash).join(pin.name))?, depot.bytes(pin.name)?);
     }
     for caller in [Vicinity::Far, Vicinity::Near] {
         assert_eq!(bench.asks(caller, hash), Some(bench.place(hash)));
     }
-    assert_eq!((waiting.run(), locked(&bench.news).len()), (0, 2));
+    assert_eq!((waiting.run(), locked(&bench.news).len()), (0, 4));
     Ok(())
 }
 
@@ -225,5 +232,30 @@ fn a_near_engine_keeps_its_own_folder_and_a_package_laid_by_hand_is_found_by_its
         assert_eq!(bench.asks(Vicinity::Far, hash), Some(bench.place(hash)));
     }
     assert_eq!((waiting.run(), locked(&bench.news).len()), (0, 0));
+    Ok(())
+}
+
+#[test]
+fn a_fetch_that_brings_nothing_tells_its_share_once_and_then_that_it_failed() -> Tested {
+    let made = tempfile::tempdir()?;
+    let package = packaged(made.path(), TinyModel::Qwen3)?;
+    let source = *Depot::stocked(&package, NAME, Purpose::Embedding)?.entry();
+    let hash = hash_of(&source)?;
+    for pin in source.files {
+        std::fs::remove_file(package.join(pin.name))?;
+    }
+    let dial = move || -> Result<Box<dyn Transport>, Unfetched> {
+        let emptied = Depot::stocked(&package, NAME, Purpose::Embedding);
+        Ok(Box::new(emptied.map_err(|error| Unfetched::Rootless(error.to_string()))?))
+    };
+    let waiting = Waiting::default();
+    let bench = bench(&[source], Arc::new(dial), waiting.starter())?;
+    assert_eq!(bench.asks(Vicinity::Far, hash), Some(bench.place(hash)));
+    assert_eq!(waiting.run(), 1);
+    let length: u64 = source.files.iter().map(|pin| pin.length).sum();
+    let news = locked(&bench.news).clone();
+    let [coming, arriving, failed] = news.as_slice() else { return Err(format!("not three: {news:?}").into()) };
+    assert_eq!((coming, arriving), (&bench.coming(hash), &format!("arriving {hash} 0 of {length}")));
+    assert!(failed.starts_with(&format!("failed {hash} ")), "{failed}");
     Ok(())
 }

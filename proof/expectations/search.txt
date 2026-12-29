@@ -88,7 +88,7 @@ a9f8128699acff5330e9ee73a925285c tests/suite/buried.rs::a_filter_on_a_field_that
 5ac324a2a18e9bdb29aefdb51f2a8327 tests/suite/buried.rs::fielded
 9b01f0f95ca66379f2a2633a23aa3980 tests/suite/buried.rs::letters
 5451849b2e2e676934be2b72040eb427 tests/suite/buried.rs::one_segment
-d8c6ce081471f37dcf2e1a31f5759b44 tests/suite/buried.rs::one_segment_of
+67d30cbd120b497f471d3a86f41e1526 tests/suite/buried.rs::one_segment_of
 6a4e41490f99a438aa22a2a559b42b88 tests/suite/buried.rs::passages_without_a_vector_are_told_though_removed_ones_had_vectors
 539f2cf63a9097518417a6bde9c05c79 tests/suite/buried.rs::past_1024_removed_passages_a_listing_hides_no_value_that_lives_and_says_what_it_may_still_count
 3b55202dc6fc7aba005d31618d67aca3 tests/suite/buried.rs::sixty_four_words_that_are_left_of_a_beginning_are_all_searched_without_a_note
@@ -110,7 +110,7 @@ edb2e36cb2c72bce6aa3f6226fbe71e4 tests/suite/clustering.rs::a_passage_of_a_segme
 eac7a88deca4403ccaae008340b69ad5 tests/suite/clustering.rs::const TWINS
 54c78da58cdd254e9a567d25d684d171 tests/suite/clustering.rs::every_meaning_is_found_in_a_file_whose_clusters_fill_several_lots
 12a2fde09f22b813e19cf4796be679b0 tests/suite/clustering.rs::file_by_cluster
-110d05746577637bc6494d5f6af1d2a3 tests/suite/clustering.rs::kept
+66e2c5235ef925d150d6fb6c5625d6fe tests/suite/clustering.rs::kept
 51aec2d1de4a69718384354d9c777904 tests/suite/clustering.rs::merge_but
 235023c293f3b40173d8357cddf6967d tests/suite/clustering.rs::planted
 a803a4a31eb743f6c22ccdf3db2e7298 tests/suite/clustering.rs::refiled
@@ -118,7 +118,7 @@ f3ff06b9217b95294924d4ea39355eea tests/suite/clustering.rs::sheet
 ade83e02a7178d9b4edf98ae28d24d73 tests/suite/clustering.rs::struct Cars
 03ed4def18e71b7b325938d091aad67b tests/suite/clustering.rs::struct Plain
 89c6368166770004f3fc337ef63153d5 tests/suite/clustering.rs::struct Yard
-2735126d0ecd69c7f1e56d6cc2e1a685 tests/suite/clustering.rs::synced_whole
+69f9467ee431737ad95c734bd3fbd3a4 tests/suite/clustering.rs::synced_whole
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/clustering.rs::type Tested
 c9781ba7539c1a7ba7f31c77223deb81 tests/suite/clustering.rs::yard
 b2f039633d356525b82a887d12ee660d tests/suite/colons.rs::a_document_whose_name_holds_a_colon_is_read_by_its_name_alone
@@ -227,7 +227,7 @@ a2436c49ad994ae45a97a719e572bb0f tests/suite/dated_fields.rs::a_date_of_a_month_
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/dated_fields.rs::type Tested
 5a0cd7234d1879ab1688a3cdf6f29a49 tests/suite/dead_rows.rs::a_word_held_only_by_deleted_passages_is_as_rare_as_if_they_never_were
 e163a4b2b3fc3cf3348d08f1719eac72 tests/suite/dead_rows.rs::deleted_harbours
-82385dca220f107b6eaa8f7c5260dded tests/suite/dead_rows.rs::one_segment
+4c1f8c33d57505c21cbcda961d2a0115 tests/suite/dead_rows.rs::one_segment
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/dead_rows.rs::type Tested
 3935caf80e91bb33b3f90e0c289a25a2 tests/suite/depth.rs::a_question_ranks_at_most_a_hundred_pairs_shared_by_its_phrasings_and_twenty_of_each
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/depth.rs::type Tested

@@ -12,6 +12,7 @@ use sift_store::files::Io;
 
 use crate::deposit::take_over;
 use crate::pass::{Pass, Stopped, donors};
+use crate::plan::LeftOutPassages;
 use crate::work::{Chunk, Work};
 
 pub(crate) fn read(run: &Pass, mut work: Chunk, emit: &mut Emit<Work>) {
@@ -31,9 +32,11 @@ struct Unencoded {
 fn unencoded(run: &Pass, work: &Chunk) -> Result<Unencoded, Failure> {
     let (io, donors) = (run.collection.bulk(), donors(run));
     let (mut rows, mut places) = (Vec::new(), Vec::new());
+    let again = run.left_out == LeftOutPassages::AskedAgain;
     let end = work.first.saturating_add(work.count);
     for (row, keyed) in (work.first..).zip(work.segment.rows.keyed(io, work.first..end)?) {
-        if let Some(codes) = kept(&Donated { donors: &donors, io }, &keyed.key)? {
+        let held = kept(&Donated { donors: &donors, io }, &keyed.key)?;
+        if let Some(codes) = held.filter(|codes| !(again && blank(codes))) {
             if blank(&codes) {
                 take_over(run, &work.segment, row)?;
             }

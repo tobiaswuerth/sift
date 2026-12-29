@@ -266,3 +266,17 @@ fn a_layout_model_struck_on_the_card_is_unable_where_the_processor_cannot_run_it
     assert_eq!(rig.ask(1, call(101, 8, Lane::Bulk, rows())), [unable(101, &why)]);
     assert_eq!(nowhere_and_why(&mut rig), [(HostingStands::Out, why)]);
 }
+
+#[test]
+fn a_model_refused_alone_while_another_program_held_much_of_the_card_is_tried_again_once_that_gave_it_back() {
+    let reading = package(2, ModelKind::Reading);
+    let mut rig = joined_with(vec![device(CARD, 2 * TOTAL, TOTAL + TOTAL / 4)], sized());
+    rig.uses(1, 8, &reading);
+    assert_eq!(rig.ask(1, call(100, 8, Lane::Bulk, crops())), [start(reader()), load_order(reader(), 1, &reading)]);
+    let refused = WorkerNews::Failed { call: 0, model: 1, reason: "out of memory".to_owned() };
+    assert_eq!(rig.news(reader(), refused), [end(reader())]);
+    assert_eq!(nowhere_and_why(&mut rig).first().map(|(stands, _)| *stands), Some(HostingStands::Awaited));
+    assert_eq!(rig.tick(), signed([]), "nothing was given back yet");
+    rig.read(vec![device(CARD, 2 * TOTAL, 2 * TOTAL)]);
+    assert!(rig.tick().contains(&load_order(reader(), 1, &reading)));
+}

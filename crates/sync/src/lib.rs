@@ -46,6 +46,7 @@ pub mod held_counted;
 mod owed_pages;
 mod spared;
 mod done;
+mod asked_again;
 mod run;
 mod held_here;
 mod drafting;
@@ -67,7 +68,9 @@ mod draining;
 mod reading;
 mod sync;
 
-pub use crate::plan::{Drawers, OpenDrawer, PageReaders, Plan, ROOMS, ReaderGiven, ReadingModels, SEGMENT_BYTES};
+pub use crate::plan::{
+    Drawers, LeftOutPassages, OpenDrawer, PageReaders, Plan, ROOMS, ReaderGiven, ReadingModels, SEGMENT_BYTES,
+};
 pub use crate::report::{
     AgentLosses, EnteredLate, FileNeeding, FilesLeft, Heard, HeldBack, LostWork, NamedFiles, NamedUpTo, PagesAtWork,
     PagesEntered, ReadingEnd, ReadingTold, ReadingsSoFar, Report, Shortfall, WithoutRoom,
