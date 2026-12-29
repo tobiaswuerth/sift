@@ -80,16 +80,14 @@ fn a_chain_reports_where_each_stage_was_busy_starved_and_blocked() -> Tested {
         Spec {
             name: "collect",
             room: 2,
-            by: By::Pool(Box::new(move |item, emit| {
+            by: By::Pool(Box::new(move |item, _| {
                 tick.advance(MILLI);
-                emit.on(item, 1);
                 locked(&sink).push(item);
             })),
         },
     ]);
     chain.feed(0, 1, 1);
     chain.feed(0, 2, 1);
-    chain.feed(9, 3, 1);
     assert!(!chain.wait_dry(MILLI));
     go.store(true, Ordering::SeqCst);
     until(|| chain.wait_dry(MILLI));

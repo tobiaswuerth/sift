@@ -6,6 +6,8 @@ use std::time::Duration;
 use sift_core::held::{awaited, locked, waited};
 use sift_core::time::{Clock, Deadline};
 
+use crate::roster::{Enrolled, Roster};
+
 const THREAD_IDLE: Duration = Duration::from_millis(50);
 const EXIT_PATIENCE: Duration = Duration::from_secs(5);
 pub const MOST_SPARE: usize = 1 << 10;
@@ -29,16 +31,6 @@ pub(crate) fn said(payload: &(dyn Any + Send)) -> String {
     text.or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "it gave no reason".to_owned())
 }
 
-pub(crate) trait Bulk: Send + Sync {
-    fn step(&self) -> bool;
-}
-
-#[derive(Clone)]
-pub(crate) struct Enrolled {
-    pub(crate) chain: Arc<dyn Bulk>,
-    pub(crate) grip: Arc<()>,
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Priority {
     order: u64,
@@ -53,7 +45,7 @@ pub(crate) struct Spared {
 pub(crate) struct PoolState {
     pub(crate) urgent: BTreeMap<Priority, Job<()>>,
     pub(crate) living: usize,
-    pub(crate) bulk: Vec<Enrolled>,
+    pub(crate) bulk: Roster,
     pub(crate) spare: VecDeque<Spared>,
     pub(crate) epoch: u64,
     pub(crate) stopping: bool,
@@ -69,11 +61,6 @@ impl PoolState {
 
     pub(crate) const fn priority(&mut self) -> Priority {
         Priority { order: self.numbered() }
-    }
-
-    pub(crate) fn dismissed(&mut self, chain: &Arc<dyn Bulk>) -> Option<Enrolled> {
-        let place = self.bulk.iter().position(|enrolled| Arc::ptr_eq(&enrolled.chain, chain))?;
-        Some(self.bulk.remove(place))
     }
 
     pub(crate) fn spared(&mut self, spared: Spared) -> Option<Spared> {
@@ -175,8 +162,13 @@ impl Drop for Living<'_> {
     fn drop(&mut self) {
         let mut state = locked(&self.0.state);
         state.living = state.living.saturating_sub(1);
+        let paused = if state.living == 0 { state.bulk.enrolled() } else { Vec::new() };
         drop(state);
         self.0.stir();
+        for enrolled in paused {
+            enrolled.chain.bells().wake();
+            let_go(self.0, enrolled);
+        }
     }
 }
 

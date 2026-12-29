@@ -1,16 +1,15 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_core::time::{Clock, Moment};
 
-use crate::lanes::{Drawn, Lanes};
-use crate::signal::{Bulk, Signal, said};
-pub use crate::stage::{Fits, Unit};
-use crate::stage::{Room, Spent, weight};
+use crate::lanes::{Drawn, Handed, Lanes, Worked};
+use crate::roster::{Bells, Bulk};
+use crate::signal::{Signal, said};
+pub use crate::stage::{Fits, Stop, Unit};
+use crate::stage::{Queueing, Room, Spent, weight};
 pub use crate::tally::Tally;
 
 pub type Step<T> = Box<dyn Fn(T, &mut Emit<T>) + Send + Sync>;
@@ -28,23 +27,21 @@ pub struct Spec<T> {
 }
 
 pub struct Emit<T> {
-    next: Vec<Unit<T>>,
-    again: Vec<Unit<T>>,
+    handed: Handed<T>,
     crowded: bool,
-    rousing: bool,
 }
 
 impl<T> Emit<T> {
     pub fn on(&mut self, item: T, weight: u64) {
-        self.next.push(Unit { item, weight });
+        self.handed.next.push(Unit { item, weight });
     }
 
     pub fn again(&mut self, item: T, weight: u64) {
-        self.again.push(Unit { item, weight });
+        self.handed.again.push(Unit { item, weight });
     }
 
     pub const fn rouse(&mut self) {
-        self.rousing = true;
+        self.handed.rousing = true;
     }
 
     #[must_use]
@@ -64,13 +61,12 @@ struct Taken<'a, T> {
     run: &'a Step<T>,
     unit: Unit<T>,
     crowded: bool,
+    started: Moment,
 }
 
 pub struct Chain<T> {
     specs: Vec<Spec<T>>,
     lanes: Lanes<T>,
-    halted: AtomicBool,
-    broken: Mutex<Option<String>>,
     grip: Weak<()>,
 }
 
@@ -86,29 +82,27 @@ impl<T: Send> Chain<T> {
             holding: matches!(spec.by, By::PoolHolding(_)),
         });
         let lanes = Lanes::new(rooms, signal, clock);
-        Self { specs, lanes, halted: AtomicBool::new(false), broken: Mutex::new(None), grip }
+        Self { specs, lanes, grip }
     }
 
     pub fn feed(&self, place: usize, item: T, weight: u64) {
         let mut stages = self.lanes.stages();
-        stages.queue(place, kept(&self.halted, vec![Unit { item, weight }]));
+        stages.queue(place, vec![Unit { item, weight }], Queueing::Behind);
         self.lanes.notify(stages);
     }
 
     pub fn halt(&self) {
         let mut stages = self.lanes.stages();
-        self.halted.store(true, Ordering::SeqCst);
-        for place in 0..self.specs.len() {
-            let dropped = stages.take(place, &|_, _| true);
-            if !dropped.is_empty() {
-                stages.end(place, &Spent { units: 0, weight: weight(&dropped), time: Duration::ZERO });
-            }
-        }
+        stages.halt(None);
         self.lanes.notify(stages);
     }
 
+    pub fn stopped(&self) -> Option<Stop> {
+        self.lanes.stages().stopped.clone()
+    }
+
     pub fn broken(&self) -> Option<String> {
-        locked(&self.broken).clone()
+        self.stopped().map(|stop| stop.to_string())
     }
 
     pub fn wait_dry(&self, most: Duration) -> bool {
@@ -128,43 +122,22 @@ impl<T: Send> Chain<T> {
         if !self.specs.get(place).is_some_and(|spec| matches!(spec.by, By::Lease)) {
             return None;
         }
-        let mut open = !self.lanes.paused();
-        let mut stages = self.lanes.stages();
-        if !(open && stages.ready(place)) {
-            let held = self.lanes.hold(stages, patience);
-            drop(held);
-            open = !self.lanes.paused();
-            stages = self.lanes.stages();
-        }
-        if !(open && stages.ready(place)) {
-            return None;
-        }
+        let stages = self.lanes.hold(place, patience)?;
         let Drawn { units, started, .. } = self.lanes.draw(stages, place, fits);
         Some(Lease { chain: Arc::clone(self), place, units, started })
     }
+}
 
-    fn taken(&self) -> Option<Taken<'_, T>> {
-        let stages = self.lanes.stages();
-        let runs = self.specs.iter().enumerate().rev().filter_map(|(place, spec)| match &spec.by {
-            By::Pool(run) | By::PoolHolding(run) => Some((place, run)),
-            By::Lease => None,
-        });
-        let (place, run) = runs.into_iter().find(|(place, _)| stages.ready(*place))?;
-        let Drawn { mut units, crowded, .. } = self.lanes.draw(stages, place, &|_, _| false);
-        let unit = units.pop()?;
-        Some(Taken { place, run, unit, crowded })
-    }
-
-    fn give_back(&self, place: usize, done: &Spent, emit: Emit<T>) {
-        let mut stages = self.lanes.stages();
-        stages.queue(place, kept(&self.halted, emit.again));
-        stages.queue(place.saturating_add(1), kept(&self.halted, emit.next));
-        stages.end(place, done);
-        if emit.rousing {
-            self.lanes.rouse();
-        }
-        self.lanes.notify(stages);
-    }
+fn taken<T>(chain: &Chain<T>) -> Option<Taken<'_, T>> {
+    let stages = chain.lanes.stages();
+    let runs = chain.specs.iter().enumerate().rev().filter_map(|(place, spec)| match &spec.by {
+        By::Pool(run) | By::PoolHolding(run) => Some((place, run)),
+        By::Lease => None,
+    });
+    let (place, run) = runs.into_iter().find(|(place, _)| stages.ready(*place))?;
+    let Drawn { mut units, crowded, started } = chain.lanes.draw(stages, place, &|_, _| false);
+    let unit = units.pop()?;
+    Some(Taken { place, run, unit, crowded, started })
 }
 
 pub fn dry<T>(chain: &Chain<T>) -> bool {
@@ -172,18 +145,22 @@ pub fn dry<T>(chain: &Chain<T>) -> bool {
 }
 
 impl<T: Send> Bulk for Chain<T> {
-    fn step(&self) -> bool {
-        let Some(Taken { place, run, unit: Unit { item, weight }, crowded }) = self.taken() else {
+    fn step(&self, serving: &dyn Fn()) -> bool {
+        let Some(Taken { place, run, unit: Unit { item, weight }, crowded, started }) = taken(self) else {
             return false;
         };
-        let started = self.lanes.now();
-        let mut emit = Emit { next: Vec::new(), again: Vec::new(), crowded, rousing: false };
+        serving();
+        let handed = Handed { next: Vec::new(), again: Vec::new(), rousing: false };
+        let mut emit = Emit { handed, crowded };
         if let Err(payload) = catch_unwind(AssertUnwindSafe(|| run(item, &mut emit))) {
-            locked(&self.broken).get_or_insert_with(|| said(payload.as_ref()));
-            self.halt();
+            self.lanes.break_off(Stop::Broke(said(payload.as_ref())));
         }
-        self.give_back(place, &Spent { units: 1, weight, time: self.lanes.now().since(started) }, emit);
+        self.lanes.give_back(place, &Worked { units: 1, weight, started }, emit.handed);
         true
+    }
+
+    fn bells(&self) -> &dyn Bells {
+        &self.lanes
     }
 }
 
@@ -202,9 +179,8 @@ impl<T: Send> Lease<T> {
 
     pub fn finish(mut self, next: Vec<Unit<T>>) {
         let units = std::mem::take(&mut self.units);
-        let time = self.chain.lanes.now().since(self.started);
-        let done = Spent { units: wide(units.len()), weight: weight(&units), time };
-        self.chain.give_back(self.place, &done, Emit { next, again: Vec::new(), crowded: false, rousing: false });
+        let worked = Worked { units: wide(units.len()), weight: weight(&units), started: self.started };
+        self.chain.lanes.give_back(self.place, &worked, Handed { next, again: Vec::new(), rousing: false });
     }
 }
 
@@ -213,13 +189,9 @@ impl<T: Send> Drop for Lease<T> {
         if !self.units.is_empty() {
             let done = Spent { units: 0, weight: weight(&self.units), time: Duration::ZERO };
             let mut stages = self.chain.lanes.stages();
-            stages.requeue(self.place, kept(&self.chain.halted, std::mem::take(&mut self.units)));
+            stages.queue(self.place, std::mem::take(&mut self.units), Queueing::Ahead);
             stages.end(self.place, &done);
             self.chain.lanes.notify(stages);
         }
     }
-}
-
-fn kept<T>(halted: &AtomicBool, units: Vec<Unit<T>>) -> Vec<Unit<T>> {
-    if halted.load(Ordering::SeqCst) { Vec::new() } else { units }
 }
