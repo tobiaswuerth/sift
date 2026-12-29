@@ -6,7 +6,6 @@ use sift_encode::{Encoder, WorkerFault};
 use sift_store::failure::Failure;
 use sift_sync::control::CONTROL;
 use sift_sync::encode::MOST_FLIGHTS;
-use sift_sync::pass::Stopped;
 use sift_sync::{Plan, Report, watched};
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner, at_hand, times};
@@ -108,7 +107,7 @@ fn a_piece_whose_worker_ended_runs_again_as_a_call_with_the_control_sentence() -
 }
 
 #[test]
-fn a_piece_that_ends_its_worker_three_times_is_refused_and_the_next_sync_goes_on() -> Tested {
+fn a_passage_that_ends_its_worker_every_time_is_left_out_alone_and_no_later_sync_sends_it() -> Tested {
     let kit = holding(MANY)?;
     kit.tree.put("docs/d399.txt", "poison ferry cargo amber cedar");
     sized(&kit, SEGMENT)?;
@@ -123,16 +122,16 @@ fn a_piece_that_ends_its_worker_three_times_is_refused_and_the_next_sync_goes_on
         counted.fetch_add(1, Ordering::SeqCst);
         Falter::Unanswered(ended())
     });
-    let report = synced(&kit, &Faltering::over(Arc::clone(&whole), judging))?;
-    let said = "the model failed on the same batch 3 times, though it was started anew in between: what is encoded is kept \
-                and the next sync goes on from there (the worker ended on it)";
-    assert_eq!((report.meaning.as_deref(), report.restarts), (Some(said), 2));
-    assert_eq!(poisoned.load(Ordering::SeqCst), 3);
-    let (held, all) = (vectors(&kit), rows(&kit));
-    assert!(held > 0 && held < all, "the refused round kept {held} of {all}");
-    let working: Arc<dyn Encoder> = whole;
-    let again = encoded_sync(&kit, &working, EVERY)?;
+    let model = Faltering::over(Arc::clone(&whole), judging);
+    let report = synced(&kit, &model)?;
+    let (ends, all) = (poisoned.load(Ordering::SeqCst), rows(&kit));
+    assert_eq!((report.meaning.as_deref(), report.numberless, vectors(&kit)), (None, 1, all));
+    assert!(ends > 3, "the batch was given up whole after {ends} ends");
+    assert_eq!(report.restarts, u64::try_from(ends)?);
+    assert_eq!(times(&whole, "poison ferry cargo amber cedar")?, 0);
+    let again = synced(&kit, &model)?;
     assert_eq!((again.meaning, again.restarts, vectors(&kit)), (None, 0, all));
+    assert_eq!(poisoned.load(Ordering::SeqCst), ends);
     Ok(())
 }
 
@@ -162,7 +161,7 @@ fn after_an_end_the_suspects_fly_one_at_a_time_and_nothing_else_is_sent_until_al
 }
 
 #[test]
-fn a_piece_that_ends_its_worker_every_time_stops_the_round_once_the_others_of_its_flight_are_encoded() -> Tested {
+fn a_passage_that_ran_alone_and_ended_its_worker_three_times_is_left_out_and_the_others_are_encoded() -> Tested {
     let kit = Kit::new()?;
     put(&kit, 0, HUNDRED);
     kit.tree.put("docs/d050.txt", "poison");
@@ -175,13 +174,12 @@ fn a_piece_that_ends_its_worker_every_time_stops_the_round_once_the_others_of_it
     });
     let model = Faltering::over(Arc::clone(&single), judging);
     let report = synced_at_once(&kit, &model, units(HUNDRED).saturating_sub(2))?;
-    let tried = Stopped::Tried { fault: ended(), tries: 3 }.to_string();
-    assert_eq!((report.meaning, report.restarts), (Some(tried), 2));
+    assert_eq!((report.meaning, report.numberless), (None, 1));
     let mut encoded = 0;
     for number in (0..HUNDRED).filter(|number| *number != 50) {
         encoded += times(&single, &format!("ferry {} cargo", tag(number)))?;
     }
-    assert_eq!(encoded, u64::try_from(MOST_FLIGHTS - 1)?);
+    assert_eq!(encoded, u64::try_from(HUNDRED - 1)?);
     let working: Arc<dyn Encoder> = fake(Manner::default());
     let again = encoded_sync(&kit, &working, EVERY)?;
     assert_eq!((again.meaning, again.restarts, vectors(&kit)), (None, 0, rows(&kit)));

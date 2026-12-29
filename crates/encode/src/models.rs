@@ -12,8 +12,8 @@ use crate::link::{AgentLink, CallAsked, Receipt, UnableHeard, lost_afar};
 use crate::linked::FIRST_SHAPE;
 use crate::reasons::{MarksRead, Prospect, named, outlook, untaken};
 use crate::role::{
-    Bell, CallShape, Decoder, Encoder, Forthcoming, ModelSeam, ModelStanding, ModelTold, Outliner, Ranker, Submitted,
-    TextRole, Urgency, WorkOwed,
+    Bell, CallShape, Decoder, Encoder, Forthcoming, LOAD_LOOK, ModelSeam, ModelStanding, ModelTold, Outliner, Ranker,
+    Submitted, TextRole, Urgency, WorkOwed,
 };
 use crate::sharing::{LinkOffer, Uptake, bulk_taker, search_taker};
 use crate::words::RowWords;
@@ -82,6 +82,13 @@ impl<Answer: 'static> Forthcoming<Answer> for Outstanding<Answer> {
             let next = at.ask(work, Urgency::Search, measure, &tried);
             asked = next.map_err(|told| put_off.clone().unwrap_or(told))?;
         }
+    }
+
+    fn timely(self: Box<Self>) -> Result<Answer, WorkerFault> {
+        while !self.receipt.arrived(LOAD_LOOK) {
+            self.receipt.in_time()?;
+        }
+        self.finish()
     }
 }
 

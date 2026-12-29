@@ -2,6 +2,8 @@ mod fault;
 mod searched;
 #[cfg(windows)]
 mod line;
+#[cfg(unix)]
+mod procs;
 mod launch;
 mod consulting;
 mod drivers;

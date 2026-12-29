@@ -4,7 +4,7 @@ crate use fault :: { Absence , CROWDED , LinkLost , WorkerFault }
 crate use link :: { AgentPlace , MOST_PENDING , MOST_USED , ModelUsed , Wires }
 crate use linked :: FIRST_SHAPE
 crate use reasons :: { absence_told , awaited_for }
-crate use role :: { Bell , CallShape , Decoder , Encoder , ModelSeam , ModelStanding , ModelTold , Outliner , Ranker , Submitted , TextRole , Urgency , WorkOwed , }
+crate use role :: { Bell , CallShape , Decoder , Encoder , LOADS_LONG , ModelSeam , ModelStanding , ModelTold , Outliner , Ranker , Submitted , TextRole , Urgency , WorkOwed , }
 crate::agents mod
 crate::agents::AgentSite struct
 crate::agents::AgentSite.join field Joiner
@@ -135,6 +135,7 @@ crate::role::Decoder::write fn write (& self , crop : CropAsked) -> Result < Sub
 crate::role::Encoder trait : ModelSeam
 crate::role::Encoder::submit fn submit (& self , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Submitted , WorkerFault >
 crate::role::Encoder::tokens fn tokens (& self , text : & str , role : TextRole) -> Result < Vec < u32 > , WorkerFault >
+crate::role::LOADS_LONG const & str
 crate::role::ModelSeam trait : Send + Sync
 crate::role::ModelSeam::owe default
 crate::role::ModelSeam::owe fn owe (& self , _owed : WorkOwed)
@@ -161,6 +162,7 @@ crate::role::Submitted::arrived fn arrived (& self , patience : Duration) -> boo
 crate::role::Submitted::finish fn finish (self) -> Result < Answer , WorkerFault >
 crate::role::Submitted::new fn new (answer : impl FnOnce () -> Result < Answer , WorkerFault > + Send + 'static) -> Self
 crate::role::Submitted::ring fn ring (& self , bell : & Bell)
+crate::role::Submitted::timely fn timely (self , urgency : Urgency) -> Result < Answer , WorkerFault >
 crate::role::TextRole # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::role::TextRole enum {Query, Passage}
 crate::role::Urgency # [derive (Clone , Copy , Debug , PartialEq , Eq)]

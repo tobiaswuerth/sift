@@ -64,8 +64,14 @@ crate::hung::Failing struct
 crate::hung::Failing.times field u32
 crate::hung::Failing.until field Option < Moment >
 crate::hung::LONGEST_PAUSE const Duration
+crate::hung::LONGEST_WAIT_FOR_LOAD const Duration
+crate::hung::LONG_AT_USUAL_TIMES const u32
 crate::hung::LoadNews # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::hung::LoadNews enum {Began, Failed}
+crate::hung::LoadSeen # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::hung::LoadSeen struct
+crate::hung::LoadSeen.spent field Duration
+crate::hung::LoadSeen.usual field Duration
 crate::hung::LoadTurn # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord)]
 crate::hung::LoadTurn struct
 crate::hung::LoadTurn.place field u32
@@ -79,11 +85,9 @@ crate::hung::OpaqueStep::take fn take (& mut self , span : Duration)
 crate::hung::OpaqueStep::usual fn usual (& self) -> Duration
 crate::hung::PAUSE_AT_FIRST const Duration
 crate::hung::PIECE_RUNS const u32
-crate::hung::Retrial # [derive (Clone , Copy , Debug , PartialEq , Eq)]
-crate::hung::Retrial enum {Alone, Refused}
 crate::hung::WORKER_SILENT const Duration
-crate::hung::judged const fn judged (runs : u32) -> Retrial
 crate::hung::pause fn pause (failures : u32) -> Duration
+crate::hung::runs_long fn runs_long (load : Option < LoadSeen > , waited : Duration) -> bool
 crate::hung::silent fn silent (heard : Moment , now : Moment) -> bool
 crate::ledger mod
 crate::ledger::DeviceLedger # [derive (Clone , Debug , PartialEq , Eq)]
@@ -202,6 +206,7 @@ crate::planner::form_room fn form_room (planner : & Planner , form : FormAt , no
 crate::planner::held_at fn held_at (planner : & Planner , hosting : Hosting) -> u64
 crate::planner::load_began fn load_began (planner : & Planner , hosting : Hosting) -> Option < Moment >
 crate::planner::load_turn fn load_turn (planner : & Planner , hosting : Hosting) -> Option < LoadTurn >
+crate::planner::load_usual fn load_usual (planner : & Planner , hosting : Hosting) -> Option < Duration >
 crate::planner::strained fn strained (planner : & Planner , device : DeviceId) -> bool
 crate::prices mod
 crate::prices::Lodged # [derive (Clone , Copy , Debug , PartialEq , Eq)]

@@ -149,3 +149,21 @@ fn a_renewed_model_is_loaded_anew_once_it_has_left_and_work_waits() {
     let effects = rig.feed(AgentEvent::News { worker: at, news: WorkerNews::Unloaded { model: 1 } });
     assert_eq!(effects, [end(at), start(at), load_order(at, 1, &text)]);
 }
+
+#[test]
+fn a_model_that_stands_on_the_processor_is_not_signed_as_loading_while_a_card_loads_it_too() {
+    let text = package(1, ModelKind::Embedding);
+    let mut rig = joined_with(processor_only(), tariff());
+    rig.uses(1, 7, &text);
+    rig.ask(1, waits(7, 1_000_000_000));
+    rig.tick();
+    rig.news(worker(ModelKind::Embedding, CPU), loaded(1, &text));
+    rig.read(card_and_processor());
+    rig.tick();
+    let signed = |effect: AgentEffect| {
+        if let AgentEffect::Tell { told: AgentTold::Sign(sign), .. } = effect { Some(sign.loading) } else { None }
+    };
+    let loading: Vec<_> = rig.tick().into_iter().filter_map(signed).collect();
+    let stands: Vec<HostingStands> = hostings(&mut rig).into_iter().map(|told| told.0).collect();
+    assert_eq!((stands, loading), (vec![HostingStands::Loading, HostingStands::In], vec![Vec::new()]));
+}

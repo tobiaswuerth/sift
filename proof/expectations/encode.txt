@@ -114,7 +114,7 @@ c3b77c874daa4cea2359954e677c92ef tests/suite/hostile.rs::const ROUNDS
 e053e75e47c17773c464b1144dc4ecfe tests/suite/hostile.rs::damaged
 6cb7e41b7fa7c7de6cb2c6bcab8d7019 tests/suite/hostile.rs::damaged_bytes_from_an_agent_fail_the_call_and_the_next_one_joins_anew
 52b59da621fe9844af72ebe27f8cf2f6 tests/suite/hostile.rs::framed
-0d5ff50f2c65fe1c6ccab5b282b9b4f2 tests/suite/hostile.rs::wild
+0ac21bfeea31e1922979fe109bc5055d tests/suite/hostile.rs::wild
 e7e217703c4cd94955805c4e8b97158e tests/suite/hostile.rs::wild_messages_of_an_agent_leave_a_shape_of_at_least_one_and_the_call_answered
 8c0b7587d879d8d5bdf3df754489ecda tests/suite/joining.rs::Closed::flush
 07c365f838ca1cc28829d72065c5d415 tests/suite/joining.rs::Closed::write
@@ -262,7 +262,8 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/rig.rs::impl Host
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/rig.rs::impl Rig
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/rig.rs::impl Threads
 e973f4dc1318e9f509e839de0f2187ad tests/suite/rig.rs::joined_within
-4883e22b1575ebf5518297f62de1cf6f tests/suite/rig.rs::loading_sign
+477de2c1700063f3100a03ab64fc27ba tests/suite/rig.rs::loading_for
+4868dec6f442128362cb55a173f92cd9 tests/suite/rig.rs::loading_sign
 a970b0af0484d7c51fd3fd3015af9b5c tests/suite/rig.rs::made
 c4683fb473dc58de09b07de20b600a32 tests/suite/rig.rs::outline
 a24d94b5059f2df08ada6fc16ba00ebd tests/suite/rig.rs::outliner
@@ -317,6 +318,8 @@ b7e3c4b77fc62e4c69b684db18585b65 tests/suite/sharing.rs::full
 6da513fbb4eb9c779fe36e4c0bf694e9 tests/suite/sharing.rs::timed
 85eb8ad50530de956133921c3e921d51 tests/suite/silence.rs::a_call_after_a_long_rest_has_ten_seconds_before_it
 3253a8807bf8dc93bbce48046b405b72 tests/suite/silence.rs::a_call_with_no_sign_for_ten_seconds_fails_and_is_asked_anew
+7c8b8b913395ff9605967b7368f045fd tests/suite/silence.rs::a_searchs_call_gives_up_and_is_withdrawn_once_its_model_has_loaded_for_over_twice_its_usual_time
+38a05677479b48e7f68cb630be547d60 tests/suite/silence.rs::a_searchs_call_waits_for_a_model_that_loads_within_twice_its_usual_time_and_other_work_waits_whatever_it_takes
 c0e7ed41b26010df2bbc208c3defc0cc tests/suite/silence.rs::a_sign_keeps_a_call_waiting
 e53e7e00e063f2d51e939dd2617c0250 tests/suite/silence.rs::const ALMOST
 3a34b30146f6aa9836df30923c07edd5 tests/suite/standby.rs::a_call_an_agent_cannot_run_is_crowded_and_the_next_ones_go_to_the_other

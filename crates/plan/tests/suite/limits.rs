@@ -3,7 +3,7 @@ use std::time::Duration;
 use sift_core::time::Moment;
 use sift_plan::backlog::Backlog;
 use sift_plan::hosting::{Hosting, MOST_HOSTED, ModelId};
-use sift_plan::hung::{PIECE_RUNS, Retrial, WORKER_SILENT, judged, silent};
+use sift_plan::hung::{LONG_AT_USUAL_TIMES, LONGEST_WAIT_FOR_LOAD, LoadSeen, WORKER_SILENT, runs_long, silent};
 use sift_plan::measure::Clocked;
 use sift_plan::order::{InHand, Waits, next_call};
 use sift_plan::planner::{Happening, Planner};
@@ -67,9 +67,22 @@ fn who_was_not_heard_for_ten_seconds_is_silent() {
 }
 
 #[test]
-fn a_piece_is_tried_alone_until_its_last_run_and_then_refused() {
-    let runs = [0, PIECE_RUNS.saturating_sub(1), PIECE_RUNS, PIECE_RUNS.saturating_add(1)];
-    assert_eq!(runs.map(judged), [Retrial::Alone, Retrial::Alone, Retrial::Refused, Retrial::Refused]);
+fn a_load_runs_long_once_it_has_taken_more_than_twice_its_usual_time() {
+    let usual = Duration::from_secs(7);
+    let twice = usual.saturating_mul(LONG_AT_USUAL_TIMES);
+    let after = |spent: Duration, of: Duration| runs_long(Some(LoadSeen { spent, usual: of }), Duration::ZERO);
+    let just_over = twice.saturating_add(Duration::from_nanos(1));
+    assert_eq!([after(usual, usual), after(twice, usual), after(just_over, usual)], [false, false, true]);
+    assert!(!after(just_over, Duration::ZERO), "a load without a usual time is never overdue");
+}
+
+#[test]
+fn a_wait_for_a_load_is_long_at_forty_five_seconds_whatever_the_load_says() {
+    let almost = LONGEST_WAIT_FOR_LOAD.saturating_sub(Duration::from_nanos(1));
+    let fresh = Some(LoadSeen { spent: Duration::ZERO, usual: Duration::from_mins(5) });
+    let long =
+        [runs_long(None, almost), runs_long(None, LONGEST_WAIT_FOR_LOAD), runs_long(fresh, LONGEST_WAIT_FOR_LOAD)];
+    assert_eq!((LONGEST_WAIT_FOR_LOAD, long), (Duration::from_secs(45), [false, true, true]));
 }
 
 #[test]

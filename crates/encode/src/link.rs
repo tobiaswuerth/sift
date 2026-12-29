@@ -15,8 +15,8 @@ use sift_sched::pool::Spawn;
 use sift_tls::link::Link;
 
 use crate::fault::{LinkLost, WorkerFault};
-use crate::linked::{CallSlot, FIRST_SHAPE, GONE, LinkHeld, ModelHeard, StatesHeard, call_fault, no_sign};
-use crate::role::{Bell, CallShape, Urgency, WorkOwed};
+use crate::linked::{CallSlot, FIRST_SHAPE, GONE, LinkHeld, ModelHeard, StatesHeard, call_fault, loads_long, no_sign};
+use crate::role::{Bell, CallShape, LOADS_LONG, Urgency, WorkOwed};
 use crate::sharing::{LinkOffer, Uptake};
 
 pub const MOST_PENDING: usize = 128;
@@ -242,7 +242,8 @@ impl AgentLink {
             let id = held.next;
             held.next = id.saturating_add(1);
             held.models.entry(model).and_modify(|heard| heard.send(urgency, units, now));
-            held.asked.insert(id, CallSlot { model, bulk: urgency == Urgency::Bulk, units, answer: None, bell: None });
+            let slot = CallSlot { model, sent: now, bulk: urgency == Urgency::Bulk, units, answer: None, bell: None };
+            held.asked.insert(id, slot);
             id
         };
         let receipt = Receipt { link: Arc::clone(self), id };
@@ -323,6 +324,12 @@ impl Receipt {
         let mut held = awaited(&shared.changed, locked(&shared.held), patience, |held| held.waits(self.id));
         held.outlast(shared.clock.now());
         !held.waits(self.id)
+    }
+
+    pub(crate) fn in_time(&self) -> Result<(), WorkerFault> {
+        let shared = &self.link.shared;
+        let long = loads_long(&locked(&shared.held), self.id, shared.clock.now());
+        if long { Err(WorkerFault::NotNow(LOADS_LONG.to_owned())) } else { Ok(()) }
     }
 
     pub(crate) fn answer(self) -> Result<AnswerWork, WorkerFault> {

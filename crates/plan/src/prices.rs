@@ -100,6 +100,10 @@ pub(crate) const fn turn_of(quarters: &Quarters) -> Option<LoadTurn> {
     Some(LoadTurn { unbegun: began.is_none(), since, place })
 }
 
+pub(crate) fn usual_of(quarters: &Quarters) -> Duration {
+    quarters.load.usual()
+}
+
 pub(crate) const fn group_of(quarters: &Quarters) -> ModelGroup {
     quarters.prices.group
 }

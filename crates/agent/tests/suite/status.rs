@@ -54,6 +54,18 @@ fn status_tells_that_work_waits_for_a_model_loaded_for_it() {
 }
 
 #[test]
+fn status_says_that_nothing_waits_for_a_model_once_the_work_it_was_loaded_for_is_done() {
+    let mut rig = joined_with(card_and_processor(), tariff());
+    rig.uses(1, 7, &package(1, ModelKind::Embedding));
+    rig.ask(1, waits(7, 1_000));
+    rig.tick();
+    rig.news(worker(ModelKind::Embedding, CARD), loaded(1, &package(1, ModelKind::Embedding)));
+    assert_eq!(rig.ask(1, EngineAsk::Status), [state(vec![hosting(HostingStands::In, "work waits for it")])]);
+    rig.ask(1, waits(7, 0));
+    assert_eq!(rig.ask(1, EngineAsk::Status), [state(vec![hosting(HostingStands::In, "nothing waits for it")])]);
+}
+
+#[test]
 fn status_tells_a_model_that_leaves_and_why() {
     let mut rig = embedding_in(card_and_processor(), CARD);
     rig.pass(std::time::Duration::from_mins(6));

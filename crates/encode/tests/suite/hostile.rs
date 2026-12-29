@@ -57,7 +57,8 @@ fn wild(drawn: &mut Seeded) -> AgentTold {
             facts(model, size, rows, u32::try_from(number(drawn)).unwrap_or(u32::MAX))
         }
         1 => {
-            let loading = ModelLoading { model, step: u32::MAX, steps: 0, left_ms: number(drawn) };
+            let loading =
+                ModelLoading { model, step: u32::MAX, steps: 0, spent_ms: number(drawn), usual_ms: number(drawn) };
             AgentTold::Sign(AgentSign { calls: Vec::new(), loading: vec![loading] })
         }
         2 => AgentTold::State(MachineState { devices: Vec::new(), hostings: Vec::new() }),

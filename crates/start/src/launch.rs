@@ -75,10 +75,6 @@ const SHELL: &str = "/bin/sh";
 const ULIMIT: &str = "ulimit -v";
 #[cfg(not(windows))]
 const EXECUTABLE: u32 = 0o111;
-#[cfg(not(windows))]
-const TIMES_AFTER_THE_NAME: usize = 11;
-#[cfg(not(windows))]
-const TIMES_TOLD: usize = 4;
 
 #[cfg(not(windows))]
 fn rounded_kibibytes(cap: u64) -> Option<u64> {
@@ -373,9 +369,6 @@ pub fn watched(child: &Child) -> Option<Watched> {
 impl Watched {
     #[must_use]
     pub fn worked(&self) -> Option<u64> {
-        let told = std::fs::read_to_string(format!("/proc/{}/stat", self.process)).ok()?;
-        let (_, after_the_name) = told.rsplit_once(')')?;
-        let used = after_the_name.split_whitespace().skip(TIMES_AFTER_THE_NAME).take(TIMES_TOLD);
-        used.map(|ticks| ticks.parse::<u64>().ok()).try_fold(0, |sum: u64, ticks| Some(sum.saturating_add(ticks?)))
+        crate::procs::worked_by_tree(self.process)
     }
 }

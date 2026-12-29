@@ -246,23 +246,23 @@ fn a_sign_that_still_names_a_load_that_landed_begins_the_time_of_the_load_it_nam
     assert!(rig.tick().contains(&end(on_processor())));
 }
 
-fn left(rig: &mut Rig, model: u32) -> Vec<(u32, u64)> {
+fn spent(rig: &mut Rig, model: u32) -> Vec<(u32, u64)> {
     sign_loading(rig, on_processor(), model, 10);
     let told = |effect: AgentEffect| {
         if let AgentEffect::Tell { told: AgentTold::Sign(sign), .. } = effect { Some(sign.loading) } else { None }
     };
     let loading = rig.tick().into_iter().filter_map(told).flatten();
-    loading.map(|one| (one.model, one.left_ms)).collect()
+    loading.map(|one| (one.model, one.spent_ms)).collect()
 }
 
 #[test]
-fn a_model_that_waits_behind_a_load_in_its_worker_is_signed_with_its_whole_time_left_until_its_turn_comes() {
+fn a_model_that_waits_behind_a_load_in_its_worker_is_signed_as_not_begun_until_its_turn_comes() {
     let slow = Tariff(Box::new(|package, device| Ok(quoted(package, device, MODEL_BYTES, Duration::from_secs(30)))));
     let mut rig = joined_with(processor_only(), slow);
     rig.uses(1, 7, &text());
     rig.uses(1, 8, &ranking());
     rig.sought(1, &[7, 8]);
-    assert_eq!(left(&mut rig, EMBEDDING), [(7, 20_000), (8, 30_000)]);
+    assert_eq!(spent(&mut rig, EMBEDDING), [(7, 10_000), (8, 0)]);
     rig.news(on_processor(), loaded(EMBEDDING, &text()));
-    assert_eq!(left(&mut rig, RANKING), [(8, 20_000)]);
+    assert_eq!(spent(&mut rig, RANKING), [(8, 10_000)]);
 }

@@ -322,11 +322,14 @@ fn a_sync_whose_agent_elsewhere_is_lost_twice_over_the_same_passages_says_so_and
 }
 
 #[test]
-fn a_sync_whose_agent_elsewhere_is_lost_three_times_over_the_same_passages_ends_and_names_that_agent() -> Tested {
+fn a_sync_whose_agent_elsewhere_is_lost_three_times_over_the_same_passages_sends_them_in_parts_and_ends_whole() -> Tested
+{
     let three = flapping(3)?;
-    let fault = format!("meaning: {}: what is encoded is kept and the next sync goes on from there", three.held(3));
+    until(|| calls_of(&three.far) == 4);
+    three.far.files_are_here();
     let told = heard(three.first)?;
-    assert_eq!((told.phase, told.fault, told.encoded, told.restarts), (SyncPhase::Done, Some(fault), 0, 3));
+    let left_out = told.numberless;
+    assert_eq!((told.phase, told.fault, told.encoded, left_out, told.restarts), (SyncPhase::Done, None, 3, 0, 3));
     assert_eq!(noted(&status(&three.engine)?), None);
     Ok(())
 }

@@ -45,7 +45,8 @@ pub struct ModelLoading {
     pub model: u32,
     pub step: u32,
     pub steps: u32,
-    pub left_ms: u64,
+    pub spent_ms: u64,
+    pub usual_ms: u64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -157,14 +158,16 @@ fn write_agent_sign(writer: &mut Writer, sign: &AgentSign) {
         for number in [load.model, load.step, load.steps] {
             writer.number(u64::from(number));
         }
-        writer.number(load.left_ms);
+        writer.number(load.spent_ms);
+        writer.number(load.usual_ms);
     }
 }
 
 fn read_agent_sign(reader: &mut Reader<'_>) -> Result<AgentSign, Damaged> {
     let calls = read_listed(reader, MOST_SIGNED, read_call_at)?;
     let load = |held: &mut Reader<'_>| {
-        Ok(ModelLoading { model: held.small()?, step: held.small()?, steps: held.small()?, left_ms: held.number()? })
+        let (model, step, steps) = (held.small()?, held.small()?, held.small()?);
+        Ok(ModelLoading { model, step, steps, spent_ms: held.number()?, usual_ms: held.number()? })
     };
     Ok(AgentSign { calls, loading: read_listed(reader, MOST_SIGNED, load)? })
 }

@@ -9,7 +9,7 @@ use crate::calls::{ModelAnswer, ModelCall, read_answer, read_call, write_answer,
 use crate::readout::{brief, hash, short};
 use crate::wired::TalkMessage;
 
-pub const VERSION: u32 = 13;
+pub const VERSION: u32 = 14;
 pub const SIGN_EVERY: Duration = Duration::from_secs(1);
 pub const MOST_PATH: usize = 4 << 10;
 pub const MOST_LADDER: u64 = 16;

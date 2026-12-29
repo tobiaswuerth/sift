@@ -4,7 +4,7 @@ use sift_core::num::wide;
 use sift_core::time::{Moment, millis};
 use sift_model::gpu::gigabytes;
 use sift_plan::hosting::{DevicePlace, Hosting, ModelId};
-use sift_plan::planner::{Reason, held_at, load_began, load_turn};
+use sift_plan::planner::{Reason, held_at, load_began, load_turn, load_usual};
 use sift_plan::situation::Situation;
 use sift_proto::agent::{
     AgentHeld, AgentSign, AgentTold, DeviceFacts, HostingStands, HostingTold, MOST_HOSTINGS_TOLD, MachineState,
@@ -13,7 +13,7 @@ use sift_proto::agent::{
 use sift_proto::worker::{CallAt, LoadAt, MOST_SIGNED};
 
 use crate::able::{AND, Verdict, coming, driver_told, judge, processor_told, remarks, why};
-use crate::calls::unanswered;
+use crate::calls::{asked_for, unanswered};
 use crate::known::{SEATS_AHEAD, WorkerKey, decodes};
 use crate::machine::{AgentEffect, HostedAt, Machine, Stands, first_in_turn};
 
@@ -80,13 +80,16 @@ fn loading(machine: &Machine, now: Moment, engine: u32) -> Vec<ModelLoading> {
     for (key, worker) in &machine.workers {
         for (model, hosted) in &worker.hosted {
             let (Stands::Loading { since }, Some(number)) = (hosted.stands, seat.number(*model)) else { continue };
+            if standing(machine, *model).is_some() {
+                continue;
+            }
             let LoadAt { step, steps, .. } =
                 worker.steps.get(&model.0).copied().unwrap_or(LoadAt { model: model.0, step: 0, steps: 0 });
-            let list = machine.registry.model(*model).and_then(|known| known.list(key.device));
             let at = Hosting { model: *model, device: key.device };
             let since = if queued(machine, *key, *model) { now } else { begun(machine, at).unwrap_or(since) };
-            let left = list.map_or_default(|list| list.load.saturating_sub(now.since(since)));
-            told.push(ModelLoading { model: number, step, steps, left_ms: millis(left) });
+            let usual = load_usual(&machine.planner, at).unwrap_or_default();
+            let (spent_ms, usual_ms) = (millis(now.since(since)), millis(usual));
+            told.push(ModelLoading { model: number, step, steps, spent_ms, usual_ms });
         }
     }
     told
@@ -132,8 +135,16 @@ fn ordered_for(reason: &Reason) -> String {
     }
 }
 
+fn lies_for(machine: &Machine, at: Hosting, demanded: &BTreeSet<ModelId>) -> String {
+    let Some(reason) = machine.reasons.get(&at) else { return String::new() };
+    let waited_for = demanded.contains(&at.model) || asked_for(&machine.calls, at.model);
+    let over = matches!(reason, Reason::Search | Reason::Work) && !waited_for;
+    ordered_for(if over { &Reason::Rest } else { reason })
+}
+
 fn lodged(machine: &Machine, now: Moment) -> Vec<HostingTold> {
     let mut told = Vec::new();
+    let demanded = demanded(&machine.planner.situation(now));
     for (key, worker) in &machine.workers {
         for (model, hosted) in &worker.hosted {
             let Some(known) = machine.registry.model(*model) else { continue };
@@ -155,11 +166,7 @@ fn lodged(machine: &Machine, now: Moment) -> Vec<HostingTold> {
                 stands,
                 size: hosted.size,
                 bytes: held_at(&machine.planner, at),
-                why: if said.is_empty() {
-                    machine.reasons.get(&at).map_or_default(ordered_for)
-                } else {
-                    said.join(AND)
-                },
+                why: if said.is_empty() { lies_for(machine, at, &demanded) } else { said.join(AND) },
             });
         }
     }

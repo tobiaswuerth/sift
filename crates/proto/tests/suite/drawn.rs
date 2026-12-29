@@ -264,7 +264,8 @@ fn agent_sign(seeded: &mut Seeded) -> AgentSign {
             model: small(seeded),
             step: small(seeded),
             steps: small(seeded),
-            left_ms: seeded.draw(),
+            spent_ms: seeded.draw(),
+            usual_ms: seeded.draw(),
         })
         .collect();
     AgentSign { calls: calls_at(seeded), loading }

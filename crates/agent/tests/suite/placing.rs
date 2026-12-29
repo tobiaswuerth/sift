@@ -102,22 +102,22 @@ fn slow_tariff() -> Tariff {
 }
 
 #[test]
-fn an_engine_that_waits_is_signed_the_step_and_the_time_left_of_a_load() {
+fn an_engine_that_waits_is_signed_the_step_of_a_load_and_how_long_it_has_run_beside_its_usual_time() {
     let text = package(1, ModelKind::Embedding);
     let at = worker(ModelKind::Embedding, CARD);
     let mut rig = joined_with(card_and_processor(), slow_tariff());
     rig.uses(1, 7, &text);
     rig.sought(1, &[7]);
     rig.pass(Duration::from_secs(4));
-    let sign = |step, steps, left_ms| {
-        let loading = vec![ModelLoading { model: 7, step, steps, left_ms }];
+    let sign = |step, steps, spent_ms| {
+        let loading = vec![ModelLoading { model: 7, step, steps, spent_ms, usual_ms: 60_000 }];
         tell(1, AgentTold::Sign(AgentSign { calls: Vec::new(), loading }))
     };
-    assert_eq!(rig.tick(), [sign(0, 0, 56_000)]);
+    assert_eq!(rig.tick(), [sign(0, 0, 4_000)]);
     let step = LoadAt { model: 1, step: 2, steps: 5 };
     rig.news(at, WorkerNews::Sign(WorkerSign { loading: vec![step], running: Vec::new() }));
     rig.pass(Duration::from_secs(1));
-    assert_eq!(rig.tick(), [sign(2, 5, 55_000)]);
+    assert_eq!(rig.tick(), [sign(2, 5, 5_000)]);
 }
 
 #[test]
