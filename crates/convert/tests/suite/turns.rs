@@ -17,7 +17,7 @@ use crate::{PATIENCE, Tested, answer, drain, finished, nothing, served_at};
 
 const FILES: u32 = 25;
 const MOST_WAITING: u32 = 65_536;
-const SHORT: Duration = Duration::from_secs(1);
+const SHORT: Duration = Duration::from_millis(400);
 const OVER: &str = "the convert worker is ended: the turn of the file it read is over";
 const TOO_MANY: &str = "holds more files than are read at once: unpack it";
 const ODD: &str = "the convert worker answered something else than blocks";

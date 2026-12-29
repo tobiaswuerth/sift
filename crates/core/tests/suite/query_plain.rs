@@ -91,8 +91,18 @@ struct Expected {
     prefixes: Vec<String>,
     unwanted: Vec<String>,
     phrases: Vec<Vec<String>>,
+    either: Vec<Vec<Vec<String>>>,
     said: Vec<String>,
     cut: bool,
+    asked: usize,
+    beside: Vec<Beside>,
+    joining: bool,
+}
+
+struct Beside {
+    words: Vec<String>,
+    quoted: bool,
+    begun: bool,
 }
 
 fn once<T: PartialEq>(list: &mut Vec<T>, item: T) {
@@ -103,6 +113,14 @@ fn once<T: PartialEq>(list: &mut Vec<T>, item: T) {
 
 impl Expected {
     fn take(&mut self, token: &str) {
+        if token == "OR" {
+            self.joining = !self.beside.is_empty();
+            return;
+        }
+        if !self.joining || token.starts_with('-') || token.ends_with('*') {
+            self.close();
+        }
+        self.joining = false;
         if let Some(word) = token.strip_prefix('-') {
             return once(&mut self.unwanted, word.to_owned());
         }
@@ -129,8 +147,28 @@ impl Expected {
             }
         }
         let begun = !behind && words.first().is_some_and(|word| self.searched.contains(word));
-        if token.starts_with('"') && begun && self.phrases.len() < MOST_TERMS / 2 {
-            once(&mut self.phrases, words);
+        self.beside.push(Beside { words, quoted: token.starts_with('"'), begun });
+    }
+
+    fn close(&mut self) {
+        let beside = std::mem::take(&mut self.beside);
+        let applied = beside.iter().any(|one| one.quoted) && beside.iter().all(|one| one.begun);
+        let mut texts = Vec::new();
+        for one in beside {
+            once(&mut texts, one.words);
+        }
+        let room = MOST_TERMS.saturating_sub(self.asked);
+        let words: usize = texts.iter().map(Vec::len).sum();
+        if !applied || self.either.contains(&texts) || matches!(texts.as_slice(), [one] if self.phrases.contains(one)) {
+            return;
+        }
+        if let [phrase] = texts.as_slice() {
+            self.asked = self.asked.saturating_add(words.min(room));
+            let held = phrase.iter().take(room).cloned().collect::<Vec<_>>();
+            self.phrases.extend(Some(held).filter(|held| !held.is_empty()));
+        } else if words <= room {
+            self.asked = self.asked.saturating_add(words);
+            self.either.push(texts);
         }
     }
 
@@ -167,26 +205,20 @@ fn a_query_past_the_most_words_is_searched_for_the_first_of_them_and_keeps_what_
             };
             text.push_str(&token);
             text.push(' ');
-            if token != "OR" {
-                model.take(&token);
-            }
+            model.take(&token);
         }
+        model.close();
         let Ok(query) = parsed(&text) else { continue };
         if !query.cut {
             continue;
         }
-        let read = (&query.wanted, &query.unwanted, &query.phrases, &query.prefixes, &query.said);
-        assert_eq!(read, (&model.wanted, &model.unwanted, &model.phrases, &model.prefixes, &model.said), "{round}");
+        let read = (&query.wanted, &query.unwanted, &query.phrases, &query.either, &query.prefixes, &query.said);
+        assert_eq!(
+            read,
+            (&model.wanted, &model.unwanted, &model.phrases, &model.either, &model.prefixes, &model.said),
+            "{round}"
+        );
         assert_eq!(query.plain, parsed(&text.replace('"', " "))?.plain.replace("  ", " "), "{round}");
     }
-    Ok(())
-}
-
-#[test]
-fn a_query_of_a_megabyte_is_read_once() -> Outcome {
-    let others: Vec<String> = (0..100).map(|number| format!("word{number}")).collect();
-    let text = format!("{}{}", "gull ".repeat(200_000), others.join(" "));
-    let query = parsed(&text)?;
-    assert_eq!((query.cut, query.wanted.len(), query.wanted.first().map(String::as_str)), (true, 64, Some("gull")));
     Ok(())
 }

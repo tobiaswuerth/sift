@@ -28,7 +28,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/snapshot.rs Part",
         kind: "vectors",
-        hash: "190ef47c719ff9fd398c52cdc0817a9e",
+        hash: "41e91d1bab7be97a1501059922c530f9",
         reason: "one entry per vector file attached to a segment part in the manifest: input size",
     },
     Allowed {

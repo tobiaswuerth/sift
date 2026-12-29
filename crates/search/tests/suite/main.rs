@@ -60,3 +60,4 @@ mod second_tries;
 mod colons;
 mod written_alike;
 mod raised_digits;
+mod heavy;

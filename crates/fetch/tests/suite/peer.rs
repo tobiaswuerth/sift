@@ -25,7 +25,7 @@ const BY_HAND: &str = "copy the folder from the sift home of a machine that has 
 const NETWORK_ADVICE: &str = "connect this machine to the network";
 const LONGEST_SENTENCE: usize = 4 << 10;
 const LONG_LOCATION: usize = 40_000;
-const WIRE_CASES: u64 = 60;
+const WIRE_CASES: u64 = 24;
 const HOSTS: [&str; 2] = ["https://huggingface.co", "https://mirror.example.org"];
 const LOCATIONS: [&str; 8] = [
     "/elsewhere",

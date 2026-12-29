@@ -45,7 +45,7 @@ crate::far mod
 crate::far use crate :: http :: exchange :: Nearness
 crate::far::HttpFar struct
 crate::far::HttpFar::new fn new (home : & Home) -> Self
-crate::far::HttpFar::reaching fn reaching (home : & Home , near : Nearness , greeting : Duration) -> Self
+crate::far::HttpFar::reaching fn reaching (home : & Home , near : Nearness , greeting : Duration , pulse : Duration) -> Self
 crate::far::HttpFar::trusted fn trusted (& self , remote : & Remote) -> Result < Option < Trusted > , Fault >
 crate::host impl Drop for Host
 crate::host mod
@@ -71,6 +71,7 @@ crate::http::connection::DoorWaits struct
 crate::http::connection::DoorWaits.asking field Duration
 crate::http::connection::DoorWaits.drain field Duration
 crate::http::connection::DoorWaits.greeting field Duration
+crate::http::connection::DoorWaits.linger field Duration
 crate::http::connection::DoorWaits.pause field Duration
 crate::http::connection::DoorWaits.taking field Duration
 crate::http::exchange impl From < Posted > for Fault

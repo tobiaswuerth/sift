@@ -6,7 +6,7 @@ use sift_core::num::{at, thin};
 use sift_core::query::Query;
 use sift_core::rows::RowSet;
 use sift_core::score::rarity;
-use sift_index::best::{Found, Seeking, Wanted, best_read};
+use sift_index::best::Wanted;
 use sift_index::collection::Collection;
 use sift_index::snapshot::Part;
 use sift_index::words::{List, Survey};
@@ -16,7 +16,8 @@ use sift_store::files::Io;
 
 use crate::asked::Asked;
 use crate::filters::failing;
-use crate::phrases::{Quotes, barred_outside, checked};
+use crate::phrases::{Quotes, bar_rows_outside};
+use crate::scoring::{Depth, Scorable, Scored, Unscored, scored};
 
 pub(crate) const GATHER: usize = 200;
 
@@ -66,7 +67,6 @@ pub(crate) type Barred = HashMap<Site, Arc<RowSet>>;
 
 pub(crate) struct ByWords {
     pub(crate) found: Vec<Gathered>,
-    pub(crate) capped: bool,
     pub(crate) barred: Barred,
 }
 
@@ -76,14 +76,13 @@ struct Lists {
     barred: Arc<RowSet>,
     live: u64,
     open: u64,
-    allowed: Option<u32>,
 }
 
 struct Portion {
     site: Site,
     collection: Arc<Collection>,
     opened: Part,
-    phrases: Arc<Vec<Vec<String>>>,
+    query: Arc<Query>,
 }
 
 struct PartPlace {
@@ -102,20 +101,25 @@ struct Fetched {
     lists: Lists,
 }
 
-pub(crate) fn gathered(asked: &Asked<'_>, queries: &[Arc<Query>], filter: Option<&Arc<Filter>>) -> ByWords {
+pub(crate) fn gathered(
+    asked: &Asked<'_>,
+    queries: &[Arc<Query>],
+    filter: Option<&Arc<Filter>>,
+    most: usize,
+) -> ByWords {
     let mut placements = Vec::new();
     let loading = prepare(asked, queries, filter, &mut placements);
     let found = queries.iter().map(|_| Gathered::EMPTY).collect();
-    let (mut words, mut loaded) = (ByWords { found, capped: false, barred: Barred::new() }, Vec::new());
+    let (mut words, mut loaded) = (ByWords { found, barred: Barred::new() }, Vec::new());
     let answers = asked.pool.urgent(loading);
     for (placement, answer) in placements.into_iter().zip(answers) {
         take_part(asked, &placement, answer, &mut words, &mut loaded);
     }
     let rarities = rarities(queries, &loaded);
-    score(asked, loaded, &rarities, &mut words);
+    score(asked, loaded, &rarities, &mut words, most);
     for gathered in &mut words.found {
         best_first(&mut gathered.candidates);
-        gathered.candidates.truncate(GATHER);
+        gathered.candidates.truncate(most);
     }
     words
 }
@@ -171,7 +175,7 @@ fn take_part(
                             site,
                             collection: Arc::clone(&placement.collection),
                             opened: placement.opened.clone(),
-                            phrases: Arc::new(query.phrases.clone()),
+                            query: Arc::clone(query),
                         };
                         loaded.push(Fetched { portion, lists });
                     }
@@ -205,11 +209,6 @@ fn mark_fault(words: &mut ByWords, phrasing: usize) {
     gathered.faulted = true;
 }
 
-fn note_cap(words: &mut ByWords, phrasing: usize) {
-    words.capped = true;
-    mark_fault(words, phrasing);
-}
-
 struct Occurrences {
     live: u64,
     held: Vec<u64>,
@@ -229,48 +228,31 @@ fn rarities(queries: &[Arc<Query>], loaded: &[Fetched]) -> Vec<Arc<Vec<f64>>> {
     counted.iter().map(|own| Arc::new(rare(own))).collect()
 }
 
-fn score(asked: &Asked<'_>, loaded: Vec<Fetched>, rarities: &[Arc<Vec<f64>>], words: &mut ByWords) {
-    let (mut places, mut scoring) = (Vec::new(), Vec::<Job<Result<Vec<Found>, Failure>>>::new());
-    for Fetched { portion, mut lists } in loaded {
-        if lists.allowed.is_some_and(|allowed| allowed > asked.phrase_checks) {
-            note_cap(words, portion.site.phrasing);
-            lists.allowed = Some(asked.phrase_checks);
-        }
+fn score(asked: &Asked<'_>, loaded: Vec<Fetched>, rarities: &[Arc<Vec<f64>>], words: &mut ByWords, most: usize) {
+    let (mut sites, mut listings) = (Vec::new(), Vec::new());
+    for Fetched { portion, lists } in loaded {
         let rarities = rarities.get(portion.site.phrasing).cloned().unwrap_or_default();
-        scoring.push(scoring_job(&portion, lists, rarities, Arc::clone(&asked.survey)));
-        places.push(portion.site);
-    }
-    for (site, scored) in places.into_iter().zip(asked.pool.urgent(scoring)) {
-        absorb(asked, words, site, scored);
-    }
-}
-
-fn scoring_job(
-    portion: &Portion,
-    lists: Lists,
-    rarities: Arc<Vec<f64>>,
-    survey: Arc<Survey>,
-) -> Job<Result<Vec<Found>, Failure>> {
-    let (collection, part, phrases) =
-        (Arc::clone(&portion.collection), portion.opened.clone(), Arc::clone(&portion.phrases));
-    Box::new(move || {
         let weighed = lists.wanted.into_iter().zip(rarities.iter());
-        let wanted: Vec<Wanted> =
-            weighed.filter_map(|(list, rarity)| Some(Wanted { list: list?, rarity: *rarity })).collect();
-        let most = lists.allowed.map_or(GATHER, at);
-        let io = collection.working();
-        let scored = best_read(&Seeking { io, survey: survey.as_ref() }, &wanted, &lists.barred, most)?;
-        if phrases.is_empty() {
-            return Ok(scored);
-        }
-        checked(&Quotes { io, part: &part, phrases: &phrases, most: GATHER }, scored)
-    })
+        listings.push(Arc::new(Scorable {
+            collection: portion.collection,
+            part: portion.opened,
+            query: portion.query,
+            wanted: weighed.filter_map(|(list, rarity)| Some(Wanted { list: list?, rarity: *rarity })).collect(),
+            barred: lists.barred,
+            survey: Arc::clone(&asked.survey),
+        }));
+        sites.push(portion.site);
+    }
+    let depth = Depth { first: at(asked.phrase_checks), most };
+    for (site, found) in sites.into_iter().zip(scored(asked.pool, &listings, depth)) {
+        absorb(asked, words, site, found);
+    }
 }
 
-fn absorb(asked: &Asked<'_>, words: &mut ByWords, site: Site, scored: Result<Result<Vec<Found>, Failure>, Lost>) {
+fn absorb(asked: &Asked<'_>, words: &mut ByWords, site: Site, scored: Scored) {
     let Some(gathered) = words.found.get_mut(site.phrasing) else { return };
     match scored {
-        Ok(Ok(found)) => {
+        Ok(found) => {
             let rows = found.into_iter();
             gathered.candidates.extend(rows.map(|row| Candidate {
                 score: row.score,
@@ -279,8 +261,8 @@ fn absorb(asked: &Asked<'_>, words: &mut ByWords, site: Site, scored: Result<Res
                 row: row.row,
             }));
         }
-        Ok(Err(failure)) => note_unread(asked, words, site, &failure),
-        Err(Lost::Broke(_)) => note_break(asked, words, site),
+        Err(Unscored::Unread(failure)) => note_unread(asked, words, site, &failure),
+        Err(Unscored::Broke) => note_break(asked, words, site),
     }
 }
 
@@ -326,17 +308,16 @@ fn lists(listing: &ListReading<'_>, query: &Query) -> Result<Lists, Failure> {
     let ListReading { io, part, .. } = *listing;
     let opened = &part.opened;
     let live = u64::from(opened.rows.count().saturating_sub(part.dead.count()));
-    if query.unwanted.is_empty() && listing.failed.is_none() && query.phrases.is_empty() {
+    if query.unwanted.is_empty() && listing.failed.is_none() && query.required().is_empty() {
         let Bounded { wanted, held } = bounded(listing, query)?;
-        return Ok(Lists { wanted, held, barred: Arc::clone(&part.dead), live, open: live, allowed: None });
+        return Ok(Lists { wanted, held, barred: Arc::clone(&part.dead), live, open: live });
     }
     let mut barred = without(listing, query)?;
     let Bounded { wanted, held } = bounded(listing, query)?;
     if let Some(failed) = &listing.failed {
         barred.join(failed.as_ref().map_err(Clone::clone)?);
     }
-    let allowed =
-        if query.phrases.is_empty() { None } else { Some(barred_outside(io, part, &query.phrases, &mut barred)?) };
+    bar_rows_outside(&Quotes { io, part, query }, &mut barred)?;
     let open = u64::from(opened.rows.count().saturating_sub(barred.count()));
-    Ok(Lists { wanted, held, barred: Arc::new(barred), live, open, allowed })
+    Ok(Lists { wanted, held, barred: Arc::new(barred), live, open })
 }

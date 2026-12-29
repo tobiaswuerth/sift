@@ -1,8 +1,9 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
+use sift_core::time::Clock;
 use sift_engine::call::Call;
 use sift_engine::door::{self, Door};
 use sift_engine::far::CallWait;
@@ -10,6 +11,7 @@ use sift_engine::fault::Fault;
 use sift_engine::home::{Home, standing};
 use sift_engine::reply::Reply;
 use sift_reach::dial::Dialer;
+use sift_reach::exchange::PULSE_EVERY;
 
 use crate::http::exchange::{Assurance, Post, Posted};
 use crate::http::marks::{Whose, whose};
@@ -73,6 +75,15 @@ pub struct Caller {
     marking: Duration,
     starting: Mutex<Option<Fault>>,
     starts: AtomicU64,
+    opening: AtomicBool,
+}
+
+pub(crate) fn clocked(caller: &Caller) -> Arc<dyn Clock> {
+    Arc::clone(&caller.home.clock)
+}
+
+pub(crate) fn starting_engine(caller: &Caller) -> bool {
+    caller.opening.load(Ordering::SeqCst)
 }
 
 impl Caller {
@@ -84,7 +95,8 @@ impl Caller {
     #[must_use]
     pub fn asking(home: Home, start: EngineStart, marking: Duration) -> Self {
         let dialer = Dialer::timed(Arc::clone(&home.clock));
-        Self { home, dialer, start, marking, starting: Mutex::default(), starts: AtomicU64::default() }
+        let (starting, starts, opening) = (Mutex::default(), AtomicU64::default(), AtomicBool::default());
+        Self { home, dialer, start, marking, starting, starts, opening }
     }
 
     pub fn call(&self, call: &Call) -> Result<Reply, Fault> {
@@ -126,7 +138,8 @@ impl Caller {
             Whose::Nobody => return Ok(Tried::Silent(door)),
         }
         let token = door.token.as_str();
-        let request = Post { address: &door.address, token, call, trust: Assurance::Signed, greeting: GREETING };
+        let (address, trust) = (&door.address, Assurance::Signed);
+        let request = Post { address, token, call, trust, greeting: GREETING, pulse: PULSE_EVERY };
         match post(&self.dialer, &request, CallWait::WhileAlive) {
             Ok(reply) => Ok(Tried::Answered(reply)),
             Err(Posted::Settled(fault)) => Err(fault),
@@ -163,7 +176,9 @@ impl Caller {
         if announced(&self.home, left) {
             return Ok(OpenedBy::Another);
         }
+        self.opening.store(true, Ordering::SeqCst);
         let opened = self.open(left);
+        self.opening.store(false, Ordering::SeqCst);
         *failed = opened.as_ref().err().cloned();
         self.starts.fetch_add(1, Ordering::SeqCst);
         opened.map(|()| OpenedBy::This)

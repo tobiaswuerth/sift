@@ -2,15 +2,26 @@ use std::fs::File;
 
 use sift_proto::converting::Sent;
 
-use crate::mail_build::{attached, eml, forwarded, headed, mixed, read_mail};
-use crate::msg_build::{chained, single, single_damaged};
-use crate::office::{Tested, read_sent};
-use crate::zipped::{archive, packed, raw, read, refusal, refused};
-use crate::zipped_hostile::{first_at, patched};
+use crate::mail_build::attached;
+use crate::mail_build::eml;
+use crate::mail_build::forwarded;
+use crate::mail_build::headed;
+use crate::mail_build::mixed;
+use crate::mail_build::read_mail;
+use crate::msg_build::chained;
+use crate::msg_build::single;
+use crate::msg_build::single_damaged;
+use crate::office::Tested;
+use crate::office::read_sent;
+use crate::zipped::archive;
+use crate::zipped::packed;
+use crate::zipped::read;
+use crate::zipped::refusal;
+use crate::zipped_hostile::first_at;
+use crate::zipped_hostile::patched;
 
 const TOO_MANY: &str = "holds more files than are read at once: unpack it";
 const WHOLE_LIMIT: u64 = 64 << 20;
-const MOST_INSIDE: usize = 64 << 20;
 const FULL: usize = 4094;
 
 fn crowd(count: usize, last: &str, bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
@@ -107,21 +118,6 @@ fn a_damaged_embedded_message_beyond_the_readout_limit_refuses_the_whole_file() 
 }
 
 #[test]
-fn an_inner_file_that_unpacks_to_more_than_its_header_declares_is_refused_alone() -> Tested<()> {
-    let big = vec![b' '; MOST_INSIDE + 16];
-    let stored = packed(zip::CompressionMethod::Stored, &[("big.txt", &big), ("kept.txt", b"Kept\n")])?;
-    let local = first_at(&stored, &[0x50, 0x4b, 0x03, 0x04])?;
-    let central = first_at(&stored, &[0x50, 0x4b, 0x01, 0x02])?;
-    let size = 1000_u32.to_le_bytes();
-    let lying = patched(patched(stored, local.saturating_add(22), &size)?, central.saturating_add(24), &size)?;
-    let readouts = read(lying)?;
-    let reason = "cannot be unpacked: File is larger than its declared uncompressed size";
-    assert_eq!(readouts.get(1), Some(&refused("big.txt", reason)));
-    assert_eq!(readouts.get(2), Some(&raw("kept.txt", b"Kept\n")));
-    Ok(())
-}
-
-#[test]
 fn files_larger_than_64_mib_named_by_path_are_refused_for_every_whole_file_kind() -> Tested<()> {
     let folder = tempfile::tempdir()?;
     let mut reasons = Vec::new();
@@ -137,7 +133,7 @@ fn files_larger_than_64_mib_named_by_path_are_refused_for_every_whole_file_kind(
 
 #[test]
 fn a_page_with_more_blocks_than_the_converter_returns_refuses_a_mail() -> Tested<()> {
-    let page = "<p>x</p>".repeat((1 << 18) + 1);
+    let page = "<p>x".repeat((1 << 18) + 1);
     let reason = read_mail(eml(&headed(&[("Content-Type", "text/html")]), &page)).err().ok_or("a refusal")?;
     assert_eq!(reason.to_string(), "the file holds more blocks than the converter returns");
     Ok(())

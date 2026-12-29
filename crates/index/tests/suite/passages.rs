@@ -1,5 +1,6 @@
 use sift_core::text::headed;
 use sift_index::snapshot::Opened;
+use sift_index::texts::passages;
 
 use crate::rig::{Rig, Tested, lex_path, segment};
 
@@ -19,7 +20,7 @@ fn passages_of_several_contents_are_each_read_under_the_headings_of_their_own_co
     let mut expected = Vec::new();
     for span in &spans {
         let under = opened.texts.under(io, span.content, span.first_line)?;
-        expected.push(headed(&under, &opened.texts.passage(io, *span)?));
+        expected.push(headed(&under, &passages(&opened.texts, io, &[*span])?.concat()));
     }
     assert_eq!(opened.passages(io, &spans)?, expected);
     let again = opened.passages(io, &spans.iter().rev().copied().collect::<Vec<_>>())?;

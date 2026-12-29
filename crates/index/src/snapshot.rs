@@ -51,7 +51,7 @@ impl Opened {
             let content = run.first().map_or(0, |span| span.content);
             let lines: Vec<u32> = run.iter().map(|span| span.first_line).collect();
             let unders = self.texts.unders(io, content, &lines)?;
-            for (cut, under) in passages(&self.texts, io, content, run)?.iter().zip(unders) {
+            for (cut, under) in passages(&self.texts, io, run)?.iter().zip(unders) {
                 texts.push(headed(&under, cut));
             }
         }

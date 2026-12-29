@@ -1,5 +1,5 @@
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{IpAddr, TcpStream};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -20,9 +20,10 @@ use sift_testkit::memory::Memory;
 use sift_testkit::wire::Canned;
 
 use crate::far::{remote, searched};
-use crate::rig::{Engines, MARK, Rig, Tested, caller, door_text};
+use crate::rig::{BRIEF, Engines, MARK, Rig, Tested, caller, door_text};
 
 const PAST_SILENT: Duration = Duration::from_secs(11);
+const PULSED_EVERY: Duration = Duration::from_millis(200);
 const NEVER: Duration = Duration::from_secs(60);
 const SILENT_SAID: &str = "gave no sign of life for ten seconds while the call ran: look whether the engine still \
                            runs, then ask again";
@@ -42,7 +43,8 @@ fn slow_door(pulsed: &'static [u8]) -> Result<SlowDoor, Box<dyn std::error::Erro
     let clock = Arc::new(Still::default());
     let ticking: Arc<dyn Clock> = Arc::<Still>::clone(&clock);
     let files = Arc::new(Memory::from(Arc::clone(&ticking)));
-    let far = HttpFar::new(&Home::new(Path::new("a-home-no-test-opens"), files, ticking));
+    let home = Home::new(Path::new("a-home-no-test-opens"), files, ticking);
+    let far = HttpFar::reaching(&home, IpAddr::is_loopback, BRIEF, PULSED_EVERY);
     let (calls, answer) = (Arc::new(AtomicUsize::new(0)), Arc::new(Latch::default()));
     let counted = Arc::clone(&calls);
     let server = Acceptor::start(move |mut stream: TcpStream| {

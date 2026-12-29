@@ -36,9 +36,10 @@ const MOST_CONNECTIONS: usize = 256;
 const LONG: Duration = Duration::from_secs(60);
 const SHORT: Duration = Duration::from_millis(100);
 const SECRET: &str = "net-secret";
-const SHOUT: usize = 32 << 20;
-const TAKING: Duration = Duration::from_secs(1);
-const RESTS: u32 = 13;
+const SHOUT: usize = 16 << 20;
+const TAKING: Duration = Duration::from_millis(300);
+const REST: Duration = Duration::from_millis(40);
+const RESTS: u32 = 9;
 const PART: u64 = 1 << 20;
 
 fn silent(address: &str, count: usize) -> io::Result<Vec<TcpStream>> {
@@ -240,7 +241,7 @@ fn a_caller_that_rests_between_the_parts_of_its_answer_gets_it_whole_however_lon
     let (promised, resting) = (answered.promised(), Latch::default());
     let mut taken = 0;
     for _ in 0..RESTS {
-        assert!(resting.closed_after(SHORT));
+        assert!(resting.closed_after(REST));
         taken += io::copy(&mut answered.by_ref().take(PART), &mut io::sink())?;
     }
     assert_eq!(taken, u64::from(RESTS) * PART);

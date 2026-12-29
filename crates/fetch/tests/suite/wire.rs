@@ -1,5 +1,5 @@
 use std::io::{self, Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -7,6 +7,9 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_fetch::https::{CLIENT, Https, secure};
 use sift_fetch::transport::{Arrival, Download, Hurdle, Served, Slice, Transport, Unreached};
+use sift_reach::dial::Dialer;
+use sift_reach::network::{Network, SystemNetwork};
+use sift_testkit::clock::Still;
 use sift_testkit::latch::Latch;
 use sift_testkit::listen::Acceptor;
 use sift_testkit::papers::{Papers, Subject, issued};
@@ -24,6 +27,7 @@ pub(crate) const AGENT: &str = "sift/test";
 const SIZE: u64 = 5;
 const PATIENT: Duration = Duration::from_secs(5);
 const HELD: Duration = Duration::from_secs(8);
+const REFUSED_AFTER: Duration = Duration::from_millis(200);
 pub(crate) const FAR_AHEAD: u64 = 4_102_444_800;
 
 pub(crate) fn papers_for(host: &str, seed: u8) -> Papers {
@@ -33,6 +37,23 @@ pub(crate) fn papers_for(host: &str, seed: u8) -> Papers {
 pub(crate) fn client(papers: &Papers) -> Tried<Https> {
     let trusted = Trusted::read(papers.certificate.as_bytes(), Path::new("authority.pem"))?;
     Ok(Https::new(trusted, AGENT))
+}
+
+struct Hasty;
+
+impl Network for Hasty {
+    fn places(&self, address: &str) -> io::Result<Vec<SocketAddr>> {
+        SystemNetwork.places(address)
+    }
+
+    fn connect(&self, place: &SocketAddr, most: Duration) -> io::Result<TcpStream> {
+        SystemNetwork.connect(place, most.min(REFUSED_AFTER))
+    }
+}
+
+fn hasty(papers: &Papers) -> Tried<Https> {
+    let trusted = Trusted::read(papers.certificate.as_bytes(), Path::new("authority.pem"))?;
+    Ok(Https::through(Dialer::new(Arc::new(Hasty), Arc::new(Still::default())), trusted, AGENT))
 }
 
 struct Host {
@@ -238,7 +259,7 @@ fn a_host_that_does_not_speak_tls_is_told() -> Tried<()> {
 #[test]
 fn a_port_that_nobody_listens_on_is_not_reached() -> Tried<()> {
     let address = TcpListener::bind("127.0.0.1:0")?.local_addr()?.to_string();
-    let client = client(&papers_for("127.0.0.1", 1))?;
+    let client = hasty(&papers_for("127.0.0.1", 1))?;
     let found = unreached(&client, &format!("https://{address}/a"));
     assert_eq!(found.map(|unreached| unreached.host), Some(address));
     Ok(())
@@ -249,7 +270,8 @@ fn a_name_is_tried_at_each_of_its_addresses() -> Tried<()> {
     let host = host("localhost", "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello")?;
     let port = host.server.address.rsplit_once(':').map_or("", |(_, port)| port);
     let address = format!("https://localhost:{port}/a");
-    let arrival = asked(&host.client, &address, 0, PATIENT).map_err(|unreached| unreached.cause)?;
+    let client = hasty(&papers_for("localhost", 1))?;
+    let arrival = asked(&client, &address, 0, PATIENT).map_err(|unreached| unreached.cause)?;
     assert_eq!(arrival.answered, Served::Whole);
     Ok(())
 }

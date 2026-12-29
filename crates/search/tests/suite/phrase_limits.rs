@@ -1,60 +1,40 @@
+use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 use sift_core::help::Alone;
-use sift_core::passages::Policy;
+use sift_core::num::far;
 use sift_index::collection::Collection;
 use sift_search::answer::{Answer, LACKING, Learned, Request, Scope};
 use sift_search::refusal::Refusal;
 use sift_search::search;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
-use sift_sync::{Plan, sync};
 use sift_testkit::kit::{Kit, NAME};
-use sift_testkit::tree::Tree;
+use sift_testkit::memory::Memory;
+use sift_testkit::seeded::Seeded;
+
+use crate::buried::one_segment_of;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
+
+const MOST_ROWS: usize = 4_300;
 
 fn scopes_of(collection: Arc<Collection>) -> Vec<Scope> {
     vec![Scope { name: NAME.to_owned(), collection }]
 }
 
-fn big_segment(kit: &Kit, rows: usize) -> Result<(), Box<dyn std::error::Error>> {
-    let plan = Plan {
-        policy: Policy::STANDARD,
-        segment_rows: rows,
-        segment_bytes: u64::MAX,
-        every: Duration::from_secs(600),
-        rooms: [2, 1, 1, 1, 1, 1],
-        source: "tree".to_owned(),
-        converter: None,
-        encoder: None,
-        dimensions: None,
-        readers: None,
-    };
-    sync(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), plan)?;
-    Ok(())
-}
-
-fn many(count: usize) -> Result<Kit, Box<dyn std::error::Error>> {
+fn recorded(texts: impl IntoIterator<Item = String>) -> Result<Kit, Box<dyn std::error::Error>> {
     let kit = Kit::new()?;
-    for number in 0..count {
-        kit.tree.put(&format!("f{number}.md"), &format!("alpha beta number{number}"));
+    let mut rows = String::new();
+    for (number, text) in texts.into_iter().enumerate() {
+        writeln!(rows, "{{\"id\": \"r{number}\", \"text\": \"{text}\"}}")?;
     }
-    big_segment(&kit, count.saturating_add(1))?;
-    Ok(kit)
-}
-
-#[test]
-fn a_phrase_answers_at_most_two_hundred_passages_of_a_segment_without_a_note() -> Tested {
-    let kit = many(260)?;
+    kit.tree.put("rows.jsonl", &rows);
+    one_segment_of(&kit, MOST_ROWS)?;
     assert_eq!(kit.collection.snapshot().parts().len(), 1);
-    let answer = kit.search("\"alpha beta\"", 1_000_000)?;
-    assert_eq!((answer.hits.len(), answer.partial), (200, None));
-    assert_eq!(kit.search("\"beta alpha\"", 1_000_000)?.hits.len(), 0);
-    Ok(())
+    Ok(kit)
 }
 
 fn checking(kit: &Kit, query: &str, phrase_checks: u32) -> Result<Answer, Refusal> {
@@ -62,29 +42,113 @@ fn checking(kit: &Kit, query: &str, phrase_checks: u32) -> Result<Answer, Refusa
     search(&kit.pool, &kit.scopes(), &request, &Learned::default())
 }
 
+fn places(answer: &Answer) -> Vec<&str> {
+    answer.hits.iter().map(|hit| hit.at.trim_start_matches("kit/rows.jsonl#").trim_end_matches(":1-1")).collect()
+}
+
 #[test]
-fn a_phrase_held_by_more_passages_than_are_checked_makes_the_answer_partial() -> Tested {
-    let kit = many(1_201)?;
-    let answer = checking(&kit, "\"alpha beta\"", 1_200)?;
-    let said = "more than 1,200 passages of a segment hold the words of a quoted phrase: only the 1,200 best by \
-                those words were checked for it";
-    assert_eq!((answer.hits.len(), answer.partial.as_deref()), (200, Some(said)));
-    let fewer = checking(&kit, "\"alpha beta\" -number0", 1_200)?;
-    assert_eq!((fewer.hits.len(), fewer.partial), (200, None));
+fn a_phrase_answers_the_two_hundred_best_passages_of_a_segment_however_many_are_checked_first() -> Tested {
+    let kit = recorded((0..260).map(|number| format!("alpha beta number{number}{}", " rest".repeat(number % 7))))?;
+    let whole = kit.search("\"alpha beta\"", 1_000_000)?;
+    assert_eq!((whole.hits.len(), whole.partial.as_deref()), (200, None));
+    for first in [0, 1, 199, 200, 259, 260, 261] {
+        let answer = checking(&kit, "\"alpha beta\"", first)?;
+        assert_eq!((places(&answer), answer.partial.as_deref()), (places(&whole), None), "{first} checked first");
+    }
+    assert_eq!(checking(&kit, "\"beta alpha\"", 1)?.hits.len(), 0);
     Ok(())
 }
 
 #[test]
-fn a_phrase_held_by_as_many_passages_as_are_checked_is_answered_without_a_note() -> Tested {
-    let few = checking(&many(1_200)?, "\"alpha beta\"", 1_200)?;
-    assert_eq!((few.hits.len(), few.partial), (200, None));
+fn a_phrase_is_found_in_the_last_of_the_passages_that_hold_its_words() -> Tested {
+    let last = MOST_ROWS - 1;
+    let text = |number: usize| if number == 0 || number == last { "alpha beta and a long rest" } else { "beta alpha" };
+    let kit = recorded((0..MOST_ROWS).map(|number| text(number).to_owned()))?;
+    let answer = checking(&kit, "\"alpha beta\"", 64)?;
+    assert_eq!((places(&answer), answer.partial.as_deref()), (vec!["r0", &format!("r{last}")], None));
+    assert_eq!(checking(&kit, "\"beta beta\"", 64)?.absent.len(), 1);
     Ok(())
 }
 
 #[test]
-fn only_as_many_passages_are_checked_for_a_phrase_as_the_request_allows() -> Tested {
-    let answer = checking(&many(260)?, "\"alpha beta\"", 100)?;
-    assert_eq!(answer.hits.len(), 100);
+fn a_lot_of_passages_none_of_which_holds_the_words_is_passed_over() -> Tested {
+    let text = |number: usize| match number {
+        299 => "alpha beta",
+        0..299 => "beta alpha",
+        _ => "gamma delta",
+    };
+    let kit = recorded((0..MOST_ROWS).map(|number| text(number).to_owned()))?;
+    let answer = checking(&kit, "\"alpha beta\"", 64)?;
+    assert_eq!((places(&answer), answer.partial.as_deref()), (vec!["r299"], None));
+    Ok(())
+}
+
+#[test]
+fn a_seeded_store_answers_quoted_texts_with_the_passages_that_hold_them() -> Tested {
+    let mut random = Seeded::new(41);
+    let mut draw = |count: u64| -> Vec<&str> {
+        (0..count).filter_map(|_| ["alpha", "beta", "gamma", "delta"].get(far(random.below(4)))).copied().collect()
+    };
+    let texts: Vec<Vec<&str>> = (0..150).map(|_| draw(5)).collect();
+    let kit = recorded(texts.iter().map(|words| words.join(" ")))?;
+    for _ in 0..12 {
+        let (one, other, third) = (draw(2), draw(3), draw(2));
+        let holds = |words: &Vec<&str>, phrase: &Vec<&str>| words.windows(phrase.len()).any(|some| some == phrase);
+        let sound = |words: &Vec<&str>| holds(words, &third) && (holds(words, &one) || holds(words, &other));
+        let numbered = texts.iter().enumerate().filter(|(_, words)| sound(words));
+        let expected: BTreeSet<String> = numbered.map(|(number, _)| format!("r{number}")).collect();
+        let query = format!("\"{}\" \"{}\" OR \"{}\"", third.join(" "), one.join(" "), other.join(" "));
+        let whole = checking(&kit, &query, 1_000)?;
+        let found: BTreeSet<String> = places(&whole).into_iter().map(str::to_owned).collect();
+        assert_eq!((found, whole.partial.as_deref()), (expected, None), "{query}");
+        for first in [0, 3, 20] {
+            assert_eq!(places(&checking(&kit, &query, first)?), places(&whole), "{query}, {first} checked first");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_quoted_text_is_found_in_the_headings_over_a_passage_of_any_document() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree
+        .put("a.md", "# Quiet harbour\n\nboats\n\n## Night ferry\n\nlamps\n\n# Harbour quiet\n\nnight boats ferry\n");
+    kit.tree.put("b.md", "# Ferry night\n\nharbour, quiet\n");
+    kit.tree.put("c.md", "# Night ferry\n\nthe quiet harbour sleeps\n");
+    one_segment_of(&kit, MOST_ROWS)?;
+    for first in [0, 1, 100] {
+        let answer = checking(&kit, "\"quiet harbour\" \"night ferry\"", first)?;
+        let mut found: Vec<&str> = answer.hits.iter().map(|hit| hit.at.as_str()).collect();
+        found.sort_unstable();
+        assert_eq!((found, answer.partial.as_deref()), (vec!["kit/a.md:5-8", "kit/c.md:1-3"], None), "{first}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_text_damaged_where_every_passage_is_checked_costs_its_segment_and_is_told() -> Tested {
+    let kit = recorded(["beta alpha", "alpha beta"].map(str::to_owned))?;
+    let mut texts = kit.files.faults.paths();
+    texts.retain(|path| path.to_string_lossy().ends_with(".text"));
+    let [text] = texts.as_slice() else { return Err("one file of texts".into()) };
+    let mut lost = 0;
+    for place in 0..usize::try_from(kit.files.length(text)?)? {
+        let files = Arc::new(kit.files.faults.restarted());
+        let store = Collection::open(
+            Arc::<Memory>::clone(&files),
+            Arc::clone(&kit.clock),
+            &PathBuf::from("store"),
+            Arc::new(Alone),
+        )?;
+        files.faults.damage(text, place);
+        let request = Request { phrase_checks: 0, ..Request::one("\"alpha beta\"", 4_000) };
+        let answer = search(&kit.pool, &scopes_of(Arc::new(store)), &request, &Learned::default())?;
+        let whole = (answer.hits.len(), answer.partial.as_deref()) == (1, None);
+        let told = (answer.hits.len(), answer.partial) == (0, Some(format!("kit {LACKING}")));
+        assert!(whole || told, "byte {place}");
+        lost += usize::from(told);
+    }
+    assert!(lost > 0, "no damage was met");
     Ok(())
 }
 
@@ -142,9 +206,9 @@ fn more_than_two_hundred_hits_keep_the_best_from_every_segment() -> Tested {
     for number in 0..220 {
         kit.tree.put(&format!("low-{number:03}.md"), &format!("zebra doc{number}"));
     }
-    big_segment(&kit, 250)?;
+    one_segment_of(&kit, 250)?;
     kit.tree.put("z-high.md", "zebra zebra zebra zebra");
-    big_segment(&kit, 250)?;
+    one_segment_of(&kit, 250)?;
     assert_eq!(kit.collection.snapshot().parts().len(), 2);
     let answer = kit.search("zebra", 1_000_000)?;
     assert_eq!(answer.hits.len(), 200);
@@ -152,32 +216,13 @@ fn more_than_two_hundred_hits_keep_the_best_from_every_segment() -> Tested {
     Ok(())
 }
 
-fn spelled(mut number: usize) -> String {
-    let mut made = String::new();
-    for _ in 0..4 {
-        let digit = u8::try_from(number % 26).unwrap_or(0);
-        made.push(char::from(b'a'.saturating_add(digit)));
-        number /= 26;
-    }
-    made
-}
-
 #[test]
 fn a_quoted_phrase_is_not_named_absent_when_the_query_has_a_hit() -> Tested {
-    let kit = Kit::new()?;
-    let mut rows = String::new();
-    for number in 0..1_200 {
-        writeln!(rows, "{{\"id\": \"r{number:05}\", \"text\": \"{} beta alpha\"}}", spelled(number))?;
-    }
-    writeln!(rows, "{{\"id\": \"z\", \"text\": \"alpha beta zzz\"}}")?;
-    kit.tree.put("rows.jsonl", &rows);
-    big_segment(&kit, 1_202)?;
-    let answer = checking(&kit, "\"alpha beta\" zzz", 1_200)?;
-    assert_eq!(answer.hits.iter().map(|hit| hit.at.as_str()).collect::<Vec<_>>(), ["kit/rows.jsonl#z:1-1"]);
-    assert_eq!(answer.absent, []);
-    let said = answer.partial.unwrap_or_default();
-    assert!(said.starts_with("more than 1,200 passages of a segment") && !said.contains("deadline"), "{said}");
-    assert_eq!(Request::one("", 0).phrase_checks, 20_000);
+    let rest = std::iter::once("alpha beta zzz".to_owned());
+    let kit = recorded((0..40).map(|number| format!("n{number} beta alpha")).chain(rest))?;
+    let answer = checking(&kit, "\"alpha beta\" zzz", 20)?;
+    assert_eq!((places(&answer), &answer.absent, answer.partial.as_deref()), (vec!["r40"], &Vec::new(), None));
+    assert_eq!(Request::one("", 0).phrase_checks, 4_096);
     Ok(())
 }
 
@@ -187,7 +232,6 @@ fn noted_twice(kit: &Kit) -> Result<bool, Box<dyn std::error::Error>> {
         size: 4000,
         ..Request::one("", 0)
     };
-    let mut once = false;
     for path in kit.files.faults.paths() {
         for place in 0..usize::try_from(kit.files.length(&path)?)? {
             let files = Arc::new(kit.files.faults.restarted());
@@ -200,10 +244,12 @@ fn noted_twice(kit: &Kit) -> Result<bool, Box<dyn std::error::Error>> {
                 continue;
             };
             let note = answer.partial.unwrap_or_default();
-            once |= note.matches(LACKING).count() == 1;
+            if note.contains(LACKING) {
+                return Ok(note.matches(LACKING).count() == 1);
+            }
         }
     }
-    Ok(once)
+    Ok(false)
 }
 
 #[test]

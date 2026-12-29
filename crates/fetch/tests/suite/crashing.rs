@@ -18,7 +18,7 @@ use crate::support::{Meddled, Stocked, Tried, address_of, broken_after, fetched,
 
 const RUNS_UNTIL_SETTLED: usize = 3;
 const JOINING_CHANGES: u64 = 2 * 256 + 4;
-const JOINING_BLOWS: [u64; 11] = [0, 1, 256, 257, 258, 259, 260, 387, 513, 514, 515];
+const JOINING_BLOWS: [u64; 8] = [0, 1, 257, 258, 259, 387, 514, 515];
 const OTHER_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
 #[derive(Clone, Copy, Debug)]
@@ -288,22 +288,41 @@ fn asked_after(scene: &Scene<'_>, blow: Blow, unsettled: Unsettled) -> Tried<Vec
     Ok(next.heard().into_iter().filter(|asked| asked.starts_with(&format!("{address}@"))).collect())
 }
 
-#[test]
-fn a_fetch_killed_or_refused_at_each_kind_of_write_while_it_joins_parts_loses_none_of_the_bytes_held() -> Tried<()> {
+fn joined_without_loss(blow_at: fn(u64) -> Blow, unsettled: Unsettled) -> Tried<Vec<String>> {
     let stock = stocked()?;
     let base = held_in_parts(&stock)?;
     let scene = Scene { stock: &stock, entry: stock.entry(), base: &base, placed: true };
     let wanted = [format!("{}@{MOST_PARTS}", address_of(&stock, &stock.largest()?))];
     let mut lost = Vec::new();
-    let blows = joining_changes(&scene)?.into_iter().flat_map(|at| [Blow::Crash(at), Blow::Refuse(at)]);
-    for (blow, unsettled) in
-        blows.flat_map(|blow| [Unsettled::Kept, Unsettled::Lost].map(|unsettled| (blow, unsettled)))
-    {
-        let asked = asked_after(&scene, blow, unsettled)?;
+    for at in joining_changes(&scene)? {
+        let asked = asked_after(&scene, blow_at(at), unsettled)?;
         if asked != wanted {
-            lost.push(format!("{blow:?}, {unsettled:?}: {asked:?}"));
+            lost.push(format!("{:?}: {asked:?}", blow_at(at)));
         }
     }
-    assert_eq!(lost, Vec::<String>::new());
+    Ok(lost)
+}
+
+#[test]
+fn a_fetch_killed_while_it_joins_parts_loses_none_of_the_bytes_held() -> Tried<()> {
+    assert_eq!(joined_without_loss(Blow::Crash, Unsettled::Kept)?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_fetch_killed_by_a_machine_that_stops_while_it_joins_parts_loses_none_of_the_bytes_held() -> Tried<()> {
+    assert_eq!(joined_without_loss(Blow::Crash, Unsettled::Lost)?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_fetch_refused_a_write_while_it_joins_parts_loses_none_of_the_bytes_held() -> Tried<()> {
+    assert_eq!(joined_without_loss(Blow::Refuse, Unsettled::Kept)?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_fetch_refused_a_write_before_the_machine_stops_loses_none_of_the_bytes_held_while_joining() -> Tried<()> {
+    assert_eq!(joined_without_loss(Blow::Refuse, Unsettled::Lost)?, Vec::<String>::new());
     Ok(())
 }

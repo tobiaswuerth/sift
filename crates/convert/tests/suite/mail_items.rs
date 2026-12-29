@@ -21,6 +21,7 @@ const MESSAGE_PAGE: u16 = 0x3FFD;
 const APPOINTMENTS: u16 = 6;
 const NAMED_BY_TEXT: u16 = APPOINTMENTS + 1;
 const ADDRESSES: u16 = 8;
+const TASKS: u16 = 10;
 const OTHER_PLACE: u16 = 0x8000;
 const WORDED_PLACE: u16 = 0x8001;
 pub(crate) const START: u16 = 0x8002;
@@ -33,7 +34,10 @@ const FIRST_SHOWN: u16 = 0x8008;
 const SECOND_ADDRESS: u16 = 0x8009;
 const WORK: u16 = 0x800A;
 const HOME: u16 = 0x800B;
-const KNOWN: [Naming; 12] = [
+pub(crate) const STATE: u16 = 0x800C;
+pub(crate) const DUE: u16 = 0x800D;
+pub(crate) const DONE: u16 = 0x800E;
+const KNOWN: [Naming; 15] = [
     Naming { number: 0x8208, kind: ADDRESSES },
     Naming { number: 0x8208, kind: NAMED_BY_TEXT },
     Naming { number: 0x820D, kind: APPOINTMENTS },
@@ -46,6 +50,9 @@ const KNOWN: [Naming; 12] = [
     Naming { number: 0x8093, kind: ADDRESSES },
     Naming { number: 0x801B, kind: ADDRESSES },
     Naming { number: 0x801A, kind: ADDRESSES },
+    Naming { number: 0x8101, kind: TASKS },
+    Naming { number: 0x8105, kind: TASKS },
+    Naming { number: 0x811C, kind: TASKS },
 ];
 pub(crate) const JANUARY: u64 = 1_768_519_800;
 const JULY: u64 = 1_784_154_600;
@@ -121,14 +128,14 @@ fn entries() -> Vec<u8> {
 fn listed(entries: &[u8]) -> Msg {
     let set = |first: u8| [first, 0x20, 6, 0, 0, 0, 0, 0, 0xC0, 0, 0, 0, 0, 0, 0, 0x46];
     let storage = "/__nameid_version1.0";
-    Msg::new().binary(storage, 0x0002, &[set(2), set(4)].concat()).binary(storage, 0x0003, entries)
+    Msg::new().binary(storage, 0x0002, &[set(2), set(4), set(3)].concat()).binary(storage, 0x0003, entries)
 }
 
 pub(crate) fn appointment(start: u64, end: u64) -> Msg {
     bare(&[time(START, start), time(END, end)]).with(known()).wide("", CLASS, "IPM.Appointment")
 }
 
-fn told(lines: &[&str]) -> Vec<Readout> {
+pub(crate) fn told(lines: &[&str]) -> Vec<Readout> {
     let fields = lines.iter().filter_map(|line| line.split_once(": "));
     let fields = fields.map(|(label, value)| field(&label.to_lowercase(), value.trim_end_matches(" (UTC)"))).collect();
     let words = if lines.is_empty() { Vec::new() } else { vec![paragraph(&lines.join("\n"))] };

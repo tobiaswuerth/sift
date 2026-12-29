@@ -10,7 +10,6 @@ use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
 
-use crate::buried::one_segment_of;
 use crate::widths::{Filing, aliasing, beginning, held};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -71,24 +70,6 @@ fn a_beginning_of_as_many_words_as_are_searched_is_searched_without_a_note() -> 
     assert_eq!(kit.search("aq*", 100_000)?.partial, None);
     let told = "`zq*` matched 65 words: the 64 most common were searched";
     assert_eq!(kit.search("zq*", 100_000)?.partial.as_deref(), Some(told));
-    Ok(())
-}
-
-#[test]
-fn the_number_of_passages_checked_for_a_phrase_is_written_in_full() -> Tested {
-    let kit = Kit::new()?;
-    for number in 0..1_006 {
-        kit.tree.put(&format!("{number}.txt"), &format!("alpha beta number{number}"));
-    }
-    one_segment_of(&kit, 2_000)?;
-    for (phrase_checks, said) in [(999, "999"), (1_000, "1,000"), (1_005, "1,005")] {
-        let request = Request { phrase_checks, ..Request::one("\"alpha beta\"", 4_000) };
-        let answer = search(&kit.pool, &kit.scopes(), &request, &Learned::default())?;
-        let told = format!(
-            "more than {said} passages of a segment hold the words of a quoted phrase: only the {said} best by those words were checked for it"
-        );
-        assert_eq!(answer.partial, Some(told));
-    }
     Ok(())
 }
 

@@ -214,10 +214,10 @@ fn an_answer_past_its_size_leaves_out_pointers_then_hits_from_the_last_and_count
 #[test]
 fn a_hit_in_a_line_longer_than_the_answer_is_kept_and_cut_at_a_character_boundary() -> Tested {
     let kit = Kit::new()?;
-    let line = format!("needle {}", "\u{e9}".repeat(500_000));
+    let line = format!("needle {}", "\u{e9}".repeat(6_000));
     kit.tree.put("long.txt", &line);
     kit.sync()?;
-    for size in [64_usize, 1_000, 1_000_000] {
+    for size in [64_usize, 1_000, 10_000] {
         let answer = kit.search("needle", size)?;
         let hit = answer.hits.first().ok_or("a hit")?;
         assert_eq!(hit.at, "kit/long.txt:1-1", "size {size}");

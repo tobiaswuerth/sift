@@ -1,9 +1,17 @@
-use std::io::{Cursor, Write as _};
+use std::io::Cursor;
+use std::io::Write;
 
-use crate::office::{Tested, paragraph, word};
-use crate::zipped::{archive, listing, raw, read, refusal, refused};
+use crate::office::Tested;
+use crate::office::paragraph;
+use crate::office::word;
+use crate::zipped::archive;
+use crate::zipped::listing;
+use crate::zipped::raw;
+use crate::zipped::read;
+use crate::zipped::refusal;
+use crate::zipped::refused;
 
-const MOST_INSIDE: usize = 64 << 20;
+pub(crate) const MOST_INSIDE: usize = 64 << 20;
 const MOST_NAME: usize = 1 << 10;
 const FILES_EACH: usize = 2100;
 
@@ -39,14 +47,6 @@ fn a_path_inside_longer_than_1024_bytes_is_listed_and_not_read() -> Tested<()> {
     let bytes = archive(&[(&fits, b"Fits\n"), (&long, b"Long\n")])?;
     let expected = vec![listing("", &[&fits, &long]), raw(&fits, b"Fits\n")];
     assert_eq!(read(bytes)?, expected);
-    Ok(())
-}
-
-#[test]
-fn more_than_128_mib_of_text_in_all_refuses_the_whole_file() -> Tested<()> {
-    let big = vec![b' '; MOST_INSIDE];
-    let bytes = archive(&[("one.txt", &big), ("two.txt", &big)])?;
-    assert_eq!(refusal(bytes)?, "holds more text than is read at once: unpack it");
     Ok(())
 }
 

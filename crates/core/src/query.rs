@@ -13,12 +13,21 @@ pub struct Query {
     pub wanted: Vec<String>,
     pub unwanted: Vec<String>,
     pub phrases: Vec<Vec<String>>,
+    pub either: Vec<Vec<Vec<String>>>,
     pub prefixes: Vec<String>,
     pub said: Vec<String>,
     pub plain: String,
     pub cut: bool,
     pub quotes_cut: bool,
     pub phrases_behind: usize,
+}
+
+impl Query {
+    #[must_use]
+    pub fn required(&self) -> Vec<&[Vec<String>]> {
+        let alone = self.phrases.iter().map(std::slice::from_ref);
+        alone.chain(self.either.iter().map(Vec::as_slice)).collect()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,21 +66,38 @@ impl fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
+struct SideText<'a> {
+    text: &'a str,
+    quoted: bool,
+    behind: bool,
+}
+
 #[derive(Default)]
-struct Parsing {
+struct Parsing<'a> {
     query: Query,
     unwanted: BTreeSet<String>,
     quoted: usize,
+    sides: Vec<SideText<'a>>,
+    joining: bool,
 }
 
-impl Parsing {
-    fn words(&mut self, text: &str) -> Result<(), Refused> {
+impl<'a> Parsing<'a> {
+    fn words(&mut self, text: &'a str) -> Result<(), Refused> {
         let mut negated = false;
         let tokens = text.split_whitespace().map(|token| token.trim_matches(ignorable));
         for token in tokens {
             let sign = seen(token);
-            if matches!(sign.as_str(), "" | "OR" | "AND") {
-                continue;
+            match sign.as_str() {
+                "" => continue,
+                "OR" => {
+                    self.joining = !self.sides.is_empty();
+                    continue;
+                }
+                "AND" => {
+                    self.settle();
+                    continue;
+                }
+                _ => {}
             }
             let left = if std::mem::take(&mut negated) { Some(token) } else { token.strip_prefix('-') };
             match left.filter(|word| !word.is_empty()) {
@@ -83,7 +109,7 @@ impl Parsing {
         Ok(())
     }
 
-    fn phrase(&mut self, before: &str, quoted: &str) -> Result<(), Refused> {
+    fn phrase(&mut self, before: &'a str, quoted: &'a str) -> Result<(), Refused> {
         let before = before.trim_end_matches(ignorable);
         let left = if before.ends_with('-') {
             Some("-")
@@ -95,33 +121,57 @@ impl Parsing {
         if let Some(how) = left {
             return Err(Refused::Left(format!("{how}\"{}\"", seen(quoted))));
         }
-        let phrase = sequence(quoted);
         let behind = self.query.cut;
-        for word in written(quoted) {
-            self.want(word);
-        }
-        if !phrase.is_empty() {
+        if self.want_all(quoted) {
             plain(&mut self.query, quoted.trim());
-            let begun = !behind && phrase.first().is_some_and(|word| self.query.wanted.contains(word));
-            if begun {
-                self.hold(phrase);
-            } else if !self.query.phrases.contains(&phrase) {
-                self.query.phrases_behind = self.query.phrases_behind.saturating_add(1);
-            }
+            self.stand(SideText { text: quoted, quoted: true, behind });
         }
         Ok(())
     }
 
-    fn hold(&mut self, mut phrase: Vec<String>) {
-        if self.query.phrases.contains(&phrase) {
+    fn stand(&mut self, side: SideText<'a>) {
+        if !self.joining {
+            self.settle();
+        }
+        self.joining = false;
+        self.sides.push(side);
+    }
+
+    fn settle(&mut self) {
+        self.joining = false;
+        let sides = std::mem::take(&mut self.sides);
+        if !sides.iter().any(|side| side.quoted) {
             return;
         }
+        let mut met = BTreeSet::new();
+        let mut texts: Vec<Vec<String>> = sides.iter().map(|side| sequence(side.text)).collect();
+        texts.retain(|words| met.insert(words.clone()));
+        let begun = !sides.iter().any(|side| side.behind) && texts.iter().all(|words| begins(&self.query, words));
+        let known = match texts.as_slice() {
+            [only] => self.query.phrases.contains(only),
+            several => self.query.either.iter().any(|held| held == several),
+        };
+        if known {
+            return;
+        }
+        if begun {
+            self.hold(texts);
+        } else {
+            self.query.phrases_behind = self.query.phrases_behind.saturating_add(1);
+        }
+    }
+
+    fn hold(&mut self, texts: Vec<Vec<String>>) {
         let room = MOST_TERMS.saturating_sub(self.quoted);
-        self.query.quotes_cut |= phrase.len() > room;
-        phrase.truncate(room);
-        if !phrase.is_empty() {
-            self.quoted = self.quoted.saturating_add(phrase.len());
-            self.query.phrases.push(phrase);
+        let words = texts.iter().map(Vec::len).fold(0, usize::saturating_add);
+        self.query.quotes_cut |= words > room;
+        if texts.len() == 1 {
+            self.quoted = self.quoted.saturating_add(words.min(room));
+            let cut = texts.into_iter().map(|phrase| phrase.into_iter().take(room).collect::<Vec<String>>());
+            self.query.phrases.extend(cut.filter(|phrase| !phrase.is_empty()));
+        } else if words <= room {
+            self.quoted = self.quoted.saturating_add(words);
+            self.query.either.push(texts);
         }
     }
 
@@ -129,14 +179,16 @@ impl Parsing {
         if word.contains('*') || written(word).count() > 1 {
             return Err(Refused::Left(seen(token)));
         }
+        self.settle();
         let left = terms(word).pop().filter(|term| self.unwanted.insert(term.clone()));
         self.query.unwanted.extend(left);
         Ok(())
     }
 
-    fn look_for(&mut self, token: &str) -> Result<(), Refused> {
+    fn look_for(&mut self, token: &'a str) -> Result<(), Refused> {
         if let Some(stem) = token.strip_suffix('*') {
             let prefix = beginning(token, stem)?;
+            self.settle();
             if !self.query.prefixes.contains(&prefix) && self.admits() {
                 self.query.prefixes.push(prefix);
             }
@@ -146,20 +198,26 @@ impl Parsing {
         if token.contains('*') {
             return Err(Refused::Prefix(seen(token)));
         }
-        let mut any = false;
-        for word in written(token) {
-            self.want(word);
-            any = true;
-        }
-        if any {
+        let behind = self.query.cut;
+        if self.want_all(token) {
             plain(&mut self.query, token);
+            self.stand(SideText { text: token, quoted: false, behind });
         }
         Ok(())
     }
 
+    fn want_all(&mut self, text: &str) -> bool {
+        let mut any = false;
+        for word in written(text) {
+            self.want(word);
+            any = true;
+        }
+        any
+    }
+
     fn want(&mut self, word: &str) {
         let whole = word_folded(word);
-        let room = self.room();
+        let room = room(&self.query);
         let mut met = BTreeSet::new();
         let mut fresh = terms(word);
         fresh.retain(|term| !self.query.wanted.contains(term) && met.insert(term.clone()));
@@ -174,15 +232,19 @@ impl Parsing {
         }
     }
 
-    const fn room(&self) -> usize {
-        MOST_TERMS.saturating_sub(self.query.wanted.len().saturating_add(self.query.prefixes.len()))
-    }
-
     const fn admits(&mut self) -> bool {
-        let room = self.room() > 0;
+        let room = room(&self.query) > 0;
         self.query.cut |= !room;
         room
     }
+}
+
+const fn room(query: &Query) -> usize {
+    MOST_TERMS.saturating_sub(query.wanted.len().saturating_add(query.prefixes.len()))
+}
+
+fn begins(query: &Query, words: &[String]) -> bool {
+    words.first().is_some_and(|word| query.wanted.contains(word))
 }
 
 fn beginning(token: &str, stem: &str) -> Result<String, Refused> {
@@ -210,6 +272,7 @@ pub fn parsed(text: &str) -> Result<Query, Refused> {
         rest = beyond;
     }
     reading.words(rest)?;
+    reading.settle();
     if reading.query.wanted.is_empty() && reading.query.prefixes.is_empty() {
         return Err(Refused::Empty);
     }

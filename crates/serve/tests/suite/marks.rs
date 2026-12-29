@@ -7,6 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use sift_core::held::locked;
+use sift_core::time::{Clock, Moment};
 use sift_engine::call::Call;
 use sift_engine::door::DOOR;
 use sift_engine::engine::Engine;
@@ -18,8 +19,9 @@ use sift_reach::exchange::{Outgoing, Patience, responded};
 use sift_serve::client::{Caller, MARK_ANSWER};
 use sift_serve::far::HttpFar;
 use sift_serve::host::Host;
-use sift_testkit::clock::{Eventful, until};
+use sift_testkit::clock::{Eventful, Still, until};
 use sift_testkit::listen::Acceptor;
+use sift_testkit::memory::Memory;
 use sift_testkit::wire::{Canned, Fixed, Route, Seen};
 use sift_tls::trust::Trusted;
 
@@ -132,17 +134,33 @@ fn a_door_that_drops_calls_is_asked_again_while_its_engine_holds_the_home() -> T
     Ok(())
 }
 
+const STRIDE: u32 = 40;
+
+#[derive(Default)]
+struct Striding(Still);
+
+impl Clock for Striding {
+    fn now(&self) -> Moment {
+        self.0.now()
+    }
+
+    fn rest(&self, span: Duration) {
+        self.0.rest(span.saturating_mul(STRIDE));
+    }
+}
+
 #[test]
 fn an_engine_whose_door_drops_every_call_is_not_taken_for_an_older_sift() -> Tested {
     let rig = Rig::seeded()?;
     let _engine = rig.engine()?;
     let dropping = Acceptor::start(drop)?;
     rig.home.put(DOOR, door_text(&dropping.address, "t").as_bytes())?;
-    let (engines, begun) = (Engines::new(), rig.home.clock.now());
+    let home = Home::new(&rig.home.folder, Arc::<Memory>::clone(&rig.files), Arc::new(Striding::default()));
+    let (engines, begun) = (Engines::new(), home.clock.now());
     let folder = rig.home.folder.display();
     let said = format!("an engine holds {folder}, and its door did not answer: try again in a moment");
-    assert_eq!(caller(&rig.home, &engines).call(&Call::Status), Err(Fault::Unreachable(said)));
-    assert_eq!((engines.started(), rig.home.clock.now().since(begun)), (0, REACH));
+    assert_eq!(caller(&home, &engines).call(&Call::Status), Err(Fault::Unreachable(said)));
+    assert_eq!((engines.started(), home.clock.now().since(begun)), (0, REACH));
     Ok(())
 }
 

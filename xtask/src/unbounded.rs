@@ -154,7 +154,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/framed.rs Framed",
         kind: "cached",
-        hash: "165a1948f6517466f3e024dfde3fc39d",
+        hash: "085727c858bc8aba62b0d6527dc07535",
         reason: "`keep` in the same module drops the frames read longest ago until the rest holds at most MOST_CACHED_BYTES beside the newest",
     },
     Allowed {

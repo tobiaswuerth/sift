@@ -49,17 +49,29 @@ pub(crate) fn unquoted(asked: &Asked<'_>, queries: &[Arc<Query>], words: &ByWord
     let words_named: BTreeSet<&str> = named.iter().map(|held| held.word.as_str()).collect();
     let is_named = |word: &String| words_named.contains(word.as_str());
     let in_vain = queries.iter().zip(&words.found).filter(|(_, found)| empty(found));
-    let quoted = in_vain.flat_map(|(query, _)| &query.phrases).filter(|phrase| !phrase.iter().any(is_named));
-    let mut met = BTreeSet::new();
-    let phrases: Vec<&Vec<String>> = quoted.filter(|phrase| met.insert(*phrase)).collect();
-    let mut unfound = Vec::new();
-    for some in phrases.chunks(MOST_PHRASINGS) {
-        let sought: Vec<Arc<Query>> = some.iter().map(|phrase| Arc::new(probe(phrase))).collect();
-        let answered = gathered(asked, &sought, None);
-        let nowhere = some.iter().zip(&answered.found).filter(|(_, found)| empty(found));
-        unfound.extend(nowhere.map(|(phrase, _)| Missing { word: format!("\"{}\"", phrase.join(" ")), nearest: None }));
+    let (mut met, mut nowhere) = (BTreeSet::new(), BTreeSet::new());
+    let (mut phrases, mut unsure) = (Vec::new(), Vec::new());
+    for (query, _) in in_vain {
+        let required = query.required();
+        let alone = asked.filter.is_none() && query.unwanted.is_empty() && required.len() == 1;
+        for phrase in required.into_iter().flatten().filter(|phrase| !phrase.iter().any(is_named)) {
+            if alone {
+                nowhere.insert(phrase);
+            }
+            if met.insert(phrase) {
+                phrases.push(phrase);
+            }
+        }
     }
-    unfound
+    unsure.extend(phrases.iter().copied().filter(|phrase| !nowhere.contains(phrase)));
+    for some in unsure.chunks(MOST_PHRASINGS) {
+        let sought: Vec<Arc<Query>> = some.iter().map(|phrase| Arc::new(probe(phrase))).collect();
+        let answered = gathered(asked, &sought, None, 1);
+        let unfound = some.iter().zip(&answered.found).filter(|(_, found)| empty(found));
+        nowhere.extend(unfound.map(|(phrase, _)| *phrase));
+    }
+    let unfound = phrases.into_iter().filter(|phrase| nowhere.contains(phrase));
+    unfound.map(|phrase| Missing { word: format!("\"{}\"", phrase.join(" ")), nearest: None }).collect()
 }
 
 fn probe(phrase: &[String]) -> Query {

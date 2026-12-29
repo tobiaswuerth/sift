@@ -39,7 +39,7 @@ left out. Marks as in [README.md](README.md).
 | Words that must occur: names, numbers, norms, quotes | Exact index, quoted text, negation | Cited, built | BM25 held second place in a legal case retrieval task [2105.05686] |
 | German and English | A multilingual model; folded words | Measured, built; across languages not measured | German sets .823, law .822 [M 2] |
 | Different sources, no copies | One span per document first; equal contents are one hit | Cited, built | Diverse documents raised answer accuracy by 17-47%, copies added nothing [2608.13956] |
-| Every match, counted, newest first | `all` with an exact total, `order`, a real OR (O3) | Optional, not built | Professional search rests on Boolean strategies and recall [W3048639121]; Boolean and ranked search combined kept the recall and raised precision [W1846229917]. Until then an agent pages by a larger `size` and cannot state that a list is complete |
+| Every match, counted, newest first | `all` with an exact total, `order` (O3) | Optional, not built | Professional search rests on Boolean strategies and recall [W3048639121]; Boolean and ranked search combined kept the recall and raised precision [W1846229917]. Until then an agent pages by a larger `size` and cannot state that a list is complete |
 | Following from one document to its like | `like` (O2) | Optional, not built | Searchers trace along contextual and historical relations [W4200117230] |
 | Office files, PDF, mail and scans, with their tables, formulas and figures | Read by sift itself; what a model read or described is marked as such ([documents.md](documents.md)) | Required; the convert worker is built, parsers and the reading model are not | Decided by the owner on 2026-12-18; OCR noise carries through to answers [2412.02592] |
 
@@ -94,7 +94,7 @@ Each is built only after its test shows the gain.
 |---|---|---|
 | O1 | The agent test: an agent answers questions over a public corpus through the calls, variants compared in pairs | It is the only proof of the first must. Decides: a sentence or a mark for weak answers, a list cut where scores fall, spans named as seen returned as addresses, plain lines against JSON |
 | O2 | `like`: search by a document's stored codes, no model run | Used in the agent test more often than it misleads |
-| O3 | `all` with an exact total, `order`, OR | On questions that ask for every match in a legal collection, an agent with `compact` and a larger `size` misses matches |
+| O3 | `all` with an exact total, `order` | On questions that ask for every match in a legal collection, an agent with `compact` and a larger `size` misses matches |
 | O4 | Several GPUs or machines on one queue, one agent for several engines: built with the agent | Tokens/s add up within 10%: not measured |
 | O5 | Inflections and compounds of German words at query time | Fused nDCG@10 on the German sets rises by .005 [W79758414] |
 | O6 | Permissions per document, an access log, erasure on demand | A collection whose documents differ in who may read them |

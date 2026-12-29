@@ -7,6 +7,7 @@ use sift_encode::Encoder;
 use sift_index::collection::Collection;
 use sift_index::stream::{Allowance, Pouring, Sink, write};
 use sift_index::vectors::{Clustering, Extent};
+use sift_sched::pool::Pool;
 use sift_search::answer::{Learned, Offer, Request, Scope};
 use sift_search::search;
 use sift_store::container::Imprint;
@@ -16,7 +17,7 @@ use sift_sync::merge::{Fold, folded};
 use sift_sync::source::Source;
 use sift_sync::{Plan, sync};
 use sift_testkit::encoder::{Fake, Manner, at_hand};
-use sift_testkit::kit::{Kit, synced_in_order};
+use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
 use sift_testkit::tree::Tree;
 
@@ -62,6 +63,24 @@ pub(crate) fn refiled(kit: &Kit, write: impl Fn(&Plain<'_>) -> Result<Imprint, F
     Ok(())
 }
 
+pub(crate) fn synced_whole(kit: &Kit) -> Tested {
+    let pool = Pool::start(1, Arc::clone(&kit.clock))?;
+    let plan = Plan {
+        policy: Policy::STANDARD,
+        segment_rows: 10_000,
+        segment_bytes: u64::MAX,
+        every: Duration::from_secs(600),
+        rooms: [2, 1, 1, 1, 1, 1],
+        source: "tree".to_owned(),
+        converter: None,
+        encoder: None,
+        dimensions: None,
+        readers: None,
+    };
+    sync(&pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), plan)?;
+    Ok(pool.close()?)
+}
+
 fn file_by_cluster(kit: &Kit, allowance: Allowance) -> Tested {
     refiled(kit, |Plain { collection, name, span, codes }| {
         let pour = |mut sink: &mut Sink<'_>| codes.chunks_exact(at(span.width)).try_for_each(&mut sink);
@@ -94,19 +113,17 @@ fn yard() -> Result<Yard, Box<dyn std::error::Error>> {
         kit.tree.put(&format!("a{number}.md"), &sheet(&format!("a{number}x"), SHEET_ROWS));
     }
     kit.tree.put("car.md", &planted("first", 1));
-    synced_in_order(&kit, Arc::<Tree>::clone(&kit.tree))?;
-    let first = merge_but(&kit, &[])?;
+    synced_whole(&kit)?;
     for number in 0..SHEETS {
         kit.tree.put(&format!("b{number}.md"), &sheet(&format!("b{number}x"), SHEET_ROWS));
     }
     kit.tree.put("wheels.md", &planted("second", 2));
     kit.tree.put("other.md", &planted("hidden", 3));
-    synced_in_order(&kit, Arc::<Tree>::clone(&kit.tree))?;
-    merge_but(&kit, &[first])?;
+    synced_whole(&kit)?;
     encode(&kit, &encoder, Duration::from_secs(60))?;
     file_by_cluster(&kit, Allowance::default())?;
     kit.tree.put("fresh.md", &planted("third", 4));
-    synced_in_order(&kit, Arc::<Tree>::clone(&kit.tree))?;
+    synced_whole(&kit)?;
     encode(&kit, &encoder, Duration::from_secs(60))?;
     Ok(Yard { kit, encoder })
 }
@@ -214,8 +231,7 @@ fn every_meaning_is_found_in_a_file_whose_clusters_fill_several_lots() -> Tested
     for [_, named] in TWINS {
         kit.tree.put(&format!("{named}.md"), &format!("# {named}\n\n{named}\n"));
     }
-    synced_in_order(&kit, Arc::<Tree>::clone(&kit.tree))?;
-    merge_but(&kit, &[])?;
+    synced_whole(&kit)?;
     encode(&kit, &encoder, Duration::from_secs(60))?;
     file_by_cluster(&kit, SMALL_CELLS)?;
     let snapshot = kit.collection.snapshot();

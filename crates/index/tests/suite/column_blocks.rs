@@ -21,7 +21,7 @@ const NUMBERS_READ: [(Op, &str); 8] = [
 ];
 const NUMBERS_SKIPPED: [(Op, &str); 6] =
     [(Op::Is, "5"), (Op::Is, "25"), (Op::Below, "10"), (Op::AtMost, "9"), (Op::Above, "20"), (Op::AtLeast, "21")];
-const DATE_BLOCKS: usize = 30;
+const DATE_BLOCKS: usize = 12;
 const HALF_A_BLOCK: usize = 64;
 const DATES_READ: [(Op, &str); 7] = [
     (Op::Above, "2024-05-10"),

@@ -215,6 +215,7 @@ crate::query::MOST_TERMS const usize
 crate::query::Query # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::query::Query struct
 crate::query::Query.cut field bool
+crate::query::Query.either field Vec < Vec < Vec < String > > >
 crate::query::Query.phrases field Vec < Vec < String > >
 crate::query::Query.phrases_behind field usize
 crate::query::Query.plain field String
@@ -223,6 +224,7 @@ crate::query::Query.quotes_cut field bool
 crate::query::Query.said field Vec < String >
 crate::query::Query.unwanted field Vec < String >
 crate::query::Query.wanted field Vec < String >
+crate::query::Query::required fn required (& self) -> Vec < & [Vec < String >] >
 crate::query::Refused # [derive (Clone , Debug , PartialEq , Eq)]
 crate::query::Refused enum {Empty, Unclosed, Left (String), Prefix (String), Unspaced (String)}
 crate::query::holds fn holds (words : & [String] , phrase : & [String]) -> bool

@@ -4,7 +4,7 @@
     {
       "name": "search",
       "title": "Search documents",
-      "description": "Find spans answering a query by exact words and meaning together. Query: words/question; more/rarer rank higher; \"quoted\" in order; prefix*; -word excludes; OR/AND unread. Paragraph: first 64 words for words, all for meaning. List: phrasings share; several name a hit in for. Best first, one/document before second; excess size in omitted. compact: pointers+headings only. fields: hit document fields. absent: unheld words+nearest; partial: gaps. Model-read: \"mark\":true, read starts those lines with ~, where marked/not marked; cut: \"cut\":true. newer: newer version waits. Answer: {\"hits\":[{\"at\":\"notes/a.md:1-7\",\"under\":\"VPN\",\"text\":\"...\"}],\"omitted\":{\"size\":[\"notes/b.md:1-2\"],\"more\":3}}",
+      "description": "Find spans answering a query by exact words and meaning together. Query: words/question; more/rarer rank higher; \"quoted\" in order; prefix*; -word excludes; \"a\" OR \"b\" either; else OR/AND unneeded. Paragraph: first 64 words for words, all for meaning. List: phrasings share; several name a hit in for. Best first, one/document before second; excess size in omitted. compact: pointers+headings only. fields: hit document fields. absent: unheld words+nearest; partial: gaps. Model-read: \"mark\":true, read starts those lines with ~, where marked/not marked; cut: \"cut\":true. newer: newer version waits. Answer: {\"hits\":[{\"at\":\"notes/a.md:1-7\",\"under\":\"VPN\",\"text\":\"...\"}],\"omitted\":{\"size\":[\"notes/b.md:1-2\"],\"more\":3}}",
       "inputSchema": {
         "type": "object",
         "properties": {

@@ -1,28 +1,38 @@
-use sift_proto::converting::{Message, Sent, Ticket};
+use sift_proto::converting::Message;
+use sift_proto::converting::Sent;
+use sift_proto::converting::Ticket;
 use sift_proto::page::DrawnPage;
 use sift_testkit::seeded::Seeded;
 
 use crate::office::Tested;
 use crate::pdf_hostile::mutated;
-use crate::pdf_kit::{Pdf, Sheet, drawn_of, drawn_via, first_page, real_library, stream, undrawn, wanted};
+use crate::pdf_kit::Pdf;
+use crate::pdf_kit::Sheet;
+use crate::pdf_kit::drawn_of;
+use crate::pdf_kit::drawn_via;
+use crate::pdf_kit::first_page;
+use crate::pdf_kit::real_library;
+use crate::pdf_kit::stream;
+use crate::pdf_kit::undrawn;
+use crate::pdf_kit::wanted;
 use crate::zipped::archive;
 
-const LETTER_PAGE: &str = "/MediaBox [0 0 612 792]";
-const OVERPAINTED: &str = "paints its area more than 1,024 times over";
+pub(crate) const LETTER_PAGE: &str = "/MediaBox [0 0 612 792]";
+pub(crate) const OVERPAINTED: &str = "paints its area more than 1,024 times over";
 const TOO_NARROW: &str = "is less than one pixel wide at the size asked for";
 const ROUNDS: usize = 200;
 
-fn drawn(sheet: Sheet<'_>) -> Tested<DrawnPage> {
+pub(crate) fn drawn(sheet: Sheet<'_>) -> Tested<DrawnPage> {
     first_page(sheet.bytes(), 154)
 }
 
-fn assert_refused(sheet: Sheet<'_>, reason: &str) -> Tested<()> {
+pub(crate) fn assert_refused(sheet: Sheet<'_>, reason: &str) -> Tested<()> {
     let answers = drawn_of("quay.pdf", Sent::Bytes(sheet.bytes()), wanted("", &[1], 154))?;
     assert_eq!(answers, vec![undrawn(1, reason)]);
     Ok(())
 }
 
-const fn painted(content: &str) -> Sheet<'_> {
+pub(crate) const fn painted(content: &str) -> Sheet<'_> {
     Sheet { boxes: LETTER_PAGE, resources: "", content, more: Vec::new() }
 }
 
@@ -77,15 +87,6 @@ fn a_line_as_wide_as_the_page_counts_as_the_page_and_a_filled_outline_twice() ->
     assert_refused(painted(&wide.repeat(1025)), OVERPAINTED)?;
     let outlined = "2000 w 0 0 612 792 re B\n";
     assert_refused(painted(&outlined.repeat(600)), OVERPAINTED)
-}
-
-#[test]
-fn a_shape_counts_by_the_part_its_clip_lets_through() -> Tested<()> {
-    let clipped = |clip: &str, steps: usize| format!("q {clip} 0 0 612 792 re f Q\n").repeat(steps);
-    assert_eq!(drawn(painted(&clipped("0 0 612 8 re W n", 50_000)))?.height, 154);
-    assert_eq!(drawn(painted(&clipped("0 0 612 400 re W n 0 392 612 400 re W n", 50_000)))?.height, 154);
-    assert_eq!(drawn(painted(&clipped("700 0 50 50 re W n", 5_000)))?.height, 154);
-    assert_refused(painted(&clipped("-10 -10 700 900 re W n", 1_025)), OVERPAINTED)
 }
 
 #[test]

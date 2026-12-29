@@ -17,12 +17,17 @@ pub(crate) const SECONDS_TO_1970: u64 = 11_644_473_600;
 pub(crate) const DAY: u64 = 86_400;
 pub(crate) const HOUR: u64 = 3_600;
 pub(crate) const MINUTE: u64 = 60;
+const TICKS_PER_SECOND: u64 = 10_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Civil {
     pub(crate) year: u64,
     pub(crate) month: u64,
     pub(crate) date: u64,
+}
+
+pub(crate) fn from_1601(ticks: u64) -> Option<u64> {
+    ticks.checked_div(TICKS_PER_SECOND).filter(|_| ticks > 0)
 }
 
 pub(crate) fn civil(shifted: u64) -> Option<Civil> {

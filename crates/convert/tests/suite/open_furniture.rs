@@ -1,11 +1,22 @@
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 
-use crate::html_text::{block, prose};
-use crate::office::{Files, Tested, convert};
-use crate::open_kit::{body_of, boxed, content, grid, line, refusal_of, veil, words};
+use crate::html_text::block;
+use crate::html_text::prose;
+use crate::office::Files;
+use crate::office::Tested;
+use crate::office::convert;
+use crate::open_kit::body_of;
+use crate::open_kit::boxed;
+use crate::open_kit::content;
+use crate::open_kit::grid;
+use crate::open_kit::line;
+use crate::open_kit::refusal_of;
+use crate::open_kit::veil;
+use crate::open_kit::words;
 
-const MOST_PIECES: usize = 1 << 18;
+pub(crate) const MOST_PIECES: usize = 1 << 18;
+
 const HEADED: &str = concat!(
     "<style:master-page style:name=\"MP0\" style:page-layout-name=\"PL0\"><style:header>",
     "<text:p text:style-name=\"Header\">Northvale Harbor Office</text:p></style:header><style:footer>",
@@ -168,15 +179,9 @@ fn what_stands_beside_the_kinds_of_page_gives_no_header() -> Tested<()> {
     Ok(())
 }
 
-fn headed_paragraphs(count: usize) -> Vec<u8> {
+pub(crate) fn headed_paragraphs(count: usize) -> Vec<u8> {
     let header = page("A", "<style:header><text:p>Harbor</text:p></style:header>");
     flat(&header, "text", &"<text:p>a</text:p>".repeat(count)).into_bytes()
-}
-
-#[test]
-fn a_header_and_paragraphs_that_together_are_as_many_blocks_as_a_file_may_give_are_read() -> Tested<()> {
-    assert_eq!(convert("letter.fodt", headed_paragraphs(MOST_PIECES.saturating_sub(1)))?.len(), MOST_PIECES);
-    Ok(())
 }
 
 #[test]

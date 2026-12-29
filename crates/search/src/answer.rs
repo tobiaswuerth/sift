@@ -70,7 +70,7 @@ pub struct Learned {
     pub ranking: Offer<dyn Ranker>,
 }
 
-pub const PHRASE_CHECKS: u32 = 20_000;
+pub const PHRASE_CHECKS: u32 = 4_096;
 pub const LACKING: &str = "is searched in part until its next sync, as a file of its store cannot be used";
 
 pub(crate) fn total(parts: impl IntoIterator<Item = usize>) -> usize {

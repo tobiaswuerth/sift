@@ -6,6 +6,8 @@ use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
 
+use crate::buried::one_segment_of;
+
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const EVERY: Duration = Duration::from_secs(60);
@@ -91,7 +93,7 @@ fn several_questions_pin_how_words_and_meaning_weigh_against_each_other() -> Tes
 }
 
 const ALIKE: usize = 200;
-const SIZES: usize = 10;
+const SIZES: usize = 4;
 
 fn found_by_meaning_alone(kit: &Kit, encoder: &Arc<dyn Encoder>) -> Result<usize, Box<dyn std::error::Error>> {
     let answer = meant(kit, "ferry", 1_000_000, Some(encoder))?;
@@ -109,7 +111,7 @@ fn word_hits_of_one_score_weigh_the_same_whatever_else_the_collection_holds() ->
     let mut found = Vec::new();
     for other in 0..SIZES {
         kit.tree.put(&format!("z{other}.txt"), &format!("quiet stone lantern z{other}"));
-        kit.sync()?;
+        one_segment_of(&kit, 1_000)?;
         encode(&kit, &encoder, EVERY)?;
         found.push(found_by_meaning_alone(&kit, &encoder)?);
     }

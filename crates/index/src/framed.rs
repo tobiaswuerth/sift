@@ -48,7 +48,7 @@ impl Frame {
     }
 }
 
-struct CachedFrame {
+pub(crate) struct CachedFrame {
     number: u32,
     text: Arc<str>,
 }
@@ -65,7 +65,7 @@ impl Framed {
     }
 
     pub(crate) const fn reader<'a>(&'a self, io: Io<'a>, content: &'a Content) -> LineReader<'a> {
-        LineReader { framed: self, io, content, reached: None }
+        LineReader { framed: self, io, content, near: None, reached: None }
     }
 
     fn frame(&self, io: Io<'_>, number: u32) -> Result<Frame, Failure> {
@@ -141,10 +141,19 @@ pub(crate) struct LineReader<'a> {
     framed: &'a Framed,
     io: Io<'a>,
     content: &'a Content,
+    near: Option<CachedFrame>,
     reached: Option<ReachedLine>,
 }
 
 impl LineReader<'_> {
+    pub(crate) fn after(self, near: Option<CachedFrame>) -> Self {
+        Self { near, ..self }
+    }
+
+    pub(crate) fn left(self) -> Option<CachedFrame> {
+        self.reached.map(|line| CachedFrame { number: line.frame, text: line.text })
+    }
+
     pub(crate) fn cut(&mut self, span: &Span) -> Result<String, Failure> {
         let Span { first_line: first, last_line: last, .. } = *span;
         if !(1..=last).contains(&first) || last > self.content.lines {
@@ -217,7 +226,8 @@ impl LineReader<'_> {
 
     fn begun(&self, number: u32) -> Result<ReachedLine, Failure> {
         let frame = self.framed.frame(self.io, number)?;
-        let text = self.framed.text(self.io, number, &frame)?;
+        let near = self.near.as_ref().filter(|near| near.number == number).map(|near| Arc::clone(&near.text));
+        let text = near.map_or_else(|| self.framed.text(self.io, number, &frame), Ok)?;
         let own = number == self.content.frame;
         let (first, start) = if own { (1, at(self.content.offset)) } else { (frame.first_line, 0) };
         let begins_a_line = start.checked_sub(1).is_none_or(|before| text.as_bytes().get(before) == Some(&b'\n'));

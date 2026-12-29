@@ -3,22 +3,42 @@ use sift_proto::block::Piece;
 use sift_proto::readout::Readout;
 use sift_testkit::seeded::Seeded;
 
-use crate::mail_build::{letter, paragraph, piece, read_outlook};
-use crate::mail_hostile::{hostile, sound};
+use crate::mail_build::letter;
+use crate::mail_build::paragraph;
+use crate::mail_build::piece;
+use crate::mail_build::read_outlook;
+use crate::mail_hostile::hostile;
+use crate::mail_hostile::sound;
 use crate::mail_msg::bare;
 use crate::mail_parts::item;
-use crate::msg_build::{
-    ATTACHED_LONG, BODY_HTML, BODY_RICH, BODY_TEXT, EMBEDDED_HEADER, Msg, PACKED, STORED, Token, attachment_at,
-    closing, embedded_at, flagged, framed, packed, spoken, stored, texts,
-};
+use crate::msg_build::ATTACHED_LONG;
+use crate::msg_build::BODY_HTML;
+use crate::msg_build::BODY_RICH;
+use crate::msg_build::BODY_TEXT;
+use crate::msg_build::EMBEDDED_HEADER;
+use crate::msg_build::Msg;
+use crate::msg_build::PACKED;
+use crate::msg_build::STORED;
+use crate::msg_build::Token;
+use crate::msg_build::attachment_at;
+use crate::msg_build::closing;
+use crate::msg_build::embedded_at;
+use crate::msg_build::flagged;
+use crate::msg_build::framed;
+use crate::msg_build::packed;
+use crate::msg_build::spoken;
+use crate::msg_build::stored;
+use crate::msg_build::texts;
 use crate::office::Tested;
-use crate::zipped::{raw, refused};
+use crate::zipped::raw;
+use crate::zipped::refused;
 
-const MOST_RAW: u32 = 64 << 20;
+pub(crate) const MOST_RAW: u32 = 64 << 20;
 const ROOMY: u32 = 1 << 16;
 pub(crate) const UNPACKABLE: &str = "holds a rich text body that cannot be unpacked";
 pub(crate) const NOT_RICH: &str = "is not rich text that can be read";
 const ROUNDS: usize = 300;
+
 const SPECIFIED: &[u8] = b"\x2d\x00\x00\x00\x2b\x00\x00\x00\x4c\x5a\x46\x75\xf1\xc5\xc7\xa7\x03\x00\x0a\x00\
 \x72\x63\x70\x67\x31\x32\x35\x42\x32\x0a\xf3\x20\x68\x65\x6c\x09\x00\x20\x62\x77\x05\xb0\x6c\x64\x7d\x0a\x80\
 \x0f\xa0";
@@ -32,19 +52,19 @@ fn ended(tokens: &[Token], unpacked: usize) -> Tested<Vec<u8>> {
     framed(PACKED, u32::try_from(unpacked)?, &flagged(&all))
 }
 
-fn rich(property: &[u8]) -> Msg {
+pub(crate) fn rich(property: &[u8]) -> Msg {
     bare(&[]).binary("", BODY_RICH, property)
 }
 
-fn body_of(msg: Msg) -> Tested<Vec<Readout>> {
+pub(crate) fn body_of(msg: Msg) -> Tested<Vec<Readout>> {
     read_outlook(msg.build()?)
 }
 
-fn body_only(pieces: Vec<Piece>) -> Vec<Readout> {
+pub(crate) fn body_only(pieces: Vec<Piece>) -> Vec<Readout> {
     vec![letter("", Vec::new(), pieces)]
 }
 
-fn said(text: &str) -> Vec<Readout> {
+pub(crate) fn said(text: &str) -> Vec<Readout> {
     body_only(vec![paragraph(text)])
 }
 
@@ -145,14 +165,6 @@ fn a_header_that_is_short_of_an_unknown_kind_or_states_too_much_is_refused() -> 
         reasons.push(refusal(rich(&case))?);
     }
     assert_eq!(reasons, vec![UNPACKABLE.to_owned(); 4]);
-    Ok(())
-}
-
-#[test]
-fn a_stored_body_of_exactly_64_mib_is_read() -> Tested<()> {
-    let mut text = b"{\\rtf1 a}".to_vec();
-    text.resize(usize::try_from(MOST_RAW)?, 0);
-    assert_eq!(body_of(rich(&stored(&text)?))?, said("a"));
     Ok(())
 }
 

@@ -1,5 +1,9 @@
-use crate::excel::{book, book_with, shared_xml, shown};
-use crate::office::{Tested, convert};
+use crate::excel::book;
+use crate::excel::book_with;
+use crate::excel::shared_xml;
+use crate::excel::shown;
+use crate::office::Tested;
+use crate::office::convert;
 
 #[test]
 fn excel_a_cell_as_long_as_excel_lets_it_be_is_read_however_it_is_written() -> Tested<()> {
@@ -66,15 +70,5 @@ fn excel_a_cell_that_grows_past_its_bound_piece_by_piece_is_refused() -> Tested<
         assert_eq!(read(&entry(8))?.len(), 1, "{open}");
         assert!(read(&entry(9)).is_err_and(|refusal| refusal.to_string().contains("more than 262144 bytes")), "{open}");
     }
-    Ok(())
-}
-
-#[test]
-fn excel_a_sheet_of_more_than_256_mib_is_read_though_it_is_passed_twice() -> Tested<()> {
-    let row = "<row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Kept</t></is></c></row>";
-    let blanks = format!("{}<x/>", " ".repeat(1 << 20)).repeat(257);
-    let bytes = book(&[shown("Wide", &format!("<sheetData>{row}{blanks}</sheetData>"))])?;
-    let blocks = convert("wide.xlsx", bytes)?;
-    assert_eq!(blocks.iter().map(|block| block.text.as_str()).collect::<Vec<&str>>(), ["| Kept |\n| --- |"]);
     Ok(())
 }

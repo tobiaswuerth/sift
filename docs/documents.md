@@ -18,7 +18,7 @@ until a folder of its packages is set, a scan enters with the text it has, and i
 | Pictures (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.tif`, `.tiff`, `.bmp`) | A page without text until a model has read it; each page of a TIFF is one | Page |
 | Word, PowerPoint, OpenDocument text and presentations (`.odt`, `.odp`, also flat as `.fodt`, `.fodp`), rich text (`.rtf`) | Headings, paragraphs, lists, tables, notes; each picture the text shows is a document of its own | Page where known, slide; a picture by its path inside the file, after the file's address |
 | Excel, OpenDocument spreadsheets (`.ods`, `.fods`) | A table per sheet, cut by rows with its header | Sheet and rows |
-| Mail (`.eml`, `.msg`) | Sender, recipients (a blind copy, which only the sender's own copy tells, as `bcc`), day and subject as fields, the body as text, each attachment a document of its own; an Outlook appointment also gives start, end and place, a contact its name, job, company, phones and addresses | The message; an attachment by its name after the message's address |
+| Mail (`.eml`, `.msg`) | Sender, recipients (a blind copy, which only the sender's own copy tells, as `bcc`), day and subject as fields, the body as text, each attachment a document of its own; an Outlook appointment also gives start, end and place, a task its due day, state and whether it is done, a contact its name, job, company, phones and addresses | The message; an attachment by its name after the message's address |
 | Archives (`.zip`, `.tar`, `.gz`, `.tgz`) | The list of what the archive holds; each file inside that sift reads is a document of its own, archives inside archives to a depth of three; a `.tar.gz` counts as one archive, and a `.gz` of one file gives that file | The file's path inside the archive, after the archive's address |
 | Web pages, also saved with their pictures (`.mhtml`) | Headings, paragraphs, lists, tables and code; scripts, styles and hidden parts left out | Lines |
 | Notebooks (`.ipynb`) | Each cell in order: Markdown as written, but for the marks of its headings, code and what it printed as code, a table it showed as a table; of what one cell showed the first 256 KiB, then a line that says the output goes on | Lines |
@@ -395,8 +395,10 @@ chosen.
 The start and end of an Outlook appointment or meeting are told on the clock of the zone the appointment itself holds,
 summer time included, so that a filter by day finds it on the day its people see; without a zone that can be followed
 they are told in UTC. A line that tells a time in UTC says so, the date of a mail too; the field holds the time alone.
-The fields are `start`, `end` and `place`; those of a contact are `name`, `job`, `company`, `email`, `phone` and
-`address`. Details that cannot be read are left out with a note, and the message is read.
+The fields are `start`, `end` and `place`; those of a contact are `name`, `job`, `company`, `email`, `phone` (every
+number but those of a fax and of telex) and `address`. An Outlook task gives its subject and, as `due`, `state` and
+`done`, the day it is due, whether it is not started, in progress, complete, waiting on someone else or deferred, and
+`yes` or `no` for whether it is done. Details that cannot be read are left out with a note, and the message is read.
 
 An entry of an archive whose name leaves the archive's folder (`../x.txt`, `/x.txt`) is refused alone; the names of a
 zip that differ only in case are two files, and of two with one name the later stands, as an unpacker leaves it; in an

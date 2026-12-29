@@ -190,13 +190,13 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/report.rs NamedUpTo",
         kind: "named",
-        hash: "eccb37e44247969c05a213fbf472924d",
+        hash: "84c4d6d5d7f2150528f1115f2dd3a28f",
         reason: "held to MOST_NAMED by remember() in report.rs, or the names in a remote engine's answer, which is read within MOST_ANSWER; the count carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs WithoutRoom",
         kind: "named",
-        hash: "ce6b9140b252d2e8663d793cc04361a7",
+        hash: "a00fe8956ea3792a7beaa8557916967e",
         reason: "held to MOST_NAMED by remember() in report.rs, or the names in a remote engine's answer, which is read within MOST_ANSWER; the count carries the total",
     },
     Allowed {

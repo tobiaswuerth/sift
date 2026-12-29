@@ -2,6 +2,8 @@ use sift_search::answer::{Answer, Learned, Request};
 use sift_search::search;
 use sift_testkit::kit::Kit;
 
+use crate::buried::one_segment_of;
+
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 fn asked(kit: &Kit, queries: Vec<String>) -> Result<Answer, Box<dyn std::error::Error>> {
@@ -47,7 +49,7 @@ fn worded(beginnings: usize) -> Result<Kit, Box<dyn std::error::Error>> {
             kit.tree.put(&format!("{beginning:02}/{ending:02}.txt"), &word(beginning, ending));
         }
     }
-    kit.sync()?;
+    one_segment_of(&kit, 10_000)?;
     Ok(kit)
 }
 

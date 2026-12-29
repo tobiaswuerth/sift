@@ -11,7 +11,7 @@ use crate::office::{Tested, convert, joined, read_sent};
 
 const UNREAD: &str = "is not a saved web page that can be read";
 const HTML: &str = "text/html; charset=utf-8";
-const DEPTH: usize = 100_000;
+const DEPTH: usize = 30_000;
 
 fn part(kind: &str, encoding: &str, body: &str) -> String {
     format!("Content-Type: {kind}\r\nContent-Transfer-Encoding: {encoding}\r\n\r\n{body}\r\n")

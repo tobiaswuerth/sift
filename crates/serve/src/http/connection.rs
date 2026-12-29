@@ -33,6 +33,7 @@ const ASKING: Duration = Duration::from_secs(5);
 const TAKING: Duration = Duration::from_secs(20);
 const DRAIN: Duration = Duration::from_secs(5);
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
+const LINGER: Duration = Duration::from_secs(1);
 const BEARER: &str = "Bearer ";
 const BUSY: &str = "too many calls at once: try again";
 const POST_ONLY: &str = "every call is a POST of JSON";
@@ -50,11 +51,12 @@ pub struct DoorWaits {
     pub asking: Duration,
     pub taking: Duration,
     pub drain: Duration,
+    pub linger: Duration,
 }
 
 impl Default for DoorWaits {
     fn default() -> Self {
-        Self { pause: ACCEPT_PAUSE, greeting: GREETING, asking: ASKING, taking: TAKING, drain: DRAIN }
+        Self { pause: ACCEPT_PAUSE, greeting: GREETING, asking: ASKING, taking: TAKING, drain: DRAIN, linger: LINGER }
     }
 }
 

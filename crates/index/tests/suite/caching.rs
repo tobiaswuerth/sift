@@ -4,6 +4,7 @@ use sift_store::container::Container;
 use sift_store::failure::Failure;
 use sift_store::manifest::text_name;
 
+use crate::lineless::stored;
 use crate::rig::{Rig, Tested, segment};
 
 const LINE: usize = 100 << 10;
@@ -21,9 +22,8 @@ fn a_texts_file_keeps_the_frames_read_last_up_to_half_a_mebibyte_and_the_newest_
     let collection = rig.collection()?;
     let lines = ["a", "b", "c", "d", "e", "f"].map(|letter| letter.repeat(LINE));
     let long = "z".repeat(MOST_CACHED_BYTES + 1);
-    let mut held: Vec<&str> = lines.iter().map(String::as_str).collect();
-    held.push(&long);
-    let texts = rig.texts(segment(&collection, &held)?.id)?;
+    let held: Vec<String> = lines.into_iter().chain([long]).collect();
+    let texts = rig.texts(stored(&collection, 0, &held)?.id)?;
     let cold = reads_of(&rig, &texts, 0)?;
     for content in 1..5 {
         assert_eq!(reads_of(&rig, &texts, content)?, cold, "content {content}");
@@ -48,7 +48,7 @@ fn frames_that_fill_the_kept_bytes_exactly_all_stay() -> Tested {
     let rig = Rig::new();
     let collection = rig.collection()?;
     let lines = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map(|letter| letter.repeat(MOST_CACHED_BYTES / 8));
-    let texts = rig.texts(segment(&collection, &lines.each_ref().map(String::as_str))?.id)?;
+    let texts = rig.texts(stored(&collection, 0, &lines)?.id)?;
     let cold = reads_of(&rig, &texts, 0)?;
     for content in 1..8 {
         assert_eq!(reads_of(&rig, &texts, content)?, cold, "content {content}");

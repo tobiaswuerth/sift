@@ -6,4 +6,5 @@ pub mod agent;
 pub mod client;
 pub mod far;
 pub mod host;
+mod flight;
 pub mod mcp;

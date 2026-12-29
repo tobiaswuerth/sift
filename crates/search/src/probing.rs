@@ -3,6 +3,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use sift_core::num::{at, wide};
+use sift_core::query::Query;
 use sift_core::rows::RowSet;
 use sift_index::best::Found;
 use sift_index::collection::Collection;
@@ -31,7 +32,7 @@ pub(crate) struct Shelf {
     pub(crate) vectors: Arc<Vectors>,
     pub(crate) excluded: Arc<RowSet>,
     pub(crate) query: Arc<Vec<f32>>,
-    pub(crate) phrases: Arc<Vec<Vec<String>>>,
+    pub(crate) quoted: Arc<Query>,
 }
 
 impl Shelf {
@@ -86,10 +87,10 @@ fn scored(near: &[Near]) -> Vec<Found> {
 }
 
 fn held(shelf: &Shelf, io: Io<'_>, scored: Vec<Found>) -> Result<Vec<Found>, Failure> {
-    if shelf.phrases.is_empty() {
+    if shelf.quoted.required().is_empty() {
         return Ok(scored);
     }
-    checked(&Quotes { io, part: &shelf.part, phrases: &shelf.phrases, most: GATHER }, scored)
+    checked(&Quotes { io, part: &shelf.part, query: &shelf.quoted }, &scored, GATHER)
 }
 
 fn scan(shelf: &Shelf) -> Chore<Outset> {
@@ -290,7 +291,7 @@ impl Sweep<'_, '_> {
             let mut own = std::mem::take(held);
             own.sort_unstable();
             own.dedup();
-            let most = if shelf.phrases.is_empty() { RESCORED_LOT } else { own.len() };
+            let most = if shelf.quoted.required().is_empty() { RESCORED_LOT } else { own.len() };
             queued.extend(lots(place, &own, most, |lot| weigh(shelf, lot)));
         }
         let mut blanks = Vec::new();

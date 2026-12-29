@@ -1,4 +1,13 @@
-use super::named::{ADDRESS_SET, APPOINTMENT_SET, NamedProperty};
+use super::named::{ADDRESS_SET, APPOINTMENT_SET, NamedProperty, TASK_SET};
+use crate::calendar::from_1601;
+use crate::mail::letter::dated;
+
+pub(super) const WHOLE_NUMBER: u16 = 0x0003;
+pub(super) const YES_OR_NO: u16 = 0x000B;
+pub(super) const TIME: u16 = 0x0040;
+const UNSET_DAY: u64 = 91_515_139_200;
+const LOW_BIT: u64 = 1;
+const STATES: [&str; 5] = ["not started", "in progress", "complete", "waiting on someone else", "deferred"];
 
 #[derive(Clone, Copy)]
 pub(super) enum ItemSource {
@@ -6,6 +15,38 @@ pub(super) enum ItemSource {
     Named(NamedProperty),
     Mailbox { address: NamedProperty, shown: NamedProperty },
     Moment { time: NamedProperty, zone: NamedProperty },
+    Stored { property: NamedProperty, form: StoredForm },
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum StoredForm {
+    Day,
+    State,
+    Done,
+}
+
+impl StoredForm {
+    pub(super) const fn kind(self) -> u16 {
+        match self {
+            Self::Day => TIME,
+            Self::State => WHOLE_NUMBER,
+            Self::Done => YES_OR_NO,
+        }
+    }
+
+    pub(super) fn told(self, value: u64) -> Option<String> {
+        match self {
+            Self::Day => {
+                let seconds = from_1601(value).filter(|seconds| *seconds < UNSET_DAY)?;
+                dated(seconds)?.split_once('T').map(|(day, _)| day.to_owned())
+            }
+            Self::State => {
+                let state = u32::try_from(value & u64::from(u32::MAX)).ok()?;
+                STATES.get(usize::try_from(state).ok()?).map(|state| (*state).to_owned())
+            }
+            Self::Done => Some(if value & LOW_BIT == 0 { "no" } else { "yes" }.to_owned()),
+        }
+    }
 }
 
 pub(super) struct ItemDetail {
@@ -36,6 +77,16 @@ const HOME_PHONE: u16 = 0x3A09;
 const SECOND_HOME_PHONE: u16 = 0x3A2F;
 const FIRST_PHONE: u16 = 0x3A1A;
 const OTHER_PHONE: u16 = 0x3A1F;
+const CALLBACK_PHONE: u16 = 0x3A02;
+const RADIO_PHONE: u16 = 0x3A1D;
+const CAR_PHONE: u16 = 0x3A1E;
+const PAGER_PHONE: u16 = 0x3A21;
+const ISDN_PHONE: u16 = 0x3A2D;
+const ASSISTANT_PHONE: u16 = 0x3A2E;
+const TEXT_PHONE: u16 = 0x3A4B;
+const TASK_STATE: NamedProperty = NamedProperty { set: TASK_SET, number: 0x8101 };
+const TASK_DUE: NamedProperty = NamedProperty { set: TASK_SET, number: 0x8105 };
+const TASK_DONE: NamedProperty = NamedProperty { set: TASK_SET, number: 0x811C };
 const APPOINTMENT_START: NamedProperty = NamedProperty { set: APPOINTMENT_SET, number: 0x820D };
 const APPOINTMENT_START_ZONE: NamedProperty = NamedProperty { set: APPOINTMENT_SET, number: 0x825E };
 const APPOINTMENT_END: NamedProperty = NamedProperty { set: APPOINTMENT_SET, number: 0x820E };
@@ -69,6 +120,26 @@ const ITEM_FORMS: &[ItemForm] = &[
         ],
     },
     ItemForm {
+        classes: &["ipm.task"],
+        details: &[
+            ItemDetail {
+                field: "due",
+                label: "Due",
+                source: ItemSource::Stored { property: TASK_DUE, form: StoredForm::Day },
+            },
+            ItemDetail {
+                field: "state",
+                label: "State",
+                source: ItemSource::Stored { property: TASK_STATE, form: StoredForm::State },
+            },
+            ItemDetail {
+                field: "done",
+                label: "Done",
+                source: ItemSource::Stored { property: TASK_DONE, form: StoredForm::Done },
+            },
+        ],
+    },
+    ItemForm {
         classes: &["ipm.contact"],
         details: &[
             ItemDetail { field: "name", label: "Name", source: ItemSource::Own(CONTACT_NAME) },
@@ -97,6 +168,13 @@ const ITEM_FORMS: &[ItemForm] = &[
             ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(SECOND_HOME_PHONE) },
             ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(FIRST_PHONE) },
             ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(OTHER_PHONE) },
+            ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(CALLBACK_PHONE) },
+            ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(RADIO_PHONE) },
+            ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(CAR_PHONE) },
+            ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(PAGER_PHONE) },
+            ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(ISDN_PHONE) },
+            ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(ASSISTANT_PHONE) },
+            ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(TEXT_PHONE) },
             ItemDetail { field: "address", label: "Address", source: ItemSource::Named(WORK_ADDRESS) },
             ItemDetail { field: "address", label: "Address", source: ItemSource::Named(HOME_ADDRESS) },
             ItemDetail { field: "address", label: "Address", source: ItemSource::Named(OTHER_ADDRESS) },

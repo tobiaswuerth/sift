@@ -7,6 +7,7 @@ const SET_BYTES: usize = 16;
 pub(super) type PropertySet = [u8; SET_BYTES];
 
 pub(super) const APPOINTMENT_SET: PropertySet = [0x02, 0x20, 0x06, 0, 0, 0, 0, 0, 0xC0, 0, 0, 0, 0, 0, 0, 0x46];
+pub(super) const TASK_SET: PropertySet = [0x03, 0x20, 0x06, 0, 0, 0, 0, 0, 0xC0, 0, 0, 0, 0, 0, 0, 0x46];
 pub(super) const ADDRESS_SET: PropertySet = [0x04, 0x20, 0x06, 0, 0, 0, 0, 0, 0xC0, 0, 0, 0, 0, 0, 0, 0x46];
 
 #[derive(Clone, Copy)]

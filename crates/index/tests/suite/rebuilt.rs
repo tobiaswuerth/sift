@@ -137,7 +137,11 @@ fn assert_merges_as_built_anew(stock: &Stock) -> Tested {
 
 #[test]
 fn a_merge_writes_the_very_files_a_fresh_build_of_the_living_documents_writes() -> Tested {
-    assert_merges_as_built_anew(&drawn(0))?;
+    assert_merges_as_built_anew(&drawn(0))
+}
+
+#[test]
+fn a_merge_of_other_documents_writes_the_very_files_a_fresh_build_writes() -> Tested {
     assert_merges_as_built_anew(&drawn(1))
 }
 

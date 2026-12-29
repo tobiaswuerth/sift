@@ -1,27 +1,41 @@
 use sift_convert::Unfolding;
-use sift_proto::converting::{Message, Sent, Ticket};
+use sift_proto::converting::Message;
+use sift_proto::converting::Sent;
+use sift_proto::converting::Ticket;
 use sift_proto::inside::ReadTerms;
 use sift_proto::readout::Readout;
 use sift_testkit::converter::readouts_of;
 
-use crate::mail_build::{attached, headed, mixed};
-use crate::office::{Tested, answers_to, gathered, hear};
+use crate::mail_build::attached;
+use crate::mail_build::headed;
+use crate::mail_build::mixed;
+use crate::office::Tested;
+use crate::office::answers_to;
+use crate::office::gathered;
+use crate::office::hear;
 use crate::office_pictures::photograph;
-use crate::pdf_kit::{real_library, told_back, wanted};
-use crate::tarred_kit::{BLOCK, file, gzip, long_name, plain, tar};
-use crate::zipped::{archive, listing, raw};
+use crate::pdf_kit::real_library;
+use crate::pdf_kit::told_back;
+use crate::pdf_kit::wanted;
+use crate::tarred_kit::BLOCK;
+use crate::tarred_kit::gzip;
+use crate::tarred_kit::long_name;
+use crate::tarred_kit::plain;
+use crate::tarred_kit::tar;
+use crate::zipped::archive;
+use crate::zipped::listing;
+use crate::zipped::raw;
 
-const PASSED_AT_ONCE: usize = 16 << 20;
-const HEADS_AT_ONCE: usize = 1 << 15;
+pub(crate) const PASSED_AT_ONCE: usize = 16 << 20;
 const MOST_TEXT: usize = 64 << 20;
 const LONG_NAME: usize = 64 << 10;
 
-struct Pack {
-    name: &'static str,
-    bytes: Vec<u8>,
+pub(crate) struct Pack {
+    pub(crate) name: &'static str,
+    pub(crate) bytes: Vec<u8>,
 }
 
-fn answers(pack: &Pack, terms: ReadTerms) -> Tested<Vec<Message>> {
+pub(crate) fn answers(pack: &Pack, terms: ReadTerms) -> Tested<Vec<Message>> {
     answers_to(pack.name, Sent::Bytes(pack.bytes.clone()), terms)
 }
 
@@ -87,12 +101,12 @@ fn a_read_that_pauses_where_a_turn_may_end_goes_on_and_tells_what_one_without_a_
     Ok(())
 }
 
-fn signs(pack: &Pack) -> Tested<usize> {
+pub(crate) fn signs(pack: &Pack) -> Tested<usize> {
     let told = answers(pack, ReadTerms::default())?;
     Ok(told.iter().filter(|answer| matches!(answer, Message::Reading { path, .. } if path.is_empty())).count())
 }
 
-fn assert_signs_over_a_film(size: usize, expected: usize) -> Tested<()> {
+pub(crate) fn assert_signs_over_a_film(size: usize, expected: usize) -> Tested<()> {
     let film = vec![0; size];
     let bytes = plain(&[("a.txt", b"Alder"), ("film.mkv", &film)]);
     assert_eq!(signs(&Pack { name: "pack.tar", bytes: bytes.clone() })?, expected, "{size}");
@@ -108,16 +122,6 @@ fn a_tar_that_passes_over_a_file_of_sixteen_mebibytes_gives_one_sign_of_life() -
 #[test]
 fn a_tar_that_passes_over_one_byte_more_than_sixteen_mebibytes_gives_two_signs_of_life() -> Tested<()> {
     assert_signs_over_a_film(PASSED_AT_ONCE + 1, 2)
-}
-
-#[test]
-fn a_tar_that_passes_over_a_large_file_gives_a_sign_of_life_at_every_sixteen_mebibytes() -> Tested<()> {
-    assert_signs_over_a_film(PASSED_AT_ONCE * 3, 3)
-}
-
-#[test]
-fn a_tar_that_passes_over_one_byte_more_than_three_times_sixteen_mebibytes_gives_four_signs_of_life() -> Tested<()> {
-    assert_signs_over_a_film(PASSED_AT_ONCE * 3 + 1, 4)
 }
 
 #[test]
@@ -139,16 +143,6 @@ fn a_tar_that_passes_over_many_smaller_files_gives_a_sign_of_life_as_often() -> 
         let named: Vec<String> = (0..count).map(|number| format!("clip{number}.mkv")).collect();
         let entries: Vec<(&str, &[u8])> = named.iter().map(|name| (name.as_str(), clip.as_slice())).collect();
         let bytes = plain(&[&[("a.txt", b"Alder".as_slice())], entries.as_slice()].concat());
-        assert_eq!(signs(&Pack { name: "pack.tar", bytes })?, expected, "{count}");
-    }
-    Ok(())
-}
-
-#[test]
-fn a_tar_of_very_many_empty_files_gives_a_sign_of_life_after_every_32768_of_them() -> Tested<()> {
-    let cases = [(HEADS_AT_ONCE - 1, 0), (HEADS_AT_ONCE, 1), (HEADS_AT_ONCE * 2 - 1, 1), (HEADS_AT_ONCE * 2, 2)];
-    for (count, expected) in cases {
-        let bytes = tar(&[file("x.bin", b"").repeat(count)]);
         assert_eq!(signs(&Pack { name: "pack.tar", bytes })?, expected, "{count}");
     }
     Ok(())

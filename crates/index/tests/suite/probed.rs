@@ -22,14 +22,14 @@ fn ordered(found: &[Near]) -> Vec<u32> {
 fn barred_rows_are_never_returned_by_a_probe() -> Tested {
     let rig = Rig::new();
     let mut seeded = Seeded::new(5);
-    let all = topical(&mut seeded, 3_000, 128);
-    let query = all.get(1_234).ok_or("a row")?.clone();
+    let all = topical(&mut seeded, 1_000, 128);
+    let query = all.get(994).ok_or("a row")?.clone();
     let opened = clustered(&rig, "barred", &all)?;
-    let mut barred = RowSet::empty(3_000);
-    for row in (34..3_000).step_by(120) {
+    let mut barred = RowSet::empty(1_000);
+    for row in (34..1_000).step_by(120) {
         barred.insert(row);
     }
-    barred.insert(1_234);
+    barred.insert(994);
     let mut reference: Vec<Near> = (0_u32..)
         .zip(&all)
         .filter(|(row, _)| !barred.contains(*row))

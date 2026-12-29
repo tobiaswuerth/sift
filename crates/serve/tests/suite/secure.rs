@@ -12,6 +12,7 @@ use sift_engine::config::{Remote, Secret};
 use sift_engine::far::{CallWait, Far};
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
+use sift_reach::exchange::PULSE_EVERY;
 use sift_serve::far::HttpFar;
 use sift_serve::host::DoorWaits;
 use sift_testkit::listen::Acceptor;
@@ -297,9 +298,9 @@ fn a_far_door_that_never_answers_the_greeting_ends_the_call_at_its_deadline() ->
         let mut unread = Vec::new();
         (&stream).read_to_end(&mut unread).unwrap_or_default();
     })?;
-    let far = HttpFar::reaching(&rig.home, IpAddr::is_loopback, BRIEF);
+    let far = HttpFar::reaching(&rig.home, IpAddr::is_loopback, BRIEF, PULSE_EVERY);
     let refused = far.call(&door(&silent.address, Some(&trusted)), &Call::Collections, CallWait::Within(BRIEF * 60));
-    let said = format!("{} did not finish the TLS greeting within 1 s: try again", silent.address);
+    let said = format!("{} did not finish the TLS greeting within 400 ms: try again", silent.address);
     assert_eq!(refused, Err(Fault::Unreachable(said)));
     Ok(())
 }
@@ -307,7 +308,7 @@ fn a_far_door_that_never_answers_the_greeting_ends_the_call_at_its_deadline() ->
 #[test]
 fn a_door_on_another_machine_without_a_named_certificate_is_checked_against_this_machines_store() -> Tested {
     let door = secured(&papers(1, HOST))?;
-    let far = HttpFar::reaching(&door.hosted.rig.home, |_peer| false, PATIENCE);
+    let far = HttpFar::reaching(&door.hosted.rig.home, |_peer| false, PATIENCE, PULSE_EVERY);
     let refused = door.ungreeted(&format!("{UNVOUCHED} (UnknownIssuer): {NAME_IT}"));
     for _again in 0..2 {
         let called = named(far.call(&self::door(&door.listen, None), &Call::Collections, CallWait::Within(PATIENCE)));

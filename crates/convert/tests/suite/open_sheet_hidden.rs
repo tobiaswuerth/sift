@@ -1,10 +1,18 @@
 use sift_core::text::Kind;
 
 use crate::excel::at;
-use crate::office::{Tested, joined};
-use crate::open_kit::{body_of, boxed, grid, line, refusal_of, spreadsheet, veil, words};
+use crate::office::Tested;
+use crate::office::joined;
+use crate::open_kit::body_of;
+use crate::open_kit::boxed;
+use crate::open_kit::grid;
+use crate::open_kit::line;
+use crate::open_kit::refusal_of;
+use crate::open_kit::spreadsheet;
+use crate::open_kit::veil;
+use crate::open_kit::words;
 
-fn row_with(attributes: &str, cells: &str) -> String {
+pub(crate) fn row_with(attributes: &str, cells: &str) -> String {
     format!("<table:table-row {attributes}>{cells}</table:table-row>")
 }
 
@@ -12,11 +20,11 @@ fn column_with(attributes: &str) -> String {
     format!("<table:table-column {attributes}/>")
 }
 
-fn cell_with(attributes: &str, value: &str) -> String {
+pub(crate) fn cell_with(attributes: &str, value: &str) -> String {
     format!("<table:table-cell {attributes}>{}</table:table-cell>", words(value))
 }
 
-fn refused(inner: &str) -> Tested<String> {
+pub(crate) fn refused(inner: &str) -> Tested<String> {
     refusal_of("ledger.ods", body_of("spreadsheet", "", &grid("S", inner))?)
 }
 
@@ -132,14 +140,6 @@ fn open_rows_with_more_text_than_a_block_carries_are_refused() -> Tested<()> {
     let long = cell_with("table:number-columns-repeated=\"1025\"", &"x".repeat(1024));
     let expected = "the sheet `S` holds more in row 2 than one block of the converter carries";
     assert_eq!(refused(&[first, line(&long)].concat())?, expected);
-    Ok(())
-}
-
-#[test]
-fn open_sheets_merge_no_more_ranges_than_the_converter_reads() -> Tested<()> {
-    let merged = cell_with("table:number-columns-spanned=\"2\"", "m");
-    let expected = "the sheet `S` merges more than 262144 ranges, more than the converter reads";
-    assert_eq!(refused(&row_with("table:number-rows-repeated=\"262145\"", &merged))?, expected);
     Ok(())
 }
 

@@ -185,7 +185,6 @@ fn answered(
     let ranking = ranked(asked, &learned.ranking, &queries, both.collect());
     let ranked_at = clock.now();
     let order = ordered(asked, &ranking.lists);
-    notes.extend(words.capped.then(|| capped(request.phrase_checks)));
     notes.extend(both_left_out(meaning.note, ranking.note));
     let absent = fitted(missing, request.size.div_euclid(2), &mut notes);
     let filling = Assembling { asked, queries: &queries, request };
@@ -222,18 +221,6 @@ fn ordered<'a>(asked: &'a Asked<'_>, lists: &[Vec<Candidate>]) -> Vec<Turned<'a>
     interleaved(lists.iter().map(|candidates| spans(asked, candidates)).collect())
 }
 
-fn capped(most: u32) -> String {
-    let most = thousands(most);
-    format!(
-        "more than {most} passages of a segment hold the words of a quoted phrase: only the {most} best by those words were checked for it"
-    )
-}
-
-fn thousands(number: u32) -> String {
-    let rest = number % 1_000;
-    if number < 1_000 { rest.to_string() } else { format!("{},{rest:03}", thousands(number.div_euclid(1_000))) }
-}
-
 fn timed(marks: &[Moment]) -> Vec<Timed> {
     let spans = marks.windows(2).map(|pair| pair.last().zip(pair.first()).map(|(late, early)| late.since(*early)));
     STEPS.iter().zip(spans).map(|(step, took)| Timed { step, took: took.unwrap_or_default() }).collect()
@@ -249,10 +236,10 @@ fn by_both(by_words: &Gathered, by_meaning: &Gathered) -> Vec<Candidate> {
 }
 
 fn worded(asked: &Asked<'_>, queries: &[Arc<Query>]) -> ByWords {
-    let bare = |query: &Arc<Query>| query.wanted.is_empty() && query.unwanted.is_empty() && query.phrases.is_empty();
+    let bare = |query: &Arc<Query>| query.wanted.is_empty() && query.unwanted.is_empty() && query.required().is_empty();
     if asked.filter.is_none() && queries.iter().all(bare) {
         let found = queries.iter().map(|_| Gathered::EMPTY).collect();
-        return ByWords { found, capped: false, barred: HashMap::default() };
+        return ByWords { found, barred: HashMap::default() };
     }
-    gathered(asked, queries, asked.filter.as_ref())
+    gathered(asked, queries, asked.filter.as_ref(), GATHER)
 }
