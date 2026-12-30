@@ -1,4 +1,4 @@
-use sift_infer::regions::ReaderBatching;
+use sift_infer::batching::ReaderBatching;
 use sift_infer::session::decoding::ReaderFiles;
 use sift_model::onnx::{
     Attribute, Contents, Dimension, Element, Graph, NetworkModel, Node, Opset, Setting, Tensor, ValueInfo,

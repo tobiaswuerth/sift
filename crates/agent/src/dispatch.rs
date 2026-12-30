@@ -53,7 +53,7 @@ fn ready(machine: &Machine, device: DeviceId) -> Vec<ReadyModel> {
 fn pool(machine: &mut Machine, now: Moment, device: DeviceId, out: &mut Vec<AgentEffect>) {
     for one in ready(machine, device).into_iter().filter(|one| one.decoder && one.intake == ModelIntake::Open) {
         let at = Hosting { model: one.model, device };
-        while machine.hosted(at).is_some_and(|hosted| hosted.pooled < hosted.size.saturating_mul(SEATS_AHEAD)) {
+        while machine.hosted(at).is_some_and(|hosted| hosted.pooled < hosted.seats().saturating_mul(SEATS_AHEAD)) {
             let Some(call) = machine.calls.pop(one.model) else { break };
             if !send(machine, now, &CallSending { worker: one.worker, at, place: HeldAt::Pool }, call, out) {
                 break;

@@ -15,7 +15,7 @@ use crate::piped::{
     Departure, Engine, Peer, Program, Served, Setting, TOKEN, package_used, served, served_as, served_gated, sought,
     usual,
 };
-use crate::rig::{Lane, call, crops, loaded, package, rows};
+use crate::rig::{Lane, call, crops, loaded, loaded_seating, package, rows};
 
 const WORKER_GONE: &str = "the model worker ended";
 const WORKER_DEAF: &str = "the model worker took no order for ten seconds and was ended";
@@ -126,7 +126,7 @@ fn orders_that_wait_for_a_worker_that_reads_no_more_are_dropped_and_its_own_end_
     engine.ask(&EngineAsk::Uses { model: 7, package: reading.clone(), beside: None });
     engine.ask(&EngineAsk::Sought { models: vec![7] });
     let mut worker = served.peers.recv().map_err(io::Error::other)?;
-    worker.say(&loaded(1, &reading));
+    worker.say(&loaded_seating(1, &reading, 200));
     assert!(matches!(engine.told(), Some(AgentTold::Facts { .. })));
     for id in 1..=CROPS {
         engine.ask(&call(id, 7, Lane::Bulk, crops()));

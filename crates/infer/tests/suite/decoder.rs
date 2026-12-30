@@ -8,10 +8,11 @@ use sift_core::hash::ContentHash;
 use sift_core::looping::unlooped;
 use sift_core::page::{DecoderTask, PageEnd};
 use sift_core::time::{Clock, Deadline};
+use sift_infer::batching::ReaderBatching;
 use sift_infer::describer::describing_reader;
 use sift_infer::patches::Raster;
-use sift_infer::prompting::ReadingAsk;
-use sift_infer::regions::{ReaderBatching, RegionAsked, RegionReader};
+use sift_infer::prompting::{MOST_ROWS_WRITING, ReadingAsk};
+use sift_infer::regions::{RegionAsked, RegionReader, seats_of};
 use sift_infer::work::desk::{DecoderDesk, MOST_POOLED};
 use sift_model::describing_package::DescribingPackage;
 use sift_model::package::Device;
@@ -152,6 +153,27 @@ fn assert_read_as_alone(kind: ModelKind, folder: &Path, mut reference: RegionRea
         wanted.insert(id, alone(&mut reference, picture, ReadingAsk::Text)?);
     }
     assert_eq!(read, wanted);
+    Ok(())
+}
+
+#[test]
+fn a_reader_built_for_engines_seats_their_rows_and_one_over_whole_graphs_seats_what_is_asked() {
+    let whole = ReaderBatching::whole(16);
+    let engines = ReaderBatching { rows: 16, prompt_rows: 8, ..whole };
+    let widest = ReaderBatching { rows: MOST_ROWS_WRITING.saturating_sub(1), ..whole };
+    assert_eq!([engines.at_once(8), engines.at_once(1), engines.at_once(40)], [16, 16, 16]);
+    assert_eq!([whole.at_once(8), whole.at_once(1), whole.at_once(40)], [8, 1, 40]);
+    assert_eq!(widest.at_once(8), 255);
+}
+
+#[test]
+fn a_loaded_reader_seats_by_the_batching_it_was_opened_with() -> Tested {
+    let bench = bench()?;
+    let package = opened_reader(&bench.folder())?;
+    let narrow = ReaderBatching { rows: 2, ..ReaderBatching::whole(8) };
+    let two = RegionReader::of(shared()?, &package, Device::Cpu, narrow)?;
+    let any = RegionReader::of(shared()?, &package, Device::Cpu, ReaderBatching::whole(8))?;
+    assert_eq!([seats_of(&two, 8), seats_of(&any, 8)], [2, 8]);
     Ok(())
 }
 

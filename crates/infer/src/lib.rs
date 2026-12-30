@@ -11,6 +11,7 @@ pub mod loaded;
 pub mod describing;
 pub mod reader_files;
 pub mod asking;
+pub mod batching;
 pub mod regions;
 pub mod describer;
 mod reading_order;

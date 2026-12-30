@@ -1,9 +1,10 @@
 use sift_agent::known::WorkerKey;
+use sift_proto::agent::AgentTold;
 use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder};
 
 use crate::rig::{
-    CARD, Lane, Rig, answer, answered, call, called, card_and_processor, crops, facts_told, joined_with, load_order,
-    loaded, order, package, rows, start, tariff, tell, worker,
+    CALL_SIZE, CARD, Lane, Rig, answer, answered, call, called, card_and_processor, crops, facts_told, joined_with,
+    load_order, loaded, loaded_seating, order, package, rows, seating, start, tariff, tell, worker,
 };
 
 fn reader() -> WorkerKey {
@@ -42,6 +43,23 @@ fn a_decoders_crops_are_passed_into_its_pool_up_to_twice_its_seats() {
     }
     assert_eq!(rig.ask(1, call(108, 7, Lane::Bulk, crops())), []);
     assert_eq!(rig.news(reader(), answer(1)), [answered(1, 100), called(reader(), 9, 1, Lane::Bulk, crops())]);
+}
+
+fn pooled_by(rig: &mut Rig, most: u64) -> usize {
+    let ids = (0..most).map(|id| 100_u64.saturating_add(id));
+    ids.take_while(|id| !rig.ask(1, call(*id, 7, Lane::Bulk, crops())).is_empty()).count()
+}
+
+#[test]
+fn a_decoders_pool_follows_the_seats_its_worker_tells_whatever_the_size_of_its_form() {
+    let reading = package(1, ModelKind::Reading);
+    let mut rig = joined_with(card_and_processor(), tariff());
+    rig.uses(1, 7, &reading);
+    rig.sought(1, &[7]);
+    let told = rig.news(reader(), loaded_seating(1, &reading, 16));
+    let facts = seating(&reading, 16);
+    assert_eq!(told, [tell(1, AgentTold::Facts { model: 7, facts, size: CALL_SIZE, ahead: 32 })]);
+    assert_eq!(pooled_by(&mut rig, 40), 32);
 }
 
 #[test]

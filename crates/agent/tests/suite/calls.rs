@@ -8,8 +8,8 @@ use sift_model::priced::{FormPriced, ModelPriced};
 
 use crate::rig::{
     CARD, GIB, LOAD, Lane, MODEL_BYTES, Rig, Tariff, answer, answered, call, called, card_and_processor, crops, device,
-    embedding_in, facts_told, form_on, joined_with, load_order, loaded, order, package, quoted, rows, tariff, tell,
-    worker,
+    embedding_in, facts_told, form_on, joined_with, load_order, loaded, loaded_seating, order, package, quoted, rows,
+    tariff, tell, worker,
 };
 
 fn text() -> sift_agent::known::WorkerKey {
@@ -160,7 +160,7 @@ fn decoder_with_seats(seats: u32) -> Rig {
     let mut rig = joined_with(card_and_processor(), wide_pool(seats));
     rig.uses(1, 7, &reading);
     rig.sought(1, &[7]);
-    rig.news(worker(ModelKind::Reading, CARD), loaded(1, &reading));
+    rig.news(worker(ModelKind::Reading, CARD), loaded_seating(1, &reading, seats));
     rig
 }
 

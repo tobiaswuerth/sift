@@ -103,6 +103,10 @@ pub(crate) struct HostedAt {
 }
 
 impl HostedAt {
+    pub(crate) fn seats(&self) -> u32 {
+        self.facts.as_ref().map_or(self.size, |facts| facts.most_rows)
+    }
+
     pub(crate) fn serve(&mut self, engine: u32) {
         if self.served.len() < MOST_ENGINES {
             self.served.insert(engine);

@@ -1,9 +1,10 @@
 use sift_core::looping::unlooped;
 use sift_core::page::{DecoderTask, PageEnd};
+use sift_infer::batching::ReaderBatching;
 use sift_infer::patches::Raster;
 use sift_infer::prompting::ReadingAsk;
 use sift_infer::reader_files::processor_files;
-use sift_infer::regions::{ReaderBatching, RegionAsked, RegionReader, reading_parts, seated};
+use sift_infer::regions::{RegionAsked, RegionReader, reading_parts, seated};
 use sift_infer::work::desk::DecoderDesk;
 use sift_model::package::Device;
 use sift_model::tokens::Tokens;

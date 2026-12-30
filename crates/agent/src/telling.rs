@@ -69,7 +69,7 @@ pub(crate) fn facts_told(machine: &Machine, model: ModelId) -> Vec<AgentEffect> 
     let rows = lodged().filter_map(|one| Some(one.facts.as_ref()?.most_rows));
     facts.most_rows = rows.min().unwrap_or(facts.most_rows);
     let decoder = machine.registry.model(model).is_some_and(|known| decodes(known.package.kind));
-    let on_one = |one: &HostedAt| if decoder { one.size.saturating_mul(SEATS_AHEAD) } else { CALLS_AHEAD };
+    let on_one = |one: &HostedAt| if decoder { one.seats().saturating_mul(SEATS_AHEAD) } else { CALLS_AHEAD };
     let ahead = lodged().map(on_one).fold(0, u32::saturating_add);
     let size = hosted.sizes.as_ref().map_or(1, sift_plan::sizes::CallSizes::asked);
     let tell = |user: crate::machine::UserOf| AgentEffect::Tell {

@@ -1,9 +1,9 @@
 use std::path::Path;
 use std::process::Command;
 
+use sift_infer::batching::ReaderBatching;
 use sift_infer::describer::describing_on_engines;
 use sift_infer::reader_engines::{DESCRIBING_RUNGS, ENGINE_PARTS, EnginePart, ReaderBoxes, rows_among};
-use sift_infer::regions::ReaderBatching;
 use sift_model::describing_recipe::DescribingRecipe;
 use sift_model::package::Device;
 use sift_model::rung::Rung;

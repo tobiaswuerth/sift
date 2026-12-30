@@ -10,6 +10,17 @@ crate::asking::SeatPrompts::laid fn laid (& self , features : Vec < f32 > , colu
 crate::asking::SeatPrompts::reference_words const fn reference_words (& self) -> usize
 crate::asking::SeatPrompts::row fn row (& self , tokens : & Tokens , ask : ReadingAsk , blocks : [usize ; 2]) -> Result < PromptRow , Unfit >
 crate::asking::SeatPrompts::shown fn shown (& self , reference : & ReadingReference) -> Vec < u8 >
+crate::batching mod
+crate::batching::ReaderBatching # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::batching::ReaderBatching struct
+crate::batching::ReaderBatching.hands field usize
+crate::batching::ReaderBatching.prompt_rows field usize
+crate::batching::ReaderBatching.room field usize
+crate::batching::ReaderBatching.rows field usize
+crate::batching::ReaderBatching.sight_rows field usize
+crate::batching::ReaderBatching::at_once const fn at_once (& self , asked : usize) -> usize
+crate::batching::ReaderBatching::on_engines fn on_engines (boxes : & ReaderBoxes , runtime : & Runtime) -> Self
+crate::batching::ReaderBatching::whole const fn whole (room : usize) -> Self
 crate::describer mod
 crate::describer::DescriptionRead # [derive (Clone , Debug , Default , PartialEq)]
 crate::describer::DescriptionRead struct
@@ -308,15 +319,6 @@ crate::reader_files mod
 crate::reader_files::processor_files fn processor_files (pieces : & ReaderPieces) -> ReaderFiles < '_ >
 crate::regions mod
 crate::regions use crate :: asking :: REFERENCE_WORDS
-crate::regions::ReaderBatching # [derive (Clone , Copy , Debug , PartialEq , Eq)]
-crate::regions::ReaderBatching struct
-crate::regions::ReaderBatching.hands field usize
-crate::regions::ReaderBatching.prompt_rows field usize
-crate::regions::ReaderBatching.room field usize
-crate::regions::ReaderBatching.rows field usize
-crate::regions::ReaderBatching.sight_rows field usize
-crate::regions::ReaderBatching::on_engines fn on_engines (boxes : & ReaderBoxes , runtime : & Runtime) -> Self
-crate::regions::ReaderBatching::whole const fn whole (room : usize) -> Self
 crate::regions::ReaderSettings # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::regions::ReaderSettings struct
 crate::regions::ReaderSettings.batching field ReaderBatching
@@ -367,6 +369,7 @@ crate::regions::SeatedParts.tokens field Tokens
 crate::regions::most_words const fn most_words (reader : & RegionReader) -> usize
 crate::regions::reading_parts fn reading_parts (package : & ReadingPackage , batching : ReaderBatching) -> Result < SeatedParts , Breakdown >
 crate::regions::seated fn seated (runtime : & Runtime , files : & ReaderFiles < '_ > , parts : SeatedParts) -> Result < RegionReader , Breakdown >
+crate::regions::seats_of const fn seats_of (reader : & RegionReader , asked : usize) -> usize
 crate::session impl From < std :: io :: Error > for Breakdown
 crate::session impl std :: error :: Error for Breakdown
 crate::session mod

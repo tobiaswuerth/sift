@@ -16,11 +16,12 @@ use sift_model::unfit::Unfit;
 use sift_proto::worker::{LoadAt, ModelFacts, ModelForm, ModelKind, ModelLoad};
 use sift_store::files::Files;
 
+use crate::batching::ReaderBatching;
 use crate::describer::{describing_on_engines, describing_reader};
 use crate::line_reader::LinesReader;
 use crate::loaded::Loaded;
 use crate::outlines::PageOutliner;
-use crate::regions::{ReaderBatching, RegionReader};
+use crate::regions::{RegionReader, seats_of};
 use crate::session::{Breakdown, Runtime, check_provider};
 use crate::work::desk::DecoderDesk;
 use crate::work::signs::WorkSigns;
@@ -252,7 +253,10 @@ fn facts(package: sift_core::hash::ContentHash, sizes: Vec<u64>) -> ModelFacts {
 }
 
 fn seated(reader: RegionReader, load: &ModelLoad, package: sift_core::hash::ContentHash) -> ModelOpened {
-    let seats = load.size.max(1);
-    let desk = DecoderDesk::new(reader, usize::try_from(seats).unwrap_or(1));
-    ModelOpened { held: HeldModel::Decoder(Box::new(desk)), facts: facts(package, vec![u64::from(seats)]) }
+    let seats = seats_of(&reader, usize::try_from(load.size.max(1)).unwrap_or(1));
+    let told = u64::try_from(seats).unwrap_or(u64::MAX);
+    ModelOpened {
+        held: HeldModel::Decoder(Box::new(DecoderDesk::new(reader, seats))),
+        facts: facts(package, vec![told]),
+    }
 }

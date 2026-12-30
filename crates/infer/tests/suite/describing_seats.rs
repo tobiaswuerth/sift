@@ -1,10 +1,11 @@
 use sift_infer::asking::SeatPrompts;
+use sift_infer::batching::ReaderBatching;
 use sift_infer::describer::{PictureDescriber, describing_parts, describing_reader};
 use sift_infer::describing::DescriberPrompt;
 use sift_infer::patches::Raster;
 use sift_infer::prompting::{MOST_WORDS_A_ROW, PromptRow, ReadingAsk, RowWritten, RowsWriting};
 use sift_infer::reader_files::processor_files;
-use sift_infer::regions::{ReaderBatching, RegionAsked, seated};
+use sift_infer::regions::{RegionAsked, seated};
 use sift_infer::session::decoding::ReaderFiles;
 use sift_model::package::Device;
 use sift_model::tokens::Tokens;

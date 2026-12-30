@@ -3,20 +3,22 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::scope;
 
 use sift_convert::ConvertFault;
+use sift_core::held::locked;
 use sift_encode::WorkerFault;
 use sift_sched::pool::Pool;
 use sift_sync::HeldBack;
 use sift_testkit::clock::until;
-use sift_testkit::converter::{lay, stop_on};
+use sift_testkit::converter::{lay, nest, stop_on, turn_after};
 use sift_testkit::drawer::DrawLot;
+use sift_testkit::gated::Gated;
 use sift_testkit::memory::stalled_write;
 use sift_testkit::reader::PageLot;
-use sift_testkit::tree::Leaf;
+use sift_testkit::tree::{Leaf, Tree};
 
 use crate::held_twins::{held_first, on, twin, twins};
-use crate::nested::{Tested, outer};
+use crate::nested::{Tested, inner, outer};
 use crate::paged::scan;
-use crate::reading_rig::{ReadingRig, all, back, ended, held, listed, reading_rig, sum, text, texts, texts_of};
+use crate::reading_rig::{ReadingRig, all, asked, back, ended, held, listed, reading_rig, sum, text, texts, texts_of};
 use crate::staged::Staged;
 
 const CONTROL_SIDE: u32 = 64;
@@ -160,5 +162,38 @@ fn a_store_that_fails_while_a_page_that_proves_something_waits_for_the_agent_end
         ended(reading)
     });
     assert!(ends.is_err() && faults.crashed(), "{ends:?}");
+    Ok(())
+}
+
+#[test]
+fn an_archive_read_in_turns_whose_page_is_being_drawn_when_its_last_row_enters_is_drawn_and_read_once() -> Tested {
+    let rig = reading_rig(1)?;
+    turn_after(&rig.converter, 1);
+    let cover = scan(outer("the cover of the pack"), 1, &[1]);
+    let pack = vec![cover, inner("one.md", "a note about the ferry"), inner("two.md", "a note about the quay")];
+    nest(&rig.converter, "p.bb", pack);
+    rig.kit.tree.put("p.bb", "the bytes of the pack");
+    rig.readable("p.bb", 1)?;
+    rig.kit.tree.put("z.txt", "a note that is met last");
+    let (drawing, settled) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+    let (begins, ends) = (Arc::clone(&drawing), Arc::clone(&settled));
+    let meanwhile = move |_tree: &Tree| {
+        begins.store(true, Ordering::SeqCst);
+        until(|| ends.load(Ordering::SeqCst));
+    };
+    rig.drawer.at_page("p.bb", 1, on(&rig.kit.tree, meanwhile));
+    let gated = Arc::new(Gated::holding(Arc::clone(&rig.kit.tree), "z.txt"));
+    let source = Arc::clone(&gated);
+    let report = scope(|scope| {
+        let reading = scope.spawn(|| rig.read_from(source).map_err(|failure| failure.to_string()));
+        until(|| drawing.load(Ordering::SeqCst) || reading.is_finished());
+        gated.open();
+        until(|| !locked(&rig.settled).is_empty() || reading.is_finished());
+        settled.store(true, Ordering::SeqCst);
+        ended(reading)
+    })?;
+    assert_eq!((report.reading.entered, report.failures, held(&rig)?), (all(1), 0, Vec::<String>::new()));
+    assert_eq!((asked(&rig).len(), rig.drawer.calls().len()), (1, 1));
+    assert_eq!(texts(&rig, "p.bb")?, texts_of("p.bb", [1]));
     Ok(())
 }

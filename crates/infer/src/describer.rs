@@ -8,13 +8,14 @@ use sift_model::reading_package::ReadingReference;
 use sift_model::tokens::Tokens;
 
 use crate::asking::{PictureSizing, SeatPrompts};
+use crate::batching::ReaderBatching;
 use crate::describing::{DESCRIBED_WORDS, DescriberPrompt, laid_by_row};
 use crate::fitting::{edged, resampled};
 use crate::patches::{PatchBatch, PatchGrid, Patched, Raster};
 use crate::prompting::{PLACE_NUMBERS, PromptBatch};
 use crate::reader_engines::{DESCRIBED_MOST, ReaderBoxes};
 use crate::reader_files::processor_files;
-use crate::regions::{ReaderBatching, ReaderSettings, RegionReader, RungOpening, SeatedParts, seated};
+use crate::regions::{ReaderSettings, RegionReader, RungOpening, SeatedParts, seated};
 use crate::session::decoding::{Decoding, DecodingSizes, TokensFed, Viewing, WordsChosen};
 use crate::session::reseating::{SeatsFilled, begin, fold, reseat};
 use crate::session::{Breakdown, Runtime};
