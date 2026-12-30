@@ -1102,3 +1102,145 @@ build with it in turn.
   GPU above 90% busy in both and 5.4 GB of it in use. The model is still loaded on the processor once, in the
   first seconds of an agent's first sync, and leaves when it has landed.
 - Not measured: a machine with two cards, and a card that another program fills.
+
+## 20. Where the time of a question's encoding goes
+
+Measured on the reference machine on 2026-12-29, quiet, with release builds of v4 at `4a5e0d53` that wrote ten time
+marks along the path of a question (a copy that was never committed), the embedding model as its engine of 32 rows on
+the card; questions of 3, 12 and 60 words through the HTTP door, 200 of each after 20 to warm up, medians (#490).
+
+- **The path outside the model** takes 0.3 to 0.6 ms together in every state measured: the tokens 0.04 to 0.09 ms,
+  the engine until the call is written 0.004 ms, the way to the agent 0.07 to 0.08 ms, the agent 0.02 to 0.03 ms,
+  the way to the worker 0.04 to 0.05 ms, and the answer's way back 0.13 to 0.16 ms. Nothing on it waits or copies
+  in a way that matters, and nothing was changed.
+- **The model's run depends on the card's power saving.** With the driver's power saving on, a card at rest falls
+  to its lowest power state (a clock of 210 MHz, 7 W), and the same question of 12 words takes 3.1 ms in the model's
+  run when questions follow each other, 11.9 ms after 20 ms of rest, 35.8 ms after 0.1 s, 44.5 ms after 0.5 s and
+  43.2 ms after 2 s. With the driver set to hold the card at its clock (2,565 MHz and about 50 W at rest, in force
+  only after a restart of the machine) it takes 3.0 to 3.3 ms after every pause, and questions of 3, 12 and 60
+  words take 3.2, 3.2 and 3.4 ms to encode.
+- So the flat 34 ms that the step times of 2026-12-23 showed for every length of question were a rested card under
+  the driver's power saving, met by questions asked one a second. Holding the card at its clock is a person's
+  choice in the driver: about 43 W at rest on this machine for 40 ms a question.
+- Not measured: the processor, and a card without an engine built for it, on which the model has no form and goes
+  to the processor.
+
+## 21. An engine and its agent as two instances on one machine
+
+Measured on the reference machine on 2026-12-29, quiet, with release builds of v4 at `4a5e0d53`: an engine with a
+home of its own and no runtime, every call of it going to an agent in another folder that listens on the loopback
+address behind TLS 1.3 and holds the embedding model on the card; a first sync of 88,084 abstracts (100,394
+passages), timed from the command to its end (#280).
+
+- **Through the link** the sync took 70.9 and 72.9 s; with the engine's own agent, in turn with them, 73.9 and
+  69.7 s, and 70.9, 71.4 and 71.9 s in three more runs. The link costs nothing that these runs can tell.
+- **The agent ended during a sync**, 25 s in, when 31,236 passages were encoded, and was started again 37 s later.
+  At its end the agent said which model it held on which device, that an engine was joined and that two calls were
+  cut off. The sync waited, and `status` said that the agent at that address does not answer and is tried again
+  10 s after each try, with the reason of the last try. With the agent back the sync encoded the rest and ended
+  after 116.0 s with all 100,394 passages encoded and one restart counted.
+- **The card's power saving** was on in all of these runs (a driver update had put it back), which is why they took
+  about 71 s where the same sync takes 57 s (19). The driver named the card idle while sift kept it 95% busy and
+  ran it at 1,455 to 2,175 MHz and about 280 W. The programs are not the cause: the build from before the day's
+  changes took 72.4 and 73.3 s in turn with the current one at 70.9 and 71.4 s; a sync with time marks spent 97%
+  of the worker's time in the model's run, 11.7 ms a call, and a quarter of a millisecond between two calls;
+  engines of 64 rows instead of 32 took 66.9 and 73.0 s; the worker ran on the fast cores at normal priority, and
+  the desktop took 6% of the card. With the power saving off and the machine restarted, the card ran the same sync
+  at 2,588 MHz and 444 W in 60.3 s under the same sampling.
+- Not measured: two machines, and an engine in WSL with its agent on Windows.
+
+## 22. Four sizes, and what they say of the reference size
+
+Measured on the reference machine on 2026-12-29 and 30, quiet, with release builds of v4 at `4a5e0d53`, the embedding
+model as its engine of 32 rows on the card and the card held at its clock (20). Public abstracts, each smaller set a
+prefix of the next, a fresh home for each size: a first sync watched once a second from outside; a sync with nothing
+changed; a sync after one document in a thousand was changed in place; then the home opened anew and 1,000 public
+questions of the twelve evaluation sets asked through the HTTP door twice, `size` 4000 (#584, with #347 and #452).
+
+| | 10 thousand | 100 thousand | 1 million | 12.4 million |
+|---|---|---|---|---|
+| Documents | 9,400 | 83,873 | 866,720 | 11,638,421 |
+| Passages | 9,992 | 89,679 | 926,269 | 12,418,309 |
+| **A first sync** | 8.2 s | 58.0 s | 562 s | 6,953 s |
+| every passage found by words after | under 1 s | 3.0 s | 12.4 s | 284 s |
+| passages encoded a second, steady | | 1,592 | 1,683 | 1,773 |
+| from the last encoded passage to its end | 1 s | 1 s | 1 s | 1 s |
+| the engine's memory, median / largest | 0.29 / 0.37 GiB | 0.53 / 0.67 GiB | 0.80 / 1.96 GiB | 2.07 / 3.69 GiB |
+| all of sift's processes together, largest | 1.20 GiB | 1.13 GiB | 2.40 GiB | 4.15 GiB |
+| live segments, most / at the end | 1 / 1 | 3 / 3 | 28 / 7 | 57 / 14 |
+| `status` asked every second, median / largest | 11 / 43 ms | 5 / 22 ms | 6 / 68 ms | 9 / 130 ms |
+| **The store** | 29 MB | 278 MB | 2.88 GB | 37.6 GB |
+| words / texts / vectors / catalog | 8 / 9 / 11 / 1 MB | 74 / 93 / 101 / 10 MB | 0.74 / 0.98 / 1.05 / 0.11 GB | 9.4 / 12.7 / 14.1 / 1.4 GB |
+| **A sync with nothing changed** | 30 ms | 32 ms | 261 ms | 3.5 s |
+| **A sync after one document in a thousand changed** | 1.1 s (5) | 1.3 s (79) | 2.5 s (887) | 18.5 s (11,767) |
+| **The home opened anew:** the door after | 204 ms | 207 ms | 207 ms | 204 ms |
+| `status`, the first / the next | 168 / 13 ms | 225 / 2 ms | 236 / 23 ms | 305 / 39 ms |
+| the engine's memory after the 2,000 questions | 0.21 GiB | 0.34 GiB | 1.08 GiB | 1.80 GiB |
+| **A search,** median / p95 / largest | 16.0 / 33.0 / 52.0 ms | 20.6 / 35.8 / 49.1 ms | 32.8 / 54.0 / 72.6 ms | 67.6 / 150.4 / 279.2 ms |
+| its step for the words, median / p95 | 0.4 / 1.1 ms | 0.7 / 1.9 ms | 2.3 / 12.8 ms | 18.0 / 105.8 ms |
+| its step for the question's vector | 3.4 / 4.0 ms | 3.5 / 4.2 ms | 3.6 / 4.1 ms | 3.7 / 4.2 ms |
+| its step for the vector search | 2.2 / 4.0 ms | 4.8 / 7.5 ms | 15.0 / 18.0 ms | 26.8 / 31.6 ms |
+| its step for assembling the answer | 0.7 / 2.2 ms | 0.9 / 2.9 ms | 1.3 / 7.0 ms | 2.8 / 20.5 ms |
+| questions of up to 8 words (433), median / p95 | 15.9 / 33.0 ms | 19.2 / 35.0 ms | 31.2 / 48.5 ms | 56.1 / 85.9 ms |
+| questions of 16 words and more (201) | 16.2 / 32.9 ms | 21.8 / 36.6 ms | 43.4 / 61.2 ms | 127.7 / 185.1 ms |
+| **The vector search against the exact ranking:** of the best 10 / of the best 200 | | .999 / .974 | .997 / .955 | .951 / .900 |
+| **A cold question by words** reads, median / p95 | | | 8.1 / 22.2 MiB in 435 / 1,147 reads | 44.8 / 124.6 MiB in 931 / 2,855 reads |
+
+How the rows were taken:
+
+- A search is timed through the door by a client that connects anew for each question, which adds about 9 ms that
+  no step counts. The times are those of the second round; the first round after the home was opened differs from
+  it by less than 2 ms at the median at every size, since the whole store lay in the system's file cache. 35 of the
+  1,000 questions hold more than 64 words and are searched by words for their first 64.
+- The exact ranking is that of every row by its 8-bit code, made by the same engine with a patch that was never
+  committed, after each of 200 questions (100 at the largest size); the worst single question found .775, .66 and
+  .47 of its best 200.
+- For a cold question the engine was started anew for each of 40 questions with no model set, and the bytes and
+  reads its process asked of the system were counted; the system's own cache was warm, so the question took 23 ms
+  and 57 ms at the median.
+- In the changed sync nearly every file of the source holds a changed document (670 files at the largest size), so
+  every file is read again.
+
+**The bars of the ten-million sync.** The engine and the model worker together held 4.12 GiB at their peak, 226 s
+into the sync while the words were indexed and 50 segments were live: 3.62 GiB besides the 512 MiB block cache,
+under the 4 GB of #347. After the first five minutes the engine stayed at a median of 2.07 GiB and never passed
+2.34 GiB. At most 57 segments were live, under the 64. The sync ended one second after its last passage was
+encoded (#452), with segments of up to 2.5 million rows clustered on the way. In a sync of one million passages one
+segment held at most 15 vector files at a time and 5 at the median, counted on disk twice a second; at the largest
+size they were not counted.
+A search takes 150 ms at p95, under its 400 ms. Two bars are missed: the vector step takes 26.8 ms against 15 ms,
+and the vector search finds .900 of the exact best 200 against .953 (#763).
+
+**What stays, and what grows.**
+
+- *Stays:* the door (204 to 207 ms), the question's vector (3.4 to 3.7 ms), the second between the last passage
+  and the end of a sync, the three files of a segment.
+- *Grows with the store:* a first sync, at 0.56 to 0.65 ms a passage, which is the model's pace: at the largest
+  size the stage that encodes was busy for 6,949 of the 6,953 s. The store, at 3.0 to 3.1 KB a passage. A sync with
+  nothing changed, at 0.3 microseconds a document.
+- *Grows, but slower than the store:* the time until every passage is found by words; the engine's memory; the
+  live segments; the words step (7.8 times at the median for 13.4 times the passages); the vector search (about a
+  millisecond more for each million rows beyond the first, since every centre of every segment is compared with
+  the question).
+- *Falls:* the share of the exact best 200 that the vector search finds, since a search reads at most 600,000
+  entries whatever the store holds.
+
+**At 135 million passages,** 10.9 times the largest run, these numbers give:
+
+- A first sync of about 21 hours on this card, every passage found by words after 50 to 90 minutes.
+- A store of about 410 GB: 102 of words, 138 of texts, 153 of vectors, 15 of catalog.
+- A sync with nothing changed in about 40 s; with one document in a thousand changed in about three and a half
+  minutes.
+- A search of about 290 ms at the median: 3.7 ms for the question's vector, about 150 ms for the vector search and
+  about 120 ms for the words, whose p95 would be about 740 ms. That passes the bar of 400 ms at p95 (#763, #764).
+- Memory, if it went on growing by the passage as between the two largest sizes: about 15 GiB in a sync and
+  9.5 GiB in a searching engine (#765).
+
+**What these numbers cannot say.**
+
+- How many segments are live in a larger sync: merges take more places as a store crowds, in steps.
+- What the memory is made of. Only the centres are known: about a kilobyte for every hundred rows or so.
+- A store larger than the memory left for the file cache. At 12.4 million passages all 37.6 GB lay in the system's
+  cache; 410 GB cannot on a machine of 192 GB, and then each of a cold question's reads may go to the disk.
+- Not measured: the fused ranking through the engine at this size, which needs the evaluation sets among the
+  passages; the time and memory of clustering by itself (a segment of 2^24 rows did not occur).
