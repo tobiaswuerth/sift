@@ -36,7 +36,7 @@ fn corpus(seeded: &mut Seeded, rows: u32) -> Vec<Row> {
         .collect()
 }
 
-fn wanted(words: &Words, rows: u32, io: Io<'_>, terms: &[&str]) -> Result<Vec<Wanted>, Failure> {
+pub(crate) fn wanted(words: &Words, rows: u32, io: Io<'_>, terms: &[&str]) -> Result<Vec<Wanted>, Failure> {
     let mut wanted = Vec::new();
     for term in terms {
         if let Some(list) = words.list(io, term)? {
@@ -46,7 +46,7 @@ fn wanted(words: &Words, rows: u32, io: Io<'_>, terms: &[&str]) -> Result<Vec<Wa
     Ok(wanted)
 }
 
-fn pairs(found: &[Found]) -> Vec<(u32, u64)> {
+pub(crate) fn pairs(found: &[Found]) -> Vec<(u32, u64)> {
     found.iter().map(|held| (held.row, held.score.to_bits())).collect()
 }
 

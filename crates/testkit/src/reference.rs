@@ -7,8 +7,10 @@ use sift_index::lex::RANGE;
 
 #[must_use]
 pub fn exhaustive(wanted: &[Wanted], barred: &RowSet, most: usize) -> Vec<Found> {
+    let mut rarest_first: Vec<&Wanted> = wanted.iter().collect();
+    rarest_first.sort_by(|one, other| other.rarity.total_cmp(&one.rarity));
     let mut sums: BTreeMap<u32, f64> = BTreeMap::new();
-    for term in wanted {
+    for term in rarest_first {
         for head in &term.list.heads {
             for hit in term.list.hits(head) {
                 *sums.entry(head.range.saturating_mul(RANGE).saturating_add(u32::from(hit.offset))).or_insert(0.0) +=

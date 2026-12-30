@@ -1257,7 +1257,7 @@ against .953 (#763).
   millisecond more for each million rows beyond the first, since every centre of every segment is compared with
   the question).
 - *Falls:* the share of the exact best 200 that the vector search finds, since a search reads at most 600,000
-  entries whatever the store holds.
+  entries whatever the store holds (until #777: section 23).
 
 **Where the words step went, and what was mended (2026-12-30, #764).** Time marks in the word search (a copy
 that was never committed), the same 1,000 questions on the 12.4 million passages, where the sync after a change
@@ -1309,3 +1309,109 @@ had left deleted rows in the segments:
   cache; 410 GB cannot on a machine of 192 GB, and then each of a cold question's reads may go to the disk.
 - Not measured: the fused ranking through the engine at this size, which needs the evaluation sets among the
   passages; the time and memory of clustering by itself (a segment of 2^24 rows did not occur).
+
+## 23. Against Lucene, Tantivy and FAISS; a word ranking that leaves a range early; entries by the store's size
+
+Measured on the reference machine on 2026-12-30 with release builds of v4 at `697f997a` and of the changes of #776
+and #777. Two kinds of store: "with the sets" are the abstracts of section 22 with the twelve public question sets
+synced in, so that a question has content that matches it (249,069, 1,085,659 and 12,577,699 passages; the largest
+in five segments, without deleted rows); "without the sets" are the stores of section 22, where most questions
+(finance, German, law) have nothing close. Switches for what was only tried stood in copies that were never
+committed.
+
+**The yardsticks for the words.** The same 11.6 million texts as an index of Lucene 10.6.1 (Java 25, its vector
+module) and of Tantivy 0.27; 1,000 public questions as a union of their words, the best 200, the words step alone,
+warm, the best of three rounds, on the largest store with the sets:
+
+| | Median | p95 | 16 to 31 words | Index |
+|---|---|---|---|---|
+| sift before #776, its pool of 32 threads | 3.3 ms | 29.7 ms | 26.9 ms | 4.0 GB of lists and heads |
+| sift since #776, its pool | 2.8 ms | 17.6 ms | 14.3 ms | |
+| sift since #776, the engine held to one core | 10.0 ms | 80.7 ms | 65.2 ms | |
+| sift before #776, held to one core | 11.9 ms | 138.6 ms | 124.1 ms | |
+| Lucene, one thread | 3.4 ms | 37.6 ms | 30.8 ms | 2.0 GB |
+| Lucene, 32 threads | 2.0 ms | 20.6 ms | 16.4 ms | |
+| Tantivy, one thread | 31.9 ms | 93.4 ms | 82.4 ms | 2.0 GB |
+
+- **What #776 changed.** For a range of 128 rows that may hold a result, the ranking added the entries of every
+  word of the question. The words that more than a tenth of the passages hold carry 85% of a question's entries at
+  the median, 90% in a question of 16 to 31 words. Now a row's words are added rarest first, and the range is left
+  as soon as its best row so far, with all that the words still to come can add there, cannot enter the result.
+  The bound is folded in the order of the adds, so no rounding can put it under a sum a row reaches.
+- **The same answers.** On the largest store, without the reranker, all 908 public questions got the same
+  answers in the same order from the build before and from a build with #776 alone. Their words step fell from
+  5.7 / 31.6 ms to 4.6 / 19.8 ms, and for questions of 16 words and more from 17.6 / 42.3 ms to 12.5 / 30.6 ms.
+- **One core.** Held to one core, sift needed 3.5 to 4 times Lucene's time and still needs 2 to 3 times; a profile
+  of what is left is owed in #764.
+- **Tried and not taken: very common words left out of the ranking.** Words held by more than a tenth of the
+  passages left out: the words step of the 908 questions 6.5 / 37.3 ms → 4.4 / 16.9 ms, the final nDCG@10
+  .6707 → .6727 (paired +.0020, range -.0003 to +.0051) and -.0004 (-.0022 to +.0014) over six stores of one
+  subject each. A little faster than #776, but it changes answers and needs a share set by hand.
+- **Quoted text.** 181 phrases of two neighbouring words from the questions: 17.6 ms at the median and 1,832 ms
+  at p95, where Lucene with positions takes 0.3 and 13.5 ms. Lucene's index weighs 3.9 GB with positions and 2.0
+  without (#778, #779, #780).
+
+**The bars of the search, as the owner set them on 2026-12-30.** The final answer: nDCG@10 within .003 of the same
+search with exact vectors. The search by meaning: recall@10 of .95 and recall@200 of .90 against the exact
+ranking. Both on questions like and unlike the store's content, at every size measured. They take the place of
+recall@200 of .953 and of 50 MB read for a phrasing; 400 ms at p95 and the memory bar stay.
+
+**Recall against the entries read** (60 questions each, 3,200 rows scored again; best 10 / best 200):
+
+| Entries read | 90 thousand passages, without the sets | 249 thousand, with | 926 thousand, without | 1.09 million, with | 12.4 million, without | 12.6 million, with |
+|---|---|---|---|---|---|---|
+| 16,000 (the least a search reads) | .950 / .901 | .978 / .947 | .818 / .745 | .968 / .891 | | |
+| 20,000 | .963 / .920 | .982 / .959 | .837 / .770 | .972 / .905 | | |
+| 40,000 | .990 / .960 | .992 / .980 | .902 / .840 | .982 / .939 | | |
+| 80,000 | 1.000 / .973 | .997 / .988 | .948 / .895 | .988 / .962 | | |
+| 100,000 | | | .957 / .906 | .992 / .968 | | |
+| 120,000 | | | .962 / .918 | .995 / .971 | | |
+| 160,000 | | 1.000 / .992 | .970 / .929 | .998 / .977 | | |
+| 320,000 (300,000 at 12 million) | | 1.000 / .992 | .992 / .947 | .998 / .983 | .925 / .869 | .982 / .928 |
+| 400,000 | | | | | .942 / .884 | .985 / .936 |
+| 500,000 | | | | | .952 / .893 | .987 / .943 |
+| 600,000 (every size, before #777) | 1.000 / .973 | 1.000 / .992 | .997 / .956 | 1.000 / .985 | .963 / .900 | .990 / .947 |
+| 700,000 | | | | | .968 / .905 | .992 / .950 |
+| 1,200,000 | | | | | .982 / .920 | .993 / .959 |
+| 600,000, 800 rows scored again | .993 / .842 | 1.000 / .923 | .985 / .802 | .998 / .896 | .953 / .757 | .985 / .840 |
+
+- **What #777 changed.** A search read 600,000 entries whatever the store held: a small store whole, and a store
+  beyond 12 million passages too little. Now the entries follow the rows searched: 20,000 up to 90 thousand rows,
+  100,000 at 926 thousand, 600,000 at 12.4 million, on straight lines between them and on by the last slope
+  beyond. Each point is the least rung of the ladder that holds both bars on both kinds of question.
+- **The rows scored again stay at 3,200:** with 800 the best ten are kept and up to a sixth of the best 200 is
+  lost.
+- **What it costs and brings.** The vector step at the median, and the final nDCG@10 of 908 questions, on the
+  stores with the sets:
+
+  | | 249,069 passages | 1,085,659 | 12,577,699 |
+  |---|---|---|---|
+  | Entries read since #777 | 35,221 | 106,957 | 607,743 |
+  | The vector step before | 8.5 ms | 15.0 ms | 29.9 ms |
+  | The vector step since | 5.0 ms | 7.4 ms | 30.2 ms |
+  | Final nDCG@10 before | .7311 | .7151 | .6707 |
+  | Final nDCG@10 since | .7321 | .7141 | .6707 |
+  | The paired difference | +.0010 (.0000 to +.0025) | -.0010 (-.0033 to +.0002) | no question changed |
+
+  The vector steps are taken without the reranker, warm, on a quiet machine.
+
+- **The final answer does not see the vector search's losses:** with exact vectors (every entry read, 400,000
+  rows scored again) the final nDCG@10 is .7311 against .7308, .7151 against .7151 and .6705 against .6707 at the
+  three sizes; the paired difference at the largest is -.0002 (range -.0017 to +.0012).
+
+**FAISS 1.16 on the largest store's own 8-bit codes** (clusters with RaBitQ, 16,384 clusters of 768 rows, 3,200
+rescored, 200 questions): .892 / .806 of the best 10 / 200 at 49,000 entries read, .946 / .912 at 197,000,
+.979 / .969 at 786,000; sift .982 / .928 at 300,000 and .990 / .947 at 600,000. A graph in memory (HNSW, 32
+links) on 926,272 rows reached .960 / .936 at 17 ms on one thread, where sift's pool reaches .996 / .958 in 15.
+No reason was found to change the codes or the clusters.
+
+**Comparing every centre** is what still grows with a store: up to 10 of the vector step's 31 ms at 12.6 million
+passages, and 353 MiB held in memory. A coarser level above the clusters lost quality (final nDCG@10 -.0044 with
+four times the clusters wanted taken, -.0026 with eight); offline, on the store's 362,260 centres, a level of
+k-means cells reached .934 of the nearest 100 clusters with 19% of the centres compared in full, a sketch of two
+bits a dimension 1.000. That experiment goes on in #763.
+
+**What this does to the reckoning for 135 million passages** (section 22), unmeasured: by the last slope a search
+there reads 5.9 million entries, which makes its vector step 200 to 280 ms where 150 were reckoned with entries
+that stayed at 600,000 and a recall that fell. The words step is reckoned at 10 to 15 ms at the median and 70 to
+90 at p95, since a segment holds at most 2^24 rows and segments are ranked side by side.

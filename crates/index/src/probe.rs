@@ -13,13 +13,23 @@ use crate::residue::Aim;
 use crate::scan::{Neighbour, Sought, crowd};
 use crate::vectors::{Centred, MEMBER_BYTES, Vectors, code, stride};
 
-pub const ENTRIES: u64 = 600_000;
 pub const PASSING: u64 = 16_000;
 pub const RESCORED: usize = 3_200;
 pub const RANKED_LOT: usize = 4_096;
 pub const ESTIMATED_LOT: usize = 128;
 pub const RESCORED_LOT: usize = 64;
 const SIGN_BIT: u32 = 1 << 31;
+
+struct StoreSize {
+    rows: u64,
+    entries: u64,
+}
+
+const MEASURED: [StoreSize; 3] = [
+    StoreSize { rows: 90_000, entries: 20_000 },
+    StoreSize { rows: 926_000, entries: 100_000 },
+    StoreSize { rows: 12_400_000, entries: 600_000 },
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Nearby {
@@ -28,9 +38,19 @@ pub struct Nearby {
     pub rows: u32,
 }
 
+fn entries(rows: u64) -> u64 {
+    let [least, ..] = &MEASURED;
+    let legs = MEASURED.iter().zip(MEASURED.iter().skip(1));
+    let Some((from, next)) = legs.take_while(|(from, _)| from.rows <= rows).last() else { return least.entries };
+    let more = next.entries.saturating_sub(from.entries);
+    let span = next.rows.saturating_sub(from.rows);
+    let past = rows.saturating_sub(from.rows);
+    from.entries.saturating_add(past.saturating_mul(more).checked_div(span).unwrap_or(0))
+}
+
 #[must_use]
 pub fn reach(rows: u64, passing: u64) -> u64 {
-    ENTRIES.max(PASSING.saturating_mul(rows).checked_div(passing).unwrap_or(0))
+    entries(rows).max(PASSING.saturating_mul(rows).checked_div(passing).unwrap_or(0))
 }
 
 #[must_use]

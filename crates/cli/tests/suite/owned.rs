@@ -18,7 +18,9 @@ use crate::agent::{
     Running, agent_in, assert_listens, assert_says_where_it_listens, listening, listening_with, papers, run_agent,
 };
 use crate::meaning::modelled;
-use crate::rig::{Sandbox, Tested, agent_of, at, command, end_agent, json as json_of, refused, sandbox, sift, text};
+use crate::rig::{
+    NO_LISTENER, Sandbox, Tested, agent_of, at, command, end_agent, json as json_of, refused, sandbox, sift, text,
+};
 
 fn own_fault(kit: &Sandbox) -> Result<String, Box<dyn std::error::Error>> {
     fs::create_dir_all(&kit.home)?;
@@ -34,15 +36,11 @@ fn door_of(folder: &Path, address: &str) -> std::io::Result<()> {
     fs::write(folder.join("agent.door"), format!("{address}\na-token\n"))
 }
 
-fn closed_address() -> std::io::Result<String> {
-    Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.to_string())
-}
-
 #[test]
 fn an_engine_whose_agents_folder_cannot_be_locked_says_what_stopped_it() -> Tested {
     let kit = sandbox()?;
     let folder = agent_of(&kit.home);
-    door_of(&folder, &closed_address()?)?;
+    door_of(&folder, NO_LISTENER)?;
     fs::create_dir(folder.join("LOCK"))?;
     let (_, ending) = refused(&end_agent(&folder)?);
     let fault = own_fault(&kit)?;
@@ -68,7 +66,7 @@ fn an_engine_whose_agents_door_names_no_address_says_that_the_agent_cannot_be_re
 fn an_engine_that_finds_no_agent_behind_the_door_and_cannot_start_one_says_why() -> Tested {
     let kit = sandbox()?;
     let folder = agent_of(&kit.home);
-    door_of(&folder, &closed_address()?)?;
+    door_of(&folder, NO_LISTENER)?;
     let held = Lock::hold(&folder)?;
     fs::create_dir_all(&kit.home)?;
     fs::write(kit.home.join("runtimes"), "a file where the runtimes lie")?;

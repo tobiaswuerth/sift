@@ -1,7 +1,6 @@
 use std::cell::RefCell;
 use std::fs;
 use std::io::{BufRead, BufReader, Lines, Read};
-use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Child, ChildStderr, Command, Stdio};
 
@@ -10,7 +9,7 @@ use sift_testkit::clock::until;
 use sift_testkit::vouched::papers_in;
 
 use crate::meaning::modelled;
-use crate::rig::{Sandbox, Tested, agent_of, at, command, end_agent, json, refused, sandbox, sift, text};
+use crate::rig::{NO_LISTENER, Sandbox, Tested, agent_of, at, command, end_agent, json, refused, sandbox, sift, text};
 use crate::setup::lines;
 
 const NO_RUNTIME: &str = "sift: no folder of ONNX Runtime is known on this machine: the model workers look for it \
@@ -154,9 +153,7 @@ fn an_engine_of_another_home_sees_the_devices_of_an_agent_that_listens_with_its_
 fn a_status_names_an_agent_that_cannot_be_reached_and_why() -> Tested {
     let kit = sandbox()?;
     let [certificate, _] = papers(&kit)?;
-    let closed = TcpListener::bind("127.0.0.1:0")?;
-    let address = closed.local_addr()?.to_string();
-    drop(closed);
+    let address = NO_LISTENER;
     fs::create_dir_all(&kit.home)?;
     let settings =
         format!("[model]\npackage = 'nowhere'\n[agent]\naddress = \"tok@{address}\"\ncertificate = '{certificate}'\n");
@@ -165,7 +162,7 @@ fn a_status_names_an_agent_that_cannot_be_reached_and_why() -> Tested {
     assert_eq!(at(&status, "/agents/0/agent"), json!("this machine"));
     assert_eq!((at(&status, "/agents/1/agent"), at(&status, "/agents/1/devices")), (json!(address), json!([])));
     let fault = at(&status, "/agents/1/fault");
-    assert!(fault.as_str().is_some_and(|said| said.contains("refused") && !said.contains(&address)), "{fault}");
+    assert!(fault.as_str().is_some_and(|said| said.contains("refused") && !said.contains(address)), "{fault}");
     Ok(())
 }
 

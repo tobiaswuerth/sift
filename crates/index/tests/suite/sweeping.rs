@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use sift_core::rows::RowSet;
 use sift_core::score::{rarity, weighed};
 use sift_index::best::{Found, Seeking, Wanted, best_read};
@@ -12,7 +10,7 @@ use sift_testkit::seeded::Seeded;
 use crate::lexicon::row;
 use crate::rig::{LEX_TAGS, Rig, Tested};
 
-const WORDS: [&str; 30] = [
+pub(crate) const WORDS: [&str; 30] = [
     "amber", "birch", "cedar", "dune", "ember", "fjord", "grove", "heath", "inlet", "jetty", "knoll", "ledge", "marsh",
     "notch", "oxbow", "plain", "quay", "ridge", "shoal", "tarn", "upland", "vale", "weir", "yew", "zenith", "atoll",
     "bluff", "crag", "delta", "esker",
@@ -45,9 +43,13 @@ impl Lexed {
     }
 
     fn plainly(&self, wanted: &[Wanted], terms: &[&str], barred: &RowSet, most: usize) -> Vec<Scored> {
-        let rarities: BTreeMap<&str, f64> = terms.iter().copied().zip(wanted.iter().map(|one| one.rarity)).collect();
+        let rarities = terms.iter().copied().zip(wanted.iter().map(|one| one.rarity));
+        let mut rarest_first: Vec<(&str, f64)> = rarities.collect();
+        rarest_first.sort_by(|one, other| other.1.total_cmp(&one.1));
         let score = |held: &[(&str, u8)]| {
-            let found = held.iter().filter_map(|(word, impact)| Some(weighed(*rarities.get(word)?, *impact)));
+            let found = rarest_first.iter().filter_map(|(word, rarity)| {
+                held.iter().find(|(own, _)| own == word).map(|(_, impact)| weighed(*rarity, *impact))
+            });
             found.fold(None, |sum: Option<f64>, one| Some(sum.unwrap_or(0.0) + one))
         };
         let mut scored: Vec<Scored> = (0_u32..)
@@ -71,7 +73,13 @@ fn scored(found: &[Found]) -> Vec<Scored> {
     found.iter().map(|one| Scored { row: one.row, bits: one.score.to_bits() }).collect()
 }
 
-fn bounded(words: &Words, rows: u32, io: Io<'_>, terms: &[&str], survey: &Survey) -> Result<Vec<Wanted>, Failure> {
+pub(crate) fn bounded(
+    words: &Words,
+    rows: u32,
+    io: Io<'_>,
+    terms: &[&str],
+    survey: &Survey,
+) -> Result<Vec<Wanted>, Failure> {
     let mut wanted = Vec::new();
     for term in terms {
         let list = words.bounds(io, term, survey)?.ok_or_else(|| Failure::Damaged((*term).into()))?;

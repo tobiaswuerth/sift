@@ -157,6 +157,7 @@ ed81147f342f3648b3ac42d54ef350cf tests/suite/cutting.rs::a_cluster_for_each_row
 91ad55a7913ca284a08873e2e469f930 tests/suite/cutting.rs::a_file_that_many_lots_of_one_question_read_wrong_is_proven_once
 9ce26c3229fb77cce15106c5a5dd9850 tests/suite/cutting.rs::a_search_cut_into_lots_finds_what_one_job_a_step_finds_on_one_thread_and_on_eight
 38e5c10d1b308b2a4357c0a0364b0622 tests/suite/cutting.rs::clustered_by_row
+fad9c34226849eea5a4eae1fab31ff5a tests/suite/cutting.rs::const ENTRIES
 5c7820321a21fed224769e40808ee29d tests/suite/cutting.rs::const GATHERED
 99d593d62b1b69084d1ebfa83235cdd3 tests/suite/cutting.rs::const IN_PART
 dc6245c8837947e9c1d277fe727281a6 tests/suite/cutting.rs::const SHEETS
@@ -850,19 +851,28 @@ e60dde095bfb35ef29d2f9ff67bf1d28 tests/suite/unreadable.rs::struct Watched
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/unreadable.rs::type Tested
 9676bca310ddc2a576ef1c2e58c9b5c2 tests/suite/unreadable.rs::watched
 854b1af678d29edf7d829028f16a84be tests/suite/widths.rs::a_guess_from_the_beginning_of_a_vector_is_on_the_scale_of_one_from_a_whole_vector
+093e7a69c02f051dff8871d67bdf7603 tests/suite/widths.rs::a_store_of_no_more_rows_than_the_entries_read_is_read_to_the_row_that_ranks_last
+0031ba22ddbdd760812c4f9233fe08cd tests/suite/widths.rs::across
 26e7f51607ebd2c7df659738e94dc92c tests/suite/widths.rs::aliasing
+8a5fb938dff5fc002cd3ee4e2b594566 tests/suite/widths.rs::assert_met
 d7bc7b6dc74d81c53dc40b8dc1d381d1 tests/suite/widths.rs::beginning
 442103767be8f545170e851d687227db tests/suite/widths.rs::blank
-e7e5a8ec6ab2280854af55ca62ade9e4 tests/suite/widths.rs::both
-119f5e3477edabfdb12df77f19182d43 tests/suite/widths.rs::const MOST_READ
+9f505deaa622c900db0929cc22bfdc1a tests/suite/widths.rs::both
+bfb82d160982e3be3c6d3fcd45be5f80 tests/suite/widths.rs::const CROWDED_ROWS
 676066a8f3d23142298d1a1a531e0435 tests/suite/widths.rs::const MOST_RESCORED
 176e6b73af1840c3ed52309baeb57232 tests/suite/widths.rs::const NARROW
 65a6692e5ffe965c9f40d99552bcc2df tests/suite/widths.rs::const WIDE
-b1323988e43c393cd6330254f8073a0d tests/suite/widths.rs::held
+04d8152a3277e3e5ce3240f7edff62e9 tests/suite/widths.rs::crowd
+5b9faa01e45545686b2f22cfbdfb9857 tests/suite/widths.rs::held
 f1942858088368f1fec9274a147f6a3b tests/suite/widths.rs::mostly
+6ec1acf2778a046a9150915a5a025e06 tests/suite/widths.rs::rewritten
 63aa21b64668d78a3cbe7d658f8a82c4 tests/suite/widths.rs::struct Filing
-66ac5fc6264a1875b9ad5b651852ede4 tests/suite/widths.rs::the_nearest_cluster_is_read_first_whatever_the_width_of_its_vectors
+a1376e4db52a42e7093058c60dd5ac3c tests/suite/widths.rs::swept_whole
+b6bc6dbdc6582892a80edb1b778798cc tests/suite/widths.rs::the_nearest_cluster_is_read_first_whatever_the_width_of_its_vectors
+246ff634c28759d9c84b92751f0cd6f0 tests/suite/widths.rs::the_rows_of_a_segment_scanned_whole_are_not_counted_for_the_entries_read
+00dc9aa24482a7ade461501a5be542d4 tests/suite/widths.rs::the_rows_of_all_segments_filed_by_clusters_are_counted_together_for_the_entries_read
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/widths.rs::type Tested
+a719cfa50c495ab993fbfb7b3f6725a3 tests/suite/widths.rs::unranked
 fa1d0f48c096800d79c32cd0f996baa8 tests/suite/widths.rs::whole
 6e9827221bcb45f965c5ecfdd729e68c tests/suite/words_broken.rs::const BROKEN_OFF
 91191d50f7e97c6bb1d76b01addbb680 tests/suite/words_broken.rs::const EVERY

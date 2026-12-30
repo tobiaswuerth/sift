@@ -10,7 +10,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/rows.rs Rows",
         kind: "firsts",
-        hash: "85604f6ae68513600f5ec13cb38314d6",
+        hash: "a9979b9263d156d84d6da545d4537285",
         reason: "the content of the first of every RANGE rows, read whole when the segment is opened and bounded by its rows: input size",
     },
     Allowed {

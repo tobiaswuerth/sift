@@ -4,10 +4,11 @@ use std::time::Duration;
 use sift_core::num::{at, thin};
 use sift_encode::Encoder;
 use sift_index::residue::residue;
-use sift_index::vectors::{Clustering, Extent, code, head, stride};
+use sift_index::vectors::{Clustering, Extent, code, coded, head, stride};
+use sift_sched::pool::Pool;
 use sift_search::answer::{Answer, Learned, Offer, Request, Scope};
 use sift_search::search;
-use sift_store::container::{Tagged, packed};
+use sift_store::container::{Packed, Tagged, packed};
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::encode;
@@ -18,7 +19,7 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const WIDE: u32 = 8;
 const NARROW: u32 = 4;
-const MOST_READ: u32 = 600_000;
+const CROWDED_ROWS: u32 = 600_000;
 const MOST_RESCORED: u32 = 3_200;
 
 pub(crate) struct Filing {
@@ -51,10 +52,7 @@ fn blank(rows: u32, width: u32, nearness: f32, centre: Vec<u8>) -> Filing {
 }
 
 pub(crate) fn held(kit: Kit, filing: impl Fn(&[u8]) -> Filing) -> Result<Kit, Box<dyn std::error::Error>> {
-    kit.tree.put("car.md", "car");
-    kit.sync()?;
-    encode(&kit, &aliasing(), Duration::from_secs(60))?;
-    refiled(&kit, |Plain { collection, name, codes, .. }| {
+    rewritten(kit, |codes| {
         let Filing { width, short, own, codes, centres, starts } = filing(codes);
         let rows = thin(codes.len().checked_div(at(width)).unwrap_or_default());
         let clusters = thin(starts.len()).saturating_sub(1);
@@ -71,7 +69,16 @@ pub(crate) fn held(kit: Kit, filing: impl Fn(&[u8]) -> Filing) -> Result<Kit, Bo
             Tagged { tag: "signs", bytes: &signs },
             Tagged { tag: "codes", bytes: &codes },
         ];
-        let packed = packed(&sections);
+        packed(&sections)
+    })
+}
+
+fn rewritten(kit: Kit, written: impl Fn(&[u8]) -> Packed) -> Result<Kit, Box<dyn std::error::Error>> {
+    kit.tree.put("car.md", "car");
+    kit.sync()?;
+    encode(&kit, &aliasing(), Duration::from_secs(60))?;
+    refiled(&kit, |Plain { collection, name, codes, .. }| {
+        let packed = written(codes);
         let mut draft = collection.files().draft(name)?;
         draft.append(&packed.bytes)?;
         draft.seal()?;
@@ -80,11 +87,37 @@ pub(crate) fn held(kit: Kit, filing: impl Fn(&[u8]) -> Filing) -> Result<Kit, Bo
     Ok(kit)
 }
 
-fn both(crowded: &Kit, best: &Kit) -> Result<Answer, Box<dyn std::error::Error>> {
-    let scopes = [("crowded", crowded), ("best", best)]
-        .map(|(name, kit)| Scope { name: name.to_owned(), collection: Arc::clone(&kit.collection) });
+fn across(pool: &Pool, kits: &[(&str, &Kit)]) -> Result<Answer, Box<dyn std::error::Error>> {
+    let scopes: Vec<Scope> = kits
+        .iter()
+        .map(|(name, kit)| Scope { name: (*name).to_owned(), collection: Arc::clone(&kit.collection) })
+        .collect();
     let learned = Learned { meaning: Offer::Ready(aliasing()), ranking: Offer::Off, ..Learned::default() };
-    Ok(search(&best.pool, &scopes, &Request::one("automobile", 2_000), &learned)?)
+    Ok(search(pool, &scopes, &Request::one("automobile", 2_000), &learned)?)
+}
+
+fn both(crowded: &Kit, best: &Kit) -> Result<Answer, Box<dyn std::error::Error>> {
+    across(&best.pool, &[("crowded", crowded), ("best", best)])
+}
+
+fn crowd(rows: u32) -> Result<Kit, Box<dyn std::error::Error>> {
+    held(Kit::new()?, |codes| blank(rows, NARROW, 0.5, beginning(codes, NARROW)))
+}
+
+fn unranked(rows: u32) -> Result<Kit, Box<dyn std::error::Error>> {
+    held(Kit::new()?, |_| blank(rows, NARROW, 0.5, vec![0; at(NARROW)]))
+}
+
+fn swept_whole(rows: u32) -> Result<Kit, Box<dyn std::error::Error>> {
+    let span = Extent { first: 0, rows, width: NARROW };
+    rewritten(Kit::new()?, |_| coded(span, &vec![0; at(rows).saturating_mul(at(NARROW))]))
+}
+
+fn assert_met(crowded: &Kit, other: &Kit) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let best = held(Kit::new()?, |codes| whole(codes, NARROW, NARROW))?;
+    let answer = across(&best.pool, &[("crowded", crowded), ("best", &best), ("other", other)])?;
+    assert_eq!(answer.partial, None);
+    Ok(answer.hits.into_iter().map(|hit| hit.at).collect())
 }
 
 fn mostly(codes: &[u8]) -> Vec<u8> {
@@ -102,7 +135,7 @@ fn mostly(codes: &[u8]) -> Vec<u8> {
 
 #[test]
 fn the_nearest_cluster_is_read_first_whatever_the_width_of_its_vectors() -> Tested {
-    let crowded = held(Kit::new()?, |codes| blank(MOST_READ, WIDE, 1.0, mostly(&beginning(codes, WIDE))))?;
+    let crowded = held(Kit::new()?, |codes| blank(CROWDED_ROWS, WIDE, 1.0, mostly(&beginning(codes, WIDE))))?;
     let best = held(Kit::new()?, |codes| whole(codes, NARROW, NARROW))?;
     let answer = both(&crowded, &best)?;
     let places: Vec<&str> = answer.hits.iter().map(|hit| hit.at.as_str()).collect();
@@ -117,5 +150,32 @@ fn a_guess_from_the_beginning_of_a_vector_is_on_the_scale_of_one_from_a_whole_ve
     let answer = both(&crowded, &best)?;
     let places: Vec<&str> = answer.hits.iter().map(|hit| hit.at.as_str()).collect();
     assert_eq!((places, answer.partial), (vec!["best/car.md:1-1"], None));
+    Ok(())
+}
+
+#[test]
+fn a_store_of_no_more_rows_than_the_entries_read_is_read_to_the_row_that_ranks_last() -> Tested {
+    let best = held(Kit::new()?, |codes| whole(codes, NARROW, NARROW))?;
+    let answer = both(&crowd(19_999)?, &best)?;
+    let places: Vec<&str> = answer.hits.iter().map(|hit| hit.at.as_str()).collect();
+    assert_eq!((places, answer.partial), (vec!["best/car.md:1-1"], None));
+    Ok(())
+}
+
+#[test]
+fn the_rows_of_all_segments_filed_by_clusters_are_counted_together_for_the_entries_read() -> Tested {
+    let rest = |crowded: u32| unranked(249_000 - 1 - crowded);
+    let within = assert_met(&crowd(35_214)?, &rest(35_214)?)?;
+    let beyond = assert_met(&crowd(35_215)?, &rest(35_215)?)?;
+    assert_eq!((within, beyond), (vec!["best/car.md:1-1".to_owned()], Vec::new()));
+    Ok(())
+}
+
+#[test]
+fn the_rows_of_a_segment_scanned_whole_are_not_counted_for_the_entries_read() -> Tested {
+    let scanned = swept_whole(249_000)?;
+    let within = assert_met(&crowd(19_999)?, &scanned)?;
+    let beyond = assert_met(&crowd(20_000)?, &scanned)?;
+    assert_eq!((within, beyond), (vec!["best/car.md:1-1".to_owned()], Vec::new()));
     Ok(())
 }

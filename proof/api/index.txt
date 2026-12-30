@@ -186,7 +186,6 @@ crate::merge::join fn join (collection : & Collection , part : & Part , name : &
 crate::merge::merged fn merged (collection : & Collection , parts : & [& Part] , target : Target , rested : & BTreeSet < ContentHash > ,) -> Result < Merged , Failure >
 crate::merge::wanted fn wanted (io : Io < '_ > , content : & ContentHash , snapshot : & Snapshot , rested : & BTreeSet < ContentHash > ,) -> Result < bool , Failure >
 crate::probe mod
-crate::probe::ENTRIES const u64
 crate::probe::ESTIMATED_LOT const usize
 crate::probe::Guess # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::probe::Guess struct

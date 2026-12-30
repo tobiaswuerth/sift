@@ -34,6 +34,7 @@ const PROGRESS: &str = "notifications/progress";
 struct Hold {
     entered: Latch,
     released: Latch,
+    read: Latch,
 }
 
 struct Beats {
@@ -51,6 +52,7 @@ impl Clock for Beats {
     fn rest(&self, _span: Duration) {
         let beat = self.rested.fetch_add(1, Ordering::SeqCst).saturating_add(1);
         assert!(!self.hold.entered.closed_after(MOST_WAIT), "no call got under way");
+        assert!(!self.hold.read.closed_after(MOST_WAIT), "the input was never read to its end");
         if beat > self.before_release {
             self.hold.released.release();
             assert!(!self.over.closed_after(MOST_WAIT), "the test never ended");
@@ -85,6 +87,12 @@ fn starter(hold: &Arc<Hold>) -> EngineStart {
 
 impl Door {
     fn beating(before_release: u64) -> Result<Self, Box<dyn std::error::Error>> {
+        let door = Self::beating_once_read(before_release)?;
+        door.hold.read.release();
+        Ok(door)
+    }
+
+    fn beating_once_read(before_release: u64) -> Result<Self, Box<dyn std::error::Error>> {
         let rig = Rig::seeded()?;
         let hold = Arc::new(Hold::default());
         let (rested, over) = (AtomicU64::new(0), Latch::default());
@@ -304,7 +312,7 @@ fn hostile_value(random: &mut Seeded) -> Value {
         2 => json!(random.draw()),
         3 => json!(random.words(2)),
         4 => json!([random.word()]),
-        5 => json!({ "requestId": random.below(40) }),
+        5 => json!({ "requestId": random.below(40).saturating_add(MOST_HELD + 1) }),
         6 => json!({ "progressToken": random.word() }),
         _ => json!("\u{0}\u{202e}\u{1f980}\"\\\n"),
     }
@@ -321,7 +329,7 @@ fn hostile_cancel(random: &mut Seeded) -> String {
 
 #[test]
 fn hostile_cancels_and_tokens_cancel_no_call_they_do_not_name() -> Tested {
-    let door = Door::beating(0)?;
+    let door = Door::beating_once_read(BEATS)?;
     let mut random = Seeded::new(SEED);
     let held: Vec<u64> = (1..=MOST_HELD).collect();
     let mut lines: Vec<String> =
@@ -337,7 +345,7 @@ fn hostile_cancels_and_tokens_cancel_no_call_they_do_not_name() -> Tested {
             lines.push(hostile_cancel(&mut random));
         }
     }
-    let messages = door.released(&lines)?;
+    let messages = door.fed(&lines, || door.hold.read.release())?;
     let answered: Vec<u64> = ids(&messages).into_iter().filter(|id| asked.contains(id)).collect();
     assert_eq!(answered, asked);
     let stray: Vec<&Value> = messages.iter().filter(|one| at(one, "/jsonrpc") != "2.0").collect();
