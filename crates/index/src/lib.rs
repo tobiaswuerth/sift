@@ -11,6 +11,7 @@ mod survey;
 pub(crate) mod place_lots;
 pub mod placed_rows;
 pub mod words;
+pub mod partial_list;
 pub(crate) mod list_cursor;
 pub mod best;
 pub mod frames;

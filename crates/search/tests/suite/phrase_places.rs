@@ -72,7 +72,7 @@ fn assert_records(kit: &Kit, query: &str, expected: &BTreeSet<usize>) -> Tested 
     Ok(())
 }
 
-fn written(text: &str, phrase: &str) -> bool {
+pub(crate) fn written(text: &str, phrase: &str) -> bool {
     let phrase = sequence(phrase);
     let spellings = std::iter::once(sequence(text)).chain(unbroken(text)).chain(level(text));
     spellings.into_iter().any(|words| holds(&words, &phrase))

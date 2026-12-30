@@ -305,6 +305,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod place
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod query_marks
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod query_plain
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod raised_digits
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod row_sets
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod score
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod secret
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod spans
@@ -437,6 +438,15 @@ dd6ce37fa9816bbf422aa6c9f4bfbbcb tests/suite/query_plain.rs::plain
 d639ae7e95e312ec957514d3571beb37 tests/suite/raised_digits.rs::a_word_that_a_lines_end_hyphenated_is_kept_whole_beside_a_raised_digit
 0547292a95954d29cd17772651922ce1 tests/suite/raised_digits.rs::every_raised_and_lowered_digit_is_read_as_its_plain_one
 2037c46b0b71e242faf555c9807a8f32 tests/suite/raised_digits.rs::owned
+755b546df6690dfb426cf295b2781b16 tests/suite/row_sets.rs::a_range_inside_one_word_past_the_end_or_empty_is_counted_to_its_edges
+43c47920eda101cb4f4f44e4fe777669 tests/suite/row_sets.rs::a_row_set_counts_the_rows_of_any_range_as_one_that_asks_for_each_row_would
+06abb4aa4cdd7a69a51e038181046f20 tests/suite/row_sets.rs::const DRAWS
+c138e053da431275e088d9c47f63e6a6 tests/suite/row_sets.rs::const ENDS
+2a39324bc20fde46c09384894d14aad4 tests/suite/row_sets.rs::const SIZES
+bc8bebb549df6d4668b51261d69f9479 tests/suite/row_sets.rs::drawn
+ba7a0748e76682f11bc694becc25f1bb tests/suite/row_sets.rs::set_of
+52d56ab0bd2e51d38082ce271af7cfb2 tests/suite/row_sets.rs::the_common_rows_of_two_sets_are_those_both_hold_within_the_smaller_size
+84fea82879799ea05b5caa79f174768d tests/suite/row_sets.rs::the_complement_of_a_row_set_holds_every_row_within_its_size_that_the_set_lacks_and_no_other
 c0d32d0dc391b77b95da251244b69a67 tests/suite/score.rs::a_length_is_counted_up_to_the_most_and_not_beyond
 4953e62cc7ef54cf5432c4f79eda2308 tests/suite/score.rs::a_scale_keeps_nine_places_of_a_score_and_no_nought_below_nought
 27e307fdc7f8608f16a814957a3d51e9 tests/suite/score.rs::a_scale_keeps_the_order_of_its_scores

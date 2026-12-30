@@ -256,6 +256,9 @@ crate::rows::RowSet::join fn join (& mut self , other : & Self)
 crate::rows::RowSet::remove fn remove (& mut self , row : u32)
 crate::rows::RowSet::rows const fn rows (& self) -> u32
 crate::rows::absent fn absent (set : & RowSet) -> impl Iterator < Item = u32 > + '_
+crate::rows::common fn common (one : & RowSet , other : & RowSet) -> RowSet
+crate::rows::complement fn complement (set : & RowSet) -> RowSet
+crate::rows::counted fn counted (set : & RowSet , rows : Range < u32 >) -> u32
 crate::rows::occupied fn occupied (set : & RowSet , rows : Range < u32 >) -> bool
 crate::rows::overlapping fn overlapping (one : & RowSet , other : & RowSet) -> bool
 crate::score mod

@@ -2,13 +2,12 @@ use std::collections::BTreeSet;
 
 use sift_core::num::at;
 use sift_core::query::{Query, holds};
-use sift_core::rows::{RowSet, absent};
 use sift_core::words::{level, sequence, unbroken};
 use sift_index::best::Found;
 use sift_index::rows::{RANGE, Span};
 use sift_index::snapshot::Part;
 use sift_index::texts::passages;
-use sift_index::words::{List, Survey};
+use sift_index::words::Survey;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
@@ -21,46 +20,6 @@ pub(crate) struct Quotes<'a> {
     pub(crate) part: &'a Part,
     pub(crate) query: &'a Query,
     pub(crate) survey: &'a Survey,
-}
-
-pub(crate) fn bar_rows_outside(quotes: &Quotes<'_>, barred: &mut RowSet) -> Result<(), Failure> {
-    let words: BTreeSet<&String> = quotes.query.phrases.iter().flatten().collect();
-    for word in words {
-        bar_absent(barred, &listed(quotes, word)?);
-    }
-    for sides in &quotes.query.either {
-        let mut open = RowSet::empty(barred.rows());
-        for side in sides {
-            open.join(&listed_together(quotes, side)?);
-        }
-        bar_absent(barred, &open);
-    }
-    Ok(())
-}
-
-fn bar_absent(barred: &mut RowSet, open: &RowSet) {
-    absent(open).for_each(|row| barred.insert(row));
-}
-
-fn listed(quotes: &Quotes<'_>, word: &str) -> Result<RowSet, Failure> {
-    let opened = &quotes.part.opened;
-    let mut rows = RowSet::empty(opened.rows.count());
-    opened.words.list(quotes.io, word)?.iter().flat_map(List::rows).for_each(|row| rows.insert(row));
-    Ok(rows)
-}
-
-fn listed_together(quotes: &Quotes<'_>, side: &[String]) -> Result<RowSet, Failure> {
-    let mut outside = RowSet::empty(quotes.part.opened.rows.count());
-    for word in side {
-        bar_absent(&mut outside, &listed(quotes, word)?);
-    }
-    Ok(complement(&outside))
-}
-
-pub(crate) fn complement(rows: &RowSet) -> RowSet {
-    let mut others = RowSet::empty(rows.rows());
-    bar_absent(&mut others, rows);
-    others
 }
 
 pub(crate) fn checked(quotes: &Quotes<'_>, found: &[Found], most: usize) -> Result<Vec<Found>, Failure> {

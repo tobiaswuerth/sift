@@ -119,6 +119,34 @@ pub fn overlapping(one: &RowSet, other: &RowSet) -> bool {
 }
 
 #[must_use]
+pub fn common(one: &RowSet, other: &RowSet) -> RowSet {
+    let words = one.words.iter().zip(&other.words).map(|(word, more)| word & more);
+    RowSet { words: words.collect(), rows: one.rows.min(other.rows) }
+}
+
+#[must_use]
+pub fn complement(set: &RowSet) -> RowSet {
+    let mut words: Vec<u64> = set.words.iter().map(|word| !word).collect();
+    if let Some(last) = words.last_mut().filter(|_| !set.rows.is_multiple_of(64)) {
+        *last &= !(u64::MAX << (set.rows % 64));
+    }
+    RowSet { words, rows: set.rows }
+}
+
+#[must_use]
+pub fn counted(set: &RowSet, rows: Range<u32>) -> u32 {
+    let first = rows.start / 64;
+    let reached = (first..rows.end.div_ceil(64)).zip(set.words.get(at(first)..).unwrap_or_default());
+    let within = reached.map(|(place, word)| {
+        let base = place.saturating_mul(64);
+        let after = word & (u64::MAX << rows.start.saturating_sub(base));
+        let beyond = u64::MAX.checked_shl(rows.end.saturating_sub(base)).unwrap_or(0);
+        (after & !beyond).count_ones()
+    });
+    within.sum()
+}
+
+#[must_use]
 pub fn occupied(set: &RowSet, rows: Range<u32>) -> bool {
     if rows.is_empty() {
         return false;

@@ -3,7 +3,7 @@
 **Not ready for a release.** The engine works and meets its speed bars; scans, installing it on other machines,
 and the proof and review pass are open.
 
-The branch v4 on 2026-12-30: 30 issues open, 260 closed; 104,271 lines in twenty crates, 7,947 tests. Decisions:
+The branch v4 on 2026-12-30: 29 issues open, 261 closed; 104,935 lines in twenty crates, 7,969 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ done · 🟡 partly · ❌ open
@@ -12,7 +12,7 @@ The branch v4 on 2026-12-30: 30 issues open, 260 closed; 104,271 lines in twenty
 
 | | Area | Works | Missing |
 |---|---|---|---|
-| 🟡 | Store, sync, search | Segments under manifests; a sync on one pool; search by words, meaning and ranking | Quoted text is found by the places of its words and takes 65 ms at p95 on 12.6 million passages, where it took 1.8 s; the bar is 30 ms [#780](../../../issues/780) |
+| ✅ | Store, sync, search | Segments under manifests; a sync on one pool; search by words, meaning and ranking; quoted text found by the places of its words | |
 | ✅ | The doors | Command line, HTTP with TLS 1.3 and scoped tokens, MCP over stdio with cancel and progress, checked with the official client for Python; a search that nobody waits for any more is taken back and stops; a search does not wait out a load that runs long: it answers by words and says so | A caller that only hangs up is not noticed before its answer is written |
 | 🟡 | Models and their agent | One agent a user and machine places every model, on a card where it fits; a worker that no longer moves is ended and its place tried again later; a sync waits for an agent that does not answer; a passage that ends the worker is left out alone, the sync goes on and every later sync asks for it again by itself; a package's files are read again once their check is a day old | A real hang was never produced; on eight and more cards a wave of work loads copies that run nothing [#760](../../../issues/760) |
 | 🟡 | Documents | Word, Excel, PowerPoint, PDF text, mail, archives; pages read by a model inside the sync, a document entering once when its pages are read | Scans at the measured rate, pictures and tables on pages [#222](../../../issues/222) [#224](../../../issues/224) [#282](../../../issues/282) [#283](../../../issues/283); the older binary Office formats, HEIC, 7z and rar are not read |
@@ -33,6 +33,7 @@ The branch v4 on 2026-12-30: 30 issues open, 260 closed; 104,271 lines in twenty
 | ✅ | Memory in that sync, engine and model worker together | 4 GB besides the cache | 3.62 GiB at the peak |
 | ✅ | Door and status on 12.4 million passages | | 204 ms and 305 ms |
 | ✅ | A search on 12.4 million passages | under 400 ms at p95 | median 57 ms, p95 97 ms before the word ranking left ranges early; its words step 3.3 / 29.7 ms then, 2.8 / 17.6 ms since ([evidence.md](evidence.md), section 23) |
+| ✅ | Quoted text on 12.6 million passages, its words step | under 30 ms at p95 | median 1.9 ms, p95 23 ms; 12.1 ms and 1.8 s before words kept their places ([evidence.md](evidence.md), section 24) |
 | ✅ | Vectors by cluster, of the exact best 10 and 200 | .95 and .90, on questions like and unlike the store's content | .963 and .900 at 12.4 million passages unlike, .990 and .947 like; .957 and .906 at 926 thousand; .963 and .920 at 90 thousand |
 | ✅ | The final answer against exact vectors, nDCG@10 | within .003 | .6707 against .6705 at 12.6 million passages, .7141 against .7151 at 1.09 million, .7321 against .7311 at 249 thousand |
 | ✅ | The last fold of a first sync | a small share of the sync | one second of 6,953 |
@@ -49,7 +50,7 @@ Each issue says what it needs and when it is done. 🖥 needs the GPU · 👤 wa
 
 **4 A build that finishes** · [#765](../../../issues/765) the engine's memory at the reference size
 
-**5 A search that scales** · [#763](../../../issues/763) the search by meaning keeps its recall and its time as a store grows 🖥 · [#764](../../../issues/764) the words step of a long question at the reference size · [#775](../../../issues/775) a few answers ordered differently between runs with the reranker · [#780](../../../issues/780) quoted text found by the places of its words · [#781](../../../issues/781) the four sizes measured again, and the docs 🖥 · [#783](../../../issues/783) cluster centres ranked by a sketch first
+**5 A search that scales** · [#763](../../../issues/763) the search by meaning keeps its recall and its time as a store grows 🖥 · [#764](../../../issues/764) the words step of a long question at the reference size · [#775](../../../issues/775) a few answers ordered differently between runs with the reranker · [#781](../../../issues/781) the four sizes measured again, and the docs 🖥 · [#783](../../../issues/783) cluster centres ranked by a sketch first
 
 **6 Documents** · [#222](../../../issues/222) pages read many side by side 🖥 · [#224](../../../issues/224) scans end to end on the GPU 🖥 · [#282](../../../issues/282) pictures, charts and tables on pages 🖥 · [#283](../../../issues/283) the engine runs the reading model 🖥👤
 

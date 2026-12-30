@@ -9,9 +9,7 @@ use sift_store::container::Container;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::packed_places::{POSTING_BYTES, fitting, lot_of};
-use crate::place_lots::PlaceReader;
-use crate::placed_rows::{AskedEntry, RowPlaces};
+use crate::packed_places::{POSTING_BYTES, fitting};
 use crate::rows::RANGE;
 pub use crate::survey::{Survey, Surveyed};
 use crate::terms::{BlockHead, HeadRef, Term, first_text, heads, walk as term_walk};
@@ -108,17 +106,6 @@ impl List {
         Ok(self.held.saturating_sub(gone))
     }
 
-    pub fn places(&self, io: Io<'_>, rows: &[u32], survey: &Survey) -> Result<RowPlaces, Failure> {
-        let asked = asked_entries(self, io, rows, survey)?;
-        let reader = PlaceReader { container: &self.entries.container, io };
-        RowPlaces::read(&reader, asked, rows.len(), survey)
-    }
-
-    fn head_of(&self, range: u32) -> Option<&RangeHead> {
-        let place = self.heads.partition_point(|head| head.range < range);
-        self.heads.get(place).filter(|head| head.range == range)
-    }
-
     pub fn rows(&self) -> impl Iterator<Item = u32> + '_ {
         self.postings().map(|posting| posting.row)
     }
@@ -130,28 +117,6 @@ impl List {
                 .map(move |hit| Posting { row: start.saturating_add(u32::from(hit.offset)), impact: hit.impact })
         })
     }
-}
-
-fn asked_entries(list: &List, io: Io<'_>, rows: &[u32], survey: &Survey) -> Result<Vec<AskedEntry>, Failure> {
-    let mut asked = Vec::with_capacity(rows.len());
-    let mut passed = 0_usize;
-    for near in rows.chunk_by(|one, next| one / RANGE == next / RANGE) {
-        let numbered = (passed..).zip(near);
-        passed = passed.saturating_add(near.len());
-        let Some(head) = near.first().and_then(|row| list.head_of(row / RANGE)) else { continue };
-        let hits = list.range(io, head, survey)?;
-        let first = list.entries.first.checked_add(wide(head.span.start) / POSTING_BYTES);
-        let first = first.ok_or_else(|| list.entries.container.damaged())?;
-        let entry = |row: u32| first.checked_add(met(&hits, row)?);
-        let lot = lot_of(first);
-        asked.extend(numbered.filter_map(|(nth, row)| Some(AskedEntry { entry: entry(*row)?, lot, nth })));
-    }
-    Ok(asked)
-}
-
-fn met(hits: &[InRange], row: u32) -> Option<u64> {
-    let place = hits.partition_point(|hit| u32::from(hit.offset) < row % RANGE);
-    hits.get(place).filter(|hit| u32::from(hit.offset) == row % RANGE).map(|_| wide(place))
 }
 
 pub struct Words {

@@ -4,7 +4,7 @@ use std::collections::BinaryHeap;
 use std::ops::Range;
 
 use sift_core::num::{at, thin};
-use sift_core::rows::RowSet;
+use sift_core::rows::{RowSet, complement, occupied};
 use sift_core::score::weighed;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
@@ -17,6 +17,7 @@ const STRETCH: usize = 64 << 10;
 const GAP: usize = 4 << 10;
 const SLOTS: usize = 128;
 const UNREACHED: f64 = -1.0;
+const SHUT: f64 = f64::NEG_INFINITY;
 
 pub struct Wanted {
     pub list: List,
@@ -214,7 +215,7 @@ pub fn best_read(
 ) -> Result<Vec<Found>, Failure> {
     let rarest_first = rarest_first(wanted);
     let picking = Picking { rarest_first: &rarest_first, barred, seeking };
-    let mut bounds = bounds_of(&rarest_first, barred.rows().div_ceil(RANGE));
+    let mut bounds = bounds_of(&rarest_first, barred);
     seeking.survey.add_ranges(bounds.reached);
     let mut top = Top { held: BinaryHeap::new(), most };
     if most > 0 {
@@ -227,11 +228,16 @@ pub fn best_read(
     Ok(ranked.map(|kept| Found { row: kept.row, score: f64::from_bits(kept.score.0) }).collect())
 }
 
-fn bounds_of(rarest_first: &[&Wanted], limit: u32) -> Ceilings {
-    let mut bounds = Ceilings { held: vec![UNREACHED; at(limit)], reached: 0, scored: RowSet::empty(limit) };
+fn bounds_of(rarest_first: &[&Wanted], barred: &RowSet) -> Ceilings {
+    let (open, limit) = (complement(barred), barred.rows().div_ceil(RANGE));
+    let begun = (0..limit).map(|range| {
+        let first = range.saturating_mul(RANGE);
+        if occupied(&open, first..first.saturating_add(RANGE)) { UNREACHED } else { SHUT }
+    });
+    let mut bounds = Ceilings { held: begun.collect(), reached: 0, scored: RowSet::empty(limit) };
     for term in rarest_first {
         for head in &term.list.heads {
-            let Some(bound) = bounds.held.get_mut(at(head.range)) else { continue };
+            let Some(bound) = bounds.held.get_mut(at(head.range)).filter(|bound| **bound > SHUT) else { continue };
             if *bound < 0.0 {
                 *bound = 0.0;
                 bounds.reached = bounds.reached.saturating_add(1);

@@ -1,12 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use sift_core::rows::RowSet;
 use sift_core::word_places::WordPlace;
 use sift_index::lex::Row;
+use sift_index::partial_list::PartialList;
+use sift_index::placed_rows::RowPlaces;
 use sift_index::wording::{Weighted, Wording};
 use sift_index::words::{List, Survey, Words};
 use sift_store::failure::Failure;
-use sift_store::files::Files;
+use sift_store::files::{Files, Io};
 use sift_store::manifest::{FORMAT, Manifest, Segment, name};
 use sift_store::publish::publish;
 use sift_testkit::memory::bytes_read;
@@ -64,8 +67,19 @@ pub(crate) fn tabled(table: u32, model: &TermsPlaced) -> Vec<Row> {
     (0..table).map(held).collect()
 }
 
-fn read_places(rig: &Rig, list: &List, rows: &[u32]) -> Result<Vec<Vec<WordPlace>>, Failure> {
-    let found = list.places(rig.io(), rows, &Survey::default())?;
+pub(crate) fn places_among(io: Io<'_>, list: List, rows: &[u32], survey: &Survey) -> Result<RowPlaces, Failure> {
+    let table = rows.iter().max().map_or(0, |last| last.saturating_add(1));
+    let mut open = RowSet::empty(table);
+    for row in rows {
+        open.insert(*row);
+    }
+    let mut partial = PartialList::unread(list, table);
+    partial.read_among(io, &open, survey)?;
+    partial.places(io, rows, survey)
+}
+
+fn read_places(rig: &Rig, list: List, rows: &[u32]) -> Result<Vec<Vec<WordPlace>>, Failure> {
+    let found = places_among(rig.io(), list, rows, &Survey::default())?;
     Ok((0..rows.len()).map(|nth| found.of(nth).to_vec()).collect())
 }
 
@@ -73,9 +87,9 @@ pub(crate) fn assert_places(rig: &Rig, words: &Words, model: &TermsPlaced, rows:
     for (term, held) in model.iter().filter(|(_, held)| !held.is_empty()) {
         let wanted: Vec<Vec<WordPlace>> = rows.iter().map(|row| held.get(row).cloned().unwrap_or_default()).collect();
         let whole = words.list(rig.io(), term)?.ok_or("a list")?;
-        assert_eq!(read_places(rig, &whole, rows)?, wanted, "{term} listed");
+        assert_eq!(read_places(rig, whole, rows)?, wanted, "{term} listed");
         let bounded = words.bounds(rig.io(), term, &Survey::default())?.ok_or("bounds")?;
-        assert_eq!(read_places(rig, &bounded, rows)?, wanted, "{term} bounded");
+        assert_eq!(read_places(rig, bounded, rows)?, wanted, "{term} bounded");
     }
     Ok(())
 }
@@ -152,12 +166,11 @@ fn places_of_a_few_rows_read_only_the_lots_that_hold_them() -> Tested {
     let rig = Rig::new();
     rig.lexed("even.lex", tabled(1000, &even_table()))?;
     let (_, words) = rig.opened("even.lex")?;
-    let list = words.list(rig.io(), "harbor")?.ok_or("the list")?;
     let cases: [(&[u32], u64, u64); 4] =
         [(&[], 0, 0), (&[700, 5, 6], 2, 512), (&[0, 127, 1, 127], 1, 256), (&[999, 2000], 1, 208)];
     for (rows, reads, bytes) in cases {
         let survey = Survey::default();
-        list.places(rig.io(), rows, &survey)?;
+        places_among(rig.io(), words.list(rig.io(), "harbor")?.ok_or("the list")?, rows, &survey)?;
         let surveyed = survey.surveyed();
         assert_eq!((surveyed.reads, surveyed.bytes), (reads, bytes), "{rows:?}");
     }
@@ -195,7 +208,7 @@ fn a_lookup_that_asks_for_no_places_reads_no_byte_of_their_sections() -> Tested 
     assert_eq!((hits, list.live(rig.io(), &dead, &survey)?, words.held(rig.io(), "harbor")?), (1000, 1000, 1000));
     assert_eq!(words.list(rig.io(), "harbor")?.ok_or("the list")?.rows().count(), 1000);
     assert!(bytes_read(&rig.files.faults) > before);
-    let asked = list.places(rig.io(), &[5], &survey).map(|found| found.of(0).len());
+    let asked = places_among(rig.io(), list, &[5], &survey).map(|found| found.of(0).len());
     assert_eq!(asked, Err(Failure::Damaged(PathBuf::from("quiet.lex"))));
     Ok(())
 }
@@ -203,7 +216,7 @@ fn a_lookup_that_asks_for_no_places_reads_no_byte_of_their_sections() -> Tested 
 fn every_place(rig: &Rig, path: &str, rows: &[u32]) -> Result<Vec<Vec<WordPlace>>, Failure> {
     let (_, words) = rig.opened(path)?;
     let list = words.list(rig.io(), "harbor")?.ok_or_else(|| Failure::Missing(PathBuf::from(path)))?;
-    read_places(rig, &list, rows)
+    read_places(rig, list, rows)
 }
 
 #[test]
@@ -286,13 +299,18 @@ fn the_places_of_a_passage_of_200_words_take_the_bytes_recorded() -> Tested {
     Ok(())
 }
 
-fn evenly_placed(rows: u32, places: u32) -> TermsPlaced {
+pub(crate) fn evenly_placed(rows: u32, places: u32) -> TermsPlaced {
     let stood: Vec<WordPlace> = (0..places).map(|start| WordPlace { start, span: 1 }).collect();
     let held: RowsPlaced = (0..rows).map(|row| (row, stood.clone())).collect();
     TermsPlaced::from([("harbor".to_owned(), held.clone()), ("quay".to_owned(), held)])
 }
 
-fn with_bytes(rig: &Rig, tag: &str, spot: usize, bytes: &[u8]) -> Result<String, Box<dyn std::error::Error>> {
+pub(crate) fn with_bytes(
+    rig: &Rig,
+    tag: &str,
+    spot: usize,
+    bytes: &[u8],
+) -> Result<String, Box<dyn std::error::Error>> {
     let mut sections: SectionList = rig.sections("even.lex", &LEX_TAGS)?;
     let held = sections.iter_mut().find(|(name, _)| name == tag).ok_or("the section")?;
     held.1.get_mut(spot..spot.saturating_add(bytes.len())).ok_or("the bytes")?.copy_from_slice(bytes);

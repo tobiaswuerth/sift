@@ -189,6 +189,13 @@ crate::packed_places impl Default for PackedPlaces < '_ >
 crate::packed_places mod
 crate::packed_places::PackedPlaces # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::packed_places::PackedPlaces struct < 'a >
+crate::partial_list mod
+crate::partial_list::PartialList struct
+crate::partial_list::PartialList::held const fn held (& self) -> u32
+crate::partial_list::PartialList::places fn places (& self , io : Io < '_ > , rows : & [u32] , survey : & Survey) -> Result < RowPlaces , Failure >
+crate::partial_list::PartialList::read_among fn read_among (& mut self , io : Io < '_ > , open : & RowSet , survey : & Survey) -> Result < () , Failure >
+crate::partial_list::PartialList::rows const fn rows (& self) -> & RowSet
+crate::partial_list::PartialList::unread fn unread (list : List , rows : u32) -> Self
 crate::placed_rows mod
 crate::placed_rows::RowPlaces struct
 crate::placed_rows::RowPlaces::of fn of (& self , nth : usize) -> & [WordPlace]
@@ -473,7 +480,6 @@ crate::words::List.held field u32
 crate::words::List.origin field Option < HitsAt >
 crate::words::List::hits fn hits (& self , head : & RangeHead) -> impl Iterator < Item = InRange > + '_
 crate::words::List::live fn live (& self , io : Io < '_ > , dead : & RowSet , survey : & Survey) -> Result < u32 , Failure >
-crate::words::List::places fn places (& self , io : Io < '_ > , rows : & [u32] , survey : & Survey) -> Result < RowPlaces , Failure >
 crate::words::List::postings fn postings (& self) -> impl Iterator < Item = Posting > + '_
 crate::words::List::range fn range (& self , io : Io < '_ > , head : & RangeHead , survey : & Survey) -> Result < Vec < InRange > , Failure >
 crate::words::List::rows fn rows (& self) -> impl Iterator < Item = u32 > + '_

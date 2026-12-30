@@ -1457,10 +1457,36 @@ not fill the answer, of every row that holds the words.
 - **What the slow phrases were.** Two common words that rarely stand together: nearly every row holds both, few
   hold the phrase, and the text of a whole segment was read. Now the places of those rows are read instead, in
   lots on the pool, and the text of a row only when it is about to be kept.
-- **What is left, and why the bar of 30 ms at p95 is not met yet.** The phrases that take 80 to 120 ms have 200
+- **What was left after this first part, and why it missed the bar of 30 ms at p95.** The phrases that take 80 to 120 ms have 200
   holders and more in every segment: each of the ten segments checks the text of its best 200, about 2,000 texts
   for an answer of 200. And a phrase of rare words still reads the whole list of each of its words to find the
-  rows that hold both, which is most of the 7.8 ms. Both stay with #780.
+  rows that hold both, which is most of the 7.8 ms. The second part, below, takes both away.
 - **Spellings.** A passage's terms are now every form of every spelling the check of the text accepts, made by
   the same functions, so the index cannot lack a form the check would accept: a passage that writes a formula
   with lowered digits is found by the quoted halves of it, which it was not before.
+
+**The second part of #780 (2026-12-30).** The same 181 phrases on the same store, the build that landed first
+against the one that reads less, each asked twice in turn on a quiet machine:
+
+| | Median | p95 | Mean | Slowest |
+|---|---|---|---|---|
+| The first part | 7.8 ms | 60.6 ms | 18.6 ms | 122 ms |
+| Texts checked once across segments, lists read only where rows are open | 1.9 ms | 23.3 ms | 4.9 ms | 48 ms |
+
+| Answers of a phrase | Phrases | Median, first part | Median since | Slowest since |
+|---|---|---|---|---|
+| Fewer than 20 | 113 | 6.0 ms | 1.3 ms | 12.7 ms |
+| 20 to 199 | 50 | 21.1 ms | 6.0 ms | 27.6 ms |
+| 200 | 18 | 50.4 ms | 11.2 ms | 47.6 ms |
+
+- **The same answers again:** the same 9,635 passages in the same order as the first part and as the build before
+  the places. Two phrases still take more than 30 ms.
+- **What changed.** The segments of a phrasing hand on rows that stand by their places, and the texts are read
+  best first over all of them until the answer is full, about 200 texts where each of the ten segments read 200.
+  A word's list is read once, only in the ranges of 128 rows where rows are still open, the rarest word first,
+  and a row's entry for its places is counted from the rows read instead of decoding the list again. The ranking
+  passes over every range in which all rows are barred.
+- **Searches without quotes are untouched:** the words step of the 1,000 questions takes 3.2 ms at the median and
+  17.5 ms at p95 before, 3.3 and 17.5 ms since.
+- **Against the bar and the yardstick:** the bar of 30 ms at p95 holds (1,762 ms before the places, 23 ms now).
+  Lucene takes 0.3 and 13.5 ms on one thread, and reads no text.

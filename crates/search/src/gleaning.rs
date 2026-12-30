@@ -4,49 +4,50 @@ use sift_store::failure::Failure;
 use crate::phrases::{Quotes, checked, narrowed};
 use crate::side_by_side::QuotedWords;
 
-const FIRST_LOOK: usize = 128;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Persistence {
-    WhileLikely,
-    ToTheEnd,
-}
+pub(crate) const FIRST_LOOK: usize = 128;
 
 #[derive(Default)]
-pub(crate) struct Gleaned {
-    pub(crate) kept: Vec<Found>,
-    pub(crate) passed: usize,
+pub(crate) struct GleanedSoFar {
+    passed: usize,
+    stood: usize,
 }
 
-impl Gleaned {
-    fn ahead(&self, most: usize) -> usize {
-        let owed = most.saturating_sub(self.kept.len());
-        owed.saturating_mul(self.passed).div_ceil(self.kept.len().max(1))
+impl GleanedSoFar {
+    pub(crate) const fn passed(&self) -> usize {
+        self.passed
     }
+
+    pub(crate) fn ahead(&self, owed: usize, failed: usize) -> usize {
+        if self.passed == 0 {
+            return FIRST_LOOK;
+        }
+        owed.saturating_mul(self.passed).div_ceil(self.stood.saturating_sub(failed).max(1))
+    }
+
+    pub(crate) const fn note(&mut self, passed: usize, stood: usize) {
+        self.passed = self.passed.saturating_add(passed);
+        self.stood = self.stood.saturating_add(stood);
+    }
+}
+
+pub(crate) fn standing(quotes: &Quotes<'_>, words: &QuotedWords, near: &[Found]) -> Result<Vec<Found>, Failure> {
+    narrowed(near, |rows| words.standing(quotes, rows))
 }
 
 pub(crate) fn gleaned(
     quotes: &Quotes<'_>,
+    words: &QuotedWords,
     found: &[Found],
     most: usize,
-    persistence: Persistence,
-) -> Result<Gleaned, Failure> {
-    let mut placed = quotes.query.required();
-    placed.retain(|sides| sides.iter().any(|side| side.len() > 1));
-    let words = QuotedWords::open(quotes, &placed)?;
-    let unplaced = if placed.is_empty() { most.max(FIRST_LOOK) } else { usize::MAX };
-    let mut gleaned = Gleaned::default();
-    let mut ahead = FIRST_LOOK.min(found.len());
-    while gleaned.kept.len() < most && gleaned.passed < found.len() {
-        let rest = found.get(gleaned.passed..).unwrap_or_default();
-        if persistence == Persistence::WhileLikely && ahead > unplaced.min(rest.len()) {
-            break;
-        }
-        let near = rest.get(..ahead).unwrap_or(rest);
-        let standing = narrowed(near, |rows| words.standing(quotes, &placed, rows))?;
-        gleaned.kept.extend(checked(quotes, &standing, most.saturating_sub(gleaned.kept.len()))?);
-        gleaned.passed = gleaned.passed.saturating_add(near.len());
-        ahead = gleaned.ahead(most);
+) -> Result<Vec<Found>, Failure> {
+    let (mut kept, mut so_far, mut rest) = (Vec::new(), GleanedSoFar::default(), found);
+    while kept.len() < most && !rest.is_empty() {
+        let owed = most.saturating_sub(kept.len());
+        let (near, later) = rest.split_at(so_far.ahead(owed, 0).min(rest.len()));
+        let held = checked(quotes, &standing(quotes, words, near)?, owed)?;
+        so_far.note(near.len(), held.len());
+        kept.extend(held);
+        rest = later;
     }
-    Ok(gleaned)
+    Ok(kept)
 }
