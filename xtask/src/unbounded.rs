@@ -28,7 +28,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/collection.rs Collection",
         kind: "issued",
-        hash: "097687fd739724e3a6cef3ccc380409f",
+        hash: "52b1bff641eaabf68d442c85d79e7590",
         reason: "the snapshots issued since the last sweep, which runs after a publish and at the end of a sync and keeps only those a reader still holds",
     },
     Allowed {
@@ -40,7 +40,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/collection.rs Collection",
         kind: "pending",
-        hash: "b615d384fc6b4f4be3228d08c44e3dda",
+        hash: "65f09fb255e3bed0a6d1e9474747e267",
         reason: "names of files placed or promoted for the live manifest, released on discard, publish or a failed place and bounded by input and work in flight",
     },
     Allowed {
@@ -58,20 +58,20 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/segment.rs Derived",
         kind: "fields",
-        hash: "177ec8a692b071d2ac98f9f9496f81b9",
+        hash: "0f99c33af1bae7f7d180e3cb41f358d9",
         reason: "fields of one document being derived, bounded by the 64 MiB document and its front matter: call life",
     },
     Allowed {
         place: "crates/index/src/segment.rs Derived",
         kind: "cuts",
-        hash: "fdc43c9db2c39619b57d7781587c33b3",
+        hash: "c5dffc097cc0036f9102814d83f7ed89",
         reason: "one cut per passage of one document, bounded by the 64 MiB document: call life",
     },
     Allowed {
         place: "crates/index/src/wording.rs Wording",
         kind: "packed",
-        hash: "9edb27748cedf2b868b52876af3bbfdb",
-        reason: "the words of one passage once each with their weights, bounded by the passage and the title and headings above it, and dropped after its segment is built: call life",
+        hash: "3eaec1fd3a0b88c64dfd8d817e4ff6b7",
+        reason: "the words of one passage once each with their weights and the places they stand at, bounded by the passage and the title and headings above it, and dropped after its segment is built: call life",
     },
     Allowed {
         place: "crates/sched/src/assorted.rs Assorted",
@@ -124,19 +124,19 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/manifest.rs Manifest",
         kind: "catalogs",
-        hash: "a6a7126dae448e91d58638e4b67ce4c5",
+        hash: "7ebcb7e088412a767aa17ca1b20eeaa5",
         reason: "one layered catalog per catalog file recorded in the manifest, folded to at most MOST_LAYERS by due() in stack.rs",
     },
     Allowed {
         place: "crates/store/src/manifest.rs Manifest",
         kind: "pages",
-        hash: "d805f6cd30d512b3272226ddb8a5ecac",
+        hash: "21132b550f4a4d757d08011f27abe464",
         reason: "one page layer per page file recorded in the manifest, folded to at most MOST_LAYERS by due() in stack.rs, but while the store lacks something, when fold_pages() leaves them as they are",
     },
     Allowed {
         place: "crates/store/src/manifest.rs Manifest",
         kind: "holds",
-        hash: "63f92cfcb65a6da882c08fb65dc65dc5",
+        hash: "0edca20944a3694cba973c64ef87ff7f",
         reason: "one hold layer per file of holds recorded in the manifest, which due() has folded once they pass MOST_LAYERS, where the disk has room for the fold",
     },
     Allowed {

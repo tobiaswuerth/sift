@@ -1415,3 +1415,52 @@ bits a dimension 1.000. That experiment goes on in #763.
 there reads 5.9 million entries, which makes its vector step 200 to 280 ms where 150 were reckoned with entries
 that stayed at 600,000 and a recall that fell. The words step is reckoned at 10 to 15 ms at the median and 70 to
 90 at p95, since a segment holds at most 2^24 rows and segments are ranked side by side.
+
+## 24. The places of words, and quoted text found by them
+
+Measured on the reference machine on 2026-12-30 with release builds of v4 at `11e9e989` and of the changes of #778,
+#779 and #780. The stores: the abstracts with the twelve public question sets of section 23 at 249,069 passages,
+synced whole, and the same sources at 12,577,699 passages synced without a model (words and text alone, ten
+segments), since quoted text needs no vectors.
+
+**What a store holds since #779.** For every entry of a word's list, the places of that word in the passage:
+one byte for a place within 63 words of the one before, more for a form that spans several written words. The
+places lie in two sections of the word file of their own, in ranges of 128 entries like the lists, so a ranking
+reads none of them and a lookup of a few rows reads a few hundred bytes for each.
+
+| | Before | With places |
+|---|---|---|
+| The store of 249 thousand passages with its vectors | 0.608 GB | 0.667 GB (+9.7%) |
+| Its sync, with the model | 157.0 s | 162.8 s |
+| Places a list entry, and a passage | | 2.3 bytes, about 237 bytes |
+| The store of 12.6 million passages without vectors | | 25.3 GB, of it 2.93 GB places and 0.09 GB their heads |
+| Its sync, without a model | | 358 s |
+
+The places take 1.25 times the bytes of the lists they belong to. On the store of 12.6 million passages with its
+vectors, 36.5 GB, they come to 8.3%. Lucene's index of the same texts weighs 3.9 GB with positions and 2.0 GB
+without (section 23). The two sync times of the small store were taken beside other work and say only that the
+difference is small.
+
+**Quoted text.** 181 phrases of two neighbouring words drawn from the texts, each asked four times, the best of
+the last three counted; the words step alone, on the store of 12.6 million passages, on a quiet machine. "Before"
+is the build with #778 and #779, which checks the text of the best 4,096 rows of a segment and, where those do
+not fill the answer, of every row that holds the words.
+
+| | Median | p95 | Mean | Slowest |
+|---|---|---|---|---|
+| Before | 12.1 ms | 1,762 ms | 350 ms | 6,566 ms |
+| By places (#780) | 7.8 ms | 65.3 ms | 19.0 ms | 121 ms |
+| Lucene 10.6.1 with positions, the same texts (section 23) | 0.3 ms | 13.5 ms | | |
+
+- **The same answers.** Asked for every answer they have, the two builds name the same 9,635 passages for the 181
+  phrases, in the same order. No phrase got slower by more than 2.3 ms.
+- **What the slow phrases were.** Two common words that rarely stand together: nearly every row holds both, few
+  hold the phrase, and the text of a whole segment was read. Now the places of those rows are read instead, in
+  lots on the pool, and the text of a row only when it is about to be kept.
+- **What is left, and why the bar of 30 ms at p95 is not met yet.** The phrases that take 80 to 120 ms have 200
+  holders and more in every segment: each of the ten segments checks the text of its best 200, about 2,000 texts
+  for an answer of 200. And a phrase of rare words still reads the whole list of each of its words to find the
+  rows that hold both, which is most of the 7.8 ms. Both stay with #780.
+- **Spellings.** A passage's terms are now every form of every spelling the check of the text accepts, made by
+  the same functions, so the index cannot lack a form the check would accept: a passage that writes a formula
+  with lowered digits is found by the quoted halves of it, which it was not before.

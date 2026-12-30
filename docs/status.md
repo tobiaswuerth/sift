@@ -3,7 +3,7 @@
 **Not ready for a release.** The engine works and meets its speed bars; scans, installing it on other machines,
 and the proof and review pass are open.
 
-The branch v4 on 2026-12-30: 31 issues open, 258 closed; 104,095 lines in twenty crates, 7,901 tests. Decisions:
+The branch v4 on 2026-12-30: 30 issues open, 260 closed; 104,271 lines in twenty crates, 7,947 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ done · 🟡 partly · ❌ open
@@ -12,7 +12,7 @@ The branch v4 on 2026-12-30: 31 issues open, 258 closed; 104,095 lines in twenty
 
 | | Area | Works | Missing |
 |---|---|---|---|
-| 🟡 | Store, sync, search | Segments under manifests; a sync on one pool; search by words, meaning and ranking | Quoted text takes 1.8 s at p95 on 12.6 million passages, where an index that holds the places of words takes 14 ms [#778](../../../issues/778) [#779](../../../issues/779) [#780](../../../issues/780) |
+| 🟡 | Store, sync, search | Segments under manifests; a sync on one pool; search by words, meaning and ranking | Quoted text is found by the places of its words and takes 65 ms at p95 on 12.6 million passages, where it took 1.8 s; the bar is 30 ms [#780](../../../issues/780) |
 | ✅ | The doors | Command line, HTTP with TLS 1.3 and scoped tokens, MCP over stdio with cancel and progress, checked with the official client for Python; a search that nobody waits for any more is taken back and stops; a search does not wait out a load that runs long: it answers by words and says so | A caller that only hangs up is not noticed before its answer is written |
 | 🟡 | Models and their agent | One agent a user and machine places every model, on a card where it fits; a worker that no longer moves is ended and its place tried again later; a sync waits for an agent that does not answer; a passage that ends the worker is left out alone, the sync goes on and every later sync asks for it again by itself; a package's files are read again once their check is a day old | A real hang was never produced; on eight and more cards a wave of work loads copies that run nothing [#760](../../../issues/760) |
 | 🟡 | Documents | Word, Excel, PowerPoint, PDF text, mail, archives; pages read by a model inside the sync, a document entering once when its pages are read | Scans at the measured rate, pictures and tables on pages [#222](../../../issues/222) [#224](../../../issues/224) [#282](../../../issues/282) [#283](../../../issues/283); the older binary Office formats, HEIC, 7z and rar are not read |
@@ -49,7 +49,7 @@ Each issue says what it needs and when it is done. 🖥 needs the GPU · 👤 wa
 
 **4 A build that finishes** · [#765](../../../issues/765) the engine's memory at the reference size
 
-**5 A search that scales** · [#763](../../../issues/763) the search by meaning keeps its recall and its time as a store grows 🖥 · [#764](../../../issues/764) the words step of a long question at the reference size · [#775](../../../issues/775) a few answers ordered differently between runs with the reranker · [#778](../../../issues/778) a word keeps its places when the text is cut · [#779](../../../issues/779) the word file holds the places of each word · [#780](../../../issues/780) quoted text found by the places of its words · [#781](../../../issues/781) the four sizes measured again, and the docs 🖥
+**5 A search that scales** · [#763](../../../issues/763) the search by meaning keeps its recall and its time as a store grows 🖥 · [#764](../../../issues/764) the words step of a long question at the reference size · [#775](../../../issues/775) a few answers ordered differently between runs with the reranker · [#780](../../../issues/780) quoted text found by the places of its words · [#781](../../../issues/781) the four sizes measured again, and the docs 🖥 · [#783](../../../issues/783) cluster centres ranked by a sketch first
 
 **6 Documents** · [#222](../../../issues/222) pages read many side by side 🖥 · [#224](../../../issues/224) scans end to end on the GPU 🖥 · [#282](../../../issues/282) pictures, charts and tables on pages 🖥 · [#283](../../../issues/283) the engine runs the reading model 🖥👤
 

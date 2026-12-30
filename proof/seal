@@ -49,7 +49,7 @@ b94c7e4934827f0235e504e14779161e xtask/src/drafts.rs
 b75b6d15e7f09a0a1739e4cc2c85866d xtask/src/duplicates.rs
 4433a52d6260d8575d354ac79a7034dd xtask/src/encoding.rs
 798cb66b78fead0340ad0adfa0e94b2c xtask/src/events.rs
-936d2154eb5e80fa1e0bbbacbc1b7b67 xtask/src/excused.rs
+db15d265e3d16c460274d3c5512917d7 xtask/src/excused.rs
 513dbe35e87d175938aeb23ce1634686 xtask/src/exemptions.rs
 1b42a0883513be82c082a6e0a5bccc57 xtask/src/expectations.rs
 962cb4a4983bbb6ab77838dc8cb206da xtask/src/fallible.rs
@@ -112,7 +112,7 @@ ed6b837146496d558ab22deaf090fdac xtask/src/records.rs
 964734d64a3b12bcca5dd94a8efb6036 xtask/src/shapes.rs
 e9ef9577c784c28fda184cd2d92eced3 xtask/src/shell.rs
 93d1479552c46f19b7c74030436ded4e xtask/src/signs.rs
-00a0897a44f6e9757e6d2ebe538128aa xtask/src/sized.rs
+93b1038d263359a846fc63c5e4931dc9 xtask/src/sized.rs
 ecbbcff22b3b56351f9343eef3bef8d3 xtask/src/sizes.rs
 391247c789db510231705e7edf37f745 xtask/src/sources.rs
 f7219642b495dfd9606a3be21bc6fddf xtask/src/spreads.rs
@@ -132,7 +132,7 @@ ac378b6887365ea745379ca4da822405 xtask/src/tools.rs
 29181c7abaef85c7fb4dabf4e59eeff5 xtask/src/trials.rs
 fb3b123ef09ef386854ec8348063bc7b xtask/src/tries.rs
 66ddb526beb371c695644f47a166a563 xtask/src/turns.rs
-c5e291f89602a15ed7e5134c62d70cbe xtask/src/unbounded.rs
+7126bf002c30d3cde1a35ae6cebacf15 xtask/src/unbounded.rs
 97f113ef3a23094bbfbfc888f51dc208 xtask/src/unbounded_above.rs
 eb6dedd82fef802b57dd61b49f2bd8e7 xtask/src/unbounded_models.rs
 2e8cb12215e81fe5b0e7ca530a075b2b xtask/src/unbounded_sync.rs

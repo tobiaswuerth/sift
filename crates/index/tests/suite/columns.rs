@@ -25,12 +25,14 @@ use sift_testkit::seeded::Seeded;
 use crate::rig::{Rig, Tested, lex_path};
 
 const OPS: [Op; 5] = [Op::Is, Op::Below, Op::AtMost, Op::Above, Op::AtLeast];
-pub(crate) const ALL_TAGS: [&str; 13] = [
+pub(crate) const ALL_TAGS: [&str; 15] = [
     "rows",
     "hits",
     "heads",
     "terms",
     "term-heads",
+    "word-places",
+    "word-place-heads",
     "row-heads",
     "counts",
     "by-key",

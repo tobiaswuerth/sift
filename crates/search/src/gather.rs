@@ -17,7 +17,7 @@ use sift_store::files::Io;
 use crate::asked::Asked;
 use crate::filters::failing;
 use crate::phrases::{Quotes, bar_rows_outside};
-use crate::scoring::{Depth, Scorable, Scored, Unscored, scored};
+use crate::scoring::{Decided, Depth, Scorable, Scored, Unscored, scored};
 
 pub(crate) const GATHER: usize = 200;
 
@@ -252,7 +252,8 @@ fn score(asked: &Asked<'_>, loaded: Vec<Fetched>, rarities: &[Arc<Vec<f64>>], wo
 fn absorb(asked: &Asked<'_>, words: &mut ByWords, site: Site, scored: Scored) {
     let Some(gathered) = words.found.get_mut(site.phrasing) else { return };
     match scored {
-        Ok(found) => {
+        Ok(Decided { found, barred }) => {
+            words.barred.extend(barred.map(|barred| (site, barred)));
             let rows = found.into_iter();
             gathered.candidates.extend(rows.map(|row| Candidate {
                 score: row.score,
@@ -305,7 +306,7 @@ fn without(listing: &ListReading<'_>, query: &Query) -> Result<RowSet, Failure> 
 }
 
 fn lists(listing: &ListReading<'_>, query: &Query) -> Result<Lists, Failure> {
-    let ListReading { io, part, .. } = *listing;
+    let ListReading { io, part, survey, .. } = *listing;
     let opened = &part.opened;
     let live = u64::from(opened.rows.count().saturating_sub(part.dead.count()));
     if query.unwanted.is_empty() && listing.failed.is_none() && query.required().is_empty() {
@@ -317,7 +318,7 @@ fn lists(listing: &ListReading<'_>, query: &Query) -> Result<Lists, Failure> {
     if let Some(failed) = &listing.failed {
         barred.join(failed.as_ref().map_err(Clone::clone)?);
     }
-    bar_rows_outside(&Quotes { io, part, query }, &mut barred)?;
+    bar_rows_outside(&Quotes { io, part, query, survey }, &mut barred)?;
     let open = u64::from(opened.rows.count().saturating_sub(barred.count()));
     Ok(Lists { wanted, held, barred: Arc::new(barred), live, open })
 }

@@ -34,12 +34,14 @@ pub(crate) type SectionList = Vec<(String, Vec<u8>)>;
 pub(crate) const FOLDER: &str = "store";
 pub(crate) const TEXT_TAGS: [&str; 9] =
     ["counts", "contents", "frame-index", "frames", "marks", "fields", "by-hash", "hash-heads", "hash-sieve"];
-pub(crate) const LEX_TAGS: [&str; 11] = [
+pub(crate) const LEX_TAGS: [&str; 13] = [
     "rows",
     "hits",
     "heads",
     "terms",
     "term-heads",
+    "word-places",
+    "word-place-heads",
     "row-heads",
     "counts",
     "by-key",
@@ -47,6 +49,8 @@ pub(crate) const LEX_TAGS: [&str; 11] = [
     "key-sieve",
     "columns",
 ];
+
+pub(crate) const LEX_SPOOLS: [&str; 5] = ["heads", "terms", "place-rows", "word-places", "word-place-heads"];
 
 pub(crate) struct Rig {
     pub(crate) files: Arc<Memory>,
@@ -83,10 +87,7 @@ impl Rig {
     pub(crate) fn lexed(&self, path: &str, rows: Vec<Row>) -> Result<(), Failure> {
         let spool = |tag: &str| Spool::new(self.files.as_ref(), PathBuf::from(format!("{path}.{tag}")));
         let draft = self.files.create(Path::new(path))?;
-        write_lex(
-            LexWriter::begin(draft, [spool("heads"), spool("terms"), spool("place-rows")], self.io().deadline)?,
-            rows,
-        )?;
+        write_lex(LexWriter::begin(draft, LEX_SPOOLS.map(spool), self.io().deadline)?, rows)?;
         Ok(())
     }
 

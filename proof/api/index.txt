@@ -153,9 +153,9 @@ crate::lex impl From < bool > for Marking
 crate::lex mod
 crate::lex use crate :: rows :: RANGE
 crate::lex::LexWriter struct < 'a >
-crate::lex::LexWriter::begin fn begin (draft : Box < dyn Draft > , spools : [Spool < 'a > ; 3] , deadline : Deadline) -> Result < Self , Failure >
+crate::lex::LexWriter::begin fn begin (draft : Box < dyn Draft > , spools : [Spool < 'a > ; 5] , deadline : Deadline) -> Result < Self , Failure >
 crate::lex::LexWriter::keyed fn keyed (mut self) -> Result < Ordered , Failure >
-crate::lex::LexWriter::posting fn posting (& mut self , row : u32 , impact : u8) -> Result < () , Failure >
+crate::lex::LexWriter::posting fn posting (& mut self , row : u32 , impact : u8 , places : PackedPlaces < '_ >) -> Result < () , Failure >
 crate::lex::LexWriter::row fn row (& mut self , span : & Span , touched : & Touched , key : & [u8 ; 16] , marking : Marking) -> Result < () , Failure >
 crate::lex::LexWriter::term fn term (& mut self , term : & str) -> Result < () , Failure >
 crate::lex::Marking # [derive (Clone , Copy , Debug , PartialEq , Eq)]
@@ -185,6 +185,13 @@ crate::merge::carried_after fn carried_after (io : Io < '_ > , content : & Conte
 crate::merge::join fn join (collection : & Collection , part : & Part , name : & str , span : Extent) -> Result < Imprint , Failure >
 crate::merge::merged fn merged (collection : & Collection , parts : & [& Part] , target : Target , rested : & BTreeSet < ContentHash > ,) -> Result < Merged , Failure >
 crate::merge::wanted fn wanted (io : Io < '_ > , content : & ContentHash , snapshot : & Snapshot , rested : & BTreeSet < ContentHash > ,) -> Result < bool , Failure >
+crate::packed_places impl Default for PackedPlaces < '_ >
+crate::packed_places mod
+crate::packed_places::PackedPlaces # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::packed_places::PackedPlaces struct < 'a >
+crate::placed_rows mod
+crate::placed_rows::RowPlaces struct
+crate::placed_rows::RowPlaces::of fn of (& self , nth : usize) -> & [WordPlace]
 crate::probe mod
 crate::probe::ESTIMATED_LOT const usize
 crate::probe::Guess # [derive (Clone , Copy , Debug , PartialEq , Eq)]
@@ -345,6 +352,22 @@ crate::stream::Pouring.name field & 'a str
 crate::stream::Pouring.span field Extent
 crate::stream::Sink type < 'a > = dyn FnMut (& [u8]) -> Result < () , Failure > + 'a
 crate::stream::write fn write (pouring : & Pouring < '_ > , pour : & Pour < '_ >) -> Result < Poured , Failure >
+crate::survey::Survey # [derive (Default)]
+crate::survey::Survey struct
+crate::survey::Survey::add_bytes fn add_bytes (& self , count : u64)
+crate::survey::Survey::add_postings fn add_postings (& self , count : u64)
+crate::survey::Survey::add_ranges fn add_ranges (& self , count : u64)
+crate::survey::Survey::note_pointer fn note_pointer (& self)
+crate::survey::Survey::note_score fn note_score (& self , count : u64)
+crate::survey::Survey::surveyed fn surveyed (& self) -> Surveyed
+crate::survey::Surveyed # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
+crate::survey::Surveyed struct
+crate::survey::Surveyed.bytes field u64
+crate::survey::Surveyed.pointers field u64
+crate::survey::Surveyed.postings field u64
+crate::survey::Surveyed.ranges field u64
+crate::survey::Surveyed.reads field u64
+crate::survey::Surveyed.scored field u64
 crate::terms mod
 crate::terms::Term # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::terms::Term struct
@@ -414,22 +437,29 @@ crate::vectors::head fn head (span : Extent , clustering : Clustering) -> Vec < 
 crate::vectors::shortened fn shortened (vector : & [f32] , width : u32) -> Vec < f32 >
 crate::vectors::stride fn stride (width : u32) -> usize
 crate::wording impl < 'a > Iterator for Ratings < 'a > type Item = Rated < 'a > ;
+crate::wording impl Iterator for WordPlaces < '_ > type Item = WordPlace ;
 crate::wording mod
-crate::wording::Rated # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::wording::Rated # [derive (Clone , Debug , PartialEq , Eq)]
 crate::wording::Rated struct < 'a >
 crate::wording::Rated.impact field u8
+crate::wording::Rated.places field WordPlaces < 'a >
 crate::wording::Rated.text field & 'a str
 crate::wording::Ratings struct < 'a >
 crate::wording::Weighted # [derive (Clone , Debug , PartialEq , Eq , PartialOrd , Ord)]
 crate::wording::Weighted struct
 crate::wording::Weighted.impact field u8
+crate::wording::Weighted.places field BTreeSet < WordPlace >
 crate::wording::Weighted.text field String
+crate::wording::WordPlaces # [derive (Clone , Debug , PartialEq , Eq)]
+crate::wording::WordPlaces struct < 'a >
 crate::wording::Wording # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::wording::Wording struct
 crate::wording::Wording::held fn held (& self) -> u64
 crate::wording::Wording::of fn of (mut terms : Vec < Weighted >) -> Self
 crate::wording::Wording::rated fn rated (& self) -> Ratings < '_ >
 crate::words mod
+crate::words use crate :: survey :: { Survey , Surveyed }
+crate::words::EntriesAt struct
 crate::words::HitsAt struct
 crate::words::InRange # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::words::InRange struct
@@ -437,11 +467,13 @@ crate::words::InRange.impact field u8
 crate::words::InRange.offset field u8
 crate::words::List struct
 crate::words::List.bytes field Vec < u8 >
+crate::words::List.entries field EntriesAt
 crate::words::List.heads field Vec < RangeHead >
 crate::words::List.held field u32
 crate::words::List.origin field Option < HitsAt >
 crate::words::List::hits fn hits (& self , head : & RangeHead) -> impl Iterator < Item = InRange > + '_
 crate::words::List::live fn live (& self , io : Io < '_ > , dead : & RowSet , survey : & Survey) -> Result < u32 , Failure >
+crate::words::List::places fn places (& self , io : Io < '_ > , rows : & [u32] , survey : & Survey) -> Result < RowPlaces , Failure >
 crate::words::List::postings fn postings (& self) -> impl Iterator < Item = Posting > + '_
 crate::words::List::range fn range (& self , io : Io < '_ > , head : & RangeHead , survey : & Survey) -> Result < Vec < InRange > , Failure >
 crate::words::List::rows fn rows (& self) -> impl Iterator < Item = u32 > + '_
@@ -453,22 +485,6 @@ crate::words::RangeHead struct
 crate::words::RangeHead.most field u8
 crate::words::RangeHead.range field u32
 crate::words::RangeHead.span field Range < usize >
-crate::words::Survey # [derive (Default)]
-crate::words::Survey struct
-crate::words::Survey::add_bytes fn add_bytes (& self , count : u64)
-crate::words::Survey::add_postings fn add_postings (& self , count : u64)
-crate::words::Survey::add_ranges fn add_ranges (& self , count : u64)
-crate::words::Survey::note_pointer fn note_pointer (& self)
-crate::words::Survey::note_score fn note_score (& self , count : u64)
-crate::words::Survey::surveyed fn surveyed (& self) -> Surveyed
-crate::words::Surveyed # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
-crate::words::Surveyed struct
-crate::words::Surveyed.bytes field u64
-crate::words::Surveyed.pointers field u64
-crate::words::Surveyed.postings field u64
-crate::words::Surveyed.ranges field u64
-crate::words::Surveyed.reads field u64
-crate::words::Surveyed.scored field u64
 crate::words::Terms struct < 'a >
 crate::words::Terms::peek fn peek (& mut self , io : Io < '_ >) -> Result < Option < & Term > , Failure >
 crate::words::Terms::take fn take (& mut self , text : & str) -> Option < Term >

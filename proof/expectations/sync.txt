@@ -1074,6 +1074,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod untold
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod unwinding
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod weight
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod withheld
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod word_places
 7b62e2267e4218a6590c24c6b3b62164 tests/suite/meaning.rs::a_batch_never_holds_more_rows_than_one_model_call_takes
 951b679a59cc3d5c5a241c137ee01a96 tests/suite/meaning.rs::a_changed_document_reuses_the_vectors_of_its_unchanged_passages
 5357c4005a2f02916fdf072f374e9ef0 tests/suite/meaning.rs::a_failing_encoder_ends_the_run_without_waiting_for_the_publish_interval
@@ -2200,7 +2201,7 @@ f504e55931a3c0157c7884118228abaf tests/suite/unwinding.rs::assert_let_go
 88ae081a052b428a2f7a4ff48f59f89e tests/suite/unwinding.rs::said
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/unwinding.rs::type Tested
 f2cd5c835973b7a0aa4eb5af7af731bf tests/suite/weight.rs::a_batch_of_few_rows_is_sealed_once_it_holds_the_bytes_of_a_segment
-ad41b35ac2b4c8684076b50adcdbbeb7 tests/suite/weight.rs::a_crowded_store_of_abstracts_seals_by_bytes_in_the_tier_of_the_segments_before
+ed195f291f8bfcf7f109ce6dbac300bd tests/suite/weight.rs::a_crowded_store_of_abstracts_seals_by_bytes_in_the_tier_of_the_segments_before
 b27d23a27eb3b505dd8e5dfe5650ef67 tests/suite/weight.rs::a_crowded_store_seals_a_batch_once_it_holds_the_bytes_of_a_segment_all_of_a_document_counted
 19b4f4ea6e1436b67d03aad7d1cf4ceb tests/suite/weight.rs::a_draft_holds_itself_its_text_with_lines_and_blocks_its_fields_and_its_cuts_with_their_terms
 fbf59bbdf5d84616ff06180126d2e0b8 tests/suite/weight.rs::abstracted
@@ -2208,7 +2209,7 @@ fbf59bbdf5d84616ff06180126d2e0b8 tests/suite/weight.rs::abstracted
 0c9c11f8ba21c040406629c4feb1da83 tests/suite/weight.rs::const FIELD_BYTES
 b2af5a55ac02a2256e36872f74cd7ae8 tests/suite/weight.rs::const LINES
 e758e706b07d219261073297f956b537 tests/suite/weight.rs::const SHIPPED_ROWS
-73dca8a797587ac24976ddca71ef1060 tests/suite/weight.rs::const TERM_BYTES
+1ad0ce96b02bbf7560635e5da25628af tests/suite/weight.rs::const TERM_BYTES
 f5e9e81a303726191ea7ca4312b3a831 tests/suite/weight.rs::const TEXT
 a25d086ce4597133ef4aa32317d2769c tests/suite/weight.rs::const TEXT_BYTES
 4f61cfa8c9e3bd05129b046f620c3700 tests/suite/weight.rs::const TIER_BITS
@@ -2255,3 +2256,8 @@ e6bfef2fadea1ccf6d4bb2852eacaf28 tests/suite/withheld.rs::struct Midway
 10d58f4a39335e09eb8939818963c211 tests/suite/withheld.rs::synced
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/withheld.rs::type Tested
 79595bff492ddf569413e7d3074f9a81 tests/suite/withheld.rs::unnamed
+9edf819506c41249a3273b7a751d6873 tests/suite/word_places.rs::a_passage_under_two_headings_places_their_words_behind_its_own_after_a_gap
+933d90215f49bd82d801831a27cc91ea tests/suite/word_places.rs::const NOTE
+decd36bff24169075ef3e1fb83c0a643 tests/suite/word_places.rs::cut
+e73370a9782cf46851904d8efc6573c6 tests/suite/word_places.rs::listed
+43a91e11eece0a778254fdd793dc751f tests/suite/word_places.rs::the_same_text_cut_twice_has_the_same_places

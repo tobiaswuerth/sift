@@ -21,7 +21,7 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 const TEXT: &str = "ferry qab cargo ferry\nwharf";
 const TEXT_BYTES: usize = 27;
 const LINES: usize = 2;
-const TERM_BYTES: usize = 26;
+const TERM_BYTES: usize = 35;
 const FIELD_BYTES: usize = 11;
 
 fn held(text: &str, fields: &[FieldValue]) -> u64 {
@@ -102,7 +102,7 @@ fn a_crowded_store_of_abstracts_seals_by_bytes_in_the_tier_of_the_segments_befor
     let snapshot = kit.collection.snapshot();
     let mut rows: Vec<u32> = snapshot.manifest().segments.iter().map(|segment| segment.rows).collect();
     rows.sort_unstable();
-    let sealed = [vec![8], vec![16; 32], vec![20; 10]].concat();
+    let sealed = [vec![10], vec![16; 32], vec![18; 11]].concat();
     let tiers: BTreeSet<u32> = rows.iter().skip(1).map(|rows| tier(*rows)).collect();
     assert_eq!((report.added, rows, tiers), (720, sealed, BTreeSet::from([1])));
     assert_eq!(tier(16 * 8), 2);
