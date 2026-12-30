@@ -196,7 +196,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/session/decoding.rs Decoding",
         kind: "valid",
-        hash: "490ea114e49dcc161ad4a6759fe6c6ad",
+        hash: "45d4badd0904463f9bc790a27931bc7b",
         reason: "one per seat: begin() is asked for one seat or for at most MOST_ROWS_WRITING",
     },
     Allowed {

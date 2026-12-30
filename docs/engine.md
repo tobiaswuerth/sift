@@ -111,7 +111,8 @@ and lists the package's hash and every file with its size. The chosen models' li
 
 1. Its licence allows it, and [evidence.md](evidence.md) 15 says so.
 2. `sift-model pack` gives a folder of the same name on Windows and on Linux. If the names differ, the packer has a
-   defect and nothing is published.
+   defect and nothing is published. A number the packer computes itself (a sine table, a logarithm) is computed in
+   64 bits and rounded to 32 once: the systems' own functions differ in the last bit of 32.
 3. The folder goes up with a model card, the licence and the notices. Every file on the host is compared with the
    folder's, by length and hash, before the repository becomes public.
 4. `sift-model entry --package FOLDER --name NAME` prints the entry for the table of provided models

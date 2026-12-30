@@ -674,16 +674,31 @@ real worker and converter programs and the sync crash and crash-merge loops also
 
 ## 15. Model licences
 
-Read at the publisher's page and snapshot on 2026-12-20, one entry per chosen model. The four reading models were
-chosen on 2026-12-24 and 25 (section 17); their pages are read in the same way before their packages are published.
+Read at the publisher's page and snapshot on 2026-12-20, one entry per chosen model; the four reading models, chosen
+on 2026-12-24 and 25 (section 17), on 2026-12-30, each at the revision its package is made from, which was the
+newest of its repository that day.
 
 | Model | Revision | Licence | Converted weights passed on | Notices and attribution | Limits |
 |---|---|---|---|---|---|
 | MongoDB/voyage-4-nano (embedding) | 587d8d6dcaec029a9779c2098d6af020e4a07c01 | Apache-2.0 | Yes | LICENSE.txt and NOTICE.txt; Copyright (c) 2026 MongoDB, Inc.; builds upon Qwen 3, Copyright (c) 2024-2025 Alibaba Cloud, Apache-2.0 | None beyond Apache-2.0 |
 | Horizon-Labs/multilingual-reranker-base (ranking) | c042e782046f935509a3caf6d70867c3d758427c | Apache-2.0 | Yes | LICENSE and NOTICE; Copyright 2026 Horizon Labs; fine-tuned from jhu-clsp/mmBERT-base, MIT, Copyright (c) the mmBERT authors (Johns Hopkins University CLSP), with the MIT notice | None beyond Apache-2.0 and the MIT notice for mmBERT-derived files |
-| The reading models: PaddleOCR-VL-1.8 and its layout model, Pleias-OCR, LightOnOCR-3-1B | to be pinned with the upload | to be read before the upload; the screen noted MIT for Pleias-OCR and Apache-2.0 for LightOnOCR-3 | | | |
+| PaddlePaddle/PaddleOCR-VL-1.8 (reading: tables, charts, formulas) | 7ce6ff8e4aac449e61f6086641912161b09216ae | Apache-2.0 | Yes | The model card names the licence; the repository holds no LICENSE and no NOTICE file, so the package carries the text of the licence and a notice that names the publisher, the revision and what was changed | None beyond Apache-2.0 |
+| PaddlePaddle/PP-DocLayoutV4_safetensors (layout) | 129c3f7aa406953441d56d443ac6883733d69f24 | Apache-2.0 | Yes | As for PaddleOCR-VL-1.8; the card names PaddlePaddle/PP-DocLayoutV4 as its base model, under the same licence | None beyond Apache-2.0 |
+| PleIAs/Pleias-OCR (lines: its detector and its base recogniser) | 62cdc1b3e666d80e03c27183315808670ab22a9c | MIT | Yes | The model card says "MIT License"; the repository holds no licence file for the model, so the package carries the text of the MIT licence with the publisher named. Its part for sheet music stands under Apache-2.0 with a notice of its own and is not in the package | None beyond the MIT notice |
+| lightonai/LightOnOCR-3-1B (describing pictures) | 23d544085c886bbdace647bcfab91203299417e2 | Apache-2.0 | Yes | The model card names the licence; no LICENSE and no NOTICE file, so as for PaddleOCR-VL-1.8 | None beyond Apache-2.0 |
 
-Both allow the project to publish the converted package with the licence and notices beside it. A model added later is
+All six allow the project to publish the converted package with the licence and notices beside it; none is gated.
+
+**The same package from Windows and from Linux (2026-12-30).** Packed from the four revisions above, the line
+model's package had the same name on both, and the layout model's did not: of the 160,000 numbers of the sine
+table that its encoder adds to a page's cells, 1,400 differed in their last bit. The packer had computed that
+table, and the logarithms of the places a box may start from, in 32 bits, where the sine, the cosine and the power
+of the two systems' libraries round differently. Both are now computed in 64 bits and rounded to 32 once, as the
+tables of the other models always were: tried on both systems, the 160,000 numbers, 1.2 million of the other
+models' tables and 25,650 logarithms come out alike to the bit. The layout package is
+`8c44206b517ab5e16cd768f534a45e21ca58c7eed4e95cd5d10f381ee068dd09` from both now. A test packs a made-up model
+with a table of 4,096 cells and holds its name, which the old code missed on both systems, each with another
+name. A model added later is
 read the same way before it is published; one that does not allow it is reported to the owner with the alternative of
 the user's machine fetching the publisher's files and packing them there.
 
