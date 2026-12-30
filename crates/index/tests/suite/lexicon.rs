@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -32,7 +33,10 @@ pub(crate) fn row(content: u32, line: u32, number: u32, terms: &[(&str, u8)]) ->
         touched: Touched::default(),
         key: key(number),
         terms: Wording::of(
-            terms.iter().map(|(text, impact)| Weighted { text: (*text).to_owned(), impact: *impact }).collect(),
+            terms
+                .iter()
+                .map(|(text, impact)| Weighted { text: (*text).to_owned(), impact: *impact, places: BTreeSet::new() })
+                .collect(),
         ),
         marked: false,
     }

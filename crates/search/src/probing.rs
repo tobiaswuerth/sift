@@ -13,13 +13,15 @@ use sift_index::probe::{
 use sift_index::scan::{Near, Sought, admitted, rescored, scanned};
 use sift_index::snapshot::Part;
 use sift_index::vectors::{Vectors, shortened};
+use sift_index::words::Survey;
 use sift_sched::pool::{Job, Lost};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
 use crate::asked::Asked;
 use crate::gather::{Candidate, GATHER, Gathered, Site, best_first};
-use crate::phrases::{Quotes, checked};
+use crate::gleaning::{Persistence, gleaned};
+use crate::phrases::Quotes;
 
 const RESCUED: usize = 50;
 const COMMON_WIDTH: i64 = 1 << 20;
@@ -86,18 +88,20 @@ fn scored(near: &[Near]) -> Vec<Found> {
     near.iter().map(|near| Found { row: near.row, score: f64::from(near.score) }).collect()
 }
 
-fn held(shelf: &Shelf, io: Io<'_>, scored: Vec<Found>) -> Result<Vec<Found>, Failure> {
+fn held(shelf: &Shelf, io: Io<'_>, scored: Vec<Found>, survey: &Survey) -> Result<Vec<Found>, Failure> {
     if shelf.quoted.required().is_empty() {
         return Ok(scored);
     }
-    checked(&Quotes { io, part: &shelf.part, query: &shelf.quoted }, &scored, GATHER)
+    let quotes = Quotes { io, part: &shelf.part, query: &shelf.quoted, survey };
+    gleaned(&quotes, &scored, GATHER, Persistence::ToTheEnd).map(|gleaned| gleaned.kept)
 }
 
-fn scan(shelf: &Shelf) -> Chore<Outset> {
+fn scan(shelf: &Shelf, survey: &Arc<Survey>) -> Chore<Outset> {
+    let survey = Arc::clone(survey);
     work(shelf, move |shelf, io| {
         let sought = Sought { query: &shelf.query, keep: GATHER, barred: &shelf.excluded };
         let near = scanned(io, &shelf.vectors, &sought)?;
-        held(shelf, io, scored(&near)).map(Outset::Scanned)
+        held(shelf, io, scored(&near), &survey).map(Outset::Scanned)
     })
 }
 
@@ -124,12 +128,13 @@ fn guess(shelf: &Shelf, clusters: Vec<u32>) -> Chore<Vec<Guess>> {
     })
 }
 
-fn weigh(shelf: &Shelf, mut rows: Vec<u32>) -> Chore<Weighed> {
+fn weigh(shelf: &Shelf, mut rows: Vec<u32>, survey: &Arc<Survey>) -> Chore<Weighed> {
+    let survey = Arc::clone(survey);
     work(shelf, move |shelf, io| {
         let near = rescored(io, &shelf.vectors, &shelf.query, &rows)?;
         let sound: HashSet<u32> = near.iter().map(|near| near.row.saturating_sub(shelf.vectors.first())).collect();
         rows.retain(|row| !sound.contains(row));
-        Ok(Weighed { checked: held(shelf, io, scored(&near))?, blank: rows })
+        Ok(Weighed { checked: held(shelf, io, scored(&near), &survey)?, blank: rows })
     })
 }
 
@@ -227,7 +232,7 @@ impl Sweep<'_, '_> {
         let mut queued = Vec::new();
         for (place, shelf) in self.shelves.iter().enumerate() {
             match (shelf.clustered(), self.reach(shelf.site)) {
-                (false, _) => queued.push(Shelved { shelf: place, held: scan(shelf) }),
+                (false, _) => queued.push(Shelved { shelf: place, held: scan(shelf, &self.asked.survey) }),
                 (true, Some(reach)) => {
                     let cut = even(at(shelf.vectors.clustering().clusters), RANKED_LOT).into_iter();
                     queued.extend(cut.map(|lot| Shelved { shelf: place, held: rank(shelf, lot, reach) }));
@@ -292,7 +297,7 @@ impl Sweep<'_, '_> {
             own.sort_unstable();
             own.dedup();
             let most = if shelf.quoted.required().is_empty() { RESCORED_LOT } else { own.len() };
-            queued.extend(lots(place, &own, most, |lot| weigh(shelf, lot)));
+            queued.extend(lots(place, &own, most, |lot| weigh(shelf, lot, &self.asked.survey)));
         }
         let mut blanks = Vec::new();
         for Shelved { shelf, held: Weighed { checked, blank } } in self.run(queued) {

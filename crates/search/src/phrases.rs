@@ -8,18 +8,19 @@ use sift_index::best::Found;
 use sift_index::rows::{RANGE, Span};
 use sift_index::snapshot::Part;
 use sift_index::texts::passages;
-use sift_index::words::List;
+use sift_index::words::{List, Survey};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
 const READ_TOGETHER: usize = 128;
 
-type Alternatives<'a> = &'a [Vec<String>];
+pub(crate) type Alternatives<'a> = &'a [Vec<String>];
 
 pub(crate) struct Quotes<'a> {
     pub(crate) io: Io<'a>,
     pub(crate) part: &'a Part,
     pub(crate) query: &'a Query,
+    pub(crate) survey: &'a Survey,
 }
 
 pub(crate) fn bar_rows_outside(quotes: &Quotes<'_>, barred: &mut RowSet) -> Result<(), Failure> {
@@ -63,18 +64,24 @@ pub(crate) fn complement(rows: &RowSet) -> RowSet {
 }
 
 pub(crate) fn checked(quotes: &Quotes<'_>, found: &[Found], most: usize) -> Result<Vec<Found>, Failure> {
-    let mut kept = Vec::new();
-    for some in found.chunks(READ_TOGETHER) {
-        if kept.len() >= most {
-            break;
-        }
-        let mut rows: Vec<u32> = some.iter().map(|one| one.row).collect();
-        rows.sort_unstable();
-        let held: BTreeSet<u32> = holding(quotes, &rows)?.into_iter().collect();
-        kept.extend(some.iter().filter(|one| held.contains(&one.row)).copied());
+    let (mut kept, mut rest) = (Vec::new(), found);
+    while kept.len() < most && !rest.is_empty() {
+        let owed = most.saturating_sub(kept.len()).min(READ_TOGETHER);
+        let (next, later) = rest.split_at(owed.min(rest.len()));
+        kept.extend(narrowed(next, |rows| holding(quotes, &rows))?);
+        rest = later;
     }
-    kept.truncate(most);
     Ok(kept)
+}
+
+pub(crate) fn narrowed(
+    found: &[Found],
+    held: impl FnOnce(Vec<u32>) -> Result<Vec<u32>, Failure>,
+) -> Result<Vec<Found>, Failure> {
+    let mut rows: Vec<u32> = found.iter().map(|one| one.row).collect();
+    rows.sort_unstable();
+    let held: BTreeSet<u32> = held(rows)?.into_iter().collect();
+    Ok(found.iter().filter(|one| held.contains(&one.row)).copied().collect())
 }
 
 struct SpannedRow {
@@ -82,7 +89,7 @@ struct SpannedRow {
     span: Span,
 }
 
-pub(crate) fn holding(quotes: &Quotes<'_>, rows: &[u32]) -> Result<Vec<u32>, Failure> {
+fn holding(quotes: &Quotes<'_>, rows: &[u32]) -> Result<Vec<u32>, Failure> {
     let (texts, required) = (&quotes.part.opened.texts, quotes.query.required());
     let spanned = placed(quotes, rows)?;
     let spans: Vec<Span> = spanned.iter().map(|one| one.span).collect();

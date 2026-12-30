@@ -5,6 +5,7 @@ use unicode_normalization::char::is_combining_mark;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::num::thin;
+use crate::word_places::{PlacedForm, PlacedTerm, WordPlace};
 
 const HYPHENS: [char; 2] = ['-', '\u{2010}'];
 const SOFT: char = '\u{ad}';
@@ -52,23 +53,31 @@ enum Glued {
     Letters,
 }
 
-struct Fragment<'a> {
+pub(crate) struct Fragment<'a> {
     text: &'a str,
+    number: u32,
     continues: bool,
     glued: Option<Glued>,
 }
 
-fn fragments(text: &str) -> impl Iterator<Item = Fragment<'_>> {
+impl Fragment<'_> {
+    fn plain(&self) -> PlacedForm {
+        PlacedForm { form: word_folded(self.text), place: WordPlace { start: self.number, span: 1 } }
+    }
+}
+
+pub(crate) fn fragments(text: &str) -> Vec<Fragment<'_>> {
     let (mut before, mut end, mut joined, mut chain) = ("", 0, 1_usize, 1_usize);
-    cuts(text).map(move |WordCut { start, text: word }| {
+    let numbered = (0_u32..).zip(cuts(text)).map(|(number, WordCut { start, text: word })| {
         let gap = text.get(end..start).unwrap_or_default();
         let continues = joined < MOST_JOINED && broken(before, gap) && word.starts_with(char::is_lowercase);
         joined = if continues { joined.saturating_add(1) } else { 1 };
         let glued = if gap.is_empty() && chain < MOST_GLUED { glue(before, word, chain) } else { None };
         chain = if glued.is_some() { chain.saturating_add(1) } else { 1 };
         (before, end) = (word, start.saturating_add(word.len()));
-        Fragment { text: word, continues, glued }
-    })
+        Fragment { text: word, number, continues, glued }
+    });
+    numbered.collect()
 }
 
 const fn off_line(letter: char) -> bool {
@@ -94,53 +103,69 @@ fn broken(before: &str, gap: &str) -> bool {
 
 #[must_use]
 pub fn terms(text: &str) -> Vec<String> {
+    placed_terms(&fragments(text)).into_iter().map(|term| term.text).collect()
+}
+
+pub(crate) fn placed_terms(words: &[Fragment<'_>]) -> Vec<PlacedTerm> {
     let mut found = Vec::new();
-    let (mut whole, mut level) = (String::new(), String::new());
-    for word in fragments(text) {
-        let plain = word_folded(word.text);
-        found.extend(pieces(word.text).into_iter().filter(|piece| *piece != plain));
-        found.push(plain.clone());
+    let (mut whole, mut level) = (PlacedForm::default(), PlacedForm::default());
+    for word in words {
+        let plain = word.plain();
+        found.extend(pieces(word.text).into_iter().filter(|piece| *piece != plain.form).map(PlacedTerm::piece));
+        found.push(PlacedTerm::from(&plain));
         if word.continues {
-            whole.push_str(&plain);
-            found.push(whole.clone());
+            whole.join(&plain);
+            found.push(PlacedTerm::from(&whole));
         } else {
-            whole.clone_from(&plain);
+            whole.begin(&plain);
         }
         if word.glued.is_some() {
-            level.push_str(&plain);
-            found.push(level.clone());
+            level.join(&plain);
+            found.push(PlacedTerm::from(&level));
         } else {
-            level.clone_from(&whole);
+            level.begin(&whole);
         }
     }
     found
 }
 
-fn joined(text: &str, joins: impl Fn(&Fragment<'_>) -> bool) -> Vec<String> {
-    let mut whole: Vec<String> = Vec::new();
-    for word in fragments(text) {
-        let plain = word_folded(word.text);
-        match whole.last_mut().filter(|_| joins(&word)) {
-            Some(last) => last.push_str(&plain),
+fn joined(words: &[Fragment<'_>], joins: impl Fn(&Fragment<'_>) -> bool) -> Vec<PlacedForm> {
+    let mut whole: Vec<PlacedForm> = Vec::new();
+    for word in words {
+        let plain = word.plain();
+        match whole.last_mut().filter(|_| joins(word)) {
+            Some(last) => last.join(&plain),
             None => whole.push(plain),
         }
     }
     whole
 }
 
+fn spelled(forms: Vec<PlacedForm>) -> Vec<String> {
+    forms.into_iter().map(|placed| placed.form).collect()
+}
+
 #[must_use]
 pub fn unbroken(text: &str) -> Option<Vec<String>> {
+    placed_unbroken(&fragments(text)).map(spelled)
+}
+
+pub(crate) fn placed_unbroken(words: &[Fragment<'_>]) -> Option<Vec<PlacedForm>> {
     let broken = |word: &Fragment<'_>| word.continues;
-    fragments(text).any(|word| broken(&word)).then(|| joined(text, broken))
+    words.iter().any(broken).then(|| joined(words, broken))
 }
 
 #[must_use]
 pub fn level(text: &str) -> Vec<Vec<String>> {
-    if fragments(text).all(|word| word.glued.is_none()) {
+    placed_level(&fragments(text)).into_iter().map(spelled).collect()
+}
+
+pub(crate) fn placed_level(words: &[Fragment<'_>]) -> Vec<Vec<PlacedForm>> {
+    if words.iter().all(|word| word.glued.is_none()) {
         return Vec::new();
     }
-    let digits = joined(text, |word| word.continues || word.glued == Some(Glued::Digit));
-    vec![digits, joined(text, |word| word.continues || word.glued.is_some())]
+    let digits = joined(words, |word| word.continues || word.glued == Some(Glued::Digit));
+    vec![digits, joined(words, |word| word.continues || word.glued.is_some())]
 }
 
 #[must_use]

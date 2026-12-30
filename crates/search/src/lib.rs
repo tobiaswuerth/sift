@@ -5,6 +5,8 @@ pub mod lack;
 mod asked;
 mod filters;
 mod phrases;
+mod side_by_side;
+mod gleaning;
 mod scoring;
 mod gather;
 mod living;

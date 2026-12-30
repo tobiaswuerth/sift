@@ -4,18 +4,19 @@ use sift_core::num::thin;
 use sift_core::place::Place;
 use sift_core::rows::RowSet;
 use sift_core::time::Deadline;
-use sift_core::wire::Writer;
+use sift_core::wire::{Reader, Writer};
 use sift_store::container::{Grain, Imprint, Packer};
 use sift_store::failure::Failure;
 use sift_store::files::Draft;
 use sift_store::spool::Spool;
 
 use crate::column_write::ColumnSections;
+use crate::packed_places::{POSTING_BYTES, PackedPlaces, PlaceSections, pack};
 pub use crate::rows::RANGE;
 use crate::rows::{MARKED_ROWS, PLACE_LIST, PLACE_ROWS, Span, Touched, encode_places};
 use crate::sorted::{KEYS, Ordered};
 use crate::terms::{BlockHead, TERMS_BLOCK, Term, enter, write_head};
-use crate::wording::Wording;
+use crate::wording::{Rated, Wording};
 
 pub const RULES: u64 = 12;
 
@@ -39,27 +40,46 @@ pub struct Row {
     pub marked: bool,
 }
 
+struct PostedRow {
+    row: u32,
+    impact: u8,
+}
+
+#[derive(Default)]
+struct PostedTerm {
+    posted: Vec<PostedRow>,
+    packed: Writer,
+}
+
+impl PostedTerm {
+    fn post(&mut self, row: u32, term: Rated<'_>) {
+        self.posted.push(PostedRow { row, impact: term.impact });
+        pack(&mut self.packed, term.places);
+    }
+}
+
 pub fn write_lex(mut writer: LexWriter<'_>, rows: Vec<Row>) -> Result<Imprint, Failure> {
-    let mut lists: HashMap<String, Vec<(u32, u8)>> = HashMap::new();
+    let mut lists: HashMap<String, PostedTerm> = HashMap::new();
     let mut keys = Vec::with_capacity(rows.len());
     for (number, row) in rows.into_iter().enumerate() {
         writer.row(&row.span, &row.touched, &row.key, Marking::from(row.marked))?;
         keys.push((row.key, thin(number)));
         for term in row.terms.rated() {
-            let posting = (thin(number), term.impact);
             if let Some(list) = lists.get_mut(term.text) {
-                list.push(posting);
+                list.post(thin(number), term);
             } else {
-                lists.entry(term.text.to_owned()).or_default().push(posting);
+                lists.entry(term.text.to_owned()).or_default().post(thin(number), term);
             }
         }
     }
-    let mut terms: Vec<(String, Vec<(u32, u8)>)> = lists.into_iter().collect();
+    let mut terms: Vec<(String, PostedTerm)> = lists.into_iter().collect();
     terms.sort_unstable_by(|one, other| one.0.cmp(&other.0));
-    for (term, list) in &terms {
-        writer.term(term)?;
-        for (row, impact) in list {
-            writer.posting(*row, *impact)?;
+    for (term, PostedTerm { posted, packed }) in terms {
+        writer.term(&term)?;
+        let packed = packed.finish();
+        let mut places = Reader::new(&packed);
+        for PostedRow { row, impact } in posted {
+            writer.posting(row, impact, PackedPlaces::taken(&mut places).unwrap_or_default())?;
         }
     }
     keys.sort_unstable();
@@ -75,6 +95,7 @@ struct Group {
     range: u32,
     most: u8,
     hits: Vec<u8>,
+    places: Vec<u8>,
 }
 
 #[derive(Default)]
@@ -90,6 +111,7 @@ pub struct LexWriter<'a> {
     heads: Spool<'a>,
     terms: Spool<'a>,
     place_rows: Spool<'a>,
+    word_places: PlaceSections<'a>,
     marked: Vec<u32>,
     places: HashMap<Place, u32>,
     listed: Vec<Place>,
@@ -106,13 +128,13 @@ pub struct LexWriter<'a> {
 }
 
 impl<'a> LexWriter<'a> {
-    pub fn begin(draft: Box<dyn Draft>, spools: [Spool<'a>; 3], deadline: Deadline) -> Result<Self, Failure> {
+    pub fn begin(draft: Box<dyn Draft>, spools: [Spool<'a>; 5], deadline: Deadline) -> Result<Self, Failure> {
         Self::opened(draft, spools, None, deadline)
     }
 
     pub(crate) fn begin_columns(
         draft: Box<dyn Draft>,
-        spools: [Spool<'a>; 3],
+        spools: [Spool<'a>; 5],
         columns: ColumnSections<'a>,
         deadline: Deadline,
     ) -> Result<Self, Failure> {
@@ -121,17 +143,18 @@ impl<'a> LexWriter<'a> {
 
     fn opened(
         draft: Box<dyn Draft>,
-        spools: [Spool<'a>; 3],
+        spools: [Spool<'a>; 5],
         columns: Option<ColumnSections<'a>>,
         deadline: Deadline,
     ) -> Result<Self, Failure> {
         let packer = Packer::begin_in(draft, "rows", Grain::Fine)?;
-        let [heads, terms, place_rows] = spools;
+        let [heads, terms, place_rows, places, place_heads] = spools;
         Ok(Self {
             packer,
             heads,
             terms,
             place_rows,
+            word_places: PlaceSections { places, heads: place_heads },
             marked: Vec::new(),
             places: HashMap::new(),
             listed: Vec::new(),
@@ -183,7 +206,7 @@ impl<'a> LexWriter<'a> {
         Ok(())
     }
 
-    pub fn posting(&mut self, row: u32, impact: u8) -> Result<(), Failure> {
+    pub fn posting(&mut self, row: u32, impact: u8, places: PackedPlaces<'_>) -> Result<(), Failure> {
         let range = row / RANGE;
         if range != self.listing.group.range {
             self.group()?;
@@ -192,6 +215,7 @@ impl<'a> LexWriter<'a> {
         let group = &mut self.listing.group;
         group.most = group.most.max(impact);
         group.hits.extend([u8::try_from(row % RANGE).unwrap_or(u8::MAX), impact]);
+        group.places.extend_from_slice(places.bytes());
         self.listing.term.held = self.listing.term.held.saturating_add(1);
         Ok(())
     }
@@ -205,6 +229,7 @@ impl<'a> LexWriter<'a> {
         head.byte(group.most);
         self.listing.before = group.range;
         self.heads.append(&head.finish())?;
+        self.word_places.range(self.packer.written() / POSTING_BYTES, &group.places)?;
         self.packer.write(&group.hits)
     }
 
@@ -243,10 +268,12 @@ impl<'a> LexWriter<'a> {
         if !self.words {
             self.packer.section("hits")?;
         }
+        let entries = self.packer.written() / POSTING_BYTES;
         self.packer.section_in("heads", Grain::Fine)?;
         self.heads.pour(&mut self.packer, self.deadline)?;
         self.packer.section_in("terms", Grain::Fine)?;
         self.terms.pour(&mut self.packer, self.deadline)?;
+        self.word_places.pour(entries, &mut self.packer, self.deadline)?;
         if let Some(columns) = self.columns.take() {
             self.packer.section("column-values")?;
             columns.values.pour(&mut self.packer, self.deadline)?;

@@ -7,13 +7,14 @@ use sift_core::query::Query;
 use sift_core::rows::{Ranks, RowSet};
 use sift_index::best::{Found, Seeking, Wanted, best_read};
 use sift_index::collection::Collection;
-use sift_index::rows::RANGE;
 use sift_index::snapshot::Part;
 use sift_index::words::Survey;
 use sift_sched::pool::{Job, Lost, Pool};
 use sift_store::failure::Failure;
 
-use crate::phrases::{Quotes, checked, complement, holding};
+use crate::gleaning::{Gleaned, Persistence, gleaned};
+use crate::phrases::{Quotes, checked, complement};
+use crate::side_by_side::QuotedWords;
 
 const LOT_ROWS: u32 = 4 << 10;
 
@@ -43,13 +44,26 @@ impl From<Failure> for Unscored {
     }
 }
 
-pub(crate) type Scored = Result<Vec<Found>, Unscored>;
+#[derive(Default)]
+pub(crate) struct Decided {
+    pub(crate) found: Vec<Found>,
+    pub(crate) barred: Option<Arc<RowSet>>,
+}
+
+pub(crate) type Scored = Result<Decided, Unscored>;
 
 type ScoreJob<T> = Job<Result<T, Unscored>>;
 
+struct Undecided {
+    listing: Arc<Scorable>,
+    ranked: Vec<Found>,
+    gleaned: Gleaned,
+    words: QuotedWords,
+}
+
 enum FirstLook {
     Ended(Vec<Found>),
-    Open,
+    Open(Undecided),
 }
 
 impl Scorable {
@@ -59,48 +73,77 @@ impl Scorable {
     }
 
     fn quotes(&self) -> Quotes<'_> {
-        Quotes { io: self.collection.working(), part: &self.part, query: &self.query }
+        let Self { collection, part, query, survey, .. } = self;
+        Quotes { io: collection.working(), part, query, survey }
+    }
+}
+
+impl Undecided {
+    fn standing(&self, rows: Range<u32>) -> Result<Vec<u32>, Failure> {
+        let quotes = self.listing.quotes();
+        let open = rows.filter(|row| !self.listing.barred.contains(*row)).collect();
+        self.words.standing(&quotes, &quotes.query.required(), open)
     }
 
-    fn begun(&self, depth: Depth) -> Result<FirstLook, Failure> {
-        if self.query.required().is_empty() {
-            return self.best(&self.barred, depth.most).map(FirstLook::Ended);
+    fn best(&self, standing: &RowSet, most: usize) -> Result<Vec<Found>, Failure> {
+        let quotes = self.listing.quotes();
+        let mut kept = self.gleaned.kept.clone();
+        let mut left = standing.clone();
+        for one in &self.ranked {
+            left.remove(one.row);
         }
-        let found = self.best(&self.barred, depth.first)?;
-        let kept = checked(&self.quotes(), &found, depth.most)?;
-        let ended = found.len() < depth.first || kept.len() >= depth.most;
-        Ok(if ended { FirstLook::Ended(kept) } else { FirstLook::Open })
+        let unseen = self.ranked.iter().skip(self.gleaned.passed);
+        let mut next: Vec<Found> = unseen.filter(|one| standing.contains(one.row)).copied().collect();
+        let (mut depth, mut last) = (most, left.count() == 0);
+        loop {
+            kept.extend(checked(&quotes, &next, most.saturating_sub(kept.len()))?);
+            if last || kept.len() >= most {
+                return Ok(kept);
+            }
+            next = self.listing.best(&complement(&left), depth)?;
+            last = next.len() < depth;
+            for one in &next {
+                left.remove(one.row);
+            }
+            depth = depth.saturating_mul(2);
+        }
     }
+}
 
-    fn holding(&self, rows: Range<u32>) -> Result<Vec<u32>, Failure> {
-        let mut held = Vec::new();
-        for first in rows.clone().step_by(at(RANGE)) {
-            let end = first.saturating_add(RANGE).min(rows.end);
-            let open: Vec<u32> = (first..end).filter(|row| !self.barred.contains(*row)).collect();
-            held.extend(holding(&self.quotes(), &open)?);
-        }
-        Ok(held)
+fn begun(listing: &Arc<Scorable>, depth: Depth) -> Result<FirstLook, Failure> {
+    let quotes = listing.quotes();
+    let required = quotes.query.required();
+    if required.is_empty() {
+        return listing.best(&listing.barred, depth.most).map(FirstLook::Ended);
     }
+    let ranked = listing.best(&listing.barred, depth.first)?;
+    let gleaned = gleaned(&quotes, &ranked, depth.most, Persistence::WhileLikely)?;
+    let exhausted = ranked.len() < depth.first && gleaned.passed >= ranked.len();
+    if exhausted || gleaned.kept.len() >= depth.most {
+        return Ok(FirstLook::Ended(gleaned.kept));
+    }
+    let words = QuotedWords::open(&quotes, &required)?;
+    Ok(FirstLook::Open(Undecided { listing: Arc::clone(listing), ranked, gleaned, words }))
 }
 
 pub(crate) fn scored(pool: &Pool, listings: &[Arc<Scorable>], depth: Depth) -> Vec<Scored> {
     let first = listings.iter().map(|listing| -> ScoreJob<FirstLook> {
         let listing = Arc::clone(listing);
-        Box::new(move || Ok(listing.begun(depth)?))
+        Box::new(move || Ok(begun(&listing, depth)?))
     });
     let (mut scored, mut open, mut places) = (Vec::new(), Vec::new(), Vec::new());
-    for (listing, begun) in listings.iter().zip(done(pool, first.collect())) {
+    for begun in done(pool, first.collect()) {
         scored.push(match begun {
-            Ok(FirstLook::Ended(found)) => Ok(found),
-            Ok(FirstLook::Open) => {
+            Ok(FirstLook::Ended(found)) => Ok(Decided { found, barred: None }),
+            Ok(FirstLook::Open(undecided)) => {
                 places.push(scored.len());
-                open.push(Arc::clone(listing));
-                Ok(Vec::new())
+                open.push(Arc::new(undecided));
+                Ok(Decided::default())
             }
             Err(fault) => Err(fault),
         });
     }
-    let mut whole: BTreeMap<usize, Scored> = places.into_iter().zip(scored_whole(pool, &open, depth.most)).collect();
+    let mut whole: BTreeMap<usize, Scored> = places.into_iter().zip(decided(pool, &open, depth.most)).collect();
     scored.into_iter().enumerate().map(|(place, at_first)| whole.remove(&place).unwrap_or(at_first)).collect()
 }
 
@@ -112,39 +155,37 @@ fn done<T: Send + 'static>(pool: &Pool, tasks: Vec<ScoreJob<T>>) -> Vec<Result<T
     pool.urgent(tasks).into_iter().map(settled).collect()
 }
 
-fn scored_whole(pool: &Pool, open: &[Arc<Scorable>], most: usize) -> Vec<Scored> {
-    let ranking = open.iter().zip(held_by(pool, open)).map(|(listing, held)| -> ScoreJob<Vec<Found>> {
-        let listing = Arc::clone(listing);
+fn decided(pool: &Pool, open: &[Arc<Undecided>], most: usize) -> Vec<Scored> {
+    let deciding = open.iter().zip(standing_in(pool, open)).map(|(undecided, standing)| -> ScoreJob<Decided> {
+        let undecided = Arc::clone(undecided);
         Box::new(move || {
-            let held = held?;
-            if held.count() == 0 {
-                return Ok(Vec::new());
-            }
-            Ok(listing.best(&complement(&held), most)?)
+            let standing = standing?;
+            let found = undecided.best(&standing, most)?;
+            Ok(Decided { found, barred: Some(Arc::new(complement(&standing))) })
         })
     });
-    done(pool, ranking.collect())
+    done(pool, deciding.collect())
 }
 
-fn held_by(pool: &Pool, open: &[Arc<Scorable>]) -> Vec<Result<RowSet, Unscored>> {
+fn standing_in(pool: &Pool, open: &[Arc<Undecided>]) -> Vec<Result<RowSet, Unscored>> {
     let (mut places, mut tasks) = (Vec::new(), Vec::<ScoreJob<Vec<u32>>>::new());
-    for (place, listing) in open.iter().enumerate() {
-        for rows in lots(&listing.barred) {
-            let listing = Arc::clone(listing);
-            tasks.push(Box::new(move || Ok(listing.holding(rows)?)));
+    for (place, undecided) in open.iter().enumerate() {
+        for rows in lots(&undecided.listing.barred) {
+            let undecided = Arc::clone(undecided);
+            tasks.push(Box::new(move || Ok(undecided.standing(rows)?)));
             places.push(place);
         }
     }
-    let mut held: Vec<Result<RowSet, Unscored>> =
-        open.iter().map(|listing| Ok(RowSet::empty(listing.barred.rows()))).collect();
+    let mut standing: Vec<Result<RowSet, Unscored>> =
+        open.iter().map(|undecided| Ok(RowSet::empty(undecided.listing.barred.rows()))).collect();
     for (place, lot) in places.into_iter().zip(done(pool, tasks)) {
-        let Some(whole) = held.get_mut(place) else { continue };
+        let Some(whole) = standing.get_mut(place) else { continue };
         match lot {
             Ok(rows) => whole.iter_mut().for_each(|whole| rows.iter().for_each(|row| whole.insert(*row))),
             Err(fault) => *whole = Err(fault),
         }
     }
-    held
+    standing
 }
 
 fn lots(barred: &RowSet) -> Vec<Range<u32>> {

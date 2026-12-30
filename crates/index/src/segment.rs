@@ -13,6 +13,7 @@ use crate::collection::Collection;
 use crate::column_write::{ColumnSections, ColumnsBuilder};
 use crate::columns::ColumnRow;
 use crate::lex::{LexWriter, RULES, Row, write_lex};
+use crate::packed_places::{PLACE_HEADS, WORD_PLACES};
 use crate::rows::{Span, Touched};
 use crate::text::TextWriter;
 use crate::wording::Wording;
@@ -54,7 +55,7 @@ impl Derived {
 }
 
 pub(crate) const TEXT_SPOOLS: [&str; 4] = ["contents", "frame-index", "marks", "fields"];
-pub(crate) const LEX_SPOOLS: [&str; 3] = ["heads", "terms", "place-rows"];
+pub(crate) const LEX_SPOOLS: [&str; 5] = ["heads", "terms", "place-rows", WORD_PLACES, PLACE_HEADS];
 
 pub fn built(collection: &Collection, id: u64, drafts: Vec<Derived>) -> Result<Segment, Failure> {
     let (deadline, files) = (collection.working().deadline, collection.files());

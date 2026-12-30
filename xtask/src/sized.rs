@@ -10,7 +10,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/rows.rs Rows",
         kind: "firsts",
-        hash: "a9979b9263d156d84d6da545d4537285",
+        hash: "f7cb4d0d78b3c7ab069a1c6cc2a78da3",
         reason: "the content of the first of every RANGE rows, read whole when the segment is opened and bounded by its rows: input size",
     },
     Allowed {
@@ -28,13 +28,13 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/snapshot.rs Part",
         kind: "vectors",
-        hash: "c302cdbbfd16f057d9f89ce72137819e",
+        hash: "3f74e4d5b2b1b729d854e08709fef42f",
         reason: "one entry per vector file attached to a segment part in the manifest: input size",
     },
     Allowed {
         place: "crates/index/src/snapshot.rs Part",
         kind: "converts",
-        hash: "5cd7aeb149fb52ea8f7771be5334aed3",
+        hash: "31c4afac09b2c0473b48c923a7f34028",
         reason: "one entry per converter recorded on the segment in the manifest: input size",
     },
     Allowed {
@@ -58,13 +58,13 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/words.rs Words",
         kind: "blocks",
-        hash: "488c3a0507bb64966ffe6c624f534605",
+        hash: "d09c17639fc262782a94c6a6ee52f903",
         reason: "one block head per block of the lex file, sized by the file's rows: input size",
     },
     Allowed {
         place: "crates/index/src/words.rs Words",
         kind: "head_bytes",
-        hash: "5fbb0b21f3ed1e860f56439306dc0aca",
+        hash: "45f88d4cb30ac115b84dea01edea99d1",
         reason: "the first word of every block of the lex file, packed as the file holds them and read whole within that file's length: input size",
     },
     Allowed {
@@ -160,19 +160,19 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/manifest.rs Segment",
         kind: "parts",
-        hash: "706a4de48dc10b47f37f8090ca3feee7",
+        hash: "7ae45c433ca64006fdbceedd42e90979",
         reason: "one attached vector part per vector file of the segment in the manifest: input size",
     },
     Allowed {
         place: "crates/store/src/manifest.rs Segment",
         kind: "converts",
-        hash: "a00fefc57c98bb71efba0691d39ac2be",
+        hash: "8de594501a556714806606607ceaf2b8",
         reason: "one converter per conversion recorded in the manifest for the segment: input size",
     },
     Allowed {
         place: "crates/store/src/manifest.rs Manifest",
         kind: "segments",
-        hash: "82d6db1e2e12459ad1e2e20795e7f8c5",
+        hash: "a4d3677eabf7562c97d9ed9531fee255",
         reason: "one segment per segment recorded in the manifest file: input size",
     },
     Allowed {

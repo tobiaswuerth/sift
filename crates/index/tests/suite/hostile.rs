@@ -11,6 +11,7 @@ use sift_index::scan::Sought;
 use sift_index::segment::built;
 use sift_index::texts::Texts;
 use sift_index::vectors::Vectors;
+use sift_index::words::Survey;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_store::manifest::vector_name;
@@ -60,8 +61,20 @@ impl Kind {
                 counted: &[("counts", &[0, 1])],
             },
             Self::Lex => Weak {
-                cut: &["rows", "row-heads", "by-key", "key-heads", "key-sieve", "hits", "heads", "terms", "term-heads"],
-                noisy: &["rows", "row-heads", "by-key", "key-heads"],
+                cut: &[
+                    "rows",
+                    "row-heads",
+                    "by-key",
+                    "key-heads",
+                    "key-sieve",
+                    "hits",
+                    "heads",
+                    "terms",
+                    "term-heads",
+                    "word-places",
+                    "word-place-heads",
+                ],
+                noisy: &["rows", "row-heads", "by-key", "key-heads", "word-places", "word-place-heads"],
                 counted: &[("counts", &[0])],
             },
             Self::Vectors => Weak { cut: &["bits", "codes"], noisy: &["bits", "codes"], counted: &[("head", &[1, 2])] },
@@ -128,7 +141,9 @@ fn exercised(rig: &Rig, kind: Kind, path: &Path) -> Result<(), Failure> {
             }
             let mut terms = words.terms();
             while let Some(text) = terms.peek(io)?.map(|term| term.text.clone()) {
-                words.list(io, &text)?;
+                let rows: Vec<u32> = (0..table.count()).collect();
+                let list = words.list(io, &text)?;
+                list.map(|list| list.places(io, &rows, &Survey::default())).transpose()?;
                 terms.take(&text);
             }
             let columns = table.columns();

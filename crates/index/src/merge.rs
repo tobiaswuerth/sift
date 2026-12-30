@@ -14,6 +14,7 @@ use crate::collection::Collection;
 use crate::column_write::{ColumnSections, ColumnsBuilder};
 use crate::columns::ColumnRow;
 use crate::lex::{LexWriter, Marking};
+use crate::list_cursor::ListCursor;
 use crate::rows::Span;
 use crate::scan::covered;
 use crate::segment::{COLUMN_SPOOLS, LEX_SPOOLS, TEXT_SPOOLS};
@@ -21,7 +22,7 @@ use crate::snapshot::{Part, Snapshot};
 use crate::sorted::{self, Sorted};
 use crate::text::TextWriter;
 use crate::vectors::{Extent, Vectors};
-use crate::words::Terms;
+use crate::words::Posting;
 
 const MERGE_STEP: u32 = 1 << 13;
 
@@ -299,7 +300,8 @@ impl Merge<'_> {
     }
 
     fn lists(&self, writer: &mut LexWriter<'_>) -> Result<(), Failure> {
-        let mut cursors: Vec<Terms<'_>> = self.parts.iter().map(|part| part.opened.words.terms()).collect();
+        let mut cursors: Vec<ListCursor<'_>> =
+            self.parts.iter().map(|part| ListCursor::begin(&part.opened.words)).collect();
         while let Some(least) = self.least(&mut cursors)? {
             writer.term(&least)?;
             for (cursor, source) in cursors.iter_mut().zip(self.sources()) {
@@ -309,7 +311,7 @@ impl Merge<'_> {
         Ok(())
     }
 
-    fn least(&self, cursors: &mut [Terms<'_>]) -> Result<Option<String>, Failure> {
+    fn least(&self, cursors: &mut [ListCursor<'_>]) -> Result<Option<String>, Failure> {
         let mut least: Option<String> = None;
         for cursor in cursors {
             if let Some(term) = cursor.peek(self.io)?
@@ -324,17 +326,13 @@ impl Merge<'_> {
     fn post(
         &self,
         writer: &mut LexWriter<'_>,
-        cursor: &mut Terms<'_>,
+        cursor: &mut ListCursor<'_>,
         source: &Donor<'_>,
         least: &str,
     ) -> Result<(), Failure> {
-        let Some(term) = cursor.take(least) else { return Ok(()) };
-        for posting in source.part.opened.words.listed(self.io, &term)?.postings() {
-            if let Some(row) = source.kept.row(posting.row) {
-                writer.posting(row, posting.impact)?;
-            }
-        }
-        Ok(())
+        cursor.take(self.io, least, &mut |Posting { row, impact }, places| {
+            source.kept.row(row).map_or(Ok(()), |row| writer.posting(row, impact, places))
+        })
     }
 
     fn haul(&self) -> Haul<'_> {

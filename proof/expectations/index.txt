@@ -222,7 +222,7 @@ f90648e06a4737df8cb896e55306e27f tests/suite/columns.rs::blocks_of_floats_are_re
 0798ce2f3ff5f31baf746e0cffc6ac72 tests/suite/columns.rs::built_file
 871b8cc6293283935c4a4c04eca51f3c tests/suite/columns.rs::built_rows
 917ba4497126791c634038da76295954 tests/suite/columns.rs::columns_of_generated_records_open_with_all_of_their_blocks
-77079f39ec701348f9c991db42bbe19c tests/suite/columns.rs::const ALL_TAGS
+9ef53a5ecb21ccf4839abdc3ed972419 tests/suite/columns.rs::const ALL_TAGS
 f880f33d0f103a704972330c1bf71602 tests/suite/columns.rs::const OPS
 65a0fdbd198254d553f5a1c1525771fe tests/suite/columns.rs::draft
 6d8bc6f7f2e1ba3cf20fb7bff8981b1b tests/suite/columns.rs::drafts_with
@@ -369,7 +369,7 @@ d2a01ba1092cab0e0586530c3cf16781 tests/suite/hold_loss.rs::assert_only_the_newes
 97d92c84abd87bf0c1bf6c6a7c23ce2d tests/suite/hold_loss.rs::paths
 6e9ed8a6a9c03f10500a7c3e4b51b892 tests/suite/hold_loss.rs::what_was_read_for_documents_that_lost_their_hold_is_still_there_when_they_are_held_again
 1cd8bec6a3ac539b13b7d9e57ed6ace7 tests/suite/hostile.rs::Kind::tags
-006264841beff7a11f52af16dddaac13 tests/suite/hostile.rs::Kind::weak
+2066907b0f448fc4f5845dd69a3fe70f tests/suite/hostile.rs::Kind::weak
 18d03792970bc0601c1f58612c597047 tests/suite/hostile.rs::bases
 9aecb66dc7279dcb58da026540b0b078 tests/suite/hostile.rs::const CLUSTERED_TAGS
 52d917971895c90562bf9ea5d09d4146 tests/suite/hostile.rs::const FILED
@@ -378,7 +378,7 @@ a395c8ef4397c4f6013e1a7afd4ab679 tests/suite/hostile.rs::const MAGIC_LENGTH
 5e8e80e702832af949690bb906f28b42 tests/suite/hostile.rs::const ROUNDS
 ed975c05de52eff718a37292106d173d tests/suite/hostile.rs::const VECTOR_TAGS
 f444b9d94b30f7e249670b1ae126322a tests/suite/hostile.rs::enum Kind
-5ce65313c9004026fe555c1c50edeba1 tests/suite/hostile.rs::exercised
+53f154e3fb347e06b68b4f668aafadd4 tests/suite/hostile.rs::exercised
 c9d256bc69b950d86edfffa783743029 tests/suite/hostile.rs::hostile_segments_are_refused_as_damaged
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/hostile.rs::impl Kind
 ce040b328eecce71043deed41f83365d tests/suite/hostile.rs::limit
@@ -434,7 +434,7 @@ aa02bfe19503eaa395c54cea624363b3 tests/suite/lexicon.rs::key
 d7fd3646b1cd5c23513290d0dc6b8e8f tests/suite/lexicon.rs::lists_that_do_not_add_up_are_damaged_when_read
 5f23217c701baf7da07b13ad37017c26 tests/suite/lexicon.rs::many_terms_span_blocks_and_stay_findable
 6332b43a8ed7f80d3e84d5d380d2c203 tests/suite/lexicon.rs::marked_rows_are_stored_and_kept_beside_the_rows
-d23469e41e59e140c4ce96a5fceef37f tests/suite/lexicon.rs::row
+ba674015e41e61362a3a61a4a0d4a2c5 tests/suite/lexicon.rs::row
 c8d33008408278602a71e1019cf0596b tests/suite/lexicon.rs::rows
 36e5ce999cbbe640996830f57a9e4955 tests/suite/lexicon.rs::splice
 ce832be1843c4924656d3c3bf2b832f4 tests/suite/lexicon.rs::terms_of
@@ -453,7 +453,7 @@ be92cdbb26b373738ab0a04837b42d29 tests/suite/lineless.rs::stored
 3d3f9187c8254f31be1d62a272057912 tests/suite/lineless.rs::told
 e944dd7c61a5328dd6fc6e53ed98417a tests/suite/listing.rs::a_list_must_match_both_the_count_of_its_term_and_the_bytes_it_holds
 ccccd90e6741af552db5198b28608a71 tests/suite/listing.rs::a_prefix_that_is_a_term_itself_is_visited_with_the_terms_it_starts
-1d880c57e84ff0ec2485f0dc84c42aaf tests/suite/listing.rs::a_term_that_was_given_no_postings_is_left_out
+ee458595af37199d15ae695f389b74f1 tests/suite/listing.rs::a_term_that_was_given_no_postings_is_left_out
 176d06e95d1b017f4819997c7b3db210 tests/suite/listing.rs::alphabet
 015b1a92aa91f43189db6226a21661e9 tests/suite/listing.rs::entry
 b5959336c8efce45d29afac41a5d85f3 tests/suite/listing.rs::every_part_of_a_word_index_is_written_once_with_or_without_words
@@ -551,6 +551,8 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod texts
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod turns
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod vectors
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod word_lists
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod word_place_merges
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod word_places
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod wording
 58735e491c16ab93def44b8506fe85d9 tests/suite/merging.rs::Pair::merged
 44a3aa57194e55e11401a7862e8a2694 tests/suite/merging.rs::Pair::path
@@ -739,7 +741,7 @@ c86912fcbf62e3824111c53c548ff5f5 tests/suite/resuming.rs::a_store_that_lacks_a_p
 82143b9b132b7e5b484aa057274feb74 tests/suite/rig.rs::Rig::collection
 b04882c05012cd28b24afcd0388ed9a5 tests/suite/rig.rs::Rig::helped
 e3eb0483ab503e45897e697ac7794475 tests/suite/rig.rs::Rig::io
-5b788e21d6e0b8634ae2ec87e36f365f tests/suite/rig.rs::Rig::lexed
+459e7a247e3156b9a362fc46afde0007 tests/suite/rig.rs::Rig::lexed
 aa12f31034f3cadbcc96fca72d34bbe1 tests/suite/rig.rs::Rig::new
 776c0be615928a0f8ac6c8ce89e6c34b tests/suite/rig.rs::Rig::opened
 38921fd051320bfe5b91ca708ffcf437 tests/suite/rig.rs::Rig::over
@@ -747,7 +749,8 @@ aa12f31034f3cadbcc96fca72d34bbe1 tests/suite/rig.rs::Rig::new
 0db0063c415a3ce395778961efcf04d6 tests/suite/rig.rs::Rig::texts
 8003d71cef31a1c72f0c1a3a15aed953 tests/suite/rig.rs::Rig::written
 b3f230655d54169de77c130b36e53d2a tests/suite/rig.rs::const FOLDER
-ce5d93662d079c5153db92941a297340 tests/suite/rig.rs::const LEX_TAGS
+88e3a4ebb490e3a1b0d738a259bd2420 tests/suite/rig.rs::const LEX_SPOOLS
+99010f26693aaec0d2dd45fdbfbfd5d1 tests/suite/rig.rs::const LEX_TAGS
 a95b434ce91eca325b42807a87ce2145 tests/suite/rig.rs::const TEXT_TAGS
 49325934ced1dcb2b24d5166cef832fd tests/suite/rig.rs::derive
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/rig.rs::impl Rig
@@ -961,13 +964,71 @@ aa97b219753f5e17624338a0afa6d899 tests/suite/word_lists.rs::struct Forged
 e1778bf72f2990c3bba9c793ba9804cb tests/suite/word_lists.rs::the_live_hits_of_a_list_are_counted_by_reading_only_the_ranges_that_hold_a_dead_row
 8945ac53ed50daa0b9cd3fdd1c3d81e4 tests/suite/word_lists.rs::the_live_hits_of_a_list_are_its_hits_on_rows_that_are_not_dead_for_many_random_lists_and_dead_rows
 ef86627a205a1330d13551f334d1141d tests/suite/word_lists.rs::the_live_hits_of_a_list_are_those_whose_rows_are_not_dead
+88d0c7dbe20aecbf462466052f7df6ea tests/suite/word_place_merges.rs::Shelved::merged
+eb2d55701e4ab9047e866f6b0b9b30bc tests/suite/word_place_merges.rs::Shelved::refusal
+23ac8458c2efd8f6d61b8c5b97e485a8 tests/suite/word_place_merges.rs::Shelved::sections
+9ab87e67cca10a214241f16f72c102dc tests/suite/word_place_merges.rs::a_merge_keeps_every_place_of_every_live_row
+fe7b8f20f06fd73e5fed299cea2ae742 tests/suite/word_place_merges.rs::a_merge_of_a_list_longer_than_one_load_of_lots_keeps_every_place
+0eac44f54264f562629ecc9521e5b20a tests/suite/word_place_merges.rs::a_merge_refuses_a_part_whose_heads_of_places_do_not_fit_its_places
+88970d001b98453bc4af04cb11f3718e tests/suite/word_place_merges.rs::a_merge_refuses_a_part_whose_lists_do_not_follow_one_another
+aa838d9d0943014bad8efd06ff389016 tests/suite/word_place_merges.rs::const ENTRIES_PAST_ONE_LOAD
+a596a5da97b45ce7c603f5be6a0338cf tests/suite/word_place_merges.rs::const KEYS_APART
+021e5e6ee0db83cbe23951e2484fb7c7 tests/suite/word_place_merges.rs::const LONG_TERM
+6df490908d2beec5bfe6b37128fbeb75 tests/suite/word_place_merges.rs::const LONG_TERMS
+c3dec1ae1b7bd82a0f2b8ccffb29bbdb tests/suite/word_place_merges.rs::const ROWS_OF_A_CONTENT
+70ccbb2a7ce43e6f7049aace69a55404 tests/suite/word_place_merges.rs::drawn_segment
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/word_place_merges.rs::impl Shelved
+7bac61526dee9291ec9a4d51953d5893 tests/suite/word_place_merges.rs::shelved
+17e603eb3605209136b3f818f4d13d08 tests/suite/word_place_merges.rs::struct Placed
+e9d6d3cba7a56567f16310258ebaeb19 tests/suite/word_place_merges.rs::struct Shelved
+2efb1dc4098186ac8245299b2e59de3c tests/suite/word_place_merges.rs::survivors
+b28c2cb25c92c2f0ef5bbea994f2fa26 tests/suite/word_places.rs::a_list_said_to_begin_inside_an_entry_is_refused_as_damaged_when_its_bounds_are_read
+3e2aae38fd80da9d141fc36de72f6b5b tests/suite/word_places.rs::a_list_that_ends_beside_a_multiple_of_128_entries_keeps_every_place
+9e5f56db36587b4e4c28192933dbcea8 tests/suite/word_places.rs::a_lookup_that_asks_for_no_places_reads_no_byte_of_their_sections
+aa5db8fdf801383a3653c61e072cb3d5 tests/suite/word_places.rs::a_lot_of_places_longer_than_its_entries_is_refused_as_damaged
+196fa7ed63afa8d57f2e5bab17f885f1 tests/suite/word_places.rs::a_place_marked_as_joined_and_as_the_last_of_its_entry_is_refused_as_damaged
+9d139e394c678d267b6fc693a0bea436 tests/suite/word_places.rs::a_place_that_starts_where_another_does_and_spans_more_is_kept_beside_it
+3668afa9796f82ba4aef1fed9c23b551 tests/suite/word_places.rs::a_section_of_places_cut_short_is_refused_as_damaged
+44fb28ce2fe952512864534021fab1da tests/suite/word_places.rs::a_store_of_the_format_without_places_is_refused_and_told_to_sync_anew
+d9c89455640289750e743ec04c15513d tests/suite/word_places.rs::any_byte_of_a_section_of_places_damaged_on_disk_is_refused_and_never_answered_wrongly
+70aa3b85f952d91bede62cac713a4fb2 tests/suite/word_places.rs::assert_places
+e3a660a3523648a771557ca77c6b885b tests/suite/word_places.rs::const FORMAT_BEFORE_PLACES
+70b050be498bd5afc8661bf282eeec10 tests/suite/word_places.rs::const PLACED_TABLE_ROWS
+4ba06a664d92c4d3f7df38fbda9444e2 tests/suite/word_places.rs::const PLACE_ROUNDS
+87cc05a770da64651bdd6c842c44adbd tests/suite/word_places.rs::const TWO_HUNDRED_WORDS_BYTES
+79c6a93736b753b3e85055596583e223 tests/suite/word_places.rs::drawn_places
+596310c36f6211d31ada6a3c4291742d tests/suite/word_places.rs::even_table
+28f93b39cfe241445fca143669060062 tests/suite/word_places.rs::evenly_placed
+afbe3e8bdde1fda3ab3059e68e3e8c6a tests/suite/word_places.rs::every_place
+b4afc137ba1099fb6aea0bcc31d7cc29 tests/suite/word_places.rs::placed_row
+2441fd8bbcdb88cde04383b9073918ae tests/suite/word_places.rs::places_of_a_few_rows_read_only_the_lots_that_hold_them
+f398f6c03d50660cd7fb54edd285a6e3 tests/suite/word_places.rs::places_read_for_rows_asked_in_any_order_are_those_the_rows_were_written_with
+b5be61be6bd56736185ee8841be5145a tests/suite/word_places.rs::read_places
+38a7c893b4544b3d2756fb869fc5b2bb tests/suite/word_places.rs::spoiled
+10655bac71b4f23bf79e8e1aa8346994 tests/suite/word_places.rs::spread
+6170d0d0368319244670666c0f4ba13c tests/suite/word_places.rs::tabled
+13e1f8a1606b99c1cfbd770cfd11bb93 tests/suite/word_places.rs::the_places_of_a_passage_of_200_words_take_the_bytes_recorded
+a9dac520c2a2e46bb6228ce80de12bf3 tests/suite/word_places.rs::type RowsPlaced
+df0fe9f7458b25ae6450c9577dfe87ce tests/suite/word_places.rs::type TermsPlaced
+a220008ca206d0dcd6c3f5fc64899ccf tests/suite/word_places.rs::with_bytes
+963d6d0f8506e12ad75d481a57dcc9fc tests/suite/wording.rs::a_place_costs_one_byte_until_it_stands_64_words_behind_the_one_before
+eb2700e85be3c52fa0a503b6f176d739 tests/suite/wording.rs::a_term_of_under_64_bytes_without_places_takes_no_byte_for_them
 e4a7a3b5c7556a625d9251aa99acfc64 tests/suite/wording.rs::a_wording_holds_two_bytes_beside_a_short_term_and_three_beside_a_long_one
 6011297c10e37aa04b3aae879a9d3dac tests/suite/wording.rs::a_wording_lists_each_term_once_in_order_with_the_lowest_of_its_impacts
 d71a9fe12c2ca55b998a9f52d3a83c2f tests/suite/wording.rs::a_wording_of_no_term_lists_nothing
+4c841ea56d228dfd51b3ad9442127cac tests/suite/wording.rs::a_wording_reads_back_the_places_it_packed_in_ascending_order
+e1535b3d32cd07a7f6be55b8f8506ecb tests/suite/wording.rs::const EDGES
 4e125dda007ce774542b730c5516e467 tests/suite/wording.rs::const LONG
+33425237b602288b6b8dd631ad8b3ebc tests/suite/wording.rs::const MOST_PLACES
 4bfb4d7276868faa66cb90e95c0a1a3c tests/suite/wording.rs::const ROUNDS
 f0c98f5b85933df81eb35fcbdf704e12 tests/suite/wording.rs::drawn
-9a9a065f46d3d79329e0233347ee6a16 tests/suite/wording.rs::listed
+b52d87fc0dcb1771ea28625c091f37a5 tests/suite/wording.rs::in_order
+12b9f54b00eeaaefc8837745f6791edb tests/suite/wording.rs::listed
 063e080e11fc9f86d5194bab8b2876b7 tests/suite/wording.rs::lowest
-7655a463a964a10df5140eec2ec92cfc tests/suite/wording.rs::sorted
-1ec96d18c6833846dddd4757c5ee1942 tests/suite/wording.rs::weighted
+93166e84e137cd0738c7c0553441294e tests/suite/wording.rs::placed
+e80459afe2ca10d2973b45b5adbd4b81 tests/suite/wording.rs::placed_terms
+74003e5d52b38b08ec2093ca45d3517c tests/suite/wording.rs::places_on_both_sides_of_a_bytes_edge_and_of_several_spans_are_read_back
+e08831b9662406502ea501d662db852e tests/suite/wording.rs::read_back
+213bfa5800034f6a5458f3d6dfc5c3fd tests/suite/wording.rs::sorted
+3ecaea95d86144df204904f00891eec7 tests/suite/wording.rs::weighted
+b557d22b396685430fc8778441b7fa26 tests/suite/wording.rs::word_place

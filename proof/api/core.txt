@@ -1,3 +1,9 @@
+crate::counted_terms mod
+crate::counted_terms::CountedTerm # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::counted_terms::CountedTerm struct
+crate::counted_terms::CountedTerm.held field u32
+crate::counted_terms::CountedTerm.places field BTreeSet < WordPlace >
+crate::counted_terms::counted_terms fn counted_terms (parts : & [& str]) -> HashMap < String , CountedTerm >
 crate::fields mod
 crate::fields::CLOCK_MARK const char
 crate::fields::DAY_MARK const char
@@ -348,6 +354,11 @@ crate::wire::Writer::raw fn raw (& mut self , bytes : & [u8])
 crate::wire::Writer::text fn text (& mut self , text : & str)
 crate::wire::Writer::written fn written (& self) -> u64
 crate::wire::flag fn flag (reader : & mut Reader < '_ >) -> Result < bool , Damaged >
+crate::word_places mod
+crate::word_places::WordPlace # [derive (Clone , Copy , Debug , Default , PartialEq , Eq , PartialOrd , Ord)]
+crate::word_places::WordPlace struct
+crate::word_places::WordPlace.span field u32
+crate::word_places::WordPlace.start field u32
 crate::words mod
 crate::words::MOST_REPEATED const usize
 crate::words::Sentence # [derive (Clone , Copy , Debug , PartialEq , Eq)]

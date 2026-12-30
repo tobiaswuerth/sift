@@ -30,7 +30,7 @@ pub const EXCUSED: &[Excused] = &[
     Excused {
         package: "crates/index",
         key: "src/merge.rs Merge::least",
-        hash: "2bad9754089dba9a575a3e2ca179ec11",
+        hash: "9e17c461cb7f949c9b43aa4047099692",
         mutant: "replace < with <= in Merge<'_>::least",
         occurrence: 1,
         reason: "the two differ only when both terms are equal, and then either assigns the same text",

@@ -3,13 +3,14 @@ use std::path::{Path, PathBuf};
 use sift_core::time::Deadline;
 use sift_core::wire::Writer;
 use sift_index::lex::{LexWriter, Marking, Row};
+use sift_index::packed_places::PackedPlaces;
 use sift_index::rows::{Span, Touched};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_store::spool::Spool;
 
 use crate::lexicon::{key, row};
-use crate::rig::{LEX_TAGS, Rig, Tested};
+use crate::rig::{LEX_SPOOLS, LEX_TAGS, Rig, Tested};
 
 fn terms_of(rig: &Rig, path: &str) -> Result<Vec<String>, Failure> {
     let (_, words) = rig.opened(path)?;
@@ -27,11 +28,11 @@ fn a_term_that_was_given_no_postings_is_left_out() -> Tested {
     let spool = |tag: &str| Spool::new(rig.files.as_ref(), PathBuf::from(format!("one.lex.{tag}")));
     let draft = rig.files.create(Path::new("one.lex"))?;
     let deadline = Deadline::within(rig.clock.as_ref(), std::time::Duration::from_secs(60));
-    let mut writer = LexWriter::begin(draft, [spool("heads"), spool("terms"), spool("place-rows")], deadline)?;
+    let mut writer = LexWriter::begin(draft, LEX_SPOOLS.map(spool), deadline)?;
     writer.row(&Span::default(), &Touched::default(), &key(0), Marking::Plain)?;
     writer.term("empty")?;
     writer.term("full")?;
-    writer.posting(0, 5)?;
+    writer.posting(0, 5, PackedPlaces::default())?;
     writer.term("hollow")?;
     let mut keyed = writer.keyed()?;
     keyed.entry(&key(0), 0)?;

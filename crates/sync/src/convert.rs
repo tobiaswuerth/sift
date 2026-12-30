@@ -1,5 +1,4 @@
-use std::collections::HashMap;
-
+use sift_core::counted_terms::{CountedTerm, counted_terms};
 use sift_core::fields::FieldValue;
 use sift_core::hash::{ContentHash, Hashing};
 use sift_core::markup::{markdown, plain};
@@ -7,7 +6,6 @@ use sift_core::num::{at, thin};
 use sift_core::passages::{Passage, Policy, cut};
 use sift_core::score::impact;
 use sift_core::text::{Converted, headed, key};
-use sift_core::words::terms;
 use sift_index::rows::{Span, Touched};
 use sift_index::segment::{Cut, Derived};
 use sift_index::wording::{Weighted, Wording};
@@ -57,14 +55,13 @@ pub(crate) fn native_text(format: Format, text: &str) -> Converted {
 
 fn words(converted: &Converted, passage: &Passage, under: &[String], policy: Policy) -> Cut {
     let text = converted.text().get(at(passage.start)..at(passage.end)).unwrap_or_default();
-    let mut counts: HashMap<String, u32> = HashMap::new();
-    for term in terms(text).into_iter().chain(terms(&under.join(" "))) {
-        let held = counts.entry(term).or_default();
-        *held = held.saturating_add(1);
-    }
-    let length = counts.values().sum();
-    let weighed =
-        counts.into_iter().map(|(word, held)| Weighted { text: word, impact: impact(held, length, policy.target()) });
+    let counted = counted_terms(&[text, &under.join(" ")]);
+    let length = counted.values().map(|term| term.held).sum();
+    let weighed = counted.into_iter().map(|(word, CountedTerm { held, places })| Weighted {
+        text: word,
+        impact: impact(held, length, policy.target()),
+        places,
+    });
     let terms = Wording::of(weighed.collect());
     let key = key(&headed(under, text.strip_suffix('\n').unwrap_or(text)));
     let touched = Touched { first: passage.first_place.clone(), last: passage.last_place.clone() };
