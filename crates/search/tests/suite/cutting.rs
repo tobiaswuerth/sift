@@ -13,7 +13,7 @@ use sift_encode::{Encoder, TextRole, Urgency, vectors};
 use sift_index::cluster::{Clusters, Widths, grouped, rowed};
 use sift_index::clustered::short;
 use sift_index::collection::Collection;
-use sift_index::probe::{ENTRIES, RANKED_LOT, RESCORED, chosen, guessed, leading, ranked};
+use sift_index::probe::{RANKED_LOT, RESCORED, chosen, guessed, leading, ranked};
 use sift_index::scan::{Sought, rescored};
 use sift_index::vectors::{Clustering, head};
 use sift_sched::pool::Pool;
@@ -38,6 +38,7 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 const SHEETS: u32 = 33;
 const SHEET_ROWS: u32 = 128;
 const SIZE: usize = 100_000;
+const ENTRIES: u64 = 600_000;
 const TWINS: [[&str; 2]; 3] = [["automobile", "a2x7"], ["vessel", "a16x64"], ["feline", "a30x99"]];
 
 fn a_cluster_for_each_row(plain: &Plain<'_>) -> Result<Imprint, Failure> {

@@ -4,6 +4,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 
+pub const NO_LISTENER: &str = "127.0.0.1:1";
+
 pub struct Guard {
     address: String,
     stop: Arc<AtomicBool>,

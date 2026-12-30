@@ -280,8 +280,9 @@ e644cb02f0432109405ea1c94d3e3762 tests/suite/lines.rs::struct Lasting
 c2176ac974a65bf40b9ed339b47567a4 tests/suite/lines.rs::struct Refusing
 9baef37c35640c51776a01d223e764d5 tests/suite/long_calls.rs::AtEnd::read
 69b4b0f554f66c7cf5459215971a7603 tests/suite/long_calls.rs::Beats::now
-06929bae26332e2cd54dd2d35ae8b2a4 tests/suite/long_calls.rs::Beats::rest
-8c6206c97c24e86503070e794d4946de tests/suite/long_calls.rs::Door::beating
+744d0076b0703371057e23f284664ca6 tests/suite/long_calls.rs::Beats::rest
+74197eae76c437ab6a3a4c58d5e64763 tests/suite/long_calls.rs::Door::beating
+8021906ae08c0cc5e2105de44b7998e4 tests/suite/long_calls.rs::Door::beating_once_read
 e599dc49f35e32ec638ad546aac0c71c tests/suite/long_calls.rs::Door::fed
 5f8b0eef26b78d96ef285705741c00a8 tests/suite/long_calls.rs::Door::released
 93a819db326d66cf53f4508945a62b77 tests/suite/long_calls.rs::Door::settled
@@ -305,8 +306,8 @@ d2a3a0e007d9e882649eb7b0f6fdc5f6 tests/suite/long_calls.rs::const MOST_WAIT
 a22fd0c0298d18cdcf408e3564f48c2f tests/suite/long_calls.rs::const PROGRESS
 63e27024b11400baadb6358f66b93a47 tests/suite/long_calls.rs::const SEED
 36cf7c4d7f31bc605dba6a85a33a6516 tests/suite/long_calls.rs::hostile_cancel
-eb1b997864e70109ce5e0e2902a180c6 tests/suite/long_calls.rs::hostile_cancels_and_tokens_cancel_no_call_they_do_not_name
-529db924f9560c615bc5726f18b52d0f tests/suite/long_calls.rs::hostile_value
+d33adc6b1c238699716cf785be447944 tests/suite/long_calls.rs::hostile_cancels_and_tokens_cancel_no_call_they_do_not_name
+52a861b1c6ad327839ad162ae87d3926 tests/suite/long_calls.rs::hostile_value
 9c3c550ec11caa37db55e9fa4720b81e tests/suite/long_calls.rs::ids
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/long_calls.rs::impl Clock for Beats
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/long_calls.rs::impl Door
@@ -318,7 +319,7 @@ e18171f2c256a92f57168c7374a4a61a tests/suite/long_calls.rs::starter
 e698542b403fbd92adf2f2e1c7a263fe tests/suite/long_calls.rs::struct AtEnd
 894e5941361b8961e46dc500c1585e30 tests/suite/long_calls.rs::struct Beats
 552c69fc9d9fdc499c421df5c489510a tests/suite/long_calls.rs::struct Door
-77c75ce5e2703491693bd708ab2e2602 tests/suite/long_calls.rs::struct Hold
+1cf7219f8141936f2c0ff7724fdcd4d8 tests/suite/long_calls.rs::struct Hold
 b63baaf3a439b8daf63093d8401b8a00 tests/suite/long_calls.rs::struct Unheard
 1248328f04b72f5506dbb9f74aef848b tests/suite/long_calls.rs::the_end_of_input_waits_for_no_cancelled_call_and_its_late_answer_is_dropped
 d96df96955c5acdd27428d3a12339d88 tests/suite/long_calls.rs::tokened

@@ -1,5 +1,4 @@
 use std::fs;
-use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
@@ -16,7 +15,7 @@ use sift_testkit::vouched::papers_in;
 
 use crate::meaning::modelled;
 use crate::named::OFFERED_NAME;
-use crate::rig::{Tested, at, json as json_of, sift, text};
+use crate::rig::{NO_LISTENER, Tested, at, json as json_of, sift, text};
 use crate::scene::{Scene, at_step, checking, defaults, last, on, states};
 use crate::setup::lines;
 use crate::wheels::{gpu, libraries_alone};
@@ -250,9 +249,7 @@ fn the_command_ends_with_success_where_nobody_listens_at_the_agent_yet() -> Test
     sift(&kit.home, &["model", &model])?;
     let settings = fs::read_to_string(kit.home.join("sift.toml"))?;
     fs::write(kit.home.join("sift.toml"), format!("{settings}\n[ranker]\npackage = \"none\"\n"))?;
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let address = listener.local_addr()?.to_string();
-    drop(listener);
+    let address = NO_LISTENER;
     let certificate = text(&papers_in(&kit.root)?.certificate);
     let set = sift(&kit.home, &["setup", "--agent", &format!("tok@{address}"), "--certificate", &certificate])?;
     let told = lines(&set)?;
@@ -264,7 +261,7 @@ fn the_command_ends_with_success_where_nobody_listens_at_the_agent_yet() -> Test
     let status = json_of(&sift(&kit.home, &["status"])?)?;
     assert_eq!(at(&status, "/agents/1/agent"), json!(address));
     let fault = at(&status, "/agents/1/fault");
-    assert!(fault.as_str().is_some_and(|said| said.contains("refused") && !said.contains(&address)), "{status}");
+    assert!(fault.as_str().is_some_and(|said| said.contains("refused") && !said.contains(address)), "{status}");
     Ok(())
 }
 

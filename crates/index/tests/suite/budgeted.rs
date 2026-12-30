@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use sift_core::num::far;
 use sift_core::rows::RowSet;
-use sift_index::probe::{ENTRIES, Guess, Nearby, PASSING, RESCORED, chosen, guessed, leading, ranked, reach};
+use sift_index::probe::{Guess, Nearby, PASSING, RESCORED, chosen, guessed, leading, ranked, reach};
 use sift_index::scan::{Near, Sought, admitted, rescored};
 use sift_index::vectors::{Vectors, alike, code};
 use sift_store::cache::Cache;
@@ -24,8 +24,8 @@ const fn near(score: i32, cluster: u32, rows: u32) -> Nearby {
 }
 
 #[test]
-fn a_search_reads_600000_entries_or_as_many_as_let_16000_rows_pass() {
-    assert_eq!((ENTRIES, PASSING, RESCORED), (600_000, 16_000, 3_200));
+fn a_search_reads_the_entries_its_rows_ask_for_or_as_many_as_let_16000_rows_pass() {
+    assert_eq!((PASSING, RESCORED), (16_000, 3_200));
     let asked = [
         reach(1_000, 1_000),
         reach(12_600_000, 12_600_000),
@@ -33,7 +33,7 @@ fn a_search_reads_600000_entries_or_as_many_as_let_16000_rows_pass() {
         reach(12_600_000, 126_000),
         reach(5, 0),
     ];
-    assert_eq!(asked, [600_000, 600_000, 600_000, 1_600_000, 600_000]);
+    assert_eq!(asked, [20_000, 608_715, 608_715, 1_600_000, 20_000]);
 }
 
 #[test]

@@ -7,6 +7,7 @@ use std::process::{Command, Output};
 use serde_json::Value;
 use sift_testkit::clock::until;
 use sift_testkit::homes;
+pub(crate) use sift_testkit::listen::NO_LISTENER;
 use sift_testkit::programs::{CONVERT_WORKER, Companion, MODEL_WORKER};
 use tempfile::TempDir;
 

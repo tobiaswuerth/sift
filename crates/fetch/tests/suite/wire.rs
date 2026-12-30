@@ -1,5 +1,5 @@
 use std::io::{self, Read, Write};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -11,7 +11,7 @@ use sift_reach::dial::Dialer;
 use sift_reach::network::{Network, SystemNetwork};
 use sift_testkit::clock::Still;
 use sift_testkit::latch::Latch;
-use sift_testkit::listen::Acceptor;
+use sift_testkit::listen::{Acceptor, NO_LISTENER};
 use sift_testkit::papers::{Papers, Subject, issued};
 use sift_testkit::secure::secure_host;
 use sift_tls::mistrust::{Lapse, Mistrust};
@@ -258,7 +258,7 @@ fn a_host_that_does_not_speak_tls_is_told() -> Tried<()> {
 
 #[test]
 fn a_port_that_nobody_listens_on_is_not_reached() -> Tried<()> {
-    let address = TcpListener::bind("127.0.0.1:0")?.local_addr()?.to_string();
+    let address = NO_LISTENER.to_owned();
     let client = hasty(&papers_for("127.0.0.1", 1))?;
     let found = unreached(&client, &format!("https://{address}/a"));
     assert_eq!(found.map(|unreached| unreached.host), Some(address));

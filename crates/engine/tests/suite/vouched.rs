@@ -1,4 +1,3 @@
-use std::net::TcpListener;
 use std::sync::Arc;
 
 use sift_engine::call::{Call, Wait};
@@ -9,7 +8,7 @@ use sift_testkit::encoder::Fake;
 use sift_testkit::worker::Serving;
 
 use crate::meaning::meant;
-use crate::rig::{Tested, served_by, status, sync};
+use crate::rig::{NO_LISTENER, Tested, served_by, status, sync};
 
 fn far_fault(engine: &Engine) -> Result<String, Box<dyn std::error::Error>> {
     let shown = status(engine)?.agents.pop().ok_or("the agent the settings name")?;
@@ -42,14 +41,12 @@ fn an_agent_is_called_only_where_the_certificate_named_for_it_or_this_machines_s
 #[test]
 fn an_agent_that_nobody_started_yet_is_told_as_one_that_could_not_be_reached() -> Tested {
     let kit = meant()?;
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let address = listener.local_addr()?.to_string();
-    drop(listener);
+    let address = NO_LISTENER;
     kit.rig.serve(&format!("tok@{address}"))?;
     let engine = kit.rig.engine()?;
     let Reply::Loaded(_) = engine.call(&Call::Load(MODEL_LOADING))? else { return Err("a load".into()) };
     let why = far_fault(&engine)?;
     assert_eq!(status(&engine)?.agents.pop().map(|shown| shown.refused), Some(false));
-    assert!(why.contains("refused") && !why.contains(&address), "{why}");
+    assert!(why.contains("refused") && !why.contains(address), "{why}");
     Ok(())
 }

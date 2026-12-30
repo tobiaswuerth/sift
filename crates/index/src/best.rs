@@ -89,8 +89,14 @@ impl Ceilings {
     }
 }
 
+fn rarest_first(wanted: &[Wanted]) -> Vec<&Wanted> {
+    let mut ordered: Vec<&Wanted> = wanted.iter().collect();
+    ordered.sort_by(|left, right| right.rarity.total_cmp(&left.rarity));
+    ordered
+}
+
 struct Picking<'a> {
-    wanted: &'a [Wanted],
+    rarest_first: &'a [&'a Wanted],
     barred: &'a RowSet,
     seeking: &'a Seeking<'a>,
 }
@@ -107,6 +113,7 @@ struct Scoring {
     sums: [f64; SLOTS],
     seen: [bool; SLOTS],
     touched: Vec<u8>,
+    peak: f64,
     counted: u64,
 }
 
@@ -122,6 +129,7 @@ impl Scoring {
                 self.touched.push(offset);
             }
             *sum += weighed(rarity, impact);
+            self.peak = self.peak.max(*sum);
             self.counted = self.counted.saturating_add(1);
         }
         most
@@ -139,7 +147,7 @@ impl Scoring {
             (*sum, *seen) = (0.0, false);
         }
         picking.seeking.survey.note_score(self.counted);
-        self.counted = 0;
+        (self.peak, self.counted) = (0.0, 0);
     }
 }
 
@@ -149,19 +157,30 @@ struct Followed<'a> {
     next: usize,
     held: Cow<'a, [u8]>,
     from: usize,
+    head: Option<&'a RangeHead>,
+    most: f64,
 }
 
 impl<'a> Followed<'a> {
     fn of(term: &'a Wanted) -> Self {
-        Followed { list: &term.list, rarity: term.rarity, next: 0, held: Cow::Borrowed(&term.list.bytes), from: 0 }
+        Followed {
+            list: &term.list,
+            rarity: term.rarity,
+            next: 0,
+            held: Cow::Borrowed(&term.list.bytes),
+            from: 0,
+            head: None,
+            most: 0.0,
+        }
     }
 
-    fn head(&mut self, range: u32) -> Option<&'a RangeHead> {
+    fn enter(&mut self, range: u32) {
         let heads = &self.list.heads;
         while heads.get(self.next).is_some_and(|head| head.range < range) {
             self.next = self.next.saturating_add(1);
         }
-        heads.get(self.next).filter(|head| head.range == range)
+        self.head = heads.get(self.next).filter(|head| head.range == range);
+        self.most = self.head.map_or(0.0, |head| weighed(self.rarity, head.most));
     }
 
     fn within(&self, span: &Range<usize>) -> Option<&[u8]> {
@@ -193,12 +212,14 @@ pub fn best_read(
     barred: &RowSet,
     most: usize,
 ) -> Result<Vec<Found>, Failure> {
-    let picking = Picking { wanted, barred, seeking };
-    let mut bounds = bounds_of(wanted, barred.rows().div_ceil(RANGE));
+    let rarest_first = rarest_first(wanted);
+    let picking = Picking { rarest_first: &rarest_first, barred, seeking };
+    let mut bounds = bounds_of(&rarest_first, barred.rows().div_ceil(RANGE));
     seeking.survey.add_ranges(bounds.reached);
     let mut top = Top { held: BinaryHeap::new(), most };
     if most > 0 {
-        let mut scoring = Scoring { sums: [0.0; SLOTS], seen: [false; SLOTS], touched: Vec::new(), counted: 0 };
+        let mut scoring =
+            Scoring { sums: [0.0; SLOTS], seen: [false; SLOTS], touched: Vec::new(), peak: 0.0, counted: 0 };
         seed(&picking, &mut bounds, &mut top, &mut scoring)?;
         sweep(&picking, &bounds, &mut top, &mut scoring)?;
     }
@@ -206,9 +227,9 @@ pub fn best_read(
     Ok(ranked.map(|kept| Found { row: kept.row, score: f64::from_bits(kept.score.0) }).collect())
 }
 
-fn bounds_of(wanted: &[Wanted], limit: u32) -> Ceilings {
+fn bounds_of(rarest_first: &[&Wanted], limit: u32) -> Ceilings {
     let mut bounds = Ceilings { held: vec![UNREACHED; at(limit)], reached: 0, scored: RowSet::empty(limit) };
-    for term in wanted {
+    for term in rarest_first {
         for head in &term.list.heads {
             let Some(bound) = bounds.held.get_mut(at(head.range)) else { continue };
             if *bound < 0.0 {
@@ -238,7 +259,7 @@ fn seed(picking: &Picking<'_>, bounds: &mut Ceilings, top: &mut Top, scoring: &m
         if top.beats(bound) {
             break;
         }
-        for term in picking.wanted {
+        for term in picking.rarest_first {
             let place = term.list.heads.partition_point(|head| head.range < range);
             let Some(head) = term.list.heads.get(place).filter(|head| head.range == range) else { continue };
             let hits = picking.hits(&term.list, head)?;
@@ -251,27 +272,50 @@ fn seed(picking: &Picking<'_>, bounds: &mut Ceilings, top: &mut Top, scoring: &m
 }
 
 fn sweep(picking: &Picking<'_>, bounds: &Ceilings, top: &mut Top, scoring: &mut Scoring) -> Result<(), Failure> {
-    let mut followed: Vec<Followed<'_>> = picking.wanted.iter().map(Followed::of).collect();
+    let mut followed: Vec<Followed<'_>> = picking.rarest_first.iter().map(|term| Followed::of(term)).collect();
     for range in 0..thin(bounds.held.len()) {
         if !bounds.wanted(range, top) {
             continue;
         }
         for term in &mut followed {
-            follow(term, range, picking, &|ahead| bounds.wanted(ahead, top), scoring)?;
+            term.enter(range);
         }
+        add_while_reaching(&mut followed, picking, bounds, top, scoring)?;
         scoring.settle(range, picking, top);
     }
     Ok(())
 }
 
+fn add_while_reaching(
+    mut coming: &mut [Followed<'_>],
+    picking: &Picking<'_>,
+    bounds: &Ceilings,
+    top: &Top,
+    scoring: &mut Scoring,
+) -> Result<(), Failure> {
+    while let Some((term, later)) = coming.split_first_mut() {
+        if let Some(head) = term.head {
+            follow(term, head, picking, &|ahead| bounds.wanted(ahead, top), scoring)?;
+            if top.beats(most_reachable(scoring.peak, later)) {
+                break;
+            }
+        }
+        coming = later;
+    }
+    Ok(())
+}
+
+fn most_reachable(peak: f64, later: &[Followed<'_>]) -> f64 {
+    later.iter().fold(peak, |reach, term| reach + term.most)
+}
+
 fn follow(
     term: &mut Followed<'_>,
-    range: u32,
+    head: &RangeHead,
     picking: &Picking<'_>,
     wanted: &dyn Fn(u32) -> bool,
     scoring: &mut Scoring,
 ) -> Result<(), Failure> {
-    let Some(head) = term.head(range) else { return Ok(()) };
     if term.within(&head.span).is_none() {
         let stretch = term.stretch(wanted);
         let read = term.list.stretch(picking.seeking.io, &stretch, picking.seeking.survey)?;

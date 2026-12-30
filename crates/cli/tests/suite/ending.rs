@@ -1,5 +1,4 @@
 use std::fs;
-use std::net::TcpListener;
 use std::path::Path;
 use std::process::Stdio;
 
@@ -7,7 +6,9 @@ use serde_json::{Value, json};
 use sift_testkit::clock::until;
 
 use crate::agent::Running;
-use crate::rig::{Sandbox, Tested, agent_of, at, binary, command, end_agent, json, refused, sandbox, text};
+use crate::rig::{
+    NO_LISTENER, Sandbox, Tested, agent_of, at, binary, command, end_agent, json, refused, sandbox, text,
+};
 
 const RELATIVE: &str = "near-agent";
 const PARTIAL: &str = "SIFT4_AGENT is `near-agent`: name the agent's folder by its whole path, from the root";
@@ -29,9 +30,7 @@ fn ended(folder: &Path) -> Result<String, Box<dyn std::error::Error>> {
 }
 
 fn stale_door(folder: &Path) -> Result<String, std::io::Error> {
-    let closed = TcpListener::bind("127.0.0.1:0")?;
-    let door = format!("{}\nstale-token\n", closed.local_addr()?);
-    drop(closed);
+    let door = format!("{NO_LISTENER}\nstale-token\n");
     fs::create_dir_all(folder)?;
     fs::write(folder.join("agent.door"), &door)?;
     Ok(door)

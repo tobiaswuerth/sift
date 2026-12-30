@@ -49,7 +49,7 @@ fn an_agent_that_could_not_be_reached_is_shown_with_why_and_tried_again_once_ten
     rig.model()?;
     let gone = TcpListener::bind("127.0.0.1:0")?;
     let address = gone.local_addr()?;
-    hang_up_on(gone, 1);
+    hang_up_on(gone.try_clone()?, 1);
     rig.serve(&format!("tok@{address}"))?;
     let engine = rig.engine()?;
     let far = || -> Result<Option<String>, Box<dyn std::error::Error>> {
@@ -58,7 +58,7 @@ fn an_agent_that_could_not_be_reached_is_shown_with_why_and_tried_again_once_ten
     loaded(&engine, PATIENCE)?;
     let why = far()?.ok_or("a fault of that agent")?;
     assert_eq!(why, "it closed the connection during the TLS greeting");
-    let _served = Serving::on(TcpListener::bind(address)?, "tok", WorkerScript::new(Fake::new("m")))?;
+    let _served = Serving::on(gone, "tok", WorkerScript::new(Fake::new("m")))?;
     assert_eq!(far()?, Some(why));
     rig.clock.advance(Duration::from_secs(11));
     assert_eq!(loaded(&engine, PATIENCE)?.model, asked_for(&address.to_string()));

@@ -402,6 +402,7 @@ e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod worker
 1495119b09b56ca7ddce1a3dc0c08c1c src/listen.rs::Acceptor::start
 e039dc2e5b1415d84bdac4e4b8e7906c src/listen.rs::Guard::drop
 b1baef943bd08a3079e0d2c1b4c32e5c src/listen.rs::accept
+eaed16551258b39c3b0b2ff13a0efba1 src/listen.rs::const NO_LISTENER
 af1349b9f5f9a1a6a0404dea36dcc949 src/listen.rs::impl Acceptor
 af1349b9f5f9a1a6a0404dea36dcc949 src/listen.rs::impl Drop for Guard
 d61eb694c4c26f44bf1663332bcfe7d3 src/listen.rs::struct Acceptor
@@ -709,7 +710,7 @@ f5db8ad80c7091a51a6fdf8249d57c54 src/recited.rs::struct PromptToken
 e1d7c7b2900f13ef54b0e1275ffa41e7 src/recited.rs::struct Recalled
 4d51ee7b9c0e5dff44c303ee8686e206 src/recited.rs::turning
 ec213030460774fee39b62f7e905c53c src/recited.rs::worded
-84fb8764c93d0d922945ca7095ee2196 src/reference.rs::exhaustive
+1a486e557f5c33eef21acae10fef1625 src/reference.rs::exhaustive
 1133a26eed7494edd02d69f37a040e65 src/refusals.rs::Refusals::check
 d2982f54138b62d2a7610e0a6abfbb0a src/refusals.rs::Refusals::note
 24dd6e22cf3552c6ffa921615259fee1 src/refusals.rs::enum FileUse
