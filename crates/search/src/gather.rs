@@ -4,7 +4,7 @@ use std::sync::Arc;
 use sift_core::filter::Filter;
 use sift_core::num::{at, thin};
 use sift_core::query::Query;
-use sift_core::rows::RowSet;
+use sift_core::rows::{RowSet, complement};
 use sift_core::score::rarity;
 use sift_index::best::Wanted;
 use sift_index::collection::Collection;
@@ -16,8 +16,10 @@ use sift_store::files::Io;
 
 use crate::asked::Asked;
 use crate::filters::failing;
-use crate::phrases::{Quotes, bar_rows_outside};
-use crate::scoring::{Decided, Depth, Scorable, Scored, Unscored, scored};
+use crate::phrases::Quotes;
+use crate::proving::{Decided, Scored, scored};
+use crate::scoring::{Depth, Scorable, Unscored};
+use crate::side_by_side::{HeldTogether, QuotedWords};
 
 pub(crate) const GATHER: usize = 200;
 
@@ -73,6 +75,7 @@ pub(crate) struct ByWords {
 struct Lists {
     wanted: Vec<Option<List>>,
     held: Vec<u64>,
+    words: QuotedWords,
     barred: Arc<RowSet>,
     live: u64,
     open: u64,
@@ -228,16 +231,19 @@ fn rarities(queries: &[Arc<Query>], loaded: &[Fetched]) -> Vec<Arc<Vec<f64>>> {
     counted.iter().map(|own| Arc::new(rare(own))).collect()
 }
 
-fn score(asked: &Asked<'_>, loaded: Vec<Fetched>, rarities: &[Arc<Vec<f64>>], words: &mut ByWords, most: usize) {
+fn score(asked: &Asked<'_>, mut loaded: Vec<Fetched>, rarities: &[Arc<Vec<f64>>], words: &mut ByWords, most: usize) {
     let (mut sites, mut listings) = (Vec::new(), Vec::new());
+    loaded.sort_by_key(|fetched| fetched.portion.site.phrasing);
     for Fetched { portion, lists } in loaded {
         let rarities = rarities.get(portion.site.phrasing).cloned().unwrap_or_default();
         let weighed = lists.wanted.into_iter().zip(rarities.iter());
         listings.push(Arc::new(Scorable {
+            phrasing: portion.site.phrasing,
             collection: portion.collection,
             part: portion.opened,
             query: portion.query,
             wanted: weighed.filter_map(|(list, rarity)| Some(Wanted { list: list?, rarity: *rarity })).collect(),
+            words: lists.words,
             barred: lists.barred,
             survey: Arc::clone(&asked.survey),
         }));
@@ -311,14 +317,19 @@ fn lists(listing: &ListReading<'_>, query: &Query) -> Result<Lists, Failure> {
     let live = u64::from(opened.rows.count().saturating_sub(part.dead.count()));
     if query.unwanted.is_empty() && listing.failed.is_none() && query.required().is_empty() {
         let Bounded { wanted, held } = bounded(listing, query)?;
-        return Ok(Lists { wanted, held, barred: Arc::clone(&part.dead), live, open: live });
+        let words = QuotedWords::default();
+        return Ok(Lists { wanted, held, words, barred: Arc::clone(&part.dead), live, open: live });
     }
     let mut barred = without(listing, query)?;
     let Bounded { wanted, held } = bounded(listing, query)?;
     if let Some(failed) = &listing.failed {
         barred.join(failed.as_ref().map_err(Clone::clone)?);
     }
-    bar_rows_outside(&Quotes { io, part, query, survey }, &mut barred)?;
+    let mut words = QuotedWords::default();
+    if !query.required().is_empty() {
+        let together = HeldTogether::among(&Quotes { io, part, query, survey }, complement(&barred))?;
+        (words, barred) = (together.words, complement(&together.rows));
+    }
     let open = u64::from(opened.rows.count().saturating_sub(barred.count()));
-    Ok(Lists { wanted, held, barred: Arc::new(barred), live, open })
+    Ok(Lists { wanted, held, words, barred: Arc::new(barred), live, open })
 }

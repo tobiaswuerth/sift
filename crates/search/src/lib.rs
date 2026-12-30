@@ -8,6 +8,7 @@ mod phrases;
 mod side_by_side;
 mod gleaning;
 mod scoring;
+mod proving;
 mod gather;
 mod living;
 mod expand;

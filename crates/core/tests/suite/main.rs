@@ -37,5 +37,6 @@ mod described_text;
 mod page_writing;
 mod page_bounds;
 mod either;
+mod row_sets;
 mod word_places;
 mod chained_places;

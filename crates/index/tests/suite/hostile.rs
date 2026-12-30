@@ -21,6 +21,7 @@ use sift_testkit::seeded::Seeded;
 use crate::clustered::clustered_in;
 use crate::rig::{LEX_TAGS, Rig, TEXT_TAGS, Tested, lex_path, nearest, text_path};
 use crate::vectors::{unit, vectored};
+use crate::word_places::places_among;
 
 const ROUNDS: u64 = 600;
 const MAGIC_LENGTH: usize = 8;
@@ -143,7 +144,7 @@ fn exercised(rig: &Rig, kind: Kind, path: &Path) -> Result<(), Failure> {
             while let Some(text) = terms.peek(io)?.map(|term| term.text.clone()) {
                 let rows: Vec<u32> = (0..table.count()).collect();
                 let list = words.list(io, &text)?;
-                list.map(|list| list.places(io, &rows, &Survey::default())).transpose()?;
+                list.map(|list| places_among(io, list, &rows, &Survey::default())).transpose()?;
                 terms.take(&text);
             }
             let columns = table.columns();

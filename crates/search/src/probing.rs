@@ -20,8 +20,9 @@ use sift_store::files::Io;
 
 use crate::asked::Asked;
 use crate::gather::{Candidate, GATHER, Gathered, Site, best_first};
-use crate::gleaning::{Persistence, gleaned};
+use crate::gleaning::gleaned;
 use crate::phrases::Quotes;
+use crate::side_by_side::HeldTogether;
 
 const RESCUED: usize = 50;
 const COMMON_WIDTH: i64 = 1 << 20;
@@ -93,7 +94,12 @@ fn held(shelf: &Shelf, io: Io<'_>, scored: Vec<Found>, survey: &Survey) -> Resul
         return Ok(scored);
     }
     let quotes = Quotes { io, part: &shelf.part, query: &shelf.quoted, survey };
-    gleaned(&quotes, &scored, GATHER, Persistence::ToTheEnd).map(|gleaned| gleaned.kept)
+    let mut near = RowSet::empty(shelf.excluded.rows());
+    for one in &scored {
+        near.insert(one.row);
+    }
+    let words = HeldTogether::among(&quotes, near)?.words;
+    gleaned(&quotes, &words, &scored, GATHER)
 }
 
 fn scan(shelf: &Shelf, survey: &Arc<Survey>) -> Chore<Outset> {

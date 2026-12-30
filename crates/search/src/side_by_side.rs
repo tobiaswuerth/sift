@@ -1,7 +1,8 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
-use sift_index::words::List;
+use sift_core::rows::{RowSet, common};
+use sift_index::partial_list::PartialList;
 use sift_store::failure::Failure;
 
 use crate::phrases::{Alternatives, Quotes};
@@ -12,28 +13,61 @@ struct RunEnd {
     end: u32,
 }
 
+#[derive(Default)]
 pub(crate) struct QuotedWords {
-    lists: BTreeMap<String, List>,
+    lists: BTreeMap<String, PartialList>,
+}
+
+pub(crate) struct HeldTogether {
+    pub(crate) words: QuotedWords,
+    pub(crate) rows: RowSet,
+}
+
+impl HeldTogether {
+    pub(crate) fn among(quotes: &Quotes<'_>, open: RowSet) -> Result<Self, Failure> {
+        let mut words = QuotedWords::open(quotes, open.rows())?;
+        let alone = quotes.query.phrases.iter().flatten().collect();
+        let mut rows = words.holding_all(quotes, alone, open)?;
+        for sides in &quotes.query.either {
+            let mut held = RowSet::empty(rows.rows());
+            for side in sides {
+                held.join(&words.holding_all(quotes, side.iter().collect(), rows.clone())?);
+            }
+            rows = held;
+        }
+        Ok(Self { words, rows })
+    }
 }
 
 impl QuotedWords {
-    pub(crate) fn open(quotes: &Quotes<'_>, required: &[Alternatives<'_>]) -> Result<Self, Failure> {
-        let words: BTreeSet<&String> = required.iter().copied().flatten().flatten().collect();
+    fn open(quotes: &Quotes<'_>, rows: u32) -> Result<Self, Failure> {
+        let words: BTreeSet<&String> = quotes.query.required().into_iter().flatten().flatten().collect();
         let mut lists = BTreeMap::new();
         for word in words {
             let list = quotes.part.opened.words.bounds(quotes.io, word, quotes.survey)?;
-            lists.extend(list.map(|list| (word.clone(), list)));
+            lists.extend(list.map(|list| (word.clone(), PartialList::unread(list, rows))));
         }
         Ok(Self { lists })
     }
 
-    pub(crate) fn standing(
-        &self,
+    fn holding_all(
+        &mut self,
         quotes: &Quotes<'_>,
-        required: &[Alternatives<'_>],
-        mut rows: Vec<u32>,
-    ) -> Result<Vec<u32>, Failure> {
-        for sides in required {
+        words: BTreeSet<&String>,
+        mut open: RowSet,
+    ) -> Result<RowSet, Failure> {
+        let mut rarest_first: Vec<&String> = words.into_iter().collect();
+        rarest_first.sort_by_key(|word| self.lists.get(*word).map_or(0, PartialList::held));
+        for word in rarest_first {
+            let Some(list) = self.lists.get_mut(word) else { return Ok(RowSet::empty(open.rows())) };
+            list.read_among(quotes.io, &open, quotes.survey)?;
+            open = common(&open, list.rows());
+        }
+        Ok(open)
+    }
+
+    pub(crate) fn standing(&self, quotes: &Quotes<'_>, mut rows: Vec<u32>) -> Result<Vec<u32>, Failure> {
+        for sides in quotes.query.required() {
             rows = self.holding_either(quotes, sides, rows)?;
         }
         Ok(rows)
