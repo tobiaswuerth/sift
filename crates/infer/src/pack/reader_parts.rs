@@ -7,11 +7,12 @@ use sift_model::reading_package::{ReadingPackage, ReadingReference};
 use sift_model::reading_recipe::ReadingRecipe;
 use sift_model::unfit::Unfit;
 
+use crate::batching::ReaderBatching;
 use crate::pack::PackFault;
 use crate::pack::drawing::{PartsPlaced, PartsPlan, PartsSource};
 use crate::pack::kinds::PackageKind;
 use crate::pack::reading::{DecoderPlan, READER_MANNER, sight};
-use crate::regions::{ReaderBatching, RegionReader};
+use crate::regions::RegionReader;
 use crate::session::Runtime;
 
 const READER_MOST_WORDS: u32 = 4096;

@@ -3,7 +3,7 @@
 **Not ready for a release.** The engine works and meets its speed bars; scans, installing it on other machines,
 and the proof and review pass are open.
 
-The branch v4 on 2026-12-30: 22 issues open, 255 closed; 103,976 lines in twenty crates, 7,873 tests. Decisions:
+The branch v4 on 2026-12-30: 22 issues open, 255 closed; 103,962 lines in twenty crates, 7,877 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ done · 🟡 partly · ❌ open
@@ -35,7 +35,7 @@ The branch v4 on 2026-12-30: 22 issues open, 255 closed; 103,976 lines in twenty
 | 🟡 | A search on 12.4 million passages | under 400 ms at p95; the vectors within 15 ms | median 68 ms, p95 150 ms; the vector step 27 ms [#763](../../../issues/763) |
 | 🟡 | Vectors by cluster, recall@200 | .953 | .974 on 90 thousand passages, .955 on a million, .900 on 12.4 million [#763](../../../issues/763) |
 | ✅ | The last fold of a first sync | a small share of the sync | one second of 6,953 |
-| 🟡 | Pages a second of the reading model | 10 on a GPU, end to end | plain text 14, small print 1.5, maths with a chart 2.5 on 2026-12-30; 20.2, 4.6 and 3.6 before the models moved to the agent [#224](../../../issues/224) |
+| 🟡 | Pages a second of the reading model | 10 on a GPU, end to end | plain text 13.9, small print 3.3, maths with a chart 3.0 on 2026-12-30; 20.2, 4.6 and 3.6 before the models moved to the agent [#224](../../../issues/224) |
 | ❌ | Proof | every function mutated and attacked | ten crates and the gate tool, once |
 
 ## Open issues

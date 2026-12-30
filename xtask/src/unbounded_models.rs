@@ -166,19 +166,19 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/prompting.rs RowsWriting",
         kind: "rows",
-        hash: "99f0d025f9cb6e9db0e4167d6e342224",
+        hash: "de8ce8106fa17df054374f73319f213e",
         reason: "seats() makes at most MOST_ROWS_WRITING",
     },
     Allowed {
         place: "crates/infer/src/regions.rs ReadingSeats",
         kind: "tickets",
-        hash: "2e2aa3312d3654ced5324ddf1e0a170b",
+        hash: "348b1a1fc267c679a5c77b1e9b9d14ee",
         reason: "one per seat, which begin() clamps to MOST_ROWS_WRITING",
     },
     Allowed {
         place: "crates/infer/src/regions.rs ReadingSeats",
         kind: "sure",
-        hash: "556ce0dde6624f646c02bc0e48a56df9",
+        hash: "34cc046fd7e08e2f4d1f651e1fdb863e",
         reason: "one list per seat, at most MOST_ROWS_WRITING, each a share a step until the row rests at MOST_WORDS_A_ROW",
     },
     Allowed {
@@ -196,13 +196,13 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/session/decoding.rs Decoding",
         kind: "valid",
-        hash: "88fef2d09118cc86536f664356249a04",
+        hash: "490ea114e49dcc161ad4a6759fe6c6ad",
         reason: "one per seat: begin() is asked for one seat or for at most MOST_ROWS_WRITING",
     },
     Allowed {
         place: "crates/infer/src/work/desk.rs DecoderDesk",
         kind: "seated",
-        hash: "ac8513ace4732507c119a709942bf684",
+        hash: "ec169942eddf9e8e23f7efdfaef1d18a",
         reason: "turn() seats no more crops than seats are free, at most MOST_ROWS_WRITING, and a desk whose turn failed is put out",
     },
     Allowed {

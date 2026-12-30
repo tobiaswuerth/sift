@@ -1,4 +1,5 @@
-use sift_infer::regions::{REFERENCE_WORDS, ReaderBatching, RegionReader};
+use sift_infer::batching::ReaderBatching;
+use sift_infer::regions::{REFERENCE_WORDS, RegionReader};
 use sift_infer::session::decoding::{Decoding, DecodingSizes, ReaderFiles, ReaderRoute};
 use sift_model::package::Device;
 use sift_model::reading_package::ReadingReference;

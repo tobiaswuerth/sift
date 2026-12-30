@@ -19,7 +19,7 @@ use crate::piped::{
     Departure, Engine, Knock, ON_THE_WAY, Peer, Program, Served, Settled, TOKEN, package_used, served, served_gated,
     served_priced, served_staying,
 };
-use crate::rig::{Lane, call, crops, loaded, package, rows};
+use crate::rig::{Lane, call, crops, loaded, loaded_seating, package, rows};
 
 const UNGREETED: &str = "the caller did not begin with an engine's greeting: use the same sift on both ends";
 pub(crate) const UNGREETED_IN_TIME: &str = "the caller did not greet as an engine in time: try again";
@@ -44,7 +44,7 @@ fn reading_with_many_crops(served: &Served) -> io::Result<(Engine, Peer)> {
     engine.ask(&EngineAsk::Uses { model: 7, package: reading.clone(), beside: None });
     engine.ask(&EngineAsk::Sought { models: vec![7] });
     let mut worker = served.peers.recv().map_err(io::Error::other)?;
-    worker.say(&loaded(1, &reading));
+    worker.say(&loaded_seating(1, &reading, MANY_SEATS));
     assert!(std::iter::from_fn(|| engine.told()).any(|told| matches!(told, AgentTold::Facts { .. })));
     for id in 0..CALLS {
         engine.ask(&call(id, 7, Lane::Bulk, crops()));
@@ -53,8 +53,10 @@ fn reading_with_many_crops(served: &Served) -> io::Result<(Engine, Peer)> {
     Ok((engine, worker))
 }
 
+const MANY_SEATS: u32 = 200;
+
 fn many_seats() -> FakePricer {
-    FakePricer { seats: 200, ..FakePricer::default() }
+    FakePricer { seats: MANY_SEATS, ..FakePricer::default() }
 }
 
 fn later(served: &Served, seconds: u64) {

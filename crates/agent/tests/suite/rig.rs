@@ -78,12 +78,23 @@ pub(crate) fn package(number: u8, kind: ModelKind) -> PackageAt {
     PackageAt { hash: ContentHash::of(&[number]), kind, folder: format!("models/{number}") }
 }
 
+pub(crate) const MOST_ROWS: u32 = 16;
+
 pub(crate) fn facts(package: &PackageAt) -> ModelFacts {
-    ModelFacts { package: package.hash, width: 4, longest: 8, most_rows: 16, sizes: vec![CALL_SIZE], held: 1 }
+    let most_rows = if decodes(package.kind) { SEATS } else { MOST_ROWS };
+    seating(package, most_rows)
+}
+
+pub(crate) fn seating(package: &PackageAt, most_rows: u32) -> ModelFacts {
+    ModelFacts { package: package.hash, width: 4, longest: 8, most_rows, sizes: vec![CALL_SIZE], held: 1 }
 }
 
 pub(crate) fn loaded(model: u32, package: &PackageAt) -> WorkerNews {
     WorkerNews::Loaded { model, facts: facts(package), micros: 5 }
+}
+
+pub(crate) fn loaded_seating(model: u32, package: &PackageAt, seats: u32) -> WorkerNews {
+    WorkerNews::Loaded { model, facts: seating(package, seats), micros: 5 }
 }
 
 pub(crate) fn loading_sign(model: u32) -> WorkerNews {

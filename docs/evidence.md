@@ -1065,6 +1065,24 @@ ten pages a second is measured apart (#221).
   measures the two large models, so that the embedding model comes up with 4 rows beside them and sixteen
   maths pages are read and embedded in 5.8 seconds. A measurement of the layout and the line model, and sets
   for other cards, are owed (#566).
+- **Pages through the engine since the models moved to the agent (2026-12-30, v4 at `4ec9eb36`, release
+  builds, the card at its clock, the reading folder alone in the home, every model loaded by the same pages
+  before; sixteen pages a kind, `sift sync --wait pages`).** Plain text 13.9 pages a second, small print 3.3,
+  maths 2.2, where the worker of 2026-12-26 gave 20.2, 4.6 and 3.6. The first time a run needs a model it also
+  waits for its load: the same small print took 10.8 s instead of 4.9 s, the maths pages 6.6 s to 7.1 s. Time
+  marks along a page's path (a copy that was never committed) say where it goes. *Plain:* a page is looked at
+  in a call of its own; the worker computes for 40 ms (layout 15, lines 26) and then waits 18 ms for the next
+  picture, since the agent hands a device its next call only when the one before is answered and a picture of
+  several megabytes travels from the engine through the agent to the worker meanwhile. *Small print:* the lines
+  take 143 ms a page, half of the run, and the 18 turns of the describing model another 38%; one device does one
+  thing at a time, so the two add up. *Maths:* 85% of the run is the reading model's turns, 56 of 100 ms each,
+  with 8 regions seated and 5 more waiting on average.
+- **The reading model seats its engine's 16 rows again (2026-12-30).** Since the models moved to the agent a
+  decoder had seated as many regions as its form's size says, which for an engine is the rows of its prompt (8),
+  not the rows it decodes (16). Seating by the engine's own rows, with the agent handing regions ahead by the
+  seats a worker tells, brings maths pages from 2.2 a second (2.15 to 2.44 in six runs) to 3.0 (2.54 to 3.14 in
+  six) for 0.8 GB more of the card; plain pages and small print stay as they were. What is left to the 3.7 of
+  the old worker, and the plain pages' wait for their pictures, is #224's.
 
 ## 18. A socket connected under a deadline on Windows
 

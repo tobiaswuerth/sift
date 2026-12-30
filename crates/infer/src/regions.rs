@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use sift_core::num::at;
 use sift_model::package::Device;
 use sift_model::reading_package::{ReadingPackage, ReadingReference};
 use sift_model::tokens::Tokens;
@@ -7,6 +8,7 @@ use sift_model::unfit::Unfit;
 
 pub use crate::asking::REFERENCE_WORDS;
 use crate::asking::{PictureSizing, SeatPrompts};
+use crate::batching::ReaderBatching;
 use crate::fitting::{PixelBounds, resampled};
 use crate::hands::by_hands;
 use crate::patches::{PatchBatch, PatchGrid, Patched, Raster};
@@ -17,7 +19,6 @@ use crate::session::decoding::{Decoding, DecodingSizes, ReaderFiles, ReaderRoute
 use crate::session::reseating::{SeatsFilled, begin, fold, reseat};
 use crate::session::rungs::{context_of, engine_rung};
 use crate::session::seating::SeatFault;
-use crate::session::staffing::threads;
 use crate::session::{Breakdown, Runtime};
 
 const PICTURE_HANDS: &str = "sift-model-pictures";
@@ -25,33 +26,6 @@ const PICTURE_HANDS: &str = "sift-model-pictures";
 pub struct RegionAsked<'a> {
     pub raster: Raster<'a>,
     pub ask: ReadingAsk,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ReaderBatching {
-    pub rows: usize,
-    pub sight_rows: usize,
-    pub prompt_rows: usize,
-    pub room: usize,
-    pub hands: usize,
-}
-
-impl ReaderBatching {
-    #[must_use]
-    pub const fn whole(room: usize) -> Self {
-        Self { rows: MOST_ROWS_WRITING, sight_rows: MOST_ROWS_WRITING, prompt_rows: MOST_ROWS_WRITING, room, hands: 1 }
-    }
-
-    #[must_use]
-    pub fn on_engines(boxes: &ReaderBoxes, runtime: &Runtime) -> Self {
-        Self {
-            rows: wide(boxes.rows),
-            sight_rows: wide(boxes.pictures),
-            prompt_rows: wide(boxes.prompt_rows),
-            room: wide(boxes.room),
-            hands: threads(runtime),
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,19 +46,15 @@ pub struct RegionReader {
     asking: SeatPrompts,
 }
 
-fn wide(value: u32) -> usize {
-    usize::try_from(value).unwrap_or(usize::MAX)
-}
-
 pub fn reading_parts(package: &ReadingPackage, batching: ReaderBatching) -> Result<SeatedParts, Breakdown> {
     let recipe = package.recipe();
     let tokens = Tokens::load(package.tokenizer(), recipe.most_words).map_err(Breakdown::Unrecorded)?;
     let settings = ReaderSettings {
-        grid: PatchGrid { patch: wide(recipe.patch), merge: wide(recipe.merge), side: wide(recipe.side) },
-        sizing: PictureSizing::Within(PixelBounds { least: wide(recipe.least_pixels), most: wide(recipe.most_pixels) }),
-        hidden: wide(recipe.hidden),
-        layers: wide(recipe.layers),
-        most_tokens: wide(recipe.most_words),
+        grid: PatchGrid { patch: at(recipe.patch), merge: at(recipe.merge), side: at(recipe.side) },
+        sizing: PictureSizing::Within(PixelBounds { least: at(recipe.least_pixels), most: at(recipe.most_pixels) }),
+        hidden: at(recipe.hidden),
+        layers: at(recipe.layers),
+        most_tokens: at(recipe.most_words),
         batching,
     };
     Ok(SeatedParts { tokens, settings, prompts: SeatPrompts::Reader })
@@ -191,7 +161,7 @@ impl RegionReader {
 
     pub fn reread(&mut self, reference: &ReadingReference) -> Result<ReadingReference, Breakdown> {
         let (pixels, kept) = (self.asking.shown(reference), self.asking.reference_words());
-        let raster = Raster { height: wide(reference.height), width: wide(reference.width), pixels: &pixels };
+        let raster = Raster { height: at(reference.height), width: at(reference.width), pixels: &pixels };
         let asked = [RegionAsked { raster, ask: ReadingAsk::Text }];
         let most = self.settings.most_tokens;
         self.settings.most_tokens = self.settings.batching.room.saturating_add(kept).saturating_add(1);
@@ -253,6 +223,11 @@ impl RegionReader {
         read.sort_by_key(|done| done.ticket);
         Ok(read.into_iter().map(|done| done.words).collect())
     }
+}
+
+#[must_use]
+pub const fn seats_of(reader: &RegionReader, asked: usize) -> usize {
+    reader.settings.batching.at_once(asked)
 }
 
 #[must_use]

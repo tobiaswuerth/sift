@@ -13,8 +13,8 @@ use sift_proto::calls::{CallWork, ModelAnswer};
 
 use crate::rig::{
     CARD, GIB, LOAD, Lane, MODEL_BYTES, Rig, Tariff, answer, answered, call, called, card_and_processor, crops, device,
-    embedding_in, facts, facts_told, form_on, joined_with, load_order, loaded, package, pictures, quoted, rows, signed,
-    start, tariff, tell, vectors, waits, worker,
+    embedding_in, facts, facts_told, form_on, joined_with, load_order, loaded, loaded_seating, package, pictures,
+    quoted, rows, signed, start, tariff, tell, vectors, waits, worker,
 };
 
 #[test]
@@ -209,7 +209,7 @@ fn an_engine_with_more_calls_in_hand_than_a_sign_holds_is_signed_the_oldest_of_t
     let mut rig = joined_with(card_and_processor(), slow_seats(40));
     rig.uses(1, 7, &reading);
     rig.sought(1, &[7]);
-    rig.news(worker(ModelKind::Reading, CARD), loaded(1, &reading));
+    rig.news(worker(ModelKind::Reading, CARD), loaded_seating(1, &reading, 40));
     for id in 100..170 {
         rig.ask(1, call(id, 7, Lane::Bulk, crops()));
     }
