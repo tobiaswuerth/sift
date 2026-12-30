@@ -3,11 +3,13 @@ use sift_core::wire::Writer;
 use sift_index::lex::Row;
 use sift_index::words::{Survey, Surveyed};
 use sift_store::failure::Failure;
+use sift_testkit::seeded::Seeded;
 
 use crate::lexicon::row;
 use crate::rig::{LEX_TAGS, Rig, Tested};
 
 const LARGEST_RANGE: u64 = 33_554_431;
+const RANDOM_LISTS: usize = 40;
 
 fn alphas(count: u32) -> Vec<Row> {
     (0..count).map(|number| row(0, number, number, &[("alpha", 9)])).collect()
@@ -74,6 +76,47 @@ fn the_live_hits_of_a_list_are_those_whose_rows_are_not_dead() -> Tested {
     assert_eq!(whole.live(rig.io(), &dead, &survey)?, 127);
     assert_eq!(bounded.live(rig.io(), &dead, &survey)?, 127);
     assert_eq!(whole.live(rig.io(), &RowSet::empty(130), &survey)?, 130);
+    Ok(())
+}
+
+#[test]
+fn the_live_hits_of_a_list_are_counted_by_reading_only_the_ranges_that_hold_a_dead_row() -> Tested {
+    let rig = Rig::new();
+    rig.lexed("sound.lex", alphas(1_000))?;
+    let (_, words) = rig.opened("sound.lex")?;
+    let mut dead = RowSet::empty(1_000);
+    for row in [130, 131, 700] {
+        dead.insert(row);
+    }
+    let survey = Survey::default();
+    let bounded = words.bounds(rig.io(), "alpha", &survey)?.ok_or("the bounded list")?;
+    let before = survey.surveyed();
+    assert_eq!((bounded.heads.len(), bounded.live(rig.io(), &dead, &survey)?), (8, 997));
+    let after = survey.surveyed();
+    let read = (after.reads.saturating_sub(before.reads), after.postings.saturating_sub(before.postings));
+    assert_eq!(read, (2, 256), "one read for each of the two ranges that hold a dead row");
+    Ok(())
+}
+
+#[test]
+fn the_live_hits_of_a_list_are_its_hits_on_rows_that_are_not_dead_for_many_random_lists_and_dead_rows() -> Tested {
+    let mut seeded = Seeded::new(764);
+    for round in 0..RANDOM_LISTS {
+        let rows = u32::try_from(seeded.below(600)).unwrap_or(0).saturating_add(1);
+        let holds: Vec<bool> = (0..rows).map(|_| seeded.below(3) > 0).collect();
+        let lexed = (0..rows)
+            .zip(&holds)
+            .map(|(number, holds)| row(0, number, number, &[(if *holds { "alpha" } else { "beta" }, 9)]));
+        let (rig, name) = (Rig::new(), format!("random-{round}.lex"));
+        rig.lexed(&name, lexed.collect())?;
+        let (_, words) = rig.opened(&name)?;
+        let mut dead = RowSet::empty(rows);
+        (0..rows).filter(|_| seeded.below(4) == 0).for_each(|row| dead.insert(row));
+        let alive = (0..rows).zip(&holds).filter(|(row, holds)| **holds && !dead.contains(*row)).count();
+        let survey = Survey::default();
+        let found = words.bounds(rig.io(), "alpha", &survey)?.map(|list| list.live(rig.io(), &dead, &survey));
+        assert_eq!(found.transpose()?.unwrap_or(0), u32::try_from(alive)?, "round {round} of {rows} rows");
+    }
     Ok(())
 }
 

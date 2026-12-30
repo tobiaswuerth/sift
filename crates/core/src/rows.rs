@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use crate::num::at;
 use crate::wire::{Damaged, Reader, Writer};
 
@@ -114,6 +116,21 @@ fn raised(base: u32, bits: u64) -> impl Iterator<Item = u32> {
 #[must_use]
 pub fn overlapping(one: &RowSet, other: &RowSet) -> bool {
     one.words.iter().zip(&other.words).any(|(word, more)| word & more != 0)
+}
+
+#[must_use]
+pub fn occupied(set: &RowSet, rows: Range<u32>) -> bool {
+    if rows.is_empty() {
+        return false;
+    }
+    let from = |row: u32| u64::MAX << (row % 64);
+    let held = |place: usize| set.words.get(place).copied().unwrap_or(0);
+    let (first, last) = (at(rows.start / 64), at(rows.end / 64).min(set.words.len()));
+    if first == last {
+        return held(first) & from(rows.start) & !from(rows.end) != 0;
+    }
+    let between = set.words.get(first.saturating_add(1)..last).unwrap_or_default();
+    held(first) & from(rows.start) != 0 || between.iter().any(|word| *word != 0) || held(last) & !from(rows.end) != 0
 }
 
 pub fn absent(set: &RowSet) -> impl Iterator<Item = u32> + '_ {

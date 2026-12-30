@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use sift_core::num::{thin, wide};
-use sift_core::rows::RowSet;
+use sift_core::rows::{RowSet, occupied};
 use sift_core::wire::{Damaged, Reader};
 use sift_store::container::Container;
 use sift_store::failure::Failure;
@@ -140,14 +140,17 @@ impl List {
     }
 
     pub fn live(&self, io: Io<'_>, dead: &RowSet, survey: &Survey) -> Result<u32, Failure> {
-        let mut live = 0_u32;
+        let mut gone = 0_u32;
         for head in &self.heads {
             let start = head.range.saturating_mul(RANGE);
-            let alive = |hit: &InRange| !dead.contains(start.saturating_add(u32::from(hit.offset)));
+            if !occupied(dead, start..start.saturating_add(RANGE)) {
+                continue;
+            }
+            let died = |hit: &InRange| dead.contains(start.saturating_add(u32::from(hit.offset)));
             let hits = self.range(io, head, survey)?;
-            live = live.saturating_add(thin(hits.iter().filter(|hit| alive(hit)).count()));
+            gone = gone.saturating_add(thin(hits.iter().filter(|hit| died(hit)).count()));
         }
-        Ok(live)
+        Ok(self.held.saturating_sub(gone))
     }
 
     pub fn rows(&self) -> impl Iterator<Item = u32> + '_ {

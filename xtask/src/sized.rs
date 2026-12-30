@@ -4,13 +4,13 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/core/src/rows.rs RowSet",
         kind: "words",
-        hash: "7f69461facac88216b7bef5c581c4950",
+        hash: "d537aaf9c0a067d1d6fe7c0c76436e3d",
         reason: "a bitset of one bit per segment row, allocated when the segment is opened and sized by the segment's rows: input size",
     },
     Allowed {
         place: "crates/index/src/rows.rs Rows",
         kind: "firsts",
-        hash: "a674cf14858574eb552d5fafefd02cce",
+        hash: "85604f6ae68513600f5ec13cb38314d6",
         reason: "the content of the first of every RANGE rows, read whole when the segment is opened and bounded by its rows: input size",
     },
     Allowed {
