@@ -1,7 +1,25 @@
 use std::time::Duration;
 
-use sift_core::rows::{RowSet, absent, overlapping};
+use sift_core::rows::{RowSet, absent, occupied, overlapping};
 use sift_core::time::{millis, spanned};
+use sift_testkit::seeded::Seeded;
+
+const RANDOM_SPANS: usize = 2_000;
+const HELD_SPANS: [[u32; 2]; 13] = [
+    [0, 6],
+    [6, 64],
+    [64, 65],
+    [65, 191],
+    [191, 192],
+    [0, 300],
+    [192, 256],
+    [192, 257],
+    [257, 300],
+    [250, 1_000],
+    [300, 1_000],
+    [5, 5],
+    [70, 10],
+];
 
 #[test]
 fn a_span_is_told_in_the_largest_unit_that_states_it_exactly() {
@@ -29,6 +47,29 @@ fn a_row_set_counts_its_rows_below_a_row() {
     }
     let below: Vec<u32> = [0, 1, 2, 64, 65, 71, 128, 130, 1_000].iter().map(|row| set.below(*row)).collect();
     assert_eq!(below, [0, 0, 1, 1, 2, 3, 3, 3, 3]);
+}
+
+#[test]
+fn a_row_set_says_whether_it_holds_a_row_within_a_span_also_across_its_words_and_past_its_end() {
+    let mut set = RowSet::empty(300);
+    for row in [5, 64, 191, 256] {
+        set.insert(row);
+    }
+    let held: Vec<bool> = HELD_SPANS.iter().map(|[first, end]| occupied(&set, *first..*end)).collect();
+    assert_eq!(held, [true, false, true, false, true, true, false, true, false, true, false, false, false]);
+}
+
+#[test]
+fn a_row_set_holds_a_row_within_a_span_exactly_when_one_of_the_span_s_rows_is_in_it() {
+    let mut seeded = Seeded::new(41);
+    for _ in 0..RANDOM_SPANS {
+        let rows = u32::try_from(seeded.below(400)).unwrap_or(0);
+        let mut set = RowSet::empty(rows);
+        (0..rows).filter(|_| seeded.below(40) == 0).for_each(|row| set.insert(row));
+        let first = u32::try_from(seeded.below(450)).unwrap_or(0);
+        let span = first..first.saturating_add(u32::try_from(seeded.below(200)).unwrap_or(0));
+        assert_eq!(occupied(&set, span.clone()), span.clone().any(|row| set.contains(row)), "{span:?} of {rows}");
+    }
 }
 
 #[test]

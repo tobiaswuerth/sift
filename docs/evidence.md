@@ -1241,8 +1241,9 @@ under the 4 GB of #347. After the first five minutes the engine stayed at a medi
 encoded (#452), with segments of up to 2.5 million rows clustered on the way. In a sync of one million passages one
 segment held at most 15 vector files at a time and 5 at the median, counted on disk twice a second; at the largest
 size they were not counted.
-A search takes 150 ms at p95, under its 400 ms. Two bars are missed: the vector step takes 26.8 ms against 15 ms,
-and the vector search finds .900 of the exact best 200 against .953 (#763).
+A search takes 150 ms at p95, under its 400 ms (97 ms since the mend of the words step below). Two bars are
+missed: the vector step takes 26.8 ms against 15 ms, and the vector search finds .900 of the exact best 200
+against .953 (#763).
 
 **What stays, and what grows.**
 
@@ -1258,14 +1259,45 @@ and the vector search finds .900 of the exact best 200 against .953 (#763).
 - *Falls:* the share of the exact best 200 that the vector search finds, since a search reads at most 600,000
   entries whatever the store holds.
 
+**Where the words step went, and what was mended (2026-12-30, #764).** Time marks in the word search (a copy
+that was never committed), the same 1,000 questions on the 12.4 million passages, where the sync after a change
+had left deleted rows in the segments:
+
+- Of the 17.7 ms at the median and 100.6 ms at p95, **15.0 and 74.5 ms went into finding the lists, not into
+  ranking** (2.5 and 28.1 ms). A segment that held any deleted row had every term's list read whole, one read for
+  each range of 128 rows that holds the term, only to count the term's live entries for its rarity: 277,741 reads
+  and 26.6 MB at the median for one question, 1.6 million reads and 208 MB at p95.
+- **Mended:** the deleted entries are counted instead, by reading only the ranges that hold a deleted row. The
+  count is the same number; of 300 questions asked through both builds, all 300 answers name the same passages in
+  the same order. A test holds the number of reads (2 where 8 were made), another holds the count against a
+  plain model for random lists and deleted rows.
+- **After it,** 1,000 questions through the door, second round, median / p95:
+
+  | | 926,269 passages | 12,418,309 passages |
+  |---|---|---|
+  | A search, before | 32.8 / 54.0 ms | 67.6 / 150.4 ms |
+  | A search, after | 31.4 / 51.0 ms | 57.0 / 96.8 ms |
+  | Its step for the words, before | 2.3 / 12.8 ms | 18.0 / 105.8 ms |
+  | Its step for the words, after | 1.3 / 6.5 ms | 6.2 / 49.1 ms |
+  | Questions of 16 words and more, before | 43.4 / 61.2 ms | 127.7 / 185.1 ms |
+  | Questions of 16 words and more, after | 37.1 / 56.1 ms | 81.6 / 118.3 ms |
+
+- **What is left of the step** (marked build, after the mend): finding the lists 3.2 ms at the median and 17.8 at
+  p95, still one read for each range with a deleted row that holds the term (36,693 at the median); ranking 2.6 and
+  31.5 ms. Ranking follows the entries scored (correlation .95). For questions of 16 to 31 terms the sweep scores
+  98% of all ranges, 40 million entries at the median: with so many terms the sum of the ranges' best scores
+  passes the 200th best row nearly everywhere, so the bound prunes nothing. Questions of up to 15 terms sweep 4%
+  to 24% of the ranges.
+
 **At 135 million passages,** 10.9 times the largest run, these numbers give:
 
 - A first sync of about 21 hours on this card, every passage found by words after 50 to 90 minutes.
 - A store of about 410 GB: 102 of words, 138 of texts, 153 of vectors, 15 of catalog.
 - A sync with nothing changed in about 40 s; with one document in a thousand changed in about three and a half
   minutes.
-- A search of about 290 ms at the median: 3.7 ms for the question's vector, about 150 ms for the vector search and
-  about 120 ms for the words, whose p95 would be about 740 ms. That passes the bar of 400 ms at p95 (#763, #764).
+- A search of about 180 ms at the median: 3.7 ms for the question's vector, about 150 ms for the vector search and
+  about 25 ms for the words since their mend, whose p95 would be about 300 ms (120 and 740 ms before it). With
+  the vector search that still passes the bar of 400 ms at p95 (#763, #764).
 - Memory, if it went on growing by the passage as between the two largest sizes: about 15 GiB in a sync and
   9.5 GiB in a searching engine (#765).
 

@@ -112,7 +112,7 @@ ed6b837146496d558ab22deaf090fdac xtask/src/records.rs
 964734d64a3b12bcca5dd94a8efb6036 xtask/src/shapes.rs
 e9ef9577c784c28fda184cd2d92eced3 xtask/src/shell.rs
 93d1479552c46f19b7c74030436ded4e xtask/src/signs.rs
-fb03e783ef3347abe643f7de3ae81ec2 xtask/src/sized.rs
+eb134befb23aea56a2024c485a3c7572 xtask/src/sized.rs
 ecbbcff22b3b56351f9343eef3bef8d3 xtask/src/sizes.rs
 391247c789db510231705e7edf37f745 xtask/src/sources.rs
 f7219642b495dfd9606a3be21bc6fddf xtask/src/spreads.rs

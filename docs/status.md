@@ -3,7 +3,7 @@
 **Not ready for a release.** The engine works and meets its speed bars; scans, installing it on other machines,
 and the proof and review pass are open.
 
-The branch v4 on 2026-12-30: 22 issues open, 255 closed; 104,007 lines in twenty crates, 7,878 tests. Decisions:
+The branch v4 on 2026-12-30: 22 issues open, 255 closed; 104,027 lines in twenty crates, 7,882 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ done · 🟡 partly · ❌ open
@@ -17,7 +17,7 @@ The branch v4 on 2026-12-30: 22 issues open, 255 closed; 104,007 lines in twenty
 | 🟡 | Models and their agent | One agent a user and machine places every model, on a card where it fits; a worker that no longer moves is ended and its place tried again later; a sync waits for an agent that does not answer; a passage that ends the worker is left out alone, the sync goes on and every later sync asks for it again by itself; a package's files are read again once their check is a day old | A real hang was never produced; on eight and more cards a wave of work loads copies that run nothing [#760](../../../issues/760) |
 | 🟡 | Documents | Word, Excel, PowerPoint, PDF text, mail, archives; pages read by a model inside the sync, a document entering once when its pages are read | Scans at the measured rate, pictures and tables on pages [#222](../../../issues/222) [#224](../../../issues/224) [#282](../../../issues/282) [#283](../../../issues/283); the older binary Office formats, HEIC, 7z and rar are not read |
 | ❌ | Installing it | Setup on the developer's machine; model packages fetched by name; an engine and its agent run as two instances behind TLS, the agent ended and started again during a sync | A release to install [#501](../../../issues/501); setup that offers the routes fitting a machine [#562](../../../issues/562) [#277](../../../issues/277); Linux checked by hand, last on 2026-12-29; macOS never checked [#498](../../../issues/498); no CI; an engine and an agent on two machines never run |
-| 🟡 | Scale | Measured at four sizes up to 12.4 million passages: a first sync in under two hours that ends a second after its last passage, a search at 68 ms at the median, a sync with nothing changed in 3.5 s; what that says of 135 million passages is in [evidence.md](evidence.md), section 22 | At 12.4 million passages the search by meaning finds .900 of the exact best 200 and takes 27 ms where its bars say .953 and 15 ms [#763](../../../issues/763); by extrapolation the words step [#764](../../../issues/764) and the engine's memory [#765](../../../issues/765) grow past their bars at 135 million; the reference knowledge base itself, last of all |
+| 🟡 | Scale | Measured at four sizes up to 12.4 million passages: a first sync in under two hours that ends a second after its last passage, a search at 57 ms at the median, a sync with nothing changed in 3.5 s; what that says of 135 million passages is in [evidence.md](evidence.md), section 22 | At 12.4 million passages the search by meaning finds .900 of the exact best 200 and takes 27 ms where its bars say .953 and 15 ms [#763](../../../issues/763); by extrapolation the words step [#764](../../../issues/764) and the engine's memory [#765](../../../issues/765) grow past their bars at 135 million; the reference knowledge base itself, last of all |
 | ❌ | Proof and review | The commit bar on every crate; ten crates and the gate tool mutated once | Mutation and attack for what changed since and for the rest [#195](../../../issues/195) [#197](../../../issues/197) [#180](../../../issues/180); whole crates read first [#599](../../../issues/599); structure and tests questioned once [#731](../../../issues/731) [#743](../../../issues/743); the audit of the GPU runtime's boundary [#477](../../../issues/477) |
 | ❌ | Documentation | The concept and the pages on store, engine and interface | Overhauled for a release [#730](../../../issues/730) |
 
@@ -32,7 +32,7 @@ The branch v4 on 2026-12-30: 22 issues open, 255 closed; 104,007 lines in twenty
 | ✅ | Live segments, first sync of ten million abstracts | under 64 | 57 |
 | ✅ | Memory in that sync, engine and model worker together | 4 GB besides the cache | 3.62 GiB at the peak |
 | ✅ | Door and status on 12.4 million passages | | 204 ms and 305 ms |
-| 🟡 | A search on 12.4 million passages | under 400 ms at p95; the vectors within 15 ms | median 68 ms, p95 150 ms; the vector step 27 ms [#763](../../../issues/763) |
+| 🟡 | A search on 12.4 million passages | under 400 ms at p95; the vectors within 15 ms | median 57 ms, p95 97 ms; the vector step 27 ms [#763](../../../issues/763) |
 | 🟡 | Vectors by cluster, recall@200 | .953 | .974 on 90 thousand passages, .955 on a million, .900 on 12.4 million [#763](../../../issues/763) |
 | ✅ | The last fold of a first sync | a small share of the sync | one second of 6,953 |
 | 🟡 | Pages a second of the reading model | 10 on a GPU, end to end | plain text 13.9, small print 3.3, maths with a chart 3.0 on 2026-12-30; 20.2, 4.6 and 3.6 before the models moved to the agent [#224](../../../issues/224) |
