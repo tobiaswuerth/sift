@@ -20,6 +20,8 @@ use crate::Tested;
 use crate::rig::runtime_folder;
 
 const GRAPH_SLACK: f32 = 1.0e-4;
+const LARGE_SIDE: usize = 2_048;
+const SAME_ON_EVERY_PLATFORM: &str = "a1a3fba45a2d39a3b462c9c22f361901f7c43e6cb8375e8e76a4afc42c4f36d5";
 const HALF_SLACK: f32 = 1.0e-2;
 const WIDE_SIDE: usize = 416;
 const WARP_VALUES: usize = 5;
@@ -175,6 +177,17 @@ fn the_pack_command_packs_a_layout_model_and_packing_it_again_gives_the_same_pac
     let again = sift_infer::pack::pack(&source, &kept.path().join("other"), 0, sift_testkit::runtime::shared()?)?;
     assert_eq!(again.path.file_name(), written.file_name());
     assert_eq!(package.name().to_string().len(), 64);
+    Ok(())
+}
+
+#[test]
+fn a_layout_model_with_many_places_in_its_table_packs_to_the_same_package_on_every_platform() -> Tested {
+    let kept = tempfile::tempdir()?;
+    let source = kept.path().join("published");
+    published_layout(&source, LARGE_SIDE, CellScores::Varied)?;
+    let packed = sift_infer::pack::pack(&source, &kept.path().join("packed"), 0, sift_testkit::runtime::shared()?)?;
+    let name = packed.path.file_name().map(|name| name.to_string_lossy().into_owned());
+    assert_eq!(name.as_deref(), Some(SAME_ON_EVERY_PLATFORM));
     Ok(())
 }
 

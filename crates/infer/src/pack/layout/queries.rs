@@ -5,6 +5,7 @@ use crate::pack::graph::{Builder, integer, paired};
 use crate::pack::layout::hybrid::projected;
 use crate::pack::layout::net::{biased, evened, mlp};
 use crate::pack::ops::{binary, concat_values, reduce_max, reshaped, transposed, unsqueeze, vector_i64};
+use crate::pack::precision::narrowed;
 
 const GRID_SHARE: f32 = 0.05;
 const VALID_EDGE: f32 = 0.01;
@@ -30,6 +31,11 @@ struct Anchors {
     valid: Vec<f32>,
 }
 
+fn logit(share: f32) -> f32 {
+    let share = f64::from(share);
+    narrowed((share / (1.0 - share)).ln())
+}
+
 fn anchors(shape: &LayoutShape) -> Anchors {
     let mut made = Anchors { places: Vec::new(), valid: Vec::new() };
     let mut reach = GRID_SHARE / 2.0;
@@ -41,7 +47,7 @@ fn anchors(shape: &LayoutShape) -> Anchors {
             let centre = [(real(column) + 0.5) / real(side), (real(row) + 0.5) / real(side)];
             let numbers = || centre.into_iter().chain(corners);
             let valid = numbers().all(|number| number > VALID_EDGE && number < 1.0 - VALID_EDGE);
-            made.places.extend(numbers().map(|number| if valid { (number / (1.0 - number)).ln() } else { FAR_OUT }));
+            made.places.extend(numbers().map(|number| if valid { logit(number) } else { FAR_OUT }));
             made.valid.push(if valid { 1.0 } else { 0.0 });
         }
         reach *= 2.0;
