@@ -278,7 +278,7 @@ ae8922536c9ac1c1794944547d48e51e tests/suite/garbled.rs::told
 490fd925999b3ac2f914f1e940260bde tests/suite/golden.rs::const ROW
 160730310fbefb2a28c8a1fa128d4cbd tests/suite/golden.rs::expected
 b0790ad4ccec32b22660acb3f8c562a4 tests/suite/graph.rs::along_tokens
-0cfca87d080d2bd2516edb7c89c9dd5e tests/suite/graph.rs::baked
+d937c029f78f67c2027a71b65a84378c tests/suite/graph.rs::baked
 9af3cadaabaab949ef53bc069fa25c75 tests/suite/graph.rs::bent
 925b081c430afca74542dd2cb7911f9f tests/suite/graph.rs::by_the_others
 633c96abc0b6301edc73b4fc059e0e61 tests/suite/graph.rs::const IR_VERSION
@@ -289,16 +289,20 @@ e85dac49acbae497b31264daba7d6865 tests/suite/graph.rs::const WORDS
 33de7a61396e35ee8fce57fb3bcc1867 tests/suite/graph.rs::counted
 e9ef63c3e2bb483bb469f1f91d91628d tests/suite/graph.rs::counted_baked
 9bad49857c7d096cb064025665e1f1d5 tests/suite/graph.rs::counted_nodes
+d5fdcec32d348d48eadefe4c04d0e742 tests/suite/graph.rs::crowded
+8d2ab480621fb3872eb245f6a0787b4e tests/suite/graph.rs::crowded_baked
 afdd7c7e1caa7a2737bd25545f82a427 tests/suite/graph.rs::embedding_nodes
-4145bf6889981a8d7626bce63aa5a1d7 tests/suite/graph.rs::enum Flavour
+23f57f9fb07a08d309f037a0fa84d020 tests/suite/graph.rs::enum Flavour
 30bd4393379d13b801238b75a78e6bb6 tests/suite/graph.rs::expected
 aa8f09fd52fc5baff6fd79ed233113f5 tests/suite/graph.rs::expected_score
 d73aaa8f237c7c971ba9dfe2fa1b7b64 tests/suite/graph.rs::flat
 622286740d71e688a5384ea65117652b tests/suite/graph.rs::forlorn
-ad12c8ed2caac9bcfefe7b6b81b3c30a tests/suite/graph.rs::forlorn_baked
+a818ef43f06d680f6020ab561a8f32e6 tests/suite/graph.rs::forlorn_baked
 cdb4ac4018f8e99d22436d8458267cf3 tests/suite/graph.rs::hollow
 253da580e1cc930ac86f4e91e8abfc1c tests/suite/graph.rs::hollow_baked
 f9f44b3bbd6dbe29b575a59a37411e0e tests/suite/graph.rs::int
+5ad5130b0be09e3261b58ae4f0af87ba tests/suite/graph.rs::leaning
+ed50209e06b52453e4e8e110dc8a43ee tests/suite/graph.rs::leaning_baked
 7f78952bd5325acf7cd2623b5562627d tests/suite/graph.rs::lonely
 fe15b19b48cf4287a45d22a47ede6938 tests/suite/graph.rs::lonely_baked
 5f26ea1d303cb12a496e582f98582642 tests/suite/graph.rs::loose
@@ -420,6 +424,13 @@ da746b12e5e679084cfe41239bdb415b tests/suite/layout_package.rs::opened_layout
 b0d720bc830cdfafb91a82332dee7385 tests/suite/layout_package.rs::the_half_graph_of_a_layout_model_finds_nearly_what_plain_arithmetic_finds
 bfc589c71b3279b07d3a859d91ea3559 tests/suite/layout_package.rs::the_pack_command_packs_a_layout_model_and_packing_it_again_gives_the_same_package
 e8372a59889e157b3f7f4db7389d7932 tests/suite/layout_package.rs::the_packed_layout_graph_finds_on_each_page_of_a_batch_what_plain_arithmetic_finds
+887f0c80f5c89e05eeceb9bde8923bc8 tests/suite/levels.rs::a_call_of_a_level_holds_the_rows_of_that_level_and_a_lone_row_twice
+8a74c0043e6975de7bfb7dc6ff801a02 tests/suite/levels.rs::a_fault_in_a_later_level_is_the_fault_of_the_whole_call
+c7c04452bbbdf65202832d443a9bebbd tests/suite/levels.rs::a_rows_score_is_that_of_the_row_and_its_level_in_any_company_and_order
+0600e243dbc91fc3b5e0b42aa9b430a4 tests/suite/levels.rs::const LONGEST
+3773ba3873967d5ac204374819420316 tests/suite/levels.rs::crowded
+e98b60995b8f18cc3ae5bef1d55d1ff1 tests/suite/levels.rs::longer
+09040afb75e958a84a80aed283c19190 tests/suite/levels.rs::summed
 636542d825cec2716c5e8ac8a0414372 tests/suite/line_engines.rs::a_line_model_s_engines_are_taken_only_under_a_record_of_their_size
 b2129ac29ff3a42419fcfc0c2cc9fea1 tests/suite/line_engines.rs::const LINE_PARTS
 4181f49be0dead55c22405273be24fa2 tests/suite/line_engines.rs::const LINE_RECORD
@@ -582,6 +593,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod hostile
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod hostile_orders
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod ladder
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod layout_package
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod levels
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod line_engines
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod line_letters
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod line_maps
@@ -718,6 +730,7 @@ b6d9dcd021975668e839967b79b68bfd tests/suite/projected.rs::const TABLE
 7f247477f9188fc95878e01090992b8e tests/suite/projected.rs::unused
 01544209da24e6892439d4e7e21df693 tests/suite/rank.rs::a_ranker_answers_the_recorded_golden_score
 8bbc75b316a23b6f657bb505bdec6ea1 tests/suite/rank.rs::a_ranker_refuses_to_embed_and_goes_on_scoring
+67a1f174d49ade9869402f359187439d tests/suite/rank.rs::a_ranker_scores_a_pair_the_same_to_the_last_bit_alone_and_in_calls_of_any_size_and_order
 789ff015e2f312e0d938300939475c5f tests/suite/rank.rs::a_ranker_scores_different_inputs_differently_and_the_same_input_the_same
 9898aa7aa095f1d76220075d7dbd718b tests/suite/rank.rs::a_ranker_scores_one_finite_number_per_row
 a13159d333d84fe936c2097ab618eaa2 tests/suite/rank.rs::a_rankers_score_is_the_same_alone_and_in_a_batch_with_longer_rows
@@ -867,7 +880,7 @@ b77a8f55e560c43e8b69838f21351992 tests/suite/renewal.rs::a_call_the_model_refuse
 91235b186b7a365d5196c1b592194d09 tests/suite/renewal.rs::a_pair_without_a_score_is_sent_as_it_is_beside_the_sound_ones_and_the_model_stays_loaded
 9083abea9386343840aca1dd50e268c6 tests/suite/renewal.rs::a_row_that_is_no_number_is_sent_as_it_is_beside_the_sound_ones_and_the_model_stays_loaded
 a0cd8bdbf37ddd5c45126056d32816c8 tests/suite/renewal.rs::a_run_of_nothing_but_rows_without_a_vector_is_answered_as_it_is_and_the_model_stays_loaded
-4b998c58d78ee02ee5efbd6ddc8e7245 tests/suite/renewal.rs::a_run_without_a_score_even_for_a_row_of_the_reference_has_failed
+13c140aeacb2a370c9de12d353fb0bfa tests/suite/renewal.rs::a_run_without_a_score_even_for_a_row_of_the_reference_has_failed
 ae768539b013f9fb02453d04c2a95a69 tests/suite/renewal.rs::a_run_without_a_vector_even_for_a_row_of_the_reference_has_failed
 5df5008a6d755d84fc1390f5de38506b tests/suite/renewal.rs::loaded
 b967592f69dae055c745f58c63dbb563 tests/suite/rig.rs::apart
@@ -996,7 +1009,8 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/signs.rs::impl Paced0
 85e242b6626fed3285014d528731eec6 tests/suite/sixteen.rs::the_sixteen_bit_graph_of_every_embedding_model_gives_the_vectors_of_the_wide_one
 ba1228652e8144c1e3ed5636bdb49d78 tests/suite/sixteen.rs::the_sixteen_bit_graph_of_the_ranking_model_gives_the_scores_of_the_wide_one
 94acf42e9fe155d9780a59c817f5e3ba tests/suite/soundness.rs::a_graph_whose_vectors_are_not_of_length_one_is_refused
-f9d5cf2459cc5d8411673dec68fdfa7b tests/suite/soundness.rs::a_long_reference_row_is_run_apart_from_the_short_ones
+1d14cfdb34b62bfcbed39111e6b977b8 tests/suite/soundness.rs::a_long_reference_row_is_run_apart_from_the_short_ones
+88cd7ecbdaa693f35d9c0281976d123e tests/suite/soundness.rs::a_pair_is_padded_by_its_own_length_whatever_pairs_stand_beside_it
 df7c52ed78307cf70826afaca3a1ff8e tests/suite/soundness.rs::a_ranking_package_whose_reference_scores_differ_is_refused_with_the_gap_found
 4e9e12b14e448a39a1446c738366a1a0 tests/suite/soundness.rs::a_score_may_differ_from_the_reference_by_a_tenth_and_by_no_more
 ca6ab563bd666e4b83eeafa2c7198ee0 tests/suite/soundness.rs::a_token_the_model_does_not_know_is_refused_before_the_run

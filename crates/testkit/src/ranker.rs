@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
-use sift_core::num::wide;
+use sift_core::num::{thin, wide};
 use sift_encode::{CallShape, ModelSeam, ModelStanding, ModelTold, Ranker, Submitted, Urgency, WorkerFault};
 
 use crate::encoder::{FAKE_LONGEST, id, spoken};
@@ -26,6 +26,7 @@ pub struct Taste {
     pub refused: Option<String>,
     pub liked: Option<String>,
     pub unwound: Option<String>,
+    pub swayed: bool,
 }
 
 pub struct Tasting {
@@ -63,6 +64,11 @@ impl FakeRanker {
         self.tasting.fault = Some(fault);
         self
     }
+
+    #[must_use]
+    pub const fn seam(&self) -> &FakeSeam {
+        &self.seam
+    }
 }
 
 impl Deref for FakeRanker {
@@ -96,6 +102,8 @@ fn ids(text: &str) -> Vec<u32> {
 }
 
 const LIKED: f32 = 10.0;
+const SWAYS: u32 = 1 << 8;
+const SWAY: f32 = 0.125;
 
 fn scored(pair: &[u32], liked: Option<u32>) -> f32 {
     let mut halves = pair.split(|number| *number == BETWEEN);
@@ -103,6 +111,13 @@ fn scored(pair: &[u32], liked: Option<u32>) -> f32 {
     let common = passage.iter().filter(|number| query.contains(number)).count();
     let bonus = if liked.is_some_and(|word| passage.contains(&word)) { LIKED } else { 0.0 };
     f32::from(u16::try_from(common).unwrap_or(u16::MAX)) + bonus
+}
+
+fn sway(pair: &[u32], call: &[Vec<u32>]) -> f32 {
+    let longest = call.iter().map(Vec::len).max().unwrap_or(0);
+    let shape = [call.len(), longest].map(thin);
+    let mixed = shape.iter().chain(pair).fold(0_u32, |mixed, number| mixed.rotate_left(5).wrapping_add(*number));
+    f32::from(u16::try_from(mixed.rem_euclid(SWAYS)).unwrap_or(0)) * SWAY
 }
 
 impl ModelSeam for FakeRanker {
@@ -135,7 +150,8 @@ impl Ranker for FakeRanker {
             return Err(WorkerFault::Refused(reason.clone()));
         }
         ranked.fetch_add(wide(pairs.len()), Ordering::SeqCst);
-        let scores: Vec<f32> = pairs.iter().map(|pair| scored(pair, *liked)).collect();
+        let swaying = |pair: &[u32]| if taste.swayed { sway(pair, &pairs) } else { 0.0 };
+        let scores: Vec<f32> = pairs.iter().map(|pair| scored(pair, *liked) + swaying(pair)).collect();
         Ok(Submitted::new(move || Ok(scores)))
     }
 }

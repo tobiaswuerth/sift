@@ -1549,3 +1549,41 @@ time in milliseconds as median / p95.
   ride in calls beside those of others, and the order of close answers can differ between runs (#775).
 - **The memory** it takes is 264 bytes a centre beside the centre's own values, which the owner accepted for the
   time (2026-12-30); what the engine holds in all is the matter of #765.
+
+## 26. One order for one search, whatever else the model worker does
+
+Measured on the reference machine on 2026-12-30 and 2026-12-31 with release builds of v4 at `5a1300b9` and of the
+change of #775, on the store of 12,577,699 passages with its vectors (section 25), the 908 questions with judged
+answers, the ranking model on, every passage of an answer named.
+
+**The cause.** With the ranking model on, two runs of one build put a few close answers in a different order.
+One and the same model call is exact: of 20,000 scores none differs between two runs, on both routes of the card.
+A pair's score moves with the shape of the call it lies in: with the length the call is padded to (221 of 221
+pairs, by up to 0.017, on the route with built engines) and, on the other route of the card, with the number of
+rows too (0.006). And the shape was not fixed: a list was cut into calls by the call size the worker had measured
+on the device, which follows its timing trials, and into calls of one pair before a model stands.
+
+**The mend.** The pairs of a search go shortest first, 20 a call; the worker runs the pairs of a call in groups
+by their own length rounded up to 128 tokens, each group padded to exactly that, a group of one pair as two rows.
+A pair's score then depends on the pair and on the list it belongs to, not on the moment.
+
+| The rank step, median / p95 / mean ms | Before | With #775 |
+|---|---|---|
+| Each build with a model worker to itself, quiet machine | 18.8 / 21.3 / 17.7 | 17.2 / 20.4 / 16.6 and 17.6 / 21.1 / 17.1 |
+| A second engine asking the store of 249 thousand passages, four at a time, through the same worker | 56.2 / 75.7 / 62.5 and 60.2 / 81.1 / 64.8 | 53.6 / 74.3 / 58.1 and 56.2 / 79.5 / 60.3 |
+
+| Questions of 909 answered in the same order by two runs | Before | With #775 |
+|---|---|---|
+| Each build with a model worker to itself | 909 | 909 |
+| A second engine on the same worker | 903 | 909 |
+| The quiet run against the run beside the second engine | 904 | 909 |
+
+- **The order holds where it moved,** and it costs no time: the groups pad less than one call padded to its
+  longest pair did. nDCG@10 is .6706 before and after.
+- **The call size of the ranking model is no longer measured:** 20 pairs is the list of one phrasing and the
+  smallest size every ranking engine is built for, so every device takes it; a measured size is what made the
+  score depend on the moment.
+- **One form was tried and left:** every call run once at one shape, padded to the model's longest. It keeps
+  the order as well and is slower at the median (19.2 ms quiet, 62 to 66 ms beside the second engine).
+- **What is left of #775:** a question's own vector moves with the shape of its call in the same way (one or two
+  questions of 909 where engines share a worker); that is its second part.

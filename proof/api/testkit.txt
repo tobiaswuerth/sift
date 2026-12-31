@@ -341,6 +341,7 @@ crate::ranker mod
 crate::ranker::FakeRanker struct
 crate::ranker::FakeRanker::faulty fn faulty (mut self , fault : WorkerFault) -> Self
 crate::ranker::FakeRanker::new fn new (key : & str) -> Self
+crate::ranker::FakeRanker::seam const fn seam (& self) -> & FakeSeam
 crate::ranker::FakeRanker::with fn with (key : & str , taste : Taste) -> Self
 crate::ranker::Pairing # [derive (Clone , Debug , PartialEq , Eq)]
 crate::ranker::Pairing struct
@@ -350,6 +351,7 @@ crate::ranker::Taste # [derive (Default)]
 crate::ranker::Taste struct
 crate::ranker::Taste.liked field Option < String >
 crate::ranker::Taste.refused field Option < String >
+crate::ranker::Taste.swayed field bool
 crate::ranker::Taste.unwound field Option < String >
 crate::ranker::Tasting struct
 crate::ranker::Tasting::asked fn asked (& self) -> Vec < Pairing >

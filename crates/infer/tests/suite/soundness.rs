@@ -63,17 +63,32 @@ fn rows_shorter_than_the_smallest_shape_of_an_engine_reach_the_graph_at_that_sha
 
 #[test]
 fn a_long_reference_row_is_run_apart_from_the_short_ones() -> Tested {
-    let long = vec![1_u32; 100];
-    let samples = vec![Sample { row: vec![1, 2, 3], output: vec![8.0] }, Sample { row: long, output: vec![100.0] }];
-    let wide = recipe("ranking", 1, "counted", 0.99).replace("\"most_tokens\":8,", "\"most_tokens\":128,");
+    let leaning = |tokens: f32| vec![tokens / tokens.hypot(1.0), 1.0 / tokens.hypot(1.0)];
+    let wide = recipe("embedding", 2, "leaning", 0.999).replace("\"most_tokens\":8,", "\"most_tokens\":128,");
+    let apart =
+        [Sample { row: vec![1, 2, 3], output: leaning(8.0) }, Sample { row: vec![1; 100], output: leaning(100.0) }];
+    let together =
+        [Sample { row: vec![1; 3], output: leaning(64.0) }, Sample { row: vec![1; 64], output: leaning(64.0) }];
+    for samples in [apart, together] {
+        let fixture = placed(&graph::leaning()?, &wide, &reference(2, samples.into())?)?;
+        let opened = runtime()?.processor(&fixture.package).map(|session| session.route());
+        assert_eq!(opened.map_err(|breakdown| breakdown.to_string()), Ok(ModelRoute::Cpu));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_pair_is_padded_by_its_own_length_whatever_pairs_stand_beside_it() -> Tested {
+    let wide = recipe("ranking", 1, "counted", 0.99).replace("\"most_tokens\":8,", "\"most_tokens\":500,");
+    let samples = vec![Sample { row: vec![1, 2, 3], output: vec![128.0] }];
     let fixture = placed(&graph::counted()?, &wide, &reference(1, samples)?)?;
-    let opened = runtime()?.processor(&fixture.package).map(|session| session.route());
-    assert_eq!(opened.map_err(|breakdown| breakdown.to_string()), Ok(ModelRoute::Cpu));
-    let at_the_bound =
-        vec![Sample { row: vec![1; 3], output: vec![64.0] }, Sample { row: vec![1; 64], output: vec![64.0] }];
-    let together = placed(&graph::counted()?, &wide, &reference(1, at_the_bound)?)?;
-    let shared = runtime()?.processor(&together.package).map(|session| session.route());
-    assert_eq!(shared.map_err(|breakdown| breakdown.to_string()), Ok(ModelRoute::Cpu));
+    let mut session = runtime()?.processor(&fixture.package)?;
+    let pairs = [3, 500, 129, 128, 1, 256, 385].map(|length| vec![1; length]);
+    let padded = [128.0, 500.0, 256.0, 128.0, 128.0, 256.0, 500.0];
+    assert_eq!(session.score(&pairs)?, padded);
+    for (pair, tokens) in pairs.into_iter().zip(padded) {
+        assert_eq!(session.score(&[pair])?, [tokens]);
+    }
     Ok(())
 }
 

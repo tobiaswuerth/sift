@@ -19,6 +19,8 @@ enum Flavour {
     Loose,
     Stretched,
     Counted,
+    Leaning,
+    Crowded,
     Lonely,
     Hollow,
     Forlorn,
@@ -198,8 +200,36 @@ fn along_tokens() -> Attribute {
 
 fn forlorn_baked() -> Baked {
     let mut nodes = scored_nodes("whole");
-    nodes.extend(by_the_others("whole", "forlorn"));
+    nodes.extend(by_the_others("whole", "shared"));
+    nodes.extend([
+        node("Sub", &["others_real", "one"], "spare", Vec::new()),
+        node("Div", &["whole", "spare"], "forlorn", Vec::new()),
+    ]);
     Baked { nodes, name: "forlorn", element: Element::Float, shape: one_a_row() }
+}
+
+fn leaning_baked() -> Baked {
+    let mut nodes = counted_nodes();
+    nodes.extend([
+        node("Sub", &["counted", "counted"], "level", Vec::new()),
+        node("Add", &["level", "one"], "upright", Vec::new()),
+        node("Concat", &["counted", "upright"], "leant", vec![int("axis", 1)]),
+        node("ReduceL2", &["leant"], "norm", vec![along_tokens(), int("keepdims", 1)]),
+        node("Div", &["leant", "norm"], "leaning", Vec::new()),
+    ]);
+    let shape = vec![Dimension::Named("rows".to_owned()), Dimension::Fixed(2)];
+    Baked { nodes, name: "leaning", element: Element::Float, shape }
+}
+
+fn crowded_baked() -> Baked {
+    let mut nodes = counted_nodes();
+    nodes.extend([
+        node("Sub", &["tokens_axis", "tokens_axis"], "rows_axis", Vec::new()),
+        node("ReduceSum", &["counted", "rows_axis"], "whole_call", vec![int("keepdims", 1)]),
+        node("Mul", &["counted", "zero"], "none_a_row", Vec::new()),
+        node("Add", &["none_a_row", "whole_call"], "crowded", Vec::new()),
+    ]);
+    Baked { nodes, name: "crowded", element: Element::Float, shape: one_a_row() }
 }
 
 fn counted_baked() -> Baked {
@@ -249,6 +279,8 @@ fn baked(flavour: Flavour) -> Result<Baked, Box<dyn std::error::Error>> {
         Flavour::Stretched => stretched_baked(),
         Flavour::Lonely => lonely_baked(),
         Flavour::Counted => Ok(counted_baked()),
+        Flavour::Leaning => Ok(leaning_baked()),
+        Flavour::Crowded => Ok(crowded_baked()),
         Flavour::Hollow => Ok(hollow_baked()),
         Flavour::Forlorn => Ok(forlorn_baked()),
         Flavour::Silent => silent_baked(),
@@ -314,6 +346,14 @@ pub(crate) fn lonely() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
 
 pub(crate) fn counted() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     Ok(model(Flavour::Counted)?.encoded()?)
+}
+
+pub(crate) fn leaning() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(model(Flavour::Leaning)?.encoded()?)
+}
+
+pub(crate) fn crowded() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(model(Flavour::Crowded)?.encoded()?)
 }
 
 pub(crate) fn hollow() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
