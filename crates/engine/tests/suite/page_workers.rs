@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use sift_core::time::Clock;
 use sift_engine::access::Granted;
-use sift_engine::config::{AgentNamed, Config};
+use sift_engine::config::{AgentNamed, Config, ModelChoice};
 use sift_engine::engine::{Engine, Options};
 use sift_engine::page_reply::{PagesReading, PagesTold};
 use sift_engine::reply::{ModelStatus, SyncPhase, Synced};
@@ -71,6 +71,25 @@ fn a_scan_is_read_by_the_reading_model_of_another_machine_and_none_is_started_he
     assert_eq!(status(&engine)?.reader, ready);
     assert_eq!(readers_loaded(&scans), 0);
     assert_eq!(found(&engine, "text")?.len(), 2);
+    drop(served);
+    Ok(())
+}
+
+#[test]
+fn a_scan_is_read_on_another_machine_where_this_one_holds_the_recipes_of_the_reading_model_alone() -> Tested {
+    let Elsewhere { scans, served } = elsewhere(&["a.bmp"])?;
+    let whole = scans.rig.home.read()?.reader.package().cloned().ok_or("a reading model")?;
+    let bare = scans.rig.dir.path().join("recipes");
+    for part in std::fs::read_dir(&whole)? {
+        let part = part?;
+        let place = bare.join(part.file_name());
+        std::fs::create_dir_all(&place)?;
+        std::fs::copy(part.path().join("package.json"), place.join("package.json"))?;
+    }
+    scans.rig.configure(|config| config.reader = ModelChoice::Package(bare))?;
+    let engine = without_own(&scans)?;
+    let synced = only(&engine, "scans", Wait::Pages)?;
+    assert_eq!((synced.fault, synced.pages), (None, whole_pages(1)));
     drop(served);
     Ok(())
 }

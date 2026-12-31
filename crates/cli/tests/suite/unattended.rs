@@ -7,8 +7,8 @@ use sift_engine::changes::change;
 use sift_engine::config::{AgentNamed, Config, ModelChoice, Origin, Remote, Secret};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
-use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
+use sift_model::offered::ModelKind;
 use sift_testkit::tiny::{TinyModel, packaged};
 
 use crate::named::OFFERED_NAME;
@@ -49,7 +49,7 @@ fn the_defaults_take_the_fastest_route_that_fits_and_the_processor_where_none_do
 
 #[test]
 fn a_ranking_model_is_brought_and_set_like_the_other() -> Tested {
-    let scene = Scene::offering(TinyModel::Ranker, Purpose::Ranking)?;
+    let scene = Scene::offering(TinyModel::Ranker, ModelKind::Ranking)?;
     let seen = scene.run(&defaults(), None);
     let ranker = ModelChoice::Package(scene.counter.resting_place());
     assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(true), Config { ranker, ..kept() }));

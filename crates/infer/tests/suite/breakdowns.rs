@@ -25,7 +25,7 @@ fn a_call_of_too_many_rows_says_how_many_the_model_takes() {
 
 #[test]
 fn a_folder_without_an_engine_says_how_engines_are_built() {
-    let wanted = "no engine lies under rungs: `sift reader FOLDER` builds the engines of a reading folder, \
+    let wanted = "no engine lies under rungs: `sift setup` builds the engines of the models that are set, \
                   `sift-model engine` that of one package";
     assert_eq!(said(Vec::new()), wanted);
 }

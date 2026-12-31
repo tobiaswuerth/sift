@@ -9,7 +9,7 @@ use sift_fetch::abreast::{LoadOrder, abreast};
 use sift_fetch::progress::{Arrived, Onlooker, Silent, TOLD_EVERY};
 use sift_fetch::transport::{Arrival, Download, Served, Transport, Unreached};
 use sift_fetch::unfetched::{Marred, Unfetched};
-use sift_model::formula::Purpose;
+use sift_model::offered::ModelKind;
 use sift_testkit::clock::Still;
 use sift_testkit::depot::Depot;
 
@@ -71,7 +71,7 @@ fn sevens_named(stock: &Stocked, digit: &str, name: &str) -> Tried<Depot> {
     std::fs::create_dir_all(&folder)?;
     std::fs::write(folder.join("recipe"), vec![7_u8; 100_000])?;
     std::fs::write(folder.join("weights"), vec![7_u8; 300_000])?;
-    Ok(Depot::stocked(&folder, name, Purpose::Embedding)?)
+    Ok(Depot::stocked(&folder, name, ModelKind::Embedding)?)
 }
 
 fn heard(stock: &Stocked, depot: &Depot, step: Duration) -> Vec<String> {

@@ -2,8 +2,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use sift_core::hash::{ContentHash, Hashing};
-use sift_model::formula::Purpose;
-use sift_model::offered::{FilePin, Provided, check, entry, lookup};
+use sift_model::offered::{FilePin, ModelKind, Provided, check, entry, lookup};
 use sift_model::package::Package;
 use sift_model::provided::PROVIDED;
 use sift_model::unfit::Unfit;
@@ -23,7 +22,7 @@ const FILES: &[FilePin] = &[FILE];
 
 const ALPHA: Provided = Provided {
     name: "alpha-4",
-    kind: Purpose::Embedding,
+    kind: ModelKind::Embedding,
     hash: HASH,
     repository: "sift/alpha-4",
     revision: REVISION,
@@ -33,7 +32,7 @@ const ALPHA: Provided = Provided {
 const BETA: Provided = Provided { name: "beta-8", repository: "sift/beta-8", ..ALPHA };
 const GAMMA: Provided = Provided { name: "gamma-2", repository: "sift/gamma-2", ..ALPHA };
 const RANK: Provided =
-    Provided { name: "rank-1", kind: Purpose::Ranking, repository: "sift/rank-1", licence: "MIT", ..ALPHA };
+    Provided { name: "rank-1", kind: ModelKind::Ranking, repository: "sift/rank-1", licence: "MIT", ..ALPHA };
 const TINY: Provided = Provided { name: "tiny-package-4", hash: TINY_HASH, repository: "sift/tiny-package-4", ..ALPHA };
 const TABLE: &[Provided] = &[ALPHA, BETA, GAMMA, RANK];
 
@@ -85,8 +84,16 @@ fn an_entry_names_its_page_its_publisher_and_the_bytes_of_all_its_files() {
 #[test]
 fn the_shipped_table_is_well_formed_and_offers_one_package_of_each_kind() {
     assert_eq!(check(PROVIDED), Ok(()));
-    let named: Vec<(&str, Purpose)> = PROVIDED.iter().map(|entry| (entry.name, entry.kind)).collect();
-    assert_eq!(named, [("voyage-4-nano", Purpose::Embedding), ("multilingual-reranker-base", Purpose::Ranking)]);
+    let named: Vec<(&str, ModelKind)> = PROVIDED.iter().map(|entry| (entry.name, entry.kind)).collect();
+    let wanted = [
+        ("voyage-4-nano", ModelKind::Embedding),
+        ("multilingual-reranker-base", ModelKind::Ranking),
+        ("paddleocr-vl-1.8", ModelKind::Reading),
+        ("pp-doclayoutv4", ModelKind::Layout),
+        ("pleias-ocr", ModelKind::Lines),
+        ("lightonocr-3-1b", ModelKind::Describing),
+    ];
+    assert_eq!(named, wanted);
 }
 
 #[test]
@@ -103,7 +110,7 @@ fn every_shipped_entry_bears_the_name_that_its_files_give_the_package() {
 
 #[test]
 fn a_table_that_offers_nothing_of_a_kind_says_so() {
-    let refused = lookup(&[RANK], "tiny-4", Purpose::Embedding).err();
+    let refused = lookup(&[RANK], "tiny-4", ModelKind::Embedding).err();
     let listed = unlisted("tiny-4", "embedding", "no embedding package is provided yet");
     assert_eq!(refused, Some(listed));
     assert_eq!(
@@ -132,7 +139,7 @@ fn the_fixture_table_is_well_formed_with_distinct_names_and_pinned_addresses() {
 
 #[test]
 fn a_name_not_in_the_list_is_refused_listing_the_names_of_its_kind() {
-    let refused = lookup(TABLE, "delta-4", Purpose::Embedding).err();
+    let refused = lookup(TABLE, "delta-4", ModelKind::Embedding).err();
     let embedding = unlisted("delta-4", "embedding", "the embedding packages are `alpha-4`, `beta-8` and `gamma-2`");
     assert_eq!(refused, Some(embedding));
     let sentence = refused.as_ref().map(ToString::to_string);
@@ -142,7 +149,7 @@ fn a_name_not_in_the_list_is_refused_listing_the_names_of_its_kind() {
             "sift provides no embedding package named `delta-4`: the embedding packages are `alpha-4`, `beta-8` and `gamma-2`"
         )
     );
-    let one = lookup(TABLE, "delta-4", Purpose::Ranking).err();
+    let one = lookup(TABLE, "delta-4", ModelKind::Ranking).err();
     let ranking = unlisted("delta-4", "ranking", "the ranking package is `rank-1`");
     assert_eq!(one, Some(ranking));
     let one_sentence = one.as_ref().map(ToString::to_string);
@@ -154,7 +161,7 @@ fn a_name_not_in_the_list_is_refused_listing_the_names_of_its_kind() {
 
 #[test]
 fn a_ranking_name_where_an_embedding_is_wanted_is_refused() {
-    let refused = lookup(TABLE, "rank-1", Purpose::Embedding).err();
+    let refused = lookup(TABLE, "rank-1", ModelKind::Embedding).err();
     let ranking = Unfit::WrongKind { name: "rank-1".to_owned(), wanted: "embedding", found: "ranking" };
     assert_eq!(refused, Some(ranking));
     let sentence = refused.as_ref().map(ToString::to_string);
@@ -162,8 +169,8 @@ fn a_ranking_name_where_an_embedding_is_wanted_is_refused() {
         sentence.as_deref(),
         Some("the package `rank-1` is a ranking package, not an embedding package: ask for the ranking package")
     );
-    assert_eq!(lookup(TABLE, "rank-1", Purpose::Ranking).map(|entry| entry.name), Ok("rank-1"));
-    let reverse = lookup(TABLE, "alpha-4", Purpose::Ranking).err();
+    assert_eq!(lookup(TABLE, "rank-1", ModelKind::Ranking).map(|entry| entry.name), Ok("rank-1"));
+    let reverse = lookup(TABLE, "alpha-4", ModelKind::Ranking).err();
     let embedding = Unfit::WrongKind { name: "alpha-4".to_owned(), wanted: "ranking", found: "embedding" };
     assert_eq!(reverse, Some(embedding));
 }
@@ -178,7 +185,7 @@ fn the_entry_printed_for_the_tiny_package_equals_its_golden_file() -> Tested {
     let mut lines = shown.lines();
     assert_eq!(lines.next(), Some("Provided {"));
     assert_eq!(lines.next(), Some("    name: \"tiny-package-4\","));
-    assert_eq!(lines.next(), Some("    kind: Purpose::Embedding,"));
+    assert_eq!(lines.next(), Some("    kind: ModelKind::Embedding,"));
     let hash_line = format!("    hash: \"{identity}\",");
     assert_eq!(lines.next(), Some(hash_line.as_str()));
     assert_eq!(lines.next(), Some("    repository: \"ORGANISATION/NAME\","));
@@ -203,7 +210,7 @@ fn the_entry_printed_for_a_ranking_package_names_its_kind() -> Tested {
     let ranking = formula().replace("\"embedding\",\"width\":4", "\"ranking\",\"width\":1");
     let folder = installed(&rig, &with(parts(&ranking)?, "reference.bin", &reference(1)?))?;
     let shown = entry(TABLE, &rig.memory, &folder, "tiny-rank-1", rig.deadline())?;
-    assert_eq!(shown.lines().nth(2), Some("    kind: Purpose::Ranking,"));
+    assert_eq!(shown.lines().nth(2), Some("    kind: ModelKind::Ranking,"));
     let identity = Package::identity(&rig.memory, &folder, rig.deadline())?;
     let hash_line = format!("    hash: \"{identity}\",");
     assert_eq!(shown.lines().nth(3), Some(hash_line.as_str()));
@@ -328,9 +335,9 @@ fn a_name_that_a_caller_cannot_tell_from_a_folder_is_no_name_of_a_package() {
 }
 
 #[test]
-fn every_provided_package_names_the_recipe_and_the_tokenizer_among_its_files() {
-    for entry in PROVIDED {
-        let words: Vec<&str> = entry.words().map(|pin| pin.name).collect();
-        assert_eq!(words, ["package.json", "tokenizer.json"], "{}", entry.name);
-    }
+fn an_engine_reads_the_recipe_of_every_provided_package_and_the_tokenizer_of_those_whose_tokens_it_counts() {
+    let words = PROVIDED.iter().map(|entry| entry.words().map(|pin| pin.name).collect::<Vec<_>>());
+    let (counted, drawn) = (vec!["package.json", "tokenizer.json"], vec!["package.json"]);
+    let wanted = [counted.clone(), counted, drawn.clone(), drawn.clone(), drawn.clone(), drawn];
+    assert_eq!(words.collect::<Vec<_>>(), wanted);
 }

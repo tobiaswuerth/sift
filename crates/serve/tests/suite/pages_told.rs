@@ -114,7 +114,7 @@ fn what_is_held_is_counted_in_the_singular_and_the_plural() -> Tested {
 fn pages_that_entered_unread_are_told_with_the_way_to_have_them_read() -> Tested {
     let owed =
         |documents, pages, reading| PagesTold { owed: PageSum { documents, pages }, reading, ..PagesTold::default() };
-    let unset = "2 pages of 1 document are not read, as no reading model is set: `sift reader FOLDER` sets one";
+    let unset = "2 pages of 1 document are not read, as no reading model is set: `sift setup` brings one";
     assert_said(&owed(1, 2, PagesReading::Unset), &[unset])?;
     let idle = "1 page of 1 document is not read yet: `sift sync` reads on";
     assert_said(&owed(1, 1, PagesReading::Idle), &[idle])?;

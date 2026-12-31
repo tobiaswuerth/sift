@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use sift_cli::arguments::{Hardware, SetupArguments};
 use sift_engine::fault::Fault;
 use sift_engine::reply::{ModelStatus, Models, Reply};
-use sift_model::formula::Purpose;
+use sift_model::offered::ModelKind;
 use sift_testkit::tiny::TinyModel;
 
 use crate::named::OFFERED_NAME;
@@ -96,7 +96,7 @@ fn a_person_is_told_that_the_models_start_and_what_to_do_where_one_does_not() ->
 
 #[test]
 fn a_ranking_model_is_started_too_and_a_second_run_starts_what_is_kept() -> Tested {
-    let mut scene = Scene::offering(TinyModel::Ranker, Purpose::Ranking)?;
+    let mut scene = Scene::offering(TinyModel::Ranker, ModelKind::Ranking)?;
     let first = scene.run(&defaults(), None);
     assert_eq!((first.ready, first.loads.len()), (Ok(true), 1));
     scene.loading =

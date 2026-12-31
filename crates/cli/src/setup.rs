@@ -9,6 +9,7 @@ mod answers;
 mod surroundings;
 mod conclusion;
 mod proving;
+mod building;
 mod moving;
 mod steps;
 

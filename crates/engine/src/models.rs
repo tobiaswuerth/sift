@@ -12,10 +12,7 @@ use sift_encode::{
     AgentPlace, AgentSite, AgentState, Agents, AgentsMade, Decoder, Encoder, JOIN_WAIT, ModelTold, ModelUsed, Outliner,
     Ranker, Reached, WorkerFault, awaited_for, name_models, states_known,
 };
-use sift_model::describing_package::DescribingPackage;
 use sift_model::formula::Purpose;
-use sift_model::layout_package::LayoutPackage;
-use sift_model::lines_package::LinesPackage;
 use sift_model::package::{PackageWords, Trust};
 use sift_model::reading_folder::ReadingFolder;
 use sift_proto::asks::PackageAt;
@@ -119,24 +116,25 @@ fn rows(home: &Home, folder: &Path, kind: Purpose) -> Result<RowsUsed, Fault> {
     Ok(RowsUsed { words: RowWords::load(&words).map_err(|fault| Fault::Refused(fault.to_string()))?, package })
 }
 
-fn pages(home: &Home, folder: &Path) -> Result<PagesUsed, Fault> {
+fn pages(home: &Home, folder: &Path, agent: Option<&AgentNamed>) -> Result<PagesUsed, Fault> {
     let files = home.files.as_ref();
     let deadline = Deadline::within(home.clock.as_ref(), MODEL_LOADING);
-    let found = ReadingFolder::open(files, folder, Trust::Name, deadline)?;
-    let layout = LayoutPackage::open(files, found.layout(), Trust::Name, deadline)?.name();
-    let lines = found.lines().map(|part| {
-        LinesPackage::open(files, part, Trust::Name, deadline).map(|lines| at(lines.name(), ModelKind::Lines, part))
-    });
-    let describer = found.describer().map(|part| {
-        DescribingPackage::open(files, part, Trust::Name, deadline)
-            .map(|package| at(package.name(), ModelKind::Describing, part))
-    });
+    let found = if agent.is_some() {
+        ReadingFolder::lying(files, folder, deadline)?
+    } else {
+        ReadingFolder::open(files, folder, Trust::Name, deadline)?
+    };
+    let parts = found.parts();
+    let beside = |kind: ModelKind| {
+        let part = parts.iter().find(|part| part.kind == kind)?;
+        Some(at(part.name, kind, part.folder))
+    };
     Ok(PagesUsed {
         weights: found.weights(),
-        layout: at(layout, ModelKind::Layout, found.layout()),
-        lines: lines.transpose()?,
+        layout: at(found.layout_name(), ModelKind::Layout, found.layout()),
+        lines: beside(ModelKind::Lines),
         reader: at(found.name(), ModelKind::Reading, found.reader()),
-        describer: describer.transpose()?,
+        describer: beside(ModelKind::Describing),
     })
 }
 
@@ -209,7 +207,7 @@ impl ModelsHeld {
         let encoding = opened(&config.model, Purpose::Embedding, "model");
         let ranking = opened(&config.ranker, Purpose::Ranking, "ranker");
         let unread = |fault| misnamed(home, "reader", fault).advised(REWRITTEN);
-        let reading = config.reader.package().map(|folder| pages(home, folder).map_err(unread));
+        let reading = config.reader.package().map(|folder| pages(home, folder, config.agent.as_ref()).map_err(unread));
         let rowed: Vec<&Result<RowsUsed, Fault>> = encoding.iter().chain(&ranking).collect();
         let package = |used: Option<&Result<RowsUsed, Fault>>| Some(used?.as_ref().ok()?.package.clone());
         let paged = reading.as_ref().and_then(|used| used.as_ref().ok());

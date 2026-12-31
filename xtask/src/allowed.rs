@@ -244,7 +244,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/models.rs ModelsHeld::build",
         kind: "ok",
-        hash: "07d8a1226bf04c460f21d17a6b06ec15",
+        hash: "22af286874fd28f7aff476887636a697",
         reason: "only a package that opened has a hash: the fault stays in its Result, which becomes encoders, rankers or readers and is named by status",
     },
     Allowed {

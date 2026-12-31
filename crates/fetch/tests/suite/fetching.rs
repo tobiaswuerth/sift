@@ -5,7 +5,7 @@ use sift_core::time::Deadline;
 use sift_fetch::progress::Silent;
 use sift_fetch::transport::Served;
 use sift_fetch::unfetched::{Marred, Unfetched};
-use sift_model::formula::Purpose;
+use sift_model::offered::ModelKind;
 use sift_model::tokens::Tokens;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
@@ -220,7 +220,7 @@ fn a_staged_file_that_cannot_be_looked_at_stops_the_fetch_with_its_fault() -> Tr
 fn a_published_package_that_this_sift_cannot_open_is_told_with_its_reason_and_not_fetched_again() -> Tried<()> {
     let mut stock = stocked()?;
     std::fs::write(stock.source.join("tokenizer.json"), "{}")?;
-    stock.depot = Depot::stocked(&stock.source, NAME, Purpose::Embedding)?;
+    stock.depot = Depot::stocked(&stock.source, NAME, ModelKind::Embedding)?;
     let unfit = Tokens::load(b"{}", 512).err().ok_or("a tokenizer that is none")?;
     let told = format!(
         "`tiny` arrived as it was published, but this version of sift cannot open it: update sift, which goes on from \

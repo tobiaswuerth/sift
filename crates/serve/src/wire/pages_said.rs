@@ -61,7 +61,7 @@ fn owed(told: &PagesTold) -> Option<String> {
         return None;
     }
     let further = match &told.reading {
-        PagesReading::Unset => ", as no reading model is set: `sift reader FOLDER` sets one".to_owned(),
+        PagesReading::Unset => ", as no reading model is set: `sift setup` brings one".to_owned(),
         PagesReading::Idle => " yet: `sift sync` reads on".to_owned(),
         PagesReading::Underway { .. }
         | PagesReading::Waiting(_)

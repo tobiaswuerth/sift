@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -6,9 +7,10 @@ use std::time::Duration;
 
 use serde_json::{Value, from_str, json};
 use sift_cli::arguments::{Hardware, SetupArguments};
+use sift_cli::engines::{EngineAsked, EngineMaker, InstalledMaker};
 use sift_cli::named::Offering;
 use sift_cli::setup::{Abode, Answers, Asking, Console, Premises, Scout, Surroundings, setup};
-use sift_core::time::Deadline;
+use sift_core::time::{Clock, Deadline};
 use sift_engine::call::Call;
 use sift_engine::config::{Config, ModelChoice};
 use sift_engine::fault::Fault;
@@ -17,9 +19,9 @@ use sift_engine::reply::{AgentStatus, ModelStatus, Models, PROCESSOR_WORD, Reply
 use sift_engine::runtimes::brought;
 use sift_fetch::progress::Silent;
 use sift_fetch::screen::Screen;
-use sift_model::formula::Purpose;
 use sift_model::gpu::Gpu;
 use sift_model::libraries::ModelRoute;
+use sift_model::offered::ModelKind;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, OpenFiles, Space};
 use sift_store::manifest::{FORMAT, Manifest};
@@ -33,8 +35,16 @@ use crate::wheels::{TABLES, served};
 
 pub(crate) const NO_GPU: &str = "no NVIDIA GPU answers here: nvidia-smi lists none";
 const AMPLE: u64 = 500_000_000_000;
+const BUILDER: &str = "trtexec";
+pub(crate) const HERE: &str = "harbour-rtx-10.16.1";
 const WHERE_SET: &str = "where the home is set";
 pub(crate) const BRIEF: Duration = Duration::from_millis(5);
+
+pub(crate) struct Installed {
+    pub(crate) searched: PathBuf,
+    pub(crate) worker: PathBuf,
+    pub(crate) clock: Arc<dyn Clock>,
+}
 
 pub(crate) type Loading = fn(Duration) -> Result<Reply, Fault>;
 
@@ -45,6 +55,11 @@ pub(crate) struct Scene {
     pub(crate) gpu: Result<Gpu, Fault>,
     pub(crate) loading: Loading,
     pub(crate) agents: fn() -> Vec<AgentStatus>,
+    pub(crate) reader: fn() -> ModelStatus,
+    pub(crate) builder: fn() -> Result<PathBuf, Fault>,
+    pub(crate) building: fn(&EngineAsked<'_>) -> Result<(), Fault>,
+    pub(crate) built: RefCell<Vec<PathBuf>>,
+    pub(crate) installed: Option<Installed>,
     pub(crate) invoked: &'static str,
     pub(crate) noted: Result<Option<PathBuf>, Fault>,
     pub(crate) named: Option<PathBuf>,
@@ -108,6 +123,12 @@ impl Files for Roomy {
     }
 }
 
+pub(crate) fn engine_in(package: &Path, built: &str) -> std::io::Result<()> {
+    let rung = package.join("engines").join(built).join("8x4096");
+    fs::create_dir_all(&rung)?;
+    fs::write(rung.join("engine.json"), "{}")
+}
+
 fn running() -> ModelStatus {
     ModelStatus::Ready { device: WHERE_SET.to_owned(), note: None }
 }
@@ -141,6 +162,19 @@ fn shown(scene: &Scene, bytes: &[u8]) -> String {
     })
 }
 
+struct StagedMaker<'a>(&'a Scene);
+
+impl EngineMaker for StagedMaker<'_> {
+    fn builder(&self) -> Result<PathBuf, Fault> {
+        (self.0.builder)()
+    }
+
+    fn build(&self, asked: &EngineAsked<'_>) -> Result<(), Fault> {
+        self.0.built.borrow_mut().push(asked.package.to_owned());
+        (self.0.building)(asked)
+    }
+}
+
 fn staged(counter: Counter) -> Result<Scene, Box<dyn std::error::Error>> {
     Ok(Scene {
         counter,
@@ -149,6 +183,11 @@ fn staged(counter: Counter) -> Result<Scene, Box<dyn std::error::Error>> {
         gpu: Err(Fault::Failed(NO_GPU.to_owned())),
         loading: |_| Ok(Reply::Loaded(Models { model: running(), ranker: running() })),
         agents: Vec::new,
+        reader: || ModelStatus::Unloaded,
+        builder: || Ok(PathBuf::from(BUILDER)),
+        building: |asked| engine_in(asked.package, HERE).map_err(Fault::failed),
+        built: RefCell::default(),
+        installed: None,
         invoked: "sift",
         noted: Ok(None),
         named: None,
@@ -157,12 +196,16 @@ fn staged(counter: Counter) -> Result<Scene, Box<dyn std::error::Error>> {
     })
 }
 
+pub(crate) fn beside_a_reader() -> Result<Scene, Box<dyn std::error::Error>> {
+    staged(Scene::begin()?.counter.with_a_reader()?)
+}
+
 impl Scene {
     pub(crate) fn begin() -> Result<Self, Box<dyn std::error::Error>> {
-        Self::offering(TinyModel::Qwen3, Purpose::Embedding)
+        Self::offering(TinyModel::Qwen3, ModelKind::Embedding)
     }
 
-    pub(crate) fn offering(model: TinyModel, kind: Purpose) -> Result<Self, Box<dyn std::error::Error>> {
+    pub(crate) fn offering(model: TinyModel, kind: ModelKind) -> Result<Self, Box<dyn std::error::Error>> {
         staged(Counter::holding(model, kind)?)
     }
 
@@ -214,14 +257,24 @@ impl Scene {
             let offering =
                 Offering { entries: self.counter.entries(), libraries: TABLES, dial: &dial, onlooker: &mut Silent };
             let engine = &mut |call: &Call| asking(call).and_then(|reply| placed(reply, home));
-            setup(&mut Surroundings { home, answers, housing, offering, scout, console, asking: engine }, flags)
+            let installed = self.installed.as_ref().map(|Installed { searched, worker, clock }| {
+                let (searched, worker) = (searched.clone().into_os_string(), worker.clone());
+                InstalledMaker { home, searched, worker, clock: clock.as_ref() }
+            });
+            let staged = StagedMaker(self);
+            let maker: &dyn EngineMaker = installed.as_ref().map_or(&staged, |installed| installed);
+            let around = &mut Surroundings { home, answers, housing, offering, scout, maker, console, asking: engine };
+            setup(around, flags)
         })
     }
 
     pub(crate) fn asked(&self, call: &Call) -> Result<Reply, Fault> {
         match call {
             Call::Load(patience) => (self.loading)(*patience),
-            Call::Status => Ok(Reply::Status(Box::new(Status { agents: (self.agents)(), ..Status::default() }))),
+            Call::Status => {
+                let (agents, reader) = ((self.agents)(), (self.reader)());
+                Ok(Reply::Status(Box::new(Status { agents, reader, ..Status::default() })))
+            }
             Call::Search(_) | Call::Read(_) | Call::Collections | Call::Sync(_) | Call::Stop => {
                 Err(Fault::Failed(format!("setup asked for {}", call.name())))
             }

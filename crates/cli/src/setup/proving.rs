@@ -1,14 +1,15 @@
+use std::path::PathBuf;
 use std::time::Duration;
 
 use sift_core::time::{Clock, millis, spanned};
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_engine::models::MODEL_LOADING;
-use sift_engine::reply::{AgentStatus, ModelStatus, Models, PROCESSOR_WORD, Reply};
-use sift_model::formula::Purpose;
+use sift_engine::reply::{AgentStatus, ModelStatus, Models, PROCESSOR_WORD, Reply, Status};
 use sift_model::libraries::ModelRoute;
 use sift_serve::wire::setup::{SetupState, SetupStep};
 
+use crate::models::ModelRole;
 use crate::setup::console::{Console, unwritten};
 use crate::setup::surroundings::Asking;
 use crate::watching::watched;
@@ -19,6 +20,9 @@ const NONE_TO_START: &str = "No model to start";
 const RTX_EMBEDDING: LoadingTime = LoadingTime { first: Duration::from_secs(9), later: Duration::from_secs(6) };
 const RTX_RANKING: LoadingTime = LoadingTime { first: Duration::from_secs(10), later: Duration::from_secs(6) };
 const UNSTARTED: &str = "the engine did not start it";
+const RESTS: &str = "it is loaded once pages wait to be read";
+const RESTS_BESIDE_RTX: &str = "it is loaded once pages wait to be read, and runs on the processor then: the route rtx \
+                                runs no reading model on the GPU";
 const AWAITS_ROOM: &str = "it waits for memory and is loaded once enough is free";
 
 #[derive(Default)]
@@ -28,8 +32,9 @@ pub(crate) struct Proof {
 }
 
 pub(crate) struct Startable {
-    pub(crate) kind: Purpose,
+    pub(crate) role: ModelRole,
     pub(crate) package: String,
+    pub(crate) folder: PathBuf,
     pub(crate) worker: Option<String>,
 }
 
@@ -48,13 +53,17 @@ pub(crate) struct ModelTrial<'a> {
 impl ModelTrial<'_> {
     fn usual(&self) -> Option<Duration> {
         let usual = |one: &Startable| {
-            let LoadingTime { first, later } = if one.kind == Purpose::Embedding { RTX_EMBEDDING } else { RTX_RANKING };
-            if self.fresh { first } else { later }
+            let LoadingTime { first, later } = match one.role {
+                ModelRole::Encoder => RTX_EMBEDDING,
+                ModelRole::Ranker => RTX_RANKING,
+                ModelRole::Reader => return None,
+            };
+            Some(if self.fresh { first } else { later })
         };
-        (self.route == ModelRoute::Rtx).then(|| self.startable.iter().map(usual).sum())
+        (self.route == ModelRoute::Rtx).then(|| self.startable.iter().filter_map(usual).sum())
     }
 
-    fn title(&self) -> &'static str {
+    pub(crate) fn title(&self) -> &'static str {
         if self.startable.is_empty() {
             NONE_TO_START
         } else if self.route == ModelRoute::Cpu {
@@ -72,9 +81,16 @@ fn answered(reply: Reply) -> Result<Models, Fault> {
     Ok(models)
 }
 
-fn unanswered(fault: &Fault) -> Models {
+struct ModelsSeen {
+    models: Models,
+    reader: ModelStatus,
+    agents: Vec<AgentStatus>,
+}
+
+fn unanswered(fault: &Fault) -> ModelsSeen {
     let status = ModelStatus::Failed(fault.to_string());
-    Models { model: status.clone(), ranker: status }
+    let models = Models { model: status.clone(), ranker: status.clone() };
+    ModelsSeen { models, reader: status, agents: Vec::new() }
 }
 
 fn hindrance(status: &ModelStatus) -> Option<String> {
@@ -115,6 +131,11 @@ fn refused(one: &Startable, started: &ModelStarted<'_>) -> Option<String> {
     Some(format!("the agent at {worker} cannot be joined: {reason}"))
 }
 
+struct StartJudged {
+    state: SetupState,
+    why: Option<String>,
+}
+
 struct ModelStarted<'a> {
     status: &'a ModelStatus,
     agents: &'a [AgentStatus],
@@ -127,40 +148,65 @@ impl ModelStarted<'_> {
         self.agents.iter().find(|agent| agent.agent == worker)
     }
 
-    fn slowed(&self) -> Option<&str> {
+    fn slowed(&self, role: ModelRole) -> Option<&str> {
         let ModelStatus::Ready { device, note } = self.status else { return None };
-        (self.route != ModelRoute::Cpu && device == PROCESSOR_WORD).then(|| note.as_deref().unwrap_or_default())
+        let on_a_card = match self.route {
+            ModelRoute::TensorRt => true,
+            ModelRoute::Rtx => role != ModelRole::Reader,
+            ModelRoute::Cpu => false,
+        };
+        (on_a_card && device == PROCESSOR_WORD).then(|| note.as_deref().unwrap_or_default())
+    }
+
+    fn resting(&self, one: &Startable) -> Option<String> {
+        let rests =
+            one.role == ModelRole::Reader && matches!(self.status, ModelStatus::Unloaded | ModelStatus::Loading);
+        rests.then(|| if self.route == ModelRoute::Rtx { RESTS_BESIDE_RTX } else { RESTS }.to_owned())
+    }
+
+    fn judged(&self, one: &Startable) -> StartJudged {
+        let waits =
+            if let ModelStatus::Waiting(why) = self.status { Some(format!("{AWAITS_ROOM} ({why})")) } else { None };
+        let held_up = |state| move |why| StartJudged { state, why: Some(why) };
+        let awaited = awaited(one, self).or(waits).map(held_up(SetupState::Awaited));
+        let refused = || refused(one, self).map(held_up(SetupState::Failed));
+        let resting = || self.resting(one).map(held_up(SetupState::Awaited));
+        let failed = || hindrance(self.status).map(held_up(SetupState::Failed));
+        let none = StartJudged { state: SetupState::Done, why: None };
+        awaited.or_else(refused).or_else(resting).or_else(failed).unwrap_or(none)
     }
 }
 
 fn told(one: &Startable, started: &ModelStarted<'_>, console: &mut Console<'_>) -> Result<bool, Fault> {
     let package = one.package.as_str();
     let device = if let ModelStatus::Ready { device, .. } = started.status { Some(device.as_str()) } else { None };
-    let failed = refused(one, started).or_else(|| hindrance(started.status));
-    let waits =
-        if let ModelStatus::Waiting(why) = started.status { Some(format!("{AWAITS_ROOM} ({why})")) } else { None };
-    let (state, hindrance) = match (awaited(one, started).or(waits), failed) {
-        (Some(why), _) => (SetupState::Awaited, Some(why)),
-        (None, Some(why)) => (SetupState::Failed, Some(why)),
-        (None, None) => (SetupState::Done, None),
-    };
-    let slowed = started.slowed().filter(|why| !why.is_empty());
-    let (elapsed_ms, why) = (Some(millis(started.took)), hindrance.as_deref().or(slowed));
+    let StartJudged { state, why } = started.judged(one);
+    let slowed = started.slowed(one.role).filter(|note| !note.is_empty());
+    let (elapsed_ms, why) = (Some(millis(started.took)), why.as_deref().or(slowed));
     console.tell(&SetupStep::Start { package, device, state, elapsed_ms, why })?;
     Ok(state != SetupState::Failed)
 }
 
-fn agents(asking: Asking<'_>) -> Result<Vec<AgentStatus>, Fault> {
+fn status(asking: Asking<'_>) -> Result<Status, Fault> {
     let reply = asking(&Call::Status)?;
     let Reply::Status(status) = reply else {
         return Err(Fault::Failed(format!("the engine answered a status with {reply:?}")));
     };
-    Ok(status.agents)
+    Ok(*status)
+}
+
+fn seen(startable: &[Startable], loaded: Result<Models, Fault>, asking: Asking<'_>) -> Result<ModelsSeen, Fault> {
+    let models = match loaded {
+        Ok(models) => models,
+        Err(fault) => return Ok(unanswered(&fault)),
+    };
+    let asks = startable.iter().any(|one| one.worker.is_some() || one.role == ModelRole::Reader);
+    let Status { reader, agents, .. } = if asks { status(asking)? } else { Status::default() };
+    Ok(ModelsSeen { models, reader, agents })
 }
 
 pub(crate) fn prove(trial: &ModelTrial<'_>, console: &mut Console<'_>, asking: Asking<'_>) -> Result<Proof, Fault> {
     let mut proof = Proof::default();
-    console.mark(4, trial.title())?;
     if trial.startable.is_empty() {
         return Ok(proof);
     }
@@ -168,20 +214,18 @@ pub(crate) fn prove(trial: &ModelTrial<'_>, console: &mut Console<'_>, asking: A
     let loaded = watched(console.look(), trial.clock, trial.usual(), || asking(&Call::Load(MODEL_LOADING)))
         .map_err(unwritten)?;
     let took = trial.clock.now().since(began);
-    let loaded = loaded.and_then(answered);
-    let far = trial.startable.iter().any(|one| one.worker.is_some());
-    let agents = if far && loaded.is_ok() { agents(asking)? } else { Vec::new() };
-    let models = loaded.unwrap_or_else(|fault| unanswered(&fault));
+    let ModelsSeen { models, reader, agents } = seen(trial.startable, loaded.and_then(answered), asking)?;
     for one in trial.startable {
-        let status = match one.kind {
-            Purpose::Embedding => &models.model,
-            Purpose::Ranking => &models.ranker,
+        let status = match one.role {
+            ModelRole::Encoder => &models.model,
+            ModelRole::Ranker => &models.ranker,
+            ModelRole::Reader => &reader,
         };
         let started = ModelStarted { status, agents: &agents, took, route: trial.route };
         if !told(one, &started, console)? {
             proof.unstarted.push(one.package.clone());
         }
-        proof.slowed = proof.slowed.or_else(|| started.slowed().map(|_| PROCESSOR_WORD.to_owned()));
+        proof.slowed = proof.slowed.or_else(|| started.slowed(one.role).map(|_| PROCESSOR_WORD.to_owned()));
     }
     Ok(proof)
 }

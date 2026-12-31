@@ -2,7 +2,6 @@ use sift_engine::config::Config;
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_model::libraries::ModelRoute;
-use sift_model::offered::Provided;
 use sift_serve::wire::setup::SetupState;
 
 use crate::models::{RemoteRun, run_elsewhere, station};
@@ -13,9 +12,8 @@ pub(crate) fn moved(home: &Home, was: &Config, remote: Option<&RemoteRun>) -> Re
     Ok(if stays { SetupState::Kept } else { SetupState::Set })
 }
 
-pub(crate) fn started_there(entries: &[Provided], package: &str, worker: &str) -> String {
-    let provided = entries.iter().any(|entry| entry.name == package);
-    let brought = if provided {
+pub(crate) fn started_there(provided: Option<&str>, worker: &str) -> String {
+    let brought = if provided.is_some() {
         "; that agent fetches the model's files itself where it lacks them".to_owned()
     } else {
         String::new()

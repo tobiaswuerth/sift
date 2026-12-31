@@ -9,7 +9,7 @@ use sift_core::held::locked;
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_fetch::screen::Screen;
-use sift_model::formula::Purpose;
+use sift_model::offered::ModelKind;
 use sift_testkit::clock::{Still, Ticking};
 use sift_testkit::latch::Latch;
 use sift_testkit::tiny::TinyModel;
@@ -86,7 +86,7 @@ fn a_person_sees_how_long_the_gpu_takes_to_prepare_the_models_and_when_that_is_l
 
 #[test]
 fn the_ranking_model_has_a_usual_time_of_its_own() -> Tested {
-    let offered = Scene::offering(TinyModel::Ranker, Purpose::Ranking)?;
+    let offered = Scene::offering(TinyModel::Ranker, ModelKind::Ranking)?;
     let scene = paced(Scene { gpu: with(SMALL)?.gpu, ..offered });
     let shown = watched(&scene, &on(Hardware::Gpu), "3 s of about 10 s");
     assert!(shown.contains(&format!("{CLEARED}  3 s of about 10 s{CLEARED}")), "{shown}");

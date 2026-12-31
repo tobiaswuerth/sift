@@ -31,6 +31,7 @@ fn a_package_that_is_here_is_trusted_by_its_name_and_read_whole_and_brought_anew
         json!(["download", "brought"]),
         json!(["model", "kept"]),
         json!(["ranker", "kept"]),
+        json!(["reader", "kept"]),
         json!(["start", "done"]),
         json!(["ready", null]),
     ];

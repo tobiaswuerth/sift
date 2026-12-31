@@ -122,7 +122,7 @@ fn a_stop_that_cuts_off_a_page_says_so_and_ends_serve_with_success_and_names_the
     add_a_scan(&kit)?;
     let folder = kit.root.join("reader");
     lay_stubs(&files(), &folder, "one")?;
-    json(&sift(&kit.home, &["reader", &text(&folder)])?)?;
+    set_package(&kit.home, "reader", &text(&folder))?;
     let fake = Arc::new(one_by_one());
     fake.stranger(PageLot::Silent);
     let mut script = WorkerScript::new(Fake::new("m"));

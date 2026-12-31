@@ -25,13 +25,9 @@ use sift_sync::source::Source;
 use crate::addresses::{check_address, check_far};
 use crate::agent::own_agent;
 use crate::arguments::{Adding, Change, TokenAdding, TokenCommand};
-use crate::engines::{EngineMaker, found_builder, run_builder};
-use crate::graphics::{probed, probers};
 use crate::home::check_unicode;
-use crate::models::choose_reader;
 use crate::outcome::{Outcome, Telling};
 use crate::vacancy::Vacancy;
-use crate::watching::{Look, WATCHED_EVERY, screen};
 use crate::words::say;
 
 const OPENS_LATER: &str =
@@ -42,7 +38,7 @@ const ADDED_ANEW: &str = "no: the name was added again meanwhile, and its store 
 const NONE_STORED: &str = "there was none: the collection was never synced here";
 const NO_TOKEN: &str = "`--token` is empty: give the token that the other sift printed when it was made";
 
-fn beside(name: &str) -> std::io::Result<PathBuf> {
+pub(crate) fn beside(name: &str) -> std::io::Result<PathBuf> {
     Ok(std::env::current_exe()?.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
 }
 
@@ -62,7 +58,6 @@ pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outco
             remove(home, &name, &kept)?
         }
         Change::Move { name, folder } => relocate(home, &name, folder, invoked)?,
-        Change::Reader { folder } => set_reader(home, folder)?,
         Change::Add(adding) => {
             let next = if adding.remote.is_some() {
                 format!("{invoked} collections")
@@ -77,19 +72,6 @@ pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outco
         }
     };
     Ok(Outcome::whole(text))
-}
-
-fn set_reader(home: &Home, folder: PathBuf) -> Result<String, Box<dyn Error>> {
-    let (program, clock, said) = (beside("sift-model")?, home.clock.as_ref(), &mut std::io::stderr());
-    let searched: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
-    let every = screen(said).drawn().then_some(WATCHED_EVERY);
-    let mut maker = EngineMaker {
-        probe: &|| probed(&probers(), clock),
-        builder: &|| found_builder(home, &searched),
-        build: &|asked| run_builder(&program, asked, clock),
-        look: Look { said, every },
-    };
-    Ok(choose_reader(home, folder, &mut maker)?)
 }
 
 pub(crate) fn tokens(home: &Home, command: TokenCommand) -> Result<Outcome, Box<dyn Error>> {

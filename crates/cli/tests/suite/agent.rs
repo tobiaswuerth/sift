@@ -315,7 +315,10 @@ fn an_agent_that_refuses_the_token_fails_the_setup_with_its_reason_and_the_statu
     let [certificate, _] = papers(&kit)?;
     set_package(&kit.home, "model", &model)?;
     let settings = fs::read_to_string(kit.home.join("sift.toml"))?;
-    fs::write(kit.home.join("sift.toml"), format!("{settings}\n[ranker]\npackage = \"none\"\n"))?;
+    fs::write(
+        kit.home.join("sift.toml"),
+        format!("{settings}\n[ranker]\npackage = \"none\"\n\n[reader]\npackage = \"none\"\n"),
+    )?;
     let wrong = format!("wrong@{address}");
     let set = sift(&kit.home, &["setup", "--agent", &wrong, "--certificate", &certificate])?;
     let told = lines(&set)?;

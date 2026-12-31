@@ -93,10 +93,10 @@ d468c79e25850d6b76b6fa8b88d3c7ff src/depot.rs::Depot::asked
 c51eeb07a72534827f6aa9c191d7c98f src/depot.rs::Depot::bytes
 355baaa565bd75464b5a1eff3bc58f51 src/depot.rs::Depot::entry
 020e0fcd611ed3c5eb2f3a2b9674b257 src/depot.rs::Depot::file
-2b61e74d0a1ae8cc952480ec9fc8a28c src/depot.rs::Depot::stocked
+0828632f1cf4ed0862cd5bdb25bf8754 src/depot.rs::Depot::stocked
 aedec53c19fee749a2c9fc7833932b9e src/depot.rs::const LICENCE
 3d278e5c5ec3f6e5ceee4c8c523aa450 src/depot.rs::const NOT_FOUND
-ae0f809f1b5326a94513eab6adde8601 src/depot.rs::const REPOSITORY
+4ef4756e624152e2a13c422fcde12fd8 src/depot.rs::const OWNER
 148ae34ba63377cd8b6a2c65afc18030 src/depot.rs::const REVISION
 f3e090a47a9b3170364373a910d232c3 src/depot.rs::gather
 af1349b9f5f9a1a6a0404dea36dcc949 src/depot.rs::impl Depot
@@ -1226,7 +1226,7 @@ a82e54290664469324612e4efb417d5d tests/suite/converter.rs::the_fake_converter_kn
 65867b1a63934fd912475dcf83977388 tests/suite/converter.rs::the_fake_reads_so_many_files_a_turn_and_goes_on_behind_the_last
 e24d9f77ee52f38e6184908e161db053 tests/suite/converter.rs::the_filing_converter_notes_the_files_it_is_named_and_converts_bytes_through_its_fake
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/converter.rs::type Tested
-10236ec106221e2a94a0657f58ceaf6e tests/suite/depot.rs::a_shelf_serves_the_files_of_a_folder_with_their_pins
+702a2397f0889abd4ef0826f69ef6b50 tests/suite/depot.rs::a_shelf_serves_the_files_of_a_folder_with_their_pins
 8bebbddf813bcacdde134d10a1d223fe tests/suite/depot.rs::asked
 17675605501d2bab57647480724a4823 tests/suite/depot.rs::struct Heard
 362e112b32d63897c2133306a2a96898 tests/suite/depot.rs::type Tried

@@ -22,24 +22,24 @@ crate::arguments::SetupArguments.away field Away
 crate::arguments::SetupArguments.data field Option < PathBuf >
 crate::arguments::SetupArguments.device field Option < Hardware >
 crate::arguments::SetupArguments.verify field bool
+crate::engines impl EngineMaker for InstalledMaker < '_ >
 crate::engines mod
 crate::engines::EngineAsked struct < 'a >
 crate::engines::EngineAsked.builder field & 'a Path
 crate::engines::EngineAsked.package field & 'a Path
-crate::engines::EngineMaker struct < 'a >
-crate::engines::EngineMaker.build field & 'a dyn Fn (& EngineAsked < '_ >) -> Result < () , Fault >
-crate::engines::EngineMaker.builder field & 'a dyn Fn () -> Result < PathBuf , Fault >
-crate::engines::EngineMaker.look field Look < 'a >
-crate::engines::EngineMaker.probe field & 'a dyn Fn () -> Result < Gpu , Fault >
-crate::engines::found_builder fn found_builder (home : & Home , searched : & [PathBuf]) -> Result < PathBuf , Fault >
-crate::engines::run_builder fn run_builder (program : & Path , asked : & EngineAsked < '_ > , clock : & dyn Clock) -> Result < () , Fault >
+crate::engines::EngineMaker trait
+crate::engines::EngineMaker::build fn build (& self , asked : & EngineAsked < '_ >) -> Result < () , Fault >
+crate::engines::EngineMaker::builder fn builder (& self) -> Result < PathBuf , Fault >
+crate::engines::InstalledMaker struct < 'a >
+crate::engines::InstalledMaker.clock field & 'a dyn Clock
+crate::engines::InstalledMaker.home field & 'a Home
+crate::engines::InstalledMaker.searched field OsString
+crate::engines::InstalledMaker.worker field PathBuf
 crate::graphics mod
 crate::graphics use sift_start :: Prober
 crate::graphics::probed fn probed (probers : & [Prober] , clock : & dyn Clock) -> Result < Gpu , Fault >
 crate::graphics::probers fn probers () -> Vec < Prober >
 crate::home::Abode enum {Named (PathBuf), Usual { usual : PathBuf , noted : Result < Option < PathBuf > , Fault > }}
-crate::models mod
-crate::models::choose_reader fn choose_reader (home : & Home , folder : PathBuf , maker : & mut EngineMaker < '_ >) -> Result < String , Fault >
 crate::named mod
 crate::named::Deliveries type = BTreeMap < String , Delivery >
 crate::named::Delivery struct
@@ -50,19 +50,7 @@ crate::named::Offering.dial field Dial < 'a >
 crate::named::Offering.entries field & 'a [Provided]
 crate::named::Offering.libraries field & 'a [Libraries]
 crate::named::Offering.onlooker field & 'a mut dyn Onlooker
-crate::named::Packages # [derive (Clone , Copy)]
-crate::named::Packages struct < 'a >
-crate::named::Packages.entries field & 'a [Provided]
-crate::named::Packages.home field & 'a Home
-crate::named::Packages.trust field Trust < 'a >
-crate::named::Parcel # [derive (Clone , Debug , PartialEq , Eq)]
-crate::named::Parcel struct < 'a >
-crate::named::Parcel.entry field & 'a Provided
-crate::named::Parcel.here field bool
-crate::named::Parcel.place field PathBuf
-crate::named::Whereabouts # [derive (Clone , Debug , PartialEq , Eq)]
-crate::named::Whereabouts enum < 'a > {Folder (PathBuf), Offered (Parcel < 'a >)}
-crate::named::hauled fn hauled (home : & Home , libraries : & [RouteLibraries < '_ >] , packages : & [& dyn Load] , offering : & mut Offering < '_ > ,) -> Deliveries
+crate::named::hauled fn hauled (home : & Home , libraries : & [RouteLibraries < '_ >] , packages : & [ShelvedLoad < '_ >] , offering : & mut Offering < '_ > ,) -> Deliveries
 crate::outcome mod
 crate::outcome::Outcome struct
 crate::run mod
@@ -114,6 +102,7 @@ crate::setup::surroundings::Surroundings.asking field Asking < 'a >
 crate::setup::surroundings::Surroundings.console field Console < 'a >
 crate::setup::surroundings::Surroundings.home field & 'a Home
 crate::setup::surroundings::Surroundings.housing field Housing < 'a >
+crate::setup::surroundings::Surroundings.maker field & 'a dyn EngineMaker
 crate::setup::surroundings::Surroundings.offering field Offering < 'a >
 crate::setup::surroundings::Surroundings.scout field & 'a Scout < 'a >
 crate::start mod

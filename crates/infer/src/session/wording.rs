@@ -7,7 +7,7 @@ use crate::session::seating::SeatFault;
 use crate::session::{Breakdown, EngineRefusal};
 
 const BUILDS_ENGINES: &str =
-    "`sift reader FOLDER` builds the engines of a reading folder, `sift-model engine` that of one package";
+    "`sift setup` builds the engines of the models that are set, `sift-model engine` that of one package";
 
 impl fmt::Display for SeatFault {
     fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {

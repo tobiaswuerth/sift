@@ -5,7 +5,7 @@ use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{AgentStatus, ModelStatus};
 use sift_fetch::screen::Screen;
-use sift_model::formula::Purpose;
+use sift_model::offered::ModelKind;
 use sift_testkit::tiny::TinyModel;
 
 use crate::named::OFFERED_NAME;
@@ -17,7 +17,7 @@ const OWN_SILENT: &str = "the model did not start: this machine's own agent does
 
 #[test]
 fn a_ranking_model_that_is_on_an_agent_is_offered_to_be_kept_under_its_name() -> Tested {
-    let scene = Scene::offering(TinyModel::Ranker, Purpose::Ranking)?;
+    let scene = Scene::offering(TinyModel::Ranker, ModelKind::Ranking)?;
     scene.run(&at_agent(AGENT), None);
     let again = scene.run(&SetupArguments::default(), Some("\n\n"));
     let kept = format!("  keep  as it is set: the ranking model on the agent at {ADDRESS}\n");

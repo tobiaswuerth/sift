@@ -7,13 +7,13 @@ use sift_engine::fault::Fault;
 use sift_engine::home::{Home, stored_source};
 use sift_fetch::fetch::{Load, WordsLoad};
 use sift_fetch::libraries::RouteLibraries;
-use sift_model::formula::Purpose;
+use sift_fetch::named::ShelvedLoad;
 use sift_model::gpu::gigabytes;
 use sift_model::offered::Provided;
 use sift_sync::folder::Folder;
 
-use crate::models::{RemoteRun, choice, held, require_model, section};
-use crate::named::{Deliveries, Offering, Packages, Parcel, Whereabouts, hauled, place, room};
+use crate::models::{ModelRole, ROLES, RemoteRun, require_model, require_words};
+use crate::named::{Deliveries, Offering, Packages, Parcel, Whereabouts, hauled, room};
 use crate::setup::directions::{Course, Directions, Scout, Supplies};
 use crate::setup::dwelling::free;
 use crate::setup::siting::Siting;
@@ -32,6 +32,7 @@ pub(crate) enum Provision<'a> {
 }
 
 pub(crate) struct ModelPlan<'a> {
+    pub(crate) role: ModelRole,
     pub(crate) provision: Provision<'a>,
     pub(crate) remote: Option<RemoteRun>,
 }
@@ -39,8 +40,12 @@ pub(crate) struct ModelPlan<'a> {
 pub(crate) struct Agenda<'a> {
     pub(crate) runtime: Option<Supplies<'a>>,
     pub(crate) course: Option<Course<'a>>,
-    pub(crate) model: ModelPlan<'a>,
-    pub(crate) ranker: ModelPlan<'a>,
+    pub(crate) models: [ModelPlan<'a>; ROLES.len()],
+}
+
+struct LoadAwaited<'a> {
+    shelf: &'a Path,
+    load: Box<dyn Load + 'a>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -77,8 +82,8 @@ pub(crate) fn arriving(load: &dyn Load) -> u64 {
     load.shares().iter().map(|share| share.arriving()).fold(0, u64::saturating_add)
 }
 
-fn unfit(folder: PathBuf, kind: Purpose, fault: &Fault) -> Provision<'static> {
-    let section = section(kind);
+fn unfit(folder: PathBuf, role: ModelRole, fault: &Fault) -> Provision<'static> {
+    let section = role.section();
     let why =
         format!("{fault}: write another folder as `package` under `[{section}]` in sift.toml, or take that line out");
     Provision::Unfit { folder, why }
@@ -91,72 +96,75 @@ impl<'a> Findings<'a> {
         Self { packages, config, directions }
     }
 
-    pub(crate) fn wants(&self, kind: Purpose) -> bool {
-        match choice(&self.config, kind) {
+    pub(crate) fn wants(&self, role: ModelRole) -> bool {
+        match role.choice(&self.config) {
             ModelChoice::Without => false,
-            ModelChoice::Open => self.packages.entries.iter().any(|entry| entry.kind == kind),
+            ModelChoice::Open => !self.packages.offers(role).is_empty(),
             ModelChoice::Package(_) => true,
         }
     }
 
     pub(crate) fn shown(&self, folder: &Path) -> String {
-        let entry = self.packages.entries.iter().find(|entry| Folder::same(&place(self.packages.home, entry), folder));
-        entry.map_or_else(|| folder.to_string_lossy().into_owned(), |entry| entry.name.to_owned())
+        self.packages.named(folder).map_or_else(|| folder.to_string_lossy().into_owned(), str::to_owned)
     }
 
-    fn own(&self, folder: PathBuf, kind: Purpose) -> Provision<'a> {
-        match require_model(self.packages.home, &folder, kind, self.packages.trust) {
+    fn own(&self, folder: PathBuf, role: ModelRole, remote: Option<&RemoteRun>) -> Provision<'a> {
+        let Packages { home, trust, .. } = self.packages;
+        let fits = if remote.is_some() {
+            require_words(home, &folder, role)
+        } else {
+            require_model(home, &folder, role, trust)
+        };
+        match fits {
             Ok(()) => Provision::Kept(Some(folder)),
-            Err(fault) => unfit(folder, kind, &fault),
+            Err(fault) => unfit(folder, role, &fault),
         }
     }
 
-    fn provision(&self, kind: Purpose, remote: Option<&RemoteRun>) -> Result<Provision<'a>, Fault> {
-        let found = match choice(&self.config, kind) {
+    fn provision(&self, role: ModelRole, remote: Option<&RemoteRun>) -> Result<Provision<'a>, Fault> {
+        let found = match role.choice(&self.config) {
             ModelChoice::Without => return Ok(Provision::Kept(None)),
-            ModelChoice::Open => match self.packages.entries.iter().find(|entry| entry.kind == kind) {
+            ModelChoice::Open => match self.packages.offers(role).first() {
                 None => return Ok(Provision::Kept(None)),
-                Some(entry) => self.packages.offered(entry)?,
+                Some(offer) => self.packages.offered(offer)?,
             },
-            ModelChoice::Package(folder) => self.packages.held(folder)?,
+            ModelChoice::Package(folder) => self.packages.held(folder, role)?,
         };
-        let found = match found {
-            Whereabouts::Offered(parcel) if remote.is_some() => Whereabouts::Offered(self.packages.callable(parcel)?),
-            Whereabouts::Folder(_) | Whereabouts::Offered(_) => found,
+        let parcel = match found {
+            Whereabouts::Folder(folder) => return Ok(self.own(folder, role, remote)),
+            Whereabouts::Offered(parcel) if remote.is_some() => self.packages.callable(parcel)?,
+            Whereabouts::Offered(parcel) => parcel,
         };
-        Ok(match found {
-            Whereabouts::Folder(folder) => self.own(folder, kind),
-            Whereabouts::Offered(offered) if offered.here && self.set(&offered.place, kind) => {
-                Provision::Kept(Some(offered.place))
-            }
-            Whereabouts::Offered(offered) => Provision::Offered(offered),
-        })
+        let stays = parcel.here() && self.set(&parcel.place, role);
+        Ok(if stays { Provision::Kept(Some(parcel.place)) } else { Provision::Offered(parcel) })
     }
 
-    pub(crate) fn set(&self, folder: &Path, kind: Purpose) -> bool {
-        held(&self.config, kind).is_some_and(|held| Folder::same(held, folder))
+    pub(crate) fn set(&self, folder: &Path, role: ModelRole) -> bool {
+        role.held(&self.config).is_some_and(|held| Folder::same(held, folder))
     }
 
-    fn placing(&self, kind: Purpose, siting: &Siting) -> Result<ModelPlan<'a>, Fault> {
-        let remote = siting.remote().filter(|_| self.wants(kind)).cloned();
-        Ok(ModelPlan { provision: self.provision(kind, remote.as_ref())?, remote })
+    fn placing(&self, role: ModelRole, siting: &Siting) -> Result<ModelPlan<'a>, Fault> {
+        let remote = siting.remote().filter(|_| self.wants(role)).cloned();
+        Ok(ModelPlan { role, provision: self.provision(role, remote.as_ref())?, remote })
     }
 
     fn away(&self, siting: &Siting) -> bool {
-        let wanted = [Purpose::Embedding, Purpose::Ranking].into_iter().any(|kind| self.wants(kind));
-        wanted && siting.remote().is_some()
+        siting.remote().is_some() && ROLES.into_iter().any(|role| self.wants(role))
     }
 
     pub(crate) fn plan(&self, siting: &Siting) -> Result<Agenda<'a>, Fault> {
         let away = self.away(siting);
         let runtime = if away || self.config.runtime.is_some() { None } else { self.directions.runtime()? };
         let device = || siting.hardware().unwrap_or_else(|| self.directions.usual());
-        Ok(Agenda {
-            runtime,
-            course: if away { None } else { Some(self.directions.course(device())?) },
-            model: self.placing(Purpose::Embedding, siting)?,
-            ranker: self.placing(Purpose::Ranking, siting)?,
-        })
+        let course = if away { None } else { Some(self.directions.course(device())?) };
+        let [encoder, ranker, reader] = ROLES.map(|role| self.placing(role, siting));
+        Ok(Agenda { runtime, course, models: [encoder?, ranker?, reader?] })
+    }
+}
+
+impl LoadAwaited<'_> {
+    fn shelved(&self) -> ShelvedLoad<'_> {
+        ShelvedLoad { shelf: self.shelf, load: self.load.as_ref() }
     }
 }
 
@@ -168,12 +176,15 @@ impl<'a> Agenda<'a> {
             .filter(|supplies| !supplies.here)
     }
 
-    fn packages(&self) -> Vec<Box<dyn Load + '_>> {
-        let awaited = |planned: &ModelPlan<'a>| {
-            let Provision::Offered(Parcel { entry, here: false, .. }) = &planned.provision else { return None };
-            Some(load(entry, planned.remote.as_ref()))
-        };
-        [&self.model, &self.ranker].into_iter().filter_map(awaited).collect()
+    fn packages(&self) -> Vec<LoadAwaited<'_>> {
+        let mut awaited = Vec::new();
+        for ModelPlan { provision, remote, .. } in &self.models {
+            let Provision::Offered(parcel) = provision else { continue };
+            let missing = parcel.parts.iter().filter(|part| !part.here);
+            let loads = missing.map(|part| load(part.entry, remote.as_ref()));
+            awaited.extend(loads.map(|load| LoadAwaited { shelf: &parcel.shelf, load }));
+        }
+        awaited
     }
 
     pub(crate) fn whole(&self) -> bool {
@@ -186,19 +197,20 @@ impl<'a> Agenda<'a> {
 
     pub(crate) fn hauled(&self, home: &Home, offering: &mut Offering<'_>) -> Deliveries {
         let packages = self.packages();
-        hauled(home, &self.libraries(), &packages.iter().map(AsRef::as_ref).collect::<Vec<_>>(), offering)
+        hauled(home, &self.libraries(), &packages.iter().map(LoadAwaited::shelved).collect::<Vec<_>>(), offering)
     }
 
     pub(crate) fn demand(&self) -> Demand {
         let libraries = self.supplies().map(|supplies| Demand { bytes: supplies.bytes(), disk: supplies.disk() });
         let packages = self.packages();
-        let sized = packages.iter().map(|load| arriving(load.as_ref())).map(|bytes| Demand { bytes, disk: bytes });
+        let sized =
+            packages.iter().map(|awaited| arriving(awaited.load.as_ref())).map(|bytes| Demand { bytes, disk: bytes });
         libraries.chain(sized).fold(Demand::default(), Demand::and)
     }
 
     pub(crate) fn fits(&self, home: &Home) -> Result<(), Fault> {
         let packages = self.packages();
-        let room = room(home, &self.libraries(), &packages.iter().map(AsRef::as_ref).collect::<Vec<_>>());
+        let room = room(home, &self.libraries(), &packages.iter().map(LoadAwaited::shelved).collect::<Vec<_>>());
         let needed = room.map_err(Fault::failed)?;
         let Some(short) = needed.checked_sub(free(home)?).filter(|short| *short > 0) else { return Ok(()) };
         Err(Fault::Refused(format!(

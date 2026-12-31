@@ -8,11 +8,13 @@ use sift_engine::config::{AgentNamed, Config, ModelChoice};
 use sift_engine::fault::Fault;
 use sift_engine::home::{Home, RUNTIMES};
 use sift_engine::reply::{ModelStatus, Models, Reply};
-use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
+use sift_model::offered::ModelKind;
+use sift_testkit::reading_models::lay_stubs;
 use sift_testkit::tiny::{TinyModel, packaged};
 use sift_testkit::vouched::papers_in;
 
+use crate::hanging::files;
 use crate::meaning::modelled;
 use crate::named::OFFERED_NAME;
 use crate::rig::{NO_LISTENER, Tested, at, json as json_of, set_package, sift, text};
@@ -44,7 +46,7 @@ pub(crate) fn stationed(scene: &Scene) -> Result<Config, Fault> {
     Ok(Config { model, agent: Some(AgentNamed::parse(AGENT)?), ..Config::default() })
 }
 
-fn files_under(folder: &Path) -> Result<Vec<String>, std::io::Error> {
+pub(crate) fn files_under(folder: &Path) -> Result<Vec<String>, std::io::Error> {
     let mut names = Vec::new();
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
@@ -71,7 +73,7 @@ fn an_agent_given_by_a_flag_is_set_and_only_the_recipe_and_the_tokenizer_come_he
     assert!(!scene.counter.home.folder.join(RUNTIMES).try_exists()?);
     let model = json!({"step": "model", "package": OFFERED_NAME, "state": "set", "why": STARTED_THERE});
     assert_eq!(at_step(&seen.told, "model")?, model);
-    let steps = ["home", "download", "model", "ranker", "start", "ready"].map(|step| json!(step));
+    let steps = ["home", "download", "model", "ranker", "reader", "start", "ready"].map(|step| json!(step));
     assert_eq!(states(&seen.told)?.iter().map(|line| at(line, "/0")).collect::<Vec<_>>(), steps);
     let pins = scene.counter.depot.entry().words().map(|pin| pin.length).sum::<u64>();
     assert_eq!(at(&at_step(&seen.told, "download")?, "/bytes"), json!(pins));
@@ -234,7 +236,7 @@ fn a_model_of_ones_own_goes_to_an_agent_and_no_package_is_named_to_fetch_there()
 
 #[test]
 fn a_person_who_chooses_an_agent_for_a_ranking_model_is_asked_once_for_it_and_both_are_set() -> Tested {
-    let scene = Scene::offering(TinyModel::Ranker, Purpose::Ranking)?;
+    let scene = Scene::offering(TinyModel::Ranker, ModelKind::Ranking)?;
     let seen = scene.run(&SetupArguments::default(), Some(&format!("agent\n{AGENT}\n\n\n")));
     assert_eq!(seen.said.matches("\n  The agent, as TOKEN@HOST:PORT: ").count(), 1, "{}", seen.said);
     let set = scene.counter.home.read()?;
@@ -248,7 +250,10 @@ fn the_command_ends_with_success_where_nobody_listens_at_the_agent_yet() -> Test
     let (kit, model) = modelled()?;
     set_package(&kit.home, "model", &model)?;
     let settings = fs::read_to_string(kit.home.join("sift.toml"))?;
-    fs::write(kit.home.join("sift.toml"), format!("{settings}\n[ranker]\npackage = \"none\"\n"))?;
+    fs::write(
+        kit.home.join("sift.toml"),
+        format!("{settings}\n[ranker]\npackage = \"none\"\n\n[reader]\npackage = \"none\"\n"),
+    )?;
     let address = NO_LISTENER;
     let certificate = text(&papers_in(&kit.root)?.certificate);
     let set = sift(&kit.home, &["setup", "--agent", &format!("tok@{address}"), "--certificate", &certificate])?;
@@ -297,7 +302,7 @@ fn an_agent_that_is_not_well_formed_or_has_an_unfit_certificate_is_refused_and_n
 
 #[test]
 fn a_ranking_model_runs_on_the_agent_and_only_its_words_come_here() -> Tested {
-    let scene = Scene::offering(TinyModel::Ranker, Purpose::Ranking)?;
+    let scene = Scene::offering(TinyModel::Ranker, ModelKind::Ranking)?;
     let seen = scene.run(&at_agent(AGENT), None);
     let ranker = ModelChoice::Package(scene.counter.resting_place());
     let wanted = Config { ranker, agent: Some(AgentNamed::parse(AGENT)?), ..Config::default() };
@@ -309,7 +314,9 @@ fn a_ranking_model_runs_on_the_agent_and_only_its_words_come_here() -> Tested {
 #[test]
 fn a_reading_model_that_the_settings_name_stays_and_no_runtime_comes_here_beside_an_agent() -> Tested {
     let scene = Scene::begin()?;
-    let reader = ModelChoice::Package(scene.place("reader"));
+    let folder = scene.place("reader");
+    lay_stubs(&files(), &folder, "one")?;
+    let reader = ModelChoice::Package(folder);
     scene.counter.home.write(&Config { reader: reader.clone(), ..Config::default() })?;
     let seen = scene.run(&at_agent(AGENT), None);
     let wanted = Config { reader, ..stationed(&scene)? };
