@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -15,6 +16,8 @@ use crate::shelf::{Met, NOW, Shelf, names_kept, place_of, text_of};
 
 const HANG: Duration = Duration::from_secs(8);
 const TURNS: u32 = 8;
+const ORDERS: u32 = 1 << TURNS;
+const QUARTER: u32 = ORDERS / 4;
 
 pub(crate) struct Taken<'a> {
     pub(crate) inner: &'a Memory,
@@ -233,12 +236,11 @@ fn step_in(order: u32, writers: &[Turns; 2]) {
     }
 }
 
-#[test]
-fn two_writers_of_one_package_leave_its_record_and_say_nothing_in_whatever_order_they_step() -> Tested {
+fn assert_two_writers_leave_the_record_and_say_nothing(orders: Range<u32>) -> Tested {
     let (alone, folder) = Shelf::holding("shelf")?;
     alone.check(&folder)?;
     let wanted = text_of(&alone, &place_of(&alone, &folder))?;
-    for order in 0..1_u32 << TURNS {
+    for order in orders {
         let (shelf, _) = Shelf::holding("shelf")?;
         let told = move |_: &Path, failure: &Failure| assert_eq!(Some(failure), None, "in the order {order:b}");
         let writer = |later: Duration| CheckRecords {
@@ -260,4 +262,24 @@ fn two_writers_of_one_package_leave_its_record_and_say_nothing_in_whatever_order
         assert_eq!(names_kept(&shelf)?.len(), 1, "in the order {order:b}: {:?}", names_kept(&shelf)?);
     }
     Ok(())
+}
+
+#[test]
+fn two_writers_of_one_package_leave_its_record_in_the_first_quarter_of_the_orders_they_step_in() -> Tested {
+    assert_two_writers_leave_the_record_and_say_nothing(0..QUARTER)
+}
+
+#[test]
+fn two_writers_of_one_package_leave_its_record_in_the_second_quarter_of_the_orders_they_step_in() -> Tested {
+    assert_two_writers_leave_the_record_and_say_nothing(QUARTER..2 * QUARTER)
+}
+
+#[test]
+fn two_writers_of_one_package_leave_its_record_in_the_third_quarter_of_the_orders_they_step_in() -> Tested {
+    assert_two_writers_leave_the_record_and_say_nothing(2 * QUARTER..3 * QUARTER)
+}
+
+#[test]
+fn two_writers_of_one_package_leave_its_record_in_the_last_quarter_of_the_orders_they_step_in() -> Tested {
+    assert_two_writers_leave_the_record_and_say_nothing(3 * QUARTER..ORDERS)
 }

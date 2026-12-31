@@ -15,6 +15,9 @@ max-threads = 4
 [test-groups.spawning]
 max-threads = 3
 
+[test-groups.long]
+max-threads = 6
+
 [[profile.default.overrides]]
 filter = 'package(sift-infer) | (package(sift-engine) & test(/meaning|syncs/)) | (package(sift-sync) & test(/merge_crash|killed/))'
 test-group = 'heavy'
@@ -22,3 +25,7 @@ test-group = 'heavy'
 [[profile.default.overrides]]
 filter = 'package(xtask) & test(/^(commits|guard_after|guard_events|guard_worktrees|hooked|leaving|pushes|pushes_many)::/)'
 test-group = 'spawning'
+
+[[profile.default.overrides]]
+filter = 'test(/^heavy::/)'
+test-group = 'long'

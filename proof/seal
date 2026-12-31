@@ -1,10 +1,10 @@
 1051875419ef877d0d3aa8a4040220f1 .cargo/config.toml
-f5b88c64e48c38f54b86cb3f6a27e295 .config/nextest.toml
+01b7e6d63cd66ac0aadfc2d8a4ccfc7b .config/nextest.toml
 754149c58884af65c96203dbdde276df .gitattributes
 0b8279254c8ca3973ba66f349990e1c9 .gitignore
 564d425cd84fa45a429ddc8a0766409c .gitleaks.toml
 ba6252c4f06aeef20df4eb66efe23625 AGENTS.md
-4f7a40b2dd39925e35090b11bf6b9389 Cargo.toml
+69095dd5c0ad83779fa1f861a184661a Cargo.toml
 78d62f50cea103fd8e661f9149a5e270 clippy.toml
 8aacab9a3cccaab8d982823d2fe84ed6 deny.toml
 951047896907ab2c27b48da4417205b9 hooks/commit-msg
@@ -207,7 +207,7 @@ f0705d34c8a0285181d1c53568b344bc xtask/tests/suite/leaks.rs
 2c304097f150283f92b99519c4029f16 xtask/tests/suite/leaving.rs
 f825b7d427c730b6ec5e1329331c2c8a xtask/tests/suite/ledger.rs
 a1a9c1170c1d61e6b6026fbfe7c68715 xtask/tests/suite/levels.rs
-7fc53dfa2615a30172644868b0f64687 xtask/tests/suite/limits.rs
+cf5a9f58204b8aaed60e80468aa31924 xtask/tests/suite/limits.rs
 165f39cda20556039b9d5132a96bc685 xtask/tests/suite/links.rs
 1fd13cd28d3c85b5c26135f81b89b6dc xtask/tests/suite/linux.rs
 bb309e37e4effed3564bca0218265cc3 xtask/tests/suite/lookups.rs

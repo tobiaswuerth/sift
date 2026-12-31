@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -16,7 +17,9 @@ use crate::support::{PATIENCE, Tried};
 
 const SMALL_ENGINE: usize = 20_000;
 const RUNS_UNTIL_PLACED: usize = 3;
+const SEED: u64 = 0x6674_0002;
 const CASES: u64 = 300;
+const QUARTER: u64 = CASES / 4;
 const MUCH: usize = 16 << 20;
 const NO_BLOCK: u8 = 0xff;
 
@@ -136,18 +139,26 @@ fn an_archive_that_cannot_be_unpacked_is_told_with_the_cause_and_leaves_nothing_
     Ok(())
 }
 
-#[test]
-fn hostile_archives_are_unpacked_as_published_or_refused() -> Tried<()> {
-    let mut random = Seeded::new(0x6674_0002);
+struct Flip {
+    at: usize,
+    bit: u8,
+}
+
+fn flips(random: &mut Seeded, length: u64) -> Vec<Flip> {
+    let changes = random.below(3);
+    (0..changes).map(|_| Flip { at: far(random.below(length)), bit: 1_u8 << random.below(8) }).collect()
+}
+
+fn assert_hostile_archives_are_unpacked_as_published_or_refused(mut random: Seeded, cases: Range<u64>) -> Tried<()> {
+    let length = wide(small()?.house.archive.len());
+    let drawn: Vec<Vec<Flip>> = (0..CASES).map(|_| flips(&mut random, length)).collect();
     let mut faults = Vec::new();
     let mut placed = 0_u64;
-    for case in 0..CASES {
+    let many = cases.end.saturating_sub(cases.start);
+    for (case, flipped) in (0..).zip(drawn).filter(|(case, _)| cases.contains(case)) {
         let mut supplied = small()?;
         let archive = &mut Arc::get_mut(&mut supplied.house).ok_or("a house of its own")?.archive;
-        let changes = random.below(3);
-        for _ in 0..changes {
-            let at = far(random.below(wide(archive.len())));
-            let bit = 1_u8 << random.below(8);
+        for Flip { at, bit } in flipped {
             archive.iter_mut().skip(at).take(1).for_each(|byte| *byte ^= bit);
         }
         let files = empty(&supplied);
@@ -155,6 +166,26 @@ fn hostile_archives_are_unpacked_as_published_or_refused() -> Tried<()> {
         faults.extend(unlike(&supplied, &files).into_iter().map(|fault| format!("case {case}: {fault}")));
     }
     assert_eq!(faults, Vec::<String>::new());
-    assert!(placed > CASES / 4 && placed < CASES, "{placed} of {CASES} cases were placed");
+    assert!(placed > many / 4 && placed < many, "{placed} of {many} cases were placed");
     Ok(())
+}
+
+#[test]
+fn hostile_archives_are_unpacked_as_published_or_refused() -> Tried<()> {
+    assert_hostile_archives_are_unpacked_as_published_or_refused(Seeded::new(SEED), 0..QUARTER)
+}
+
+#[test]
+fn the_second_quarter_of_hostile_archives_is_unpacked_as_published_or_refused() -> Tried<()> {
+    assert_hostile_archives_are_unpacked_as_published_or_refused(Seeded::new(SEED), QUARTER..2 * QUARTER)
+}
+
+#[test]
+fn the_third_quarter_of_hostile_archives_is_unpacked_as_published_or_refused() -> Tried<()> {
+    assert_hostile_archives_are_unpacked_as_published_or_refused(Seeded::new(SEED), 2 * QUARTER..3 * QUARTER)
+}
+
+#[test]
+fn the_last_quarter_of_hostile_archives_is_unpacked_as_published_or_refused() -> Tried<()> {
+    assert_hostile_archives_are_unpacked_as_published_or_refused(Seeded::new(SEED), 3 * QUARTER..CASES)
 }

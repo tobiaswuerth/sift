@@ -97,7 +97,8 @@ fn a_network_caller_reads_the_count_in_the_listing_of_collections_and_no_file() 
     let rig = Rig::new()?;
     rig.add("notes", &rig.folder("notes", &NOTES)?)?;
     let reach = granted(&rig, "wide", &["notes"], Rights { sync: false })?;
-    assert_eq!(synced_with(&rig, failing())?.numberless, 1);
+    let served = Serving::with("tok", WorkerScript::new(failing()))?;
+    assert_eq!(synced_on(&rig, &served)?.numberless, 1);
     let engine = rig.engine()?;
     let Reply::Collections(told) = call_with(&engine, &Call::Collections, &reach, &Asker::default())? else {
         return Err("a list".into());
@@ -115,7 +116,8 @@ fn twenty_of_the_files_with_a_passage_without_a_vector_are_named_and_all_passage
         (0..24).map(|number| [format!("n{number:02}.md"), format!("fjord number{}", number / 3)]).collect();
     let notes: Vec<(&str, &str)> = notes.iter().map(|[name, text]| (name.as_str(), text.as_str())).collect();
     rig.add("notes", &rig.folder("notes", &notes)?)?;
-    assert_eq!(synced_with(&rig, failing())?.numberless, 8);
+    let served = Serving::with("tok", WorkerScript::new(failing()))?;
+    assert_eq!(synced_on(&rig, &served)?.numberless, 8);
     let seen = shown(&rig.engine()?)?;
     let mut named: Vec<&str> = seen.without_vector.named.iter().map(|each| each.path.as_str()).collect();
     named.sort_unstable();
@@ -130,7 +132,8 @@ fn a_file_with_two_passages_without_a_vector_is_named_once_and_both_are_counted(
     let rig = Rig::new()?;
     let text = ["# Quay", "fjord amber", "# Pier", "fjord cedar"].join("\n\n");
     rig.add("notes", &rig.folder("notes", &[("long.md", text.as_str())])?)?;
-    assert_eq!(synced_with(&rig, failing())?.numberless, 2);
+    let served = Serving::with("tok", WorkerScript::new(failing()))?;
+    assert_eq!(synced_on(&rig, &served)?.numberless, 2);
     let seen = shown(&rig.engine()?)?;
     let named = WithoutVector { named: skipped(&["long.md"]), fault: None };
     assert_eq!((seen.described.numberless, seen.without_vector), (2, named));
@@ -161,7 +164,8 @@ fn the_next_sync_asks_again_by_itself_for_a_passage_that_was_left_out_and_gives_
     let rig = Rig::new()?;
     rig.add("notes", &rig.folder("notes", &NOTES)?)?;
     assert_eq!(synced_with(&rig, failing())?.numberless, 1);
-    let still = synced_with(&rig, failing())?;
+    let unmended = Serving::with("tok", WorkerScript::new(failing()))?;
+    let still = synced_on(&rig, &unmended)?;
     assert_eq!(
         (still.fault.as_deref(), still.numberless, still.numberless_files.clone()),
         (None, 1, skipped(&["b.md"]))
