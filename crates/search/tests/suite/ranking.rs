@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::help::Alone;
-use sift_encode::{Encoder, Ranker, Urgency};
+use sift_encode::{CallShape, Encoder, Ranker, Urgency};
 use sift_encode::{LinkLost, WorkerFault};
 use sift_index::collection::Collection;
 use sift_search::answer::{Answer, LACKING, Learned, Offer, Reasons, Request, Scope};
@@ -346,5 +346,29 @@ fn a_ranking_is_asked_for_with_the_urgency_of_a_search() -> Tested {
     let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker), ..Learned::default() };
     search(&kit.pool, &kit.scopes(), &Request::one("ferry", 100_000), &learned)?;
     assert_eq!(fake.urged(), [Urgency::Search]);
+    Ok(())
+}
+
+#[test]
+fn a_question_gets_the_same_answers_in_the_same_order_whatever_size_of_call_the_ranking_model_stands_at() -> Tested {
+    let mut seeded = Seeded::new(775);
+    let notes: Vec<(String, String)> = (0..25)
+        .map(|number: u64| {
+            let words = seeded.words(number.saturating_mul(7).rem_euclid(40).saturating_add(1));
+            (format!("d{number:02}.txt"), format!("ferry {words}"))
+        })
+        .collect();
+    let kit = store(&notes)?;
+    let mut answers = Vec::new();
+    for shape in [(1, 1), (1 << 6, 20), (1 << 7, 100), (1 << 9, 20), (1 << 32, 100)] {
+        let fake = FakeRanker::with("rank", Taste { swayed: true, ..Taste::default() });
+        fake.seam().reshape(CallShape { size: shape.0, rows: shape.1 });
+        let (fake, answer) = with(&kit, fake)?;
+        assert_eq!((fake.ranked(), &answer.partial), (20, &None));
+        answers.push(places(&answer));
+    }
+    let first = answers.first().cloned().ok_or("an answer")?;
+    assert_ne!(first, fused(&kit)?);
+    assert_eq!(answers, vec![first; 5]);
     Ok(())
 }

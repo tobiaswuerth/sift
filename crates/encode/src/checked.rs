@@ -2,6 +2,8 @@ use std::time::Duration;
 
 use sift_core::held::Asker;
 use sift_core::num::unit;
+use sift_model::formula::Purpose;
+use sift_model::rung::usual;
 
 use crate::fault::WorkerFault;
 use crate::role::{CallShape, Encoder, Ranker, Submitted, Urgency};
@@ -12,6 +14,7 @@ const UNWHOLE_VECTORS: &str = "the model answered with vectors that are missing,
      the model folder, then sync again";
 const UNWHOLE_SCORES: &str =
     "the ranking model answered with scores that are missing or not numbers: check the model folder";
+const RANKED_SHAPE: CallShape = CallShape { size: u64::MAX, rows: usual(Purpose::Ranking) };
 
 pub struct Encoding {
     parts: Vec<Submitted>,
@@ -102,16 +105,19 @@ pub fn scores(
     urgency: Urgency,
     asker: &Asker,
 ) -> Result<Vec<f32>, WorkerFault> {
-    let wanted = pairs.len();
-    let parts = parted(pairs, ranker.standing().shape, ranker.told().longest)?;
+    let mut numbered: Vec<(usize, Vec<u32>)> = pairs.into_iter().enumerate().collect();
+    numbered.sort_by(|(_, one), (_, other)| one.len().cmp(&other.len()).then_with(|| one.cmp(other)));
+    let (places, shortest_first): (Vec<usize>, Vec<Vec<u32>>) = numbered.into_iter().unzip();
+    let parts = parted(shortest_first, RANKED_SHAPE, ranker.told().longest)?;
     let sent = parts.into_iter().map(|part| ranker.rank(part, urgency)).collect::<Result<Vec<_>, _>>()?;
-    let mut scores = Vec::with_capacity(wanted);
+    let mut answers = Vec::with_capacity(places.len());
     for part in sent {
-        scores.extend(part.timely(urgency, asker)?);
+        answers.extend(part.timely(urgency, asker)?);
     }
-    if scores.len() == wanted && scores.iter().all(|score| score.is_finite()) {
-        Ok(scores)
-    } else {
-        Err(WorkerFault::Refused(UNWHOLE_SCORES.to_owned()))
+    if answers.len() != places.len() || answers.iter().any(|score| !score.is_finite()) {
+        return Err(WorkerFault::Refused(UNWHOLE_SCORES.to_owned()));
     }
+    let mut scored: Vec<(usize, f32)> = places.into_iter().zip(answers).collect();
+    scored.sort_by_key(|(place, _)| *place);
+    Ok(scored.into_iter().map(|(_, score)| score).collect())
 }

@@ -72,7 +72,11 @@ deviation above or level with the rest, by how many other documents the collecti
 Required (R12 in [scope.md](scope.md)). The stage is built and the model runs through the engine (#199); its gain
 through the engine is measured in #200. Decided by the owner on 2026-12-18 from the screen [M 13]:
 Horizon multilingual-reranker-base (308 million parameters, Apache-2.0, 46 languages) reads the best 20 passages
-of each phrasing, at most 100 pairs a search.
+of each phrasing, at most 100 pairs a search. A pair's score must not depend on what else is asked of the model at
+that moment, or two runs of one search order close answers differently: the pairs of a search go to the model
+shortest first, 20 a call, whatever a device's measured call size is, and the model worker runs the pairs of a call
+in groups by their own length rounded up to 128 tokens, each group padded to exactly that (#775;
+[evidence.md](evidence.md), section 26).
 
 - Blended with the fused score, it raised fused nDCG@10 by .025 at 20 passages in 42 ms and by .027 at 50 in
   113 ms, and it was the only model of eleven that improved every one of the 12 sets [M 13]. The depth is how

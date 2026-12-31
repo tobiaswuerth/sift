@@ -20,12 +20,14 @@ use sift_store::disk::Disk;
 use sift_store::files::Files;
 
 use crate::profile::{Compiler, Profile, fewest_tokens, usual_area};
+use crate::session::levels::levels;
 use crate::session::padding::{Bounds, Shapes, padded, require_sound};
 use crate::session::plugged::Plugged;
 use crate::session::seating::SeatFault;
 use crate::session::vectors::finite;
 
 pub mod padding;
+mod levels;
 pub mod plugged;
 pub mod seating;
 mod wording;
@@ -323,7 +325,8 @@ impl Session {
         if rows.is_empty() {
             return Ok(Vec::new());
         }
-        let Produced { width, values } = self.run(rows)?;
+        self.admit(rows)?;
+        let Produced { width, values } = self.run(rows, self.bounds)?;
         Ok(values.chunks_exact(width).map(<[f32]>::to_vec).collect())
     }
 
@@ -333,27 +336,28 @@ impl Session {
     }
 
     pub(crate) fn scores(&mut self, rows: &[Vec<u32>]) -> Result<Vec<f32>, Breakdown> {
-        if rows.is_empty() {
-            return Ok(Vec::new());
+        self.admit(rows)?;
+        let mut scored: Vec<(usize, f32)> = Vec::with_capacity(rows.len());
+        for (tokens, level) in levels(rows, self.bounds.most) {
+            let Produced { width, values } = self.run(&level.rows, Bounds { fewest: tokens, ..self.bounds })?;
+            if width != 1 {
+                let found = format!("one score a row needs width 1, the graph answers {width}");
+                return Err(Breakdown::Shape(found));
+            }
+            scored.extend(level.places.into_iter().zip(values));
         }
-        let produced = self.run(rows)?;
-        if produced.width != 1 {
-            let found = format!("one score a row needs width 1, the graph answers {}", produced.width);
-            return Err(Breakdown::Shape(found));
-        }
-        Ok(produced.values)
+        scored.sort_by_key(|(place, _)| *place);
+        Ok(scored.into_iter().map(|(_, score)| score).collect())
     }
 
-    fn run(&mut self, rows: &[Vec<u32>]) -> Result<Produced, Breakdown> {
+    fn admit(&self, rows: &[Vec<u32>]) -> Result<(), Breakdown> {
+        let most = self.bounds.rows;
         require_sound(rows, self.bounds)?;
-        if rows.len() > self.bounds.rows {
-            return Err(Breakdown::Crowd { rows: rows.len(), most: self.bounds.rows });
-        }
-        self.run_batch(rows)
+        if rows.len() > most { Err(Breakdown::Crowd { rows: rows.len(), most }) } else { Ok(()) }
     }
 
-    fn run_batch(&mut self, rows: &[Vec<u32>]) -> Result<Produced, Breakdown> {
-        let padding = padded(rows, self.bounds)?;
+    fn run(&mut self, rows: &[Vec<u32>], bounds: Bounds) -> Result<Produced, Breakdown> {
+        let padding = padded(rows, bounds)?;
         let sent = [padding.rows, padding.tokens];
         let ids = TensorRef::from_array_view((sent, padding.ids.as_slice())).map_err(fault)?;
         let mask = TensorRef::from_array_view((sent, padding.mask.as_slice())).map_err(fault)?;

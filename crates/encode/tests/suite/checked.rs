@@ -2,6 +2,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use sift_core::held::{Asker, locked};
+use sift_core::num::at;
 use sift_encode::{
     CallShape, Encoder, ModelSeam, ModelStanding, ModelTold, Ranker, Submitted, TextRole, Urgency, WorkerFault,
     encoding, parted, scores, undivided, unwhole, vectors,
@@ -188,7 +189,24 @@ fn a_fault_of_a_part_is_the_fault_of_the_whole() {
 fn scores_come_back_for_each_pair_in_the_order_asked() -> Tested {
     let model = stub(2);
     assert_eq!(scores(&model, rows(&[5, 3, 4]), Urgency::Search, &Asker::default())?, [5.0, 3.0, 4.0]);
-    assert_eq!(*locked(&model.sent), [(2, Urgency::Search), (1, Urgency::Search)]);
+    assert_eq!(*locked(&model.sent), [(3, Urgency::Search)]);
+    Ok(())
+}
+
+#[test]
+fn the_pairs_to_rank_go_shortest_first_and_twenty_in_a_call_whatever_the_model_stands_at() -> Tested {
+    fn longest(pairs: &[Vec<u32>]) -> Vec<f32> {
+        let most = pairs.iter().map(Vec::len).max().and_then(|most| u16::try_from(most).ok()).map_or(0.0, f32::from);
+        vec![most; pairs.len()]
+    }
+    let drawn = |number: u32| vec![number; at(number.div_euclid(3)).saturating_add(1)];
+    let pairs: Vec<Vec<u32>> = (0..45).rev().map(drawn).collect();
+    let wanted: Vec<f32> = [vec![15.0; 5], vec![14.0; 20], vec![7.0; 20]].concat();
+    for most_rows in [1, 7, 100] {
+        let model = Stub { rank: |call| Ok(longest(call)), ..stub(most_rows) };
+        assert_eq!(scores(&model, pairs.clone(), Urgency::Search, &Asker::default())?, wanted, "{most_rows}");
+        assert_eq!(locked(&model.sent).iter().map(|(count, _)| *count).collect::<Vec<usize>>(), [20, 20, 5]);
+    }
     Ok(())
 }
 
@@ -201,6 +219,36 @@ fn scores_that_are_missing_or_no_numbers_are_refused() {
         let fault = scores(&model, rows(&[1, 2]), Urgency::Bulk, &Asker::default()).err();
         assert_eq!(fault, Some(WorkerFault::Refused(UNWHOLE_SCORES.to_owned())));
     }
+}
+
+#[test]
+fn an_unwhole_later_call_refuses_the_whole_list() {
+    fn alone(rows: &[Vec<u32>], answer: Vec<f32>) -> Vec<f32> {
+        if rows.len() == 1 { answer } else { numbered(rows) }
+    }
+    let nan = Stub { rank: |rows| Ok(alone(rows, vec![f32::NAN])), ..stub(8) };
+    let none = Stub { rank: |rows| Ok(alone(rows, Vec::new())), ..stub(8) };
+    let more = Stub { rank: |rows| Ok(alone(rows, vec![1.0, 2.0])), ..stub(8) };
+    for model in [nan, none, more] {
+        let fault = scores(&model, rows(&[1; 21]), Urgency::Search, &Asker::default()).err();
+        assert_eq!(fault, Some(WorkerFault::Refused(UNWHOLE_SCORES.to_owned())));
+        assert_eq!(*locked(&model.sent), [(20, Urgency::Search), (1, Urgency::Search)]);
+    }
+}
+
+#[test]
+fn a_pair_that_the_ranking_model_cannot_take_refuses_the_list_before_any_call() -> Tested {
+    let longest = usize::try_from(told().longest)?;
+    let model = stub(8);
+    for pair in [Vec::new(), vec![1; longest.saturating_add(1)]] {
+        let mut pairs = rows(&[1; 30]);
+        pairs.push(pair);
+        let fault = scores(&model, pairs, Urgency::Search, &Asker::default()).err();
+        assert_eq!(fault, Some(WorkerFault::Refused(UNFIT_ROW.to_owned())));
+    }
+    assert_eq!(*locked(&model.sent), []);
+    assert_eq!(scores(&model, vec![vec![3; longest]], Urgency::Search, &Asker::default())?, [3.0]);
+    Ok(())
 }
 
 #[test]

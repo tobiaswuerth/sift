@@ -50,6 +50,7 @@ mod pack;
 mod plugged;
 mod projected;
 mod rank;
+mod levels;
 mod reader;
 mod recorded;
 mod rotary;

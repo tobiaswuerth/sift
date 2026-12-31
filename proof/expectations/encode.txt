@@ -55,16 +55,20 @@ f757b585a0a41b14490de7018ffb1834 tests/suite/calls.rs::what_the_agent_refuses_or
 b7b635425218202f9612c90eb13e7585 tests/suite/checked.rs::Stub::told
 c43b9256c1dd1fa48a3ab0186ac3d201 tests/suite/checked.rs::a_fault_of_a_part_is_the_fault_of_the_whole
 90db424ced66dc1c68f46ca3278a3ce6 tests/suite/checked.rs::a_model_that_cannot_be_renewed_goes_on_as_it_was
+9adb6f93847b63f6a1c41809f70367b0 tests/suite/checked.rs::a_pair_that_the_ranking_model_cannot_take_refuses_the_list_before_any_call
 aeda4113f3b26fa76fae8d098a5af25e tests/suite/checked.rs::a_row_without_a_token_or_longer_than_the_model_takes_is_refused
 407e0ee0cb583d6d0065d805f388d2e7 tests/suite/checked.rs::a_shape_admits_one_row_of_any_length_and_more_up_to_its_area_and_rows
 57bdb2e162c2bf5dd3ab54729e8bf7da tests/suite/checked.rs::a_vector_that_is_no_number_or_not_of_length_one_costs_its_own_row_alone
+bf21bf7b92266de267849aba225275d3 tests/suite/checked.rs::alone
 6d7f7889b169870581a68c65d3633755 tests/suite/checked.rs::an_answer_that_lacks_a_row_or_has_another_width_is_refused_whole
+ba537a0b1f32ee401d0dcd87639242c9 tests/suite/checked.rs::an_unwhole_later_call_refuses_the_whole_list
 442e68116f4354895c687786c608b566 tests/suite/checked.rs::const UNFIT_ROW
 3df503cc21c9f2b12c7fb90233ef2bc5 tests/suite/checked.rs::const UNWHOLE_SCORES
 4d3a8478c9ff963bc4289b36ce7805fa tests/suite/checked.rs::const UNWHOLE_VECTORS
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/checked.rs::impl Encoder for Stub
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/checked.rs::impl ModelSeam for Stub
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/checked.rs::impl Ranker for Stub
+12249e196dd7ed63a541f2af4ad03b35 tests/suite/checked.rs::longest
 6bfb2b4133a04308b978ad54203feffe tests/suite/checked.rs::marked
 fbb19acd09aac9d8e43b42938841d80e tests/suite/checked.rs::nothing_to_encode_is_no_call
 be34e4dbe71414daa9466f903fd8874c tests/suite/checked.rs::numbered
@@ -72,11 +76,12 @@ a3d7be3bad23a4266be0fdbd45050ed7 tests/suite/checked.rs::rows
 3ddab1fe05666169d48af396ec69b142 tests/suite/checked.rs::rows_are_parted_by_area_and_rows_in_their_order
 7915890d6517d24b8d332f3978c3588f tests/suite/checked.rs::rows_over_the_shape_go_in_parts_and_come_back_in_order
 5327218b35ca9edb3f9ffd4c8b2b77f7 tests/suite/checked.rs::rows_that_must_stay_together_go_as_one_call_however_the_model_takes_them
-e5bc01bfdcc11394781b9b89840941ba tests/suite/checked.rs::scores_come_back_for_each_pair_in_the_order_asked
+0ff0d42070a1a9dceed037fad8122f40 tests/suite/checked.rs::scores_come_back_for_each_pair_in_the_order_asked
 321df660f6b025fbd95cc0cd66fae75b tests/suite/checked.rs::scores_that_are_missing_or_no_numbers_are_refused
 cf8641ae2fbd2daec05d1f5a6d1b00d0 tests/suite/checked.rs::spoiled
 0d523706043d1a4962cdbd8f98f65611 tests/suite/checked.rs::struct Stub
 fcc3484184f5daaa4b6cbabd7c3b9efa tests/suite/checked.rs::stub
+537cd6243d93021c11e63c64f9a841ad tests/suite/checked.rs::the_pairs_to_rank_go_shortest_first_and_twenty_in_a_call_whatever_the_model_stands_at
 9b48d14ae9fa658dd7d216de357829d2 tests/suite/checked.rs::type Answering
 839fb6374c07016f5f59428d6269e6f9 tests/suite/dialled.rs::Refusing::connect
 ec309b919fd8454856d9137294f4c82e tests/suite/dialled.rs::Refusing::places
@@ -163,6 +168,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod serving
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod sharing
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod silence
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod standby
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod steady
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod unable
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod waits
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod windows
@@ -349,6 +355,25 @@ c7b1062e20ecc8287a16cc2a456c2267 tests/suite/standby.rs::struct Pair
 1790e75fda1522d5ae206602ee03982c tests/suite/standby.rs::unable
 999e1f444be879baa54ef85be7b48a9e tests/suite/standby.rs::with_both_agents_unable_each_says_why_and_they_are_tried_again_after_ten_seconds
 bfe6a34ff4e46c8b95e7187ff22f1559 tests/suite/standby.rs::with_one_agent_unable_and_one_away_the_fault_names_both_until_the_away_one_is_due
+33865ca9756f02f8c36424703317909d tests/suite/steady.rs::Recorder::pair
+7438c8e71c4b841e3c21eb5ccfb9336d tests/suite/steady.rs::Recorder::rank
+02f3d850076c04aa9863181c10adac42 tests/suite/steady.rs::Recorder::standing
+c308b61bafc1db0e97215efa8c039319 tests/suite/steady.rs::Recorder::told
+ec132c2448cef8a932b6f255aa72dd77 tests/suite/steady.rs::a_list_is_cut_after_every_twentieth_pair
+3836f3f90cad80a83614031fa616a338 tests/suite/steady.rs::a_pair_gets_the_same_score_in_whatever_order_the_pairs_arrive
+7cda410a2f1edfb76e97e38994aa9d45 tests/suite/steady.rs::a_pair_gets_the_same_score_whatever_size_of_call_the_model_stands_at
+83bfbd7f781fd06d0220852e10815b76 tests/suite/steady.rs::calls
+044d607f9910d3bfce6e8156027e6d11 tests/suite/steady.rs::const LONG
+1b5475c41533efcc2e188ec42249aebc tests/suite/steady.rs::const STANDINGS
+c774db55edc5eb8f34cb2d80f3c706f7 tests/suite/steady.rs::drawn
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/steady.rs::impl ModelSeam for Recorder
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/steady.rs::impl Ranker for Recorder
+49f4a86ff25176a7b33ab68a51003e49 tests/suite/steady.rs::pairs_of_one_length_go_to_the_calls_by_what_they_hold
+274c2d63ae8688bb9b7b732025ef3e8c tests/suite/steady.rs::shuffled
+586d6e30439009641a799bf876e5940e tests/suite/steady.rs::struct Recorder
+94e291b2c79559fdea7aae35c3670683 tests/suite/steady.rs::swaying
+8b9ec7f0ae80080789e929942bac82b9 tests/suite/steady.rs::the_score_of_a_pair_depends_only_on_the_pair_and_the_list_it_is_in
+d479c91491a807e4962736dedabb7563 tests/suite/steady.rs::twenty_pairs_as_long_as_the_model_takes_go_as_one_call
 3b13c031db1ca8e873e8415fb64ce81d tests/suite/unable.rs::a_model_whose_files_are_being_fetched_is_told_in_the_state_as_it_is
 3a65d7019420ddb45d9540e70fa1abc9 tests/suite/unable.rs::a_search_an_agent_cannot_run_is_answered_by_the_next_within_the_same_ask
 68d38000815df22adaec0bb91c540499 tests/suite/unable.rs::a_search_an_agent_puts_off_is_answered_by_the_next_within_the_same_ask

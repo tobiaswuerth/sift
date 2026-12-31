@@ -74,7 +74,7 @@ fn a_pair_without_a_score_is_sent_as_it_is_beside_the_sound_ones_and_the_model_s
 #[test]
 fn a_run_without_a_score_even_for_a_row_of_the_reference_has_failed() -> Tested {
     let mut samples = Vec::new();
-    for row in [vec![1], vec![2]] {
+    for row in [vec![1], vec![2], vec![3]] {
         let output = vec![graph::expected_score(&row)?];
         samples.push(Sample { row, output });
     }
@@ -83,6 +83,6 @@ fn a_run_without_a_score_even_for_a_row_of_the_reference_has_failed() -> Tested 
     assert_eq!(held.score(&[])?, Vec::<f32>::new());
     let said = held.score(&[vec![1, 5, 2]]).err().map(|breakdown| breakdown.to_string());
     assert_eq!(said.as_deref(), Some("the graph answered a value that is not a number"));
-    assert_eq!(held.score(&[vec![1], vec![2]])?.len(), 2);
+    assert_eq!(held.score(&[vec![1], vec![2], vec![3]])?.len(), 3);
     Ok(())
 }

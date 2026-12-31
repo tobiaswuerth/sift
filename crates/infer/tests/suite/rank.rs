@@ -83,3 +83,32 @@ fn a_ranker_refuses_to_embed_and_goes_on_scoring() -> Tested {
     assert_eq!(loaded.score(&even(2)?)?.len(), 2);
     Ok(())
 }
+
+#[test]
+fn a_ranker_scores_a_pair_the_same_to_the_last_bit_alone_and_in_calls_of_any_size_and_order() -> Tested {
+    let (_folder, _package, mut loaded) = model(TinyModel::Ranker)?;
+    let mut seeded = Seeded::new(775);
+    let drawn = |number: u64| Ok(row(&mut seeded, number.saturating_mul(3).saturating_add(2))?);
+    let rows = (0..20).map(drawn).collect::<Result<Vec<Vec<u32>>, Box<dyn Error>>>()?;
+    let mut alone = Vec::new();
+    for row in &rows {
+        alone.extend(loaded.score(std::slice::from_ref(row))?.into_iter().map(f32::to_bits));
+    }
+    let places: Vec<usize> = (0..rows.len()).collect();
+    let turned = [0, 7, 13].map(|step| {
+        let mut turned = places.clone();
+        turned.rotate_left(step);
+        turned
+    });
+    for order in turned.into_iter().chain([places.into_iter().rev().collect()]) {
+        for size in [2, 3, 8, 20] {
+            for part in order.chunks(size) {
+                let call: Vec<Vec<u32>> = part.iter().filter_map(|place| rows.get(*place).cloned()).collect();
+                let wanted: Vec<u32> = part.iter().filter_map(|place| alone.get(*place).copied()).collect();
+                let found: Vec<u32> = loaded.score(&call)?.into_iter().map(f32::to_bits).collect();
+                assert_eq!(found, wanted, "{part:?}");
+            }
+        }
+    }
+    Ok(())
+}
