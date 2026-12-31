@@ -25,12 +25,12 @@ fn answered(kit: &Kit, query: &str, phrase_checks: u32) -> Result<Answer, Box<dy
     asked(kit, &Request { phrase_checks, ..Request::one(query, 1_000_000) })
 }
 
-struct Passage {
-    number: usize,
-    class: usize,
-    text: String,
-    note: bool,
-    gone: bool,
+pub(crate) struct Passage {
+    pub(crate) number: usize,
+    pub(crate) class: usize,
+    pub(crate) text: String,
+    pub(crate) note: bool,
+    pub(crate) gone: bool,
 }
 
 fn ordered(random: &mut Seeded) -> Vec<&'static str> {
@@ -42,7 +42,7 @@ fn ordered(random: &mut Seeded) -> Vec<&'static str> {
     words
 }
 
-fn drawn(random: &mut Seeded, segments: usize, count: usize) -> Vec<Vec<Passage>> {
+pub(crate) fn drawn(random: &mut Seeded, segments: usize, count: usize) -> Vec<Vec<Passage>> {
     let mut numbers = 0_usize..;
     let mut passage = |number: usize| {
         let class = far(random.below(3));
@@ -58,7 +58,7 @@ fn drawn(random: &mut Seeded, segments: usize, count: usize) -> Vec<Vec<Passage>
     (0..segments).map(|_| numbers.by_ref().take(count).map(&mut passage).collect()).collect()
 }
 
-fn stored(segments: &[Vec<Passage>]) -> Result<Kit, Box<dyn std::error::Error>> {
+pub(crate) fn stored(segments: &[Vec<Passage>]) -> Result<Kit, Box<dyn std::error::Error>> {
     let kit = Kit::new()?;
     for (segment, passages) in segments.iter().enumerate() {
         let (mut kept, mut gone) = (String::new(), String::new());
@@ -82,7 +82,7 @@ fn stored(segments: &[Vec<Passage>]) -> Result<Kit, Box<dyn std::error::Error>> 
     Ok(kit)
 }
 
-fn modelled(segments: &[Vec<Passage>], met: impl Fn(&Passage) -> bool) -> BTreeSet<usize> {
+pub(crate) fn modelled(segments: &[Vec<Passage>], met: impl Fn(&Passage) -> bool) -> BTreeSet<usize> {
     let mut held: Vec<(usize, usize)> = segments
         .iter()
         .flatten()
@@ -139,9 +139,9 @@ fn a_quoted_phrase_with_a_filter_and_a_word_left_out_answers_only_the_passages_t
     Ok(())
 }
 
-fn assert_tied(counts: &[usize], class: impl Fn(usize, usize) -> usize) -> Result<(), Box<dyn std::error::Error>> {
+pub(crate) fn of_classes(counts: &[usize], class: impl Fn(usize, usize) -> usize) -> Vec<Vec<Passage>> {
     let mut numbers = 0_usize..;
-    let segments: Vec<Vec<Passage>> = counts
+    counts
         .iter()
         .enumerate()
         .map(|(segment, count)| {
@@ -152,7 +152,11 @@ fn assert_tied(counts: &[usize], class: impl Fn(usize, usize) -> usize) -> Resul
             };
             numbers.by_ref().take(*count).enumerate().map(|one| passage((one.0, one.1))).collect()
         })
-        .collect();
+        .collect()
+}
+
+fn assert_tied(counts: &[usize], class: impl Fn(usize, usize) -> usize) -> Result<(), Box<dyn std::error::Error>> {
+    let segments = of_classes(counts, class);
     let kit = stored(&segments)?;
     for checks in [0, 4_096] {
         let answer = answered(&kit, "\"alpha beta\"", checks)?;

@@ -1,9 +1,10 @@
-use std::collections::HashMap;
-use std::collections::hash_map::Entry;
+use std::collections::{HashMap, hash_map};
 use std::sync::Mutex;
 
+use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::{at, thin};
+use sift_store::catalog::{Entry, State};
 use sift_store::failure::Failure;
 use sift_store::shards::Shards;
 
@@ -25,6 +26,10 @@ impl Owner {
         }
         Ok(Self(thin(before).saturating_add(1)))
     }
+}
+
+pub(crate) fn shared_address(path: &str) -> Option<u128> {
+    path.contains('#').then(|| ContentHash::of(path.as_bytes()).short())
 }
 
 pub type Owners = HashMap<AddressHash, Owner>;
@@ -54,11 +59,21 @@ impl Addresses {
     pub fn take(&self, address: u128, owner: Owner) -> Option<Owner> {
         let place = address.to_le_bytes();
         match self.owners.of(&place).entry(place) {
-            Entry::Occupied(held) => Some(*held.get()),
-            Entry::Vacant(free) => {
+            hash_map::Entry::Occupied(held) => Some(*held.get()),
+            hash_map::Entry::Vacant(free) => {
                 free.insert(owner);
                 None
             }
         }
+    }
+
+    pub(crate) fn forget(&self, address: u128) {
+        let place = address.to_le_bytes();
+        self.owners.of(&place).remove(&place);
+    }
+
+    pub fn forget_in_store(&self, rows: &[Entry]) {
+        let entered = rows.iter().filter(|entry| entry.state != State::Gone);
+        entered.filter_map(|entry| shared_address(&entry.path)).for_each(|address| self.forget(address));
     }
 }

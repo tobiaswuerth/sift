@@ -25,6 +25,7 @@ use crate::pack::output::PROJECTION_WEIGHT;
 use crate::pack::place::MOST_AT_ONCE;
 use crate::session::{Breakdown, Runtime};
 
+mod maths;
 mod precision;
 mod weights;
 mod graph;

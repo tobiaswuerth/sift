@@ -12,7 +12,7 @@ use sift_proto::readout::{Body, Readout, write_content};
 use sift_sched::chain::Emit;
 use sift_store::catalog::{Entry, Stamp, State};
 
-use crate::addresses::Owner;
+use crate::addresses::{Owner, shared_address};
 use crate::attempts::{LongRead, turned};
 use crate::claims::Mishap;
 use crate::convert::{format, native_content};
@@ -20,7 +20,7 @@ use crate::drafting::{Inner, Native, PagedParts, Parts, PartsLaid, kept, laid, n
 use crate::gaps::{Cause, Gap};
 use crate::holding::{blocks_draft, draft};
 use crate::listed_hold::meet;
-use crate::run::{Run, checked, drawing, located, note_turns, owner, resend};
+use crate::run::{Run, checked, drawing, entered_since, located, note_turns, owner, resend};
 use crate::seal::gather;
 use crate::source::Source;
 use crate::standing::{Settled, failed, settled, unsettled, vanished};
@@ -45,20 +45,20 @@ pub(crate) enum Lodging {
 }
 
 pub(crate) fn lodging(run: &Run, owner: Owner, address: &str) -> Lodging {
-    let known = located(run, address);
-    if known.as_ref().is_some_and(|known| of_record(&known.entry) == (owner == Owner::FILE)) {
-        return Lodging::Taken;
+    let file = owner == Owner::FILE;
+    let refused = |record: bool| if record == file { Lodging::Taken } else { Lodging::Twice };
+    if let Some(known) = located(run, address) {
+        let record = of_record(&known.entry);
+        let free = record != file && run.mark(&known);
+        return if free { Lodging::Free(Some(known.entry)) } else { refused(record) };
     }
-    let hash = ContentHash::of(address.as_bytes()).short();
-    if address.contains('#')
-        && let Some(holder) = run.addresses.take(hash, owner)
-    {
-        return if holder == owner { Lodging::Twice } else { Lodging::Taken };
+    let Some(shared) = shared_address(address) else { return Lodging::Free(None) };
+    if let Some(holder) = run.addresses.take(shared, owner) {
+        return refused(holder != Owner::FILE);
     }
-    match known {
-        Some(known) if !run.mark(&known) => Lodging::Twice,
-        known => Lodging::Free(known.map(|known| known.entry)),
-    }
+    let Some(entered) = entered_since(run, address) else { return Lodging::Free(None) };
+    run.addresses.forget(shared);
+    refused(of_record(&entered))
 }
 
 pub(crate) fn read_text(run: &Run, fetch: Fetch, content: ContentHash, bytes: Vec<u8>, emit: &mut Emit<Work>) {

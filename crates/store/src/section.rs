@@ -56,7 +56,7 @@ impl Grain {
         }
     }
 
-    pub(crate) const fn run(self) -> u64 {
+    const fn run(self) -> u64 {
         self.before(LONGEST_SWATH)
     }
 
@@ -159,7 +159,8 @@ impl SectionReader<'_> {
             let most = number.saturating_add(self.section.grain.run()).min(fetching);
             let held = |at: &u64| self.key(*at).is_ok_and(|key| self.io.cache.holds(key));
             let end = (next..most).find(held).unwrap_or(most);
-            for (at, block) in (number..).zip(self.fetched(number..end)?) {
+            let fetched = self.admitted(number..end)?;
+            for (at, block) in (number..).zip(fetched.chunks(far(self.section.grain.block())).map(Arc::from)) {
                 self.io.cache.put(self.key(at)?, &block);
                 blocks.extend((at < numbers.end).then_some(block));
             }
@@ -173,10 +174,11 @@ impl SectionReader<'_> {
         if self.io.cache.reads_ahead() { grain.ahead(end).min(grain.holding(self.section.length)) } else { end }
     }
 
-    pub(crate) fn fetched(&self, numbers: Range<u64>) -> Result<Vec<Arc<[u8]>>, Failure> {
+    fn admitted(&self, numbers: Range<u64>) -> Result<Vec<u8>, Failure> {
         let held = self.stretch(&numbers)?;
-        let blocks = held.chunks(far(self.section.grain.block())).zip(numbers);
-        blocks.map(|(block, number)| self.admit(number, block).map(|()| Arc::from(block))).collect()
+        let mut blocks = held.chunks(far(self.section.grain.block())).zip(numbers);
+        blocks.try_for_each(|(block, number)| self.admit(number, block))?;
+        Ok(held)
     }
 
     fn stretch(&self, numbers: &Range<u64>) -> Result<Vec<u8>, Failure> {
@@ -198,4 +200,16 @@ impl SectionReader<'_> {
         let block = within.and_then(|within| self.section.offset.checked_add(within)).ok_or_else(|| self.damaged())?;
         Ok(BlockKey { file: self.file, block })
     }
+}
+
+pub(crate) fn in_runs(reader: &SectionReader<'_>, take: &mut dyn FnMut(&[u8])) -> Result<(), Failure> {
+    let Held { grain, length, .. } = reader.section;
+    let blocks = grain.holding(*length);
+    let mut from = 0;
+    while from < blocks {
+        let to = from.saturating_add(grain.run()).min(blocks);
+        take(&reader.admitted(from..to)?);
+        from = to;
+    }
+    Ok(())
 }

@@ -2,6 +2,7 @@ use sift_core::num::wide;
 
 use crate::pack::PackFault;
 use crate::pack::graph::Builder;
+use crate::pack::maths::{cosine, power, sine};
 use crate::pack::ops::{binary, concat_values, shape_of, shape_part, sliced_last, sliced_until, tensor_f32, unsqueeze};
 use crate::pack::precision::narrowed;
 
@@ -34,16 +35,16 @@ fn turning_values(most: usize, width: usize, theta: f64) -> Values {
     for place in 0..most {
         let position = number(place);
         let angles: Vec<f64> = (0..half).map(|turn| turning_angle(position, turn, width, theta)).collect();
-        values.cos.extend(angles.iter().map(|angle| narrowed(angle.cos())));
-        values.cos.extend(angles.iter().map(|angle| narrowed(angle.cos())));
-        values.sin.extend(angles.iter().map(|angle| narrowed(-angle.sin())));
-        values.sin.extend(angles.iter().map(|angle| narrowed(angle.sin())));
+        values.cos.extend(angles.iter().map(|angle| narrowed(cosine(*angle))));
+        values.cos.extend(angles.iter().map(|angle| narrowed(cosine(*angle))));
+        values.sin.extend(angles.iter().map(|angle| narrowed(-sine(*angle))));
+        values.sin.extend(angles.iter().map(|angle| narrowed(sine(*angle))));
     }
     values
 }
 
 fn turning_angle(position: f64, turn: usize, width: usize, theta: f64) -> f64 {
-    position / theta.powf(number(turn.saturating_mul(2)) / number(width))
+    position / power(theta, number(turn.saturating_mul(2)) / number(width))
 }
 
 fn number(value: usize) -> f64 {

@@ -85,6 +85,7 @@ pub(crate) fn publish(run: &Run, round: Round) -> Result<(), Failure> {
     manifest.lacking = manifest.lacking && !healed;
     let PagesPublished { kept, entered } = enter(&publishing, after, round, &mut manifest)?;
     turn.publish(manifest)?;
+    run.addresses.forget_in_store(&publishing.rows);
     run.unpublished_readings.forget_in_store(&kept);
     run.unpublished_readings.forget_without_document(&publishing.pictures, &kept);
     if let Some(reading) = &run.reading {

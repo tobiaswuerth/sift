@@ -14,6 +14,8 @@ pub mod words;
 pub mod partial_list;
 pub(crate) mod list_cursor;
 pub(crate) mod range_sums;
+pub(crate) mod leaders;
+pub mod bar;
 pub mod best;
 pub mod frames;
 pub mod blanks;

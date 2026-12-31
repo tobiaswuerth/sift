@@ -69,13 +69,14 @@ fn a_block_read_once_is_served_from_the_cache() -> Tested {
     let path = Path::new("one");
     files.write(path, &packed(&[Tagged { tag: "big", bytes: &big() }]).bytes)?;
     let container = Container::open(io, path)?;
-    container.whole(io, "big")?;
+    let every = 0..container.length("big");
+    container.read(io, "big", every.clone())?;
     let after_first = files.faults.reads();
-    container.whole(io, "big")?;
+    container.read(io, "big", every.clone())?;
     Container::open(io, path)?.read(io, "big", 5..BLOCK + 9)?;
     assert_eq!(files.faults.reads() - after_first, 3);
     let none = Cache::new(0);
-    container.whole(Io { files: &files, cache: &none, deadline }, "big")?;
+    container.read(Io { files: &files, cache: &none, deadline }, "big", every)?;
     assert_eq!(files.faults.reads() - after_first, 4);
     Ok(())
 }
@@ -338,7 +339,7 @@ fn blocks_not_cached_are_fetched_in_runs_that_stop_at_a_cached_block() -> Tested
         big.get(usize::try_from(BLOCK)?..=usize::try_from(BLOCK)?).unwrap_or_default()
     );
     let before = files.faults.reads();
-    assert_eq!(container.whole(io, "big")?, big);
+    assert_eq!(container.read(io, "big", 0..container.length("big"))?, big);
     assert_eq!(files.faults.reads() - before, 2);
     Ok(())
 }
@@ -355,6 +356,8 @@ fn a_section_of_more_than_one_run_of_blocks_is_fetched_in_runs() -> Tested {
     let before = files.faults.reads();
     assert_eq!(container.whole(io, "long")?, long);
     assert_eq!(files.faults.reads() - before, 2);
+    assert_eq!(container.read(io, "long", 0..container.length("long"))?, long);
+    assert_eq!(files.faults.reads() - before, 4);
     Ok(())
 }
 

@@ -1,5 +1,6 @@
 use crate::pack::PackFault;
 use crate::pack::graph::Builder;
+use crate::pack::maths::square_root;
 use crate::pack::ops::{binary, chosen, precise, scalar_f32, scalar_i64, shared_out, transposed, unsqueeze};
 use crate::pack::reading::seen::shut;
 use crate::pack::reading::turns::{ReaderTurns, turned_by};
@@ -52,7 +53,7 @@ impl PatchLayer<'_> {
         let key = turned_by(builder, &key, self.turns);
         let value = self.split(builder, inner, &format!("{part}.v_proj"))?;
         let size = f32::from(u16::try_from(self.head()).unwrap_or(u16::MAX));
-        let scale = scalar_f32(builder, "attention_scale", size.sqrt().recip())?;
+        let scale = scalar_f32(builder, "attention_scale", square_root(size).recip())?;
         let query = binary(builder, "Mul", &query, &scale);
         let key = transposed(builder, &key, &[0, 1, 3, 2]);
         let scores = binary(builder, "MatMul", &query, &key);

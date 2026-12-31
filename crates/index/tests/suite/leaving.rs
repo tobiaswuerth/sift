@@ -17,8 +17,9 @@ const RARITIES: [f64; 6] = [0.1, 0.2, 0.3, 0.7, 1.1, 1.3];
 
 pub(crate) type Terms = &'static [(&'static str, u8)];
 
+#[derive(Clone, Copy)]
 pub(crate) struct Asked {
-    term: &'static str,
+    pub(crate) term: &'static str,
     rarity: f64,
 }
 
@@ -51,7 +52,7 @@ pub(crate) fn stored(
     Ok(rig.opened(path)?.1)
 }
 
-fn rated(mut wanted: Vec<Wanted>, question: &[Asked]) -> Vec<Wanted> {
+pub(crate) fn rated(mut wanted: Vec<Wanted>, question: &[Asked]) -> Vec<Wanted> {
     wanted.iter_mut().zip(question).for_each(|(one, asked)| one.rarity = asked.rarity);
     wanted
 }
@@ -81,7 +82,7 @@ pub(crate) fn plainly(
     Ok(exhaustive(&whole, barred, most))
 }
 
-fn terms(question: &[Asked]) -> Vec<&'static str> {
+pub(crate) fn terms(question: &[Asked]) -> Vec<&'static str> {
     question.iter().map(|asked| asked.term).collect()
 }
 

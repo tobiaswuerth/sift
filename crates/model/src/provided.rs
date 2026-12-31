@@ -5,9 +5,9 @@ pub const PROVIDED: &[Provided] = &[
     Provided {
         name: "voyage-4-nano",
         kind: Purpose::Embedding,
-        hash: "3d0d5b6e846b3c6dae43521b884d607b45f765650c31fcadbb648026080f7a8c",
+        hash: "cc962a5968be00f5c7e34b56fbe59469850e1ed06fd15a2adc92107b961309ec",
         repository: "tobiaswuerth/sift-voyage-4-nano",
-        revision: "62f17b76f00e317d2f7108725468cc0cde936e4b",
+        revision: "5fd35b841d06ae98372bb1a0a00f3701b5b38361",
         licence: "Apache-2.0",
         files: &[
             FilePin {
@@ -38,7 +38,7 @@ pub const PROVIDED: &[Provided] = &[
             FilePin {
                 name: "graphs.cpu/model.onnx",
                 length: 8_510_164,
-                hash: "8a9e01868b190e3526df032e584ca7a1c90bc17650d8bc6534727856e1df2fc9",
+                hash: "d467e88bb42291a53b1caa21b3db6b05202409dbd4e79bb01d0dd1aece659ef9",
             },
             FilePin {
                 name: "graphs.cpu/weights.safetensors",

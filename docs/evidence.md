@@ -1526,7 +1526,7 @@ counted; the words step alone, in milliseconds as median / p95 / mean.
   whose entries do not rise is told as damage, where the ranking before would have added them in any order.
 
 **The centre sketch (#783).** Every clustered file's centres are held in memory to be compared with each question,
-about 90 thousand of them on this store, and that comparison was a quarter of the vector step. Each centre now
+360 thousand of them on this store, and that comparison was a quarter of the vector step. Each centre now
 has a sketch of two bits a dimension beside it, 264 bytes; a question ranks every centre by its sketch and
 compares in full only the centres whose clusters, best first over all segments, hold four times the entries the
 search will read. The 908 questions with judged answers, each build with a model worker of its own; a step's
@@ -1587,3 +1587,179 @@ A pair's score then depends on the pair and on the list it belongs to, not on th
   the order as well and is slower at the median (19.2 ms quiet, 62 to 66 ms beside the second engine).
 - **What is left of #775:** a question's own vector moves with the shape of its call in the same way (one or two
   questions of 909 where engines share a worker); that is its second part.
+
+## 27. The word ranking carries its threshold from segment to segment
+
+Measured on the reference machine on 2026-12-31 with release builds of v4 at `85ce8ddc` and of the second part
+of #764, on the store of 12,577,699 passages without vectors (ten segments), the 1,000 public questions of
+section 23. The machine carried other work during these runs, so each was taken twice with the builds in
+turn; the quiet figures come with the measurement of all sizes (#781).
+
+**What changed.** Each segment was ranked from a threshold of nothing, and the answers were merged afterwards:
+every segment after the first did work that the rows already found made needless. A phrasing now has one
+threshold for all its segments: the score that the wanted number of best rows found so far, in any segment,
+has reached. A segment begins from it and raises it, also while others are ranked at the same time; a row is
+left only when its score lies strictly below it, so rows that tie at the edge still reach the merge. Lucene
+carries its minimum competitive score from leaf to leaf, and between slices searched at once, in the same way.
+
+| Entries scored a question, in thousands, by segment in turn | Sum |
+|---|---|
+| Before: 329, 333, 333, 317, 88, 62, 10, 53, 324, 4 | 1,859 |
+| With the shared threshold: 329, 306, 282, 258, 63, 42, 4, 33, 252, 0 | 1,573 (15% fewer) |
+
+| The words step, median / p95 / mean ms | Before | With the shared threshold |
+|---|---|---|
+| One core | 10.4 / 64.8 / 20.8 and 11.6 / 74.2 / 23.3 | 8.4 / 59.0 / 18.1 and 9.3 / 67.1 / 20.4 |
+| The pool | 3.2 / 14.8 / 5.2 and 3.1 / 14.1 / 5.1 | 2.7 / 14.3 / 4.7 and 2.4 / 12.5 / 4.4 |
+
+- **The same answers:** the same passages in the same order for all 1,000 questions in all eight runs.
+- **Where the gain is and is not:** a fifth less at the median and a tenth at the mean; the slowest questions
+  gain least, since their first segments still pay in full.
+- **A segment that breaks off** after its rows raised the threshold would shut out rows of the others: the
+  phrasing is then ranked again from a new threshold. Quoted text shares none.
+
+## 28. What the engine's memory is made of, and what of it grows with the store
+
+Measured on the reference machine on 2026-12-31 with release builds of v4 at `85ce8ddc` and of the change of #765, on
+the store of section 25 with its vectors (12,577,699 passages in 11,729,636 documents, 13 segments, 360,054 clusters,
+39.5 GB) and on first syncs of the same documents by words alone. MB and GB are powers of ten, MiB and GiB of two.
+Other work ran on the machine at times, so the builds were taken in turn.
+
+**How it was counted.** A program outside the repository opened each file of the store with sift's own readers under
+an allocator that counts every byte asked for: the exact size of each structure. The same allocator, put under the
+whole engine, noted the call stack of one allocation in every MiB, so that what lives is known by the code that made
+it, and asked Windows which pages of the process are in memory. After 455 questions 1,155 MB lived: 465 for the
+clusters, 89 for the opened state and its filter, 543 for cached blocks and 27 to find them by, 25 for the tokenizer.
+That is 1,149 of 1,155 MB; 6 MB are small things not told apart.
+
+**The parts that grow with the store.** A searching engine holds the first six; a sync holds all but the clusters.
+
+| Part | Grows with | One unit | At 12.6 million | At 135 million | Why it stays, or its bound |
+|---|---|---|---|---|---|
+| Centres of the clusters, as 8-bit codes | clusters, one for 35 passages | 1,024 bytes a cluster, 29.3 a passage | 369 MB | 3.96 GB | every question is compared with a part of them that is spread over all; see below |
+| Their sketches, and where each cluster begins | the same | 268 bytes a cluster, 7.7 a passage | 97 MB | 1.04 GB | read whole by every question |
+| Checksums of the files' blocks | bytes stored, 8 for each block of 4 or 64 KiB | 4.2 bytes a passage | 53 MB | 0.57 GB | every read from a file is checked against them; read from the file instead they cost a second read for each |
+| The catalog's sparse indexes and checksums | documents | 1.2 bytes a document | 14 MB | 0.15 GB | one entry for 128 paths and one for 256 contents |
+| Filter of the paths, filter of the contents | documents | 10 bits a document each | 15 MB each | 0.16 GB each | loaded by the first lookup of a path or a document; spare a read in every segment that lacks it |
+| Sparse indexes of rows, keys, hashes and terms; dead and marked rows | passages, documents, terms | 0.7 bytes a passage | 8 MB | 0.09 GB | one entry for 128 rows, 1,024 keys or 4 KiB of terms, and two bits a passage |
+| **Sum** | | 45 bytes a passage | **569 MB** | **6.1 GB** | |
+| Addresses of the records a sync has met | records, for the whole sync | 21 bytes a slot, 30 a record as the tables double | 352 MB | 5.6 GB | **bounded now:** 12 to 21 MB from the first minute on, by what is read between two publishes |
+
+**The parts that do not grow.**
+
+| Part | Holds | Bound |
+|---|---|---|
+| Block cache of a collection | 512 MiB of blocks, about 840 MB of memory | its budget; see below for the difference |
+| Buffers and freed memory the allocator keeps for the 32 threads | 0.24 GB in pages for buffers of 84 to 512 KiB, of which a sixth is in use, and 0.15 GB of stacks and free pages | threads times size classes |
+| Tokenizer, program and libraries | 25 and 33 MB | the model, the build |
+| One question under way | 18 MB at the median, 71 at most | the ranges of its words and a list of 8 bytes a cluster: this grows with the store, to about 0.2 GB at the median and 0.8 at most, and is freed with the answer |
+| A sync by words, at the most it had alive | 1.95 GB: block caches .50, segments being built .43, merges .36, files read .29, documents derived .22, claimed contents .08, publishing .08 | two caches of 512 and 64 MiB, the rooms between the stages, 2 to 6 merges at once, spools of 16 MiB, a segment of at most 2^24 rows |
+
+In its first minutes a sync fills every stage at once and holds 1.4 GB, a third of it segments being built; what it
+holds more later is the caches filling and the merges growing to large segments. What the system counts for the
+process is half as much again, since 32 threads allocate and free without pause.
+
+**What was mended.**
+
+- **The addresses of records.** A sync remembered the address of every record it met, to refuse a second record of the
+  same address. The state published every two seconds holds the same knowledge, so an address is now remembered only
+  until the store has taken it in, and after that asked there. The catalog's filters answer that without a read for
+  more than nine in ten new addresses.
+- **What a reader holds whole is no longer held by the block cache too.** The centres went through the cache on their
+  way into memory: they took 369 MB of its 537 with blocks that nobody read again, and until a file's last block had
+  come they lay in memory twice. Such a section is now read past the cache, 8 MiB at a time. At 135 million passages
+  the first question could have held 4 GB beside the 4 GB that stay; now it is at most 8 MiB for each thread.
+
+| | Landed | With the change |
+|---|---|---|
+| The engine after the first whole answer | 1,223 and 1,244 MiB | 811 and 804 MiB |
+| After 455 questions, when the cache is full | 1,768 and 1,847 MiB | 1,768 and 1,925 MiB |
+| A first sync by words: median | 2,358, 2,509, 2,549 and 2,680 MiB | 2,266 and 2,389 MiB |
+| its largest | 3,588, 3,640, 3,807 and 3,901 MiB | 3,185 and 3,147 MiB |
+| its time | 370, 366, 400 and 425 s | 381 and 413 s |
+| its processor time, last pair | 4,197 s | 4,230 s |
+| A search's vector step, median / p95 | 24.3 / 28.2 ms | 23.8 / 28.0 ms |
+| its words step | 4.0 / 13.7 ms | 4.0 / 14.1 ms |
+| all its steps | 53.2 / 69.8 ms | 51.7 / 68.3 ms |
+
+The search times are of the 908 questions with judged answers, asked seven times of each build in turn, the best of
+the seven counted for each question, since other work ran beside most runs: single runs gave medians of 25.8 to 30.0
+ms for the landed build's vector step and 25.1 to 30.5 for the change's.
+
+- **The answers** are the same for all 908 questions, passage by passage, in every one of these runs. The lookup of an
+  address first cost the sync time (414 and 437 s): 32 threads queued for the lock of one filter. The filter is now
+  read without a lock and asked before the search among the paths: a path that no layer holds takes 3 to 4.5
+  microseconds on 32 threads where it took 13 to 14.
+- **A searching engine holds no less once its cache is full:** the room the centres took is filled with blocks that
+  questions do read.
+
+**At 135 million passages** a searching engine holds 6.1 GB that grew with the store and about 1.4 GB that did not:
+7.5 GB, where section 22 reckoned 9.5 GiB. A sync by words holds 1.1 GB that grew (no search has loaded the
+clusters), 1.0 more than here, where its largest was 3.3 GB: 4 to 5 GB in all; with the addresses it would have been 10.
+Either fits a machine of 16 GB with room for the models; a home that is searched while it syncs needs about 10 GB.
+The goal of [storage.md](storage.md) 3, 4 GB for 100 million passages besides the cache, is missed by an eighth:
+4.5 GB.
+
+**What could still go, measured and not built.**
+
+- **Centres at 4 bits a value.** 512 bytes a centre in place of 1,024: the clusters fall from 465 to 281 MB here and
+  from 5.0 to 3.0 GB at 135 million, and the whole that grows to 4.1 GB, 3.1 for 100 million passages. Tried in a copy,
+  three runs beside three of the change: the engine 0.2 GB smaller, no step slower (vector step 24.1 / 28.1 ms beside
+  24.4 / 28.9, the best of three counted), nDCG@10 .6523 and the relevant passages in the best ten .7237 as before. The
+  best ten are the same for 879 of 908 questions and the whole list for 370, since other clusters lie at the edge of
+  what is read; nDCG changes for 3 questions, by -.00007 in the mean over all.
+- **Blocks of the cache in memory of their own size.** A cached block carries 16 bytes of its owner's count in the
+  same allocation, so 4 KiB take the allocator's next size, 5 KiB, and 64 KiB take 80: 543 MB of blocks lay in
+  812 MB. Kept apart from the count they would take about 600: 0.2 GB of every engine whose cache is full.
+- **Centres on disk** behind a coarse level lose recall (section 16). Read for the compared clusters alone they would
+  add some 70 MB of reads to each question, more than the 46 MB of entries it reads now.
+
+**How others hold these parts.** FAISS counts the coarse centroids and at least 16 bytes for each list as memory beside
+the lists themselves, which may lie in mapped files [faiss wiki, Indexing 1G vectors]. Lucene moved its index of terms
+from the heap to mapped files, against the objection that access to it is random and slow once the system's cache does
+not hold it [LUCENE-8635, apache/lucene#9681]. Tantivy keeps nothing in memory of its own and leaves all to mapped
+files [fulmicoton.com, behold tantivy]. Elasticsearch's DiskBBQ quantizes the centroids too, and looks at no more than
+two layers of them [elastic.co, DiskBBQ]. sift maps no file ([storage.md](storage.md) 2), since a mapped read has no
+deadline and a drive that fails under it ends the process; what is small and read at random stays in memory, and the
+rest goes through a cache of known size.
+
+**What stays unexplained or unmeasured.**
+
+- 6 MB of what lives in a searching engine. Of the resident 2.0 GB, about 0.4 GB is memory that was freed and that
+  the allocator still holds; asked to give it back, it did so only in part. It follows the threads, not the store.
+- A sync with an embedding model at this size: its first minutes hold the rows and vectors under way as well, whose
+  number is bounded by the calls in flight and by what is encoded between two publishes. Section 22 measured 3.69 GiB
+  with it.
+- Everything at 135 million is reckoned from one store by the unit, not measured; a larger store has larger segments,
+  whose merges fill their spools, and more terms, which grow more slowly than the passages.
+- Documents that wait for a reading model, and files that hold others (mail with attachments, archives), are
+  remembered by a sync for its whole length, by reading the code some 100 bytes each; this store has none.
+
+## 29. A package has the same name from every system, by design
+
+Checked on the reference machine on 2026-12-31 with release builds of the change of #771 for Windows and for Linux:
+each packed the six published models that sift provides or is about to.
+
+**What changed.** The packer computed its tables (the rotary positions, the layout model's places and anchors, the
+scales of attention) with the functions of the system's maths library. That a package had the same bytes, and so the
+same name, from Windows and from Linux was a property of how those libraries round, and for the layout model it had
+failed once. The packer now computes them with maths written in Rust that is built into the program (the crate
+libm 0.2.16, without its paths for single processors), behind one module, `crates/infer/src/pack/maths.rs`; a test
+reads the packer's sources and fails where another file names a maths function of the standard library.
+
+| Model | Name before | Name now, from Windows | From Linux |
+|---|---|---|---|
+| Embedding, voyage-4-nano | 3d0d5b6e | cc962a59 | cc962a59 |
+| Ranking, multilingual-reranker-base | f4e5dfe1 | f4e5dfe1 | f4e5dfe1 |
+| Layout | 8c44206b | 8c44206b | 8c44206b |
+| Lines | 4c702c3e | 4c702c3e | 4c702c3e |
+| Reading | 5d3af948 | 5d3af948 | 5d3af948 |
+| Describing | 7bcbd289 | 7bcbd289 | 7bcbd289 |
+
+- **One name changed.** In the embedding package one file differs from the one published before, the graph for the
+  processor, by two bytes: one value of a table rounds the other way. Every other file is the same byte for byte,
+  and the package passes its reference check. The package of that name replaced the old one on its host, compared
+  file by file after the upload, and the table of provided models names it. Nothing was released under the old name.
+- **The same from both systems:** a name is the hash of a package's contents, so six equal names are six equal
+  packages; for the embedding package the files were compared byte for byte as well.
+- **Not checked:** a Mac. The maths is the same code there; the runtime that writes the reference vectors is not.

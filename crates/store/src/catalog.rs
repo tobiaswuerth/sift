@@ -69,11 +69,11 @@ impl Layer {
     }
 
     fn found(&self, io: Io<'_>, path: &str, probe: &Probe, layer: usize) -> Result<Option<Position>, Failure> {
-        let number = first_index(self, path)?;
-        let Some(block) = number.and_then(|number| self.blocks.get(number)) else { return Ok(None) };
         if !self.sieve.maybe(io, &self.container, probe)? {
             return Ok(None);
         }
+        let number = first_index(self, path)?;
+        let Some(block) = number.and_then(|number| self.blocks.get(number)) else { return Ok(None) };
         let bytes = self.container.read(io, ROWS, block.range.clone())?;
         let mut reader = Reader::new(&bytes);
         let mut offset = 0_usize;

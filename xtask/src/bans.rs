@@ -112,6 +112,7 @@ pub const BANS: &[Ban] = &[
     Ban { pattern: "http_body_util", within: "crates/", owners: HTTP_OWNERS, instead: CONTAINED },
     Ban { pattern: "hyper", within: "crates/", owners: HTTP_OWNERS, instead: CONTAINED },
     Ban { pattern: "hyper_util", within: "crates/", owners: HTTP_OWNERS, instead: CONTAINED },
+    Ban { pattern: "libm", within: "crates/", owners: &["crates/infer/src/pack/maths.rs"], instead: CONTAINED },
     Ban { pattern: "mimalloc", within: "crates/", owners: &["crates/cli/src/main.rs"], instead: CONTAINED },
     Ban { pattern: "mzstd", within: "crates/", owners: &["crates/index/src/frames.rs"], instead: CONTAINED },
     Ban { pattern: "ruzstd", within: "crates/", owners: &[], instead: "this decoder checks the other one, in tests" },

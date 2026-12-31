@@ -4,6 +4,7 @@ use sift_model::published_describer::TowerShape;
 use sift_model::published_reader::{DecoderShape, SightShape};
 
 use crate::pack::graph::Builder;
+use crate::pack::maths::power;
 use crate::pack::ops::{
     binary, cast_float, cast_half, concat_values, gathered, reshaped, sliced_last, transposed, unary, unsqueeze,
     vector_i64, vector_wide,
@@ -19,7 +20,7 @@ pub(crate) struct ReaderTurns {
 fn rate(turn: usize, span: usize, theta: f64) -> f32 {
     let step = f64::from(u32::try_from(turn.saturating_mul(2)).unwrap_or(u32::MAX));
     let width = f64::from(u32::try_from(span).unwrap_or(u32::MAX));
-    narrowed(theta.powf(step / width).recip())
+    narrowed(power(theta, step / width).recip())
 }
 
 fn turns_of(builder: &mut Builder, angles: &str, width: usize) -> ReaderTurns {

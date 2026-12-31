@@ -7,16 +7,17 @@ use crate::leaving::{Asked, asked, plainly, ranged, stored};
 use crate::rig::{LEX_TAGS, Rig, Tested};
 use crate::searching::pairs;
 
-type Counts = (&'static str, &'static [u32]);
+pub(crate) type Counts = (&'static str, &'static [u32]);
 
-const SPREAD: [Counts; 4] = [
+pub(crate) const SPREAD: [Counts; 4] = [
     ("alpha", &[0, 0, 1, 2, 3, 4, 5, 8]),
     ("beta", &[0, 1, 3, 4, 5, 7, 8, 9, 16, 17]),
     ("gamma", &[0, 31, 32, 33, 64, 128]),
     ("zeta", &[8, 31, 32, 33, 64, 128]),
 ];
 
-const WEIGHTS: [[f64; 4]; 4] = [[8.0, 4.0, 1.0, 0.5], [6.0, 5.0, 2.0, 1.0], [1.0, 1.0, 1.0, 1.0], [0.0, 4.0, 2.0, 1.0]];
+pub(crate) const WEIGHTS: [[f64; 4]; 4] =
+    [[8.0, 4.0, 1.0, 0.5], [6.0, 5.0, 2.0, 1.0], [1.0, 1.0, 1.0, 1.0], [0.0, 4.0, 2.0, 1.0]];
 
 struct Placed {
     count: u32,
@@ -44,13 +45,13 @@ fn empty(range: u32) -> bool {
     range.rem_euclid(7) == 3 || (96..128).contains(&range)
 }
 
-struct Drawn {
-    rows: u32,
-    words: Words,
-    barred: RowSet,
+pub(crate) struct Drawn {
+    pub(crate) rows: u32,
+    pub(crate) words: Words,
+    pub(crate) barred: RowSet,
 }
 
-fn drawn(rig: &Rig, seed: u64, ranges: u32, impacts: u32) -> Result<Drawn, Failure> {
+pub(crate) fn drawn(rig: &Rig, seed: u64, ranges: u32, impacts: u32) -> Result<Drawn, Failure> {
     let mut seeded = Seeded::new(seed);
     let shapes: Vec<Vec<Placed>> =
         (0..ranges).map(|_| SPREAD.iter().map(|(_, counts)| placed(&mut seeded, counts)).collect()).collect();

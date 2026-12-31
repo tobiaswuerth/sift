@@ -68,3 +68,4 @@ mod phrase_places;
 mod phrase_work;
 mod phrase_contest;
 mod skimming;
+mod shared_bar;

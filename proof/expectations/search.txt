@@ -453,6 +453,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod scenarios
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod scopes
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod second_tries
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod sequence
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod shared_bar
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod sketched
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod skimming
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod speed
@@ -560,18 +561,19 @@ d6eb465976d3b12043b76371f2bdfe33 tests/suite/models.rs::type Tested
 57c9602ed411641c556d244a6bd954df tests/suite/phrase_contest.rs::a_word_on_both_sides_of_an_or_answers_the_passages_of_either_side_in_every_segment
 5b75898f565996df184b1d984b38a1a9 tests/suite/phrase_contest.rs::answered
 5b7bfe02ca9de3f6312989cd8e5fe4ff tests/suite/phrase_contest.rs::asked
-ba4ddc085bacfea94b535fe615b1ef65 tests/suite/phrase_contest.rs::assert_tied
+00c70f69e2826125bb6588a26677c274 tests/suite/phrase_contest.rs::assert_tied
 374abf71d59e4a8b110550ad156c3d8c tests/suite/phrase_contest.rs::const ANSWERED
 adf43e10e57910f3620882413830d5c6 tests/suite/phrase_contest.rs::const PADS
 49fdd10e66d9af757dbf008f07edbbe4 tests/suite/phrase_contest.rs::const PHRASE_PARTS
-fb98e3a630d814b9f02fa95c4dfd2af0 tests/suite/phrase_contest.rs::drawn
-35c400290e966bf84a97312ad031fafe tests/suite/phrase_contest.rs::modelled
+6cb40d1f4148d319f2163e7ac4ef3c60 tests/suite/phrase_contest.rs::drawn
+270ca9b339723c1bb4d80e2871241994 tests/suite/phrase_contest.rs::modelled
+909a00c6009bf90b7fb536cec32ba841 tests/suite/phrase_contest.rs::of_classes
 796e114efa84fe766fe6a377f0512bea tests/suite/phrase_contest.rs::ordered
 fd21f87d0a1cc6cd8016805ea7f4c0bb tests/suite/phrase_contest.rs::passages_of_equal_score_at_the_edge_of_the_answer_are_taken_from_the_earlier_segments_first
 87ee2b5529a86bea35662a5423f26cd2 tests/suite/phrase_contest.rs::phrase
 57176c06370c0ab7920f6bdfa0c96990 tests/suite/phrase_contest.rs::quoted_phrases_over_several_segments_with_removed_rows_answer_as_a_model_that_reads_every_passage
-e5e0be94859c5ead40b5162823e45851 tests/suite/phrase_contest.rs::stored
-15a4a33a7aed0d6f23db76a7d57a0256 tests/suite/phrase_contest.rs::struct Passage
+bda8614784c062bb6b37f6ee40720b07 tests/suite/phrase_contest.rs::stored
+e72d82b5eb10f751f7500c7eb95f0fcc tests/suite/phrase_contest.rs::struct Passage
 1f6182c9d2836ecd16dc4c3b87563e3b tests/suite/phrase_contest.rs::two_quoted_phrasings_each_fill_their_own_answer_from_the_same_segments
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/phrase_contest.rs::type Tested
 0df2e73828489e51bc24f1470944efed tests/suite/phrase_limits.rs::a_lot_of_passages_none_of_which_holds_the_words_is_passed_over
@@ -859,6 +861,29 @@ fb0b2e5840f2439e9c2268155537c555 tests/suite/sequence.rs::edit
 f41df9fae5a927195d66df621e1a295c tests/suite/sequence.rs::same_answers
 622a8f8c63b465f7cccc3e8d1048954a tests/suite/sequence.rs::type Model
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/sequence.rs::type Tested
+572aea59239122c37e0978836a9be101 tests/suite/shared_bar.rs::a_phrasing_whose_rows_score_high_takes_no_row_from_another_phrasing
+6f61770ed79cc91e2cc07131a9739b4b tests/suite/shared_bar.rs::a_segment_whose_rows_all_score_less_than_those_already_found_is_ranked_without_scoring_an_entry
+51a7c743334e43e1f3da07b1286a2158 tests/suite/shared_bar.rs::answered_in_turn
+8c3e5cbc0e8b7b20396bf77529c58ff6 tests/suite/shared_bar.rs::answered_with_damage
+0c988d52ac839599642672a7058d6bac tests/suite/shared_bar.rs::assert_answered
+a8d241e50e4907616f669d8a6218c004 tests/suite/shared_bar.rs::assert_scored
+6ab808823ae0e5df9940805f81b7a002 tests/suite/shared_bar.rs::broken_late
+5b57470ad2e952ed105de5b5b6bfffd9 tests/suite/shared_bar.rs::const BLOCK_OF_ENTRIES
+f5261d8f2bfe45cb2f3b7eea3f9a3d01 tests/suite/shared_bar.rs::const IN_RANGE
+614e5594d9b1395a14f9e5b36fbd290b tests/suite/shared_bar.rs::const MOST_READS
+b8458d4dc07a09d74225431c435742c7 tests/suite/shared_bar.rs::const QUESTION
+184089dd904935da8fc16c882da53b88 tests/suite/shared_bar.rs::const SIZE
+4ffc312ffb0c7a5b60b45a07d3f652b6 tests/suite/shared_bar.rs::damage_below_the_bar_is_not_read_and_the_answer_is_whole
+a1f63944d97ffc56792604a08ade602d tests/suite/shared_bar.rs::damage_that_is_read_leaves_its_segment_out_and_the_answer_says_so
+690f1ae69c63ed5c8f4a445ef8d9bda6 tests/suite/shared_bar.rs::damage_the_entries
+53693e0d504000e9c7228ca25d4feba5 tests/suite/shared_bar.rs::quoted_text_of_the_others_is_not_ranked_again_when_a_segment_breaks
+ff6a4c789bae77232cbe5315d67a9ab6 tests/suite/shared_bar.rs::rows_of_a_segment_that_breaks_while_it_is_ranked_take_no_row_of_the_others_from_the_answer
+3f6e187bb7d2adfa168a5c67dce6d73f tests/suite/shared_bar.rs::rows_that_several_segments_found_together_spare_the_later_segments_their_weaker_ranges
+d7bba46223a06601b448f4a0b1733296 tests/suite/shared_bar.rs::said
+894019f37a278127b0489805ec0a6a4d tests/suite/shared_bar.rs::two_collections_whose_words_tie_at_the_edge_of_the_answer_are_taken_from_the_first_named_first
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/shared_bar.rs::type Tested
+8029fcaad0db10f3fed050624815ce9a tests/suite/shared_bar.rs::words_over_several_segments_with_removed_rows_answer_as_a_model_that_reads_every_passage
+a15f5a5eb1d81be05522552e6e38ad6a tests/suite/shared_bar.rs::words_that_tie_at_the_edge_of_the_answer_are_taken_from_the_earlier_segments_first
 48d5d388912636196450922d7ef80546 tests/suite/sketched.rs::const SCOPES
 6ba17cf8f424de4eaa0da1f4529c7172 tests/suite/sketched.rs::const SHEETS
 32529d6ebff6f511133a8009f8cf6938 tests/suite/sketched.rs::const SHEET_ROWS
@@ -986,7 +1011,7 @@ b6bc6dbdc6582892a80edb1b778798cc tests/suite/widths.rs::the_nearest_cluster_is_r
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/widths.rs::type Tested
 a719cfa50c495ab993fbfb7b3f6725a3 tests/suite/widths.rs::unranked
 fa1d0f48c096800d79c32cd0f996baa8 tests/suite/widths.rs::whole
-6e9827221bcb45f965c5ecfdd729e68c tests/suite/words_broken.rs::const BROKEN_OFF
+9a426564d03c6c3552becb318af9c41c tests/suite/words_broken.rs::const BROKEN_OFF
 91191d50f7e97c6bb1d76b01addbb680 tests/suite/words_broken.rs::const EVERY
 bf9f7166dfc5860aef75e66da5b24ee6 tests/suite/words_broken.rs::const VOCABULARY_READS
 fc37cb57756606534e676e57b923d909 tests/suite/words_broken.rs::meaning_does_not_stand_in_for_words_that_broke_when_a_word_is_excluded

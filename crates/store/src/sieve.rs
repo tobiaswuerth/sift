@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Mutex, OnceLock};
 
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
@@ -91,26 +91,33 @@ impl Sieve {
 
 pub(crate) struct SieveSection {
     tag: &'static str,
-    held: Mutex<Option<Arc<Sieve>>>,
+    held: OnceLock<Sieve>,
+    reading: Mutex<()>,
 }
 
 impl SieveSection {
     pub(crate) fn of(container: &Container, tag: &'static str) -> Result<Self, Failure> {
         let length = container.length(tag);
         let whole = length > 0 && length.is_multiple_of(8);
-        if whole { Ok(Self { tag, held: Mutex::default() }) } else { Err(container.damaged()) }
+        if whole {
+            Ok(Self { tag, held: OnceLock::new(), reading: Mutex::default() })
+        } else {
+            Err(container.damaged())
+        }
     }
 
     pub(crate) fn maybe(&self, io: Io<'_>, container: &Container, probe: &Probe) -> Result<bool, Failure> {
-        let mut held = locked(&self.held);
-        let sieve = if let Some(sieve) = held.as_ref() {
-            Arc::clone(sieve)
-        } else {
-            let read = Sieve::read(container.whole(io, self.tag)?).map_err(|Damaged| container.damaged())?;
-            Arc::clone(held.insert(Arc::new(read)))
-        };
-        drop(held);
+        let sieve = self.held.get().map_or_else(|| self.read(io, container), Ok)?;
         Ok(sieve.maybe(probe))
+    }
+
+    fn read(&self, io: Io<'_>, container: &Container) -> Result<&Sieve, Failure> {
+        let _turn = locked(&self.reading);
+        if let Some(sieve) = self.held.get() {
+            return Ok(sieve);
+        }
+        let read = Sieve::read(container.whole(io, self.tag)?).map_err(|Damaged| container.damaged())?;
+        Ok(self.held.get_or_init(|| read))
     }
 }
 

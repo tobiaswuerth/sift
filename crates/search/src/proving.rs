@@ -3,6 +3,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use sift_core::rows::RowSet;
+use sift_index::bar::Bar;
 use sift_index::best::Found;
 use sift_sched::pool::Pool;
 
@@ -41,20 +42,22 @@ struct Contender {
     failed: usize,
     barred: Option<Arc<RowSet>>,
     fault: Option<Unscored>,
+    withdrawn: bool,
 }
 
 impl Contender {
-    fn of(place: usize, listing: &Arc<Scorable>) -> Self {
+    fn of(place: usize, listing: &Arc<Scorable>, bar: &Arc<Bar>) -> Self {
         Self {
             place,
             listing: Arc::clone(listing),
-            source: Some(RowSource::of(listing)),
+            source: Some(RowSource::of(listing, bar)),
             waiting: VecDeque::new(),
             last: f64::INFINITY,
             proven: Vec::new(),
             failed: 0,
             barred: None,
             fault: None,
+            withdrawn: false,
         }
     }
 
@@ -89,6 +92,7 @@ impl Contender {
         self.waiting.clear();
         self.proven.clear();
         self.fault = Some(fault);
+        self.withdrawn = !self.listing.quoted();
     }
 
     fn decided(self) -> Scored {
@@ -128,7 +132,21 @@ fn picked(contest: &mut [Contender], most: usize) -> Vec<TextLot> {
     lots
 }
 
+fn begin_anew(contest: &mut [Contender], most: usize) {
+    if !contest.iter().any(|one| one.withdrawn) {
+        return;
+    }
+    let bar = Arc::new(Bar::of(most));
+    for one in contest {
+        one.withdrawn = false;
+        if one.fault.is_none() {
+            *one = Contender::of(one.place, &one.listing, &bar);
+        }
+    }
+}
+
 fn asked(contest: &mut [Contender], most: usize) -> Vec<SourceAsked> {
+    begin_anew(contest, most);
     let (rows, first) = (owed(contest, most), first(contest));
     let dry = contest.iter_mut().filter(|contender| rows > 0 && contender.may_precede(first.as_ref()));
     let asked = dry.filter_map(|contender| {
@@ -220,9 +238,19 @@ impl Proving<'_> {
     }
 }
 
+fn entered(listings: &[Arc<Scorable>], most: usize) -> Vec<Contender> {
+    let mut contenders = Vec::new();
+    for contest in listings.chunk_by(|one, next| one.phrasing == next.phrasing) {
+        let bar = Arc::new(Bar::of(most));
+        for listing in contest {
+            contenders.push(Contender::of(contenders.len(), listing, &bar));
+        }
+    }
+    contenders
+}
+
 pub(crate) fn scored(pool: &Pool, listings: &[Arc<Scorable>], depth: Depth) -> Vec<Scored> {
-    let contenders = listings.iter().enumerate().map(|(place, listing)| Contender::of(place, listing)).collect();
-    let mut proving = Proving { pool, contenders, depth };
+    let mut proving = Proving { pool, contenders: entered(listings, depth.most), depth };
     loop {
         let picked = proving.of_each(picked);
         if !picked.is_empty() {
