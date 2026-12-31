@@ -1,7 +1,8 @@
 use crate::matrix::tables::{BARE, FILLED, LONE, MANY, MIXED};
 use crate::matrix::{
-    assert_holds, frequent_searches_beside_work, other_guesses, other_seeds_and_models, rare_searches_beside_work,
-    searches_from_idle, work_alone,
+    all_work_at_once, assert_holds, frequent_searches_beside_work, one_model_alone, other_guesses,
+    other_seeds_and_models, rare_searches_beside_work, searches_from_idle, work_alone,
+    work_in_waves_and_of_unequal_worth,
 };
 
 #[test]
@@ -95,8 +96,18 @@ fn every_property_holds_on_two_equal_cards_with_wrong_first_guesses() {
 }
 
 #[test]
-fn every_property_holds_on_four_equal_cards_with_work_alone() {
-    assert_holds(&MANY[1..2], work_alone);
+fn every_property_holds_on_four_equal_cards_with_one_model_alone() {
+    assert_holds(&MANY[1..2], one_model_alone);
+}
+
+#[test]
+fn every_property_holds_on_four_equal_cards_with_all_work_at_once() {
+    assert_holds(&MANY[1..2], all_work_at_once);
+}
+
+#[test]
+fn every_property_holds_on_four_equal_cards_with_work_in_waves_and_of_unequal_worth() {
+    assert_holds(&MANY[1..2], work_in_waves_and_of_unequal_worth);
 }
 
 #[test]

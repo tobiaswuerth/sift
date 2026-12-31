@@ -28,6 +28,9 @@ use crate::phrase_places::{recorded, records, written};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
+const FEW_FILLER_WORDS: u64 = 256;
+const ANY_FILLER_WORD: u64 = u64::MAX;
+
 struct Unreadable {
     file: PathBuf,
     within: Range<u64>,
@@ -152,8 +155,8 @@ pub(crate) fn segmented(segments: &[Vec<String>]) -> Result<Kit, Box<dyn std::er
     Ok(kit)
 }
 
-fn noisy(random: &mut Seeded, words: &str, count: usize) -> Vec<String> {
-    let mut noise = || (0..90).map(|_| format!("w{:x}", random.below(u64::MAX))).collect::<Vec<_>>().join(" ");
+fn noisy(random: &mut Seeded, words: &str, count: usize, vocabulary: u64) -> Vec<String> {
+    let mut noise = || (0..90).map(|_| format!("w{:x}", random.below(vocabulary))).collect::<Vec<_>>().join(" ");
     (0..count).map(|_| format!("{words} {}", noise())).collect()
 }
 
@@ -165,9 +168,9 @@ fn postings_read(kit: &Kit, query: &str, phrase_checks: u32) -> Result<u64, Box<
 #[test]
 fn a_phrase_that_fills_the_answer_from_one_segment_costs_the_text_of_no_passage_of_the_others() -> Tested {
     let mut random = Seeded::new(780);
-    let strong = noisy(&mut random, "alpha beta alpha beta alpha beta alpha beta", 220);
-    let weak = noisy(&mut random, "alpha beta", 220);
-    let other = noisy(&mut random, "alpha beta", 220);
+    let strong = noisy(&mut random, "alpha beta alpha beta alpha beta alpha beta", 220, FEW_FILLER_WORDS);
+    let weak = noisy(&mut random, "alpha beta", 220, FEW_FILLER_WORDS);
+    let other = noisy(&mut random, "alpha beta", 220, FEW_FILLER_WORDS);
     let kit = segmented(&[weak, strong, other])?;
     let words = reading(&kit, "alpha beta", 4_096, u64::MAX)?;
     let phrase = reading(&kit, "\"alpha beta\"", 4_096, u64::MAX)?;
@@ -241,9 +244,9 @@ fn a_read_that_fails_at_any_point_of_a_quoted_search_is_told_and_never_adds_a_pa
 #[test]
 fn a_text_that_fails_to_read_after_others_of_its_segment_were_proven_takes_the_whole_segment_and_is_told() -> Tested {
     let mut random = Seeded::new(7_803);
-    let strong = noisy(&mut random, "alpha beta alpha beta alpha beta", 60);
-    let failing = noisy(&mut random, "alpha beta alpha beta", 220);
-    let weak = noisy(&mut random, "alpha beta", 200);
+    let strong = noisy(&mut random, "alpha beta alpha beta alpha beta", 60, ANY_FILLER_WORD);
+    let failing = noisy(&mut random, "alpha beta alpha beta", 220, ANY_FILLER_WORD);
+    let weak = noisy(&mut random, "alpha beta", 200, ANY_FILLER_WORD);
     let kit = segmented(&[strong, failing, weak])?;
     let mut held = kit.files.faults.paths();
     held.retain(|path| path.extension().is_some_and(|extension| extension == "text"));

@@ -16,6 +16,8 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 const ANSWERED: usize = 200;
 const PADS: [usize; 3] = [4, 24, 60];
 const PHRASE_PARTS: [&str; 3] = ["alpha", "beta", "gamma"];
+const ONE_PHRASE_ROUNDS: usize = 0;
+const EITHER_PHRASE_ROUNDS: usize = 1;
 
 fn asked(kit: &Kit, request: &Request) -> Result<Answer, Box<dyn std::error::Error>> {
     Ok(search(&kit.pool, &kit.scopes(), request, &Learned::default())?)
@@ -99,26 +101,40 @@ fn phrase(random: &mut Seeded) -> String {
     words.join(" ")
 }
 
-#[test]
-fn quoted_phrases_over_several_segments_with_removed_rows_answer_as_a_model_that_reads_every_passage() -> Tested {
+fn assert_phrases_answered(first_round: usize) -> Tested {
     let mut random = Seeded::new(7_801);
     let segments = drawn(&mut random, 3, 330);
     let kit = stored(&segments)?;
-    let mut full = 0;
-    for round in 0..8 {
-        let (one, other) = (phrase(&mut random), phrase(&mut random));
-        let query = if round % 2 == 0 { format!("\"{one}\"") } else { format!("\"{one}\" OR \"{other}\"") };
-        let expected = modelled(&segments, |passage| {
-            written(&passage.text, &one) || (round % 2 == 1 && written(&passage.text, &other))
-        });
-        full += usize::from(expected.len() == ANSWERED);
+    let rounds: Vec<(String, BTreeSet<usize>)> = (0..8)
+        .map(|round| {
+            let (one, other) = (phrase(&mut random), phrase(&mut random));
+            let query = if round % 2 == 0 { format!("\"{one}\"") } else { format!("\"{one}\" OR \"{other}\"") };
+            let expected = modelled(&segments, |passage| {
+                written(&passage.text, &one) || (round % 2 == 1 && written(&passage.text, &other))
+            });
+            (query, expected)
+        })
+        .collect();
+    let full = rounds.iter().filter(|(_, expected)| expected.len() == ANSWERED).count();
+    assert!(full > 3, "{full}");
+    for (query, expected) in rounds.iter().skip(first_round).step_by(2) {
         for checks in [0, 64, 4_096] {
-            let answer = answered(&kit, &query, checks)?;
+            let answer = answered(&kit, query, checks)?;
             assert_eq!((records(&answer), answer.partial), (expected.clone(), None), "{query}, {checks}");
         }
     }
-    assert!(full > 3, "{full}");
     Ok(())
+}
+
+#[test]
+fn quoted_phrases_over_several_segments_with_removed_rows_answer_as_a_model_that_reads_every_passage() -> Tested {
+    assert_phrases_answered(ONE_PHRASE_ROUNDS)
+}
+
+#[test]
+fn either_of_two_quoted_phrases_over_several_segments_with_removed_rows_answers_as_a_model_that_reads_every_passage()
+-> Tested {
+    assert_phrases_answered(EITHER_PHRASE_ROUNDS)
 }
 
 #[test]

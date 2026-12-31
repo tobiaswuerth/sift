@@ -4,7 +4,7 @@
 0b8279254c8ca3973ba66f349990e1c9 .gitignore
 564d425cd84fa45a429ddc8a0766409c .gitleaks.toml
 ba6252c4f06aeef20df4eb66efe23625 AGENTS.md
-69095dd5c0ad83779fa1f861a184661a Cargo.toml
+51d7134766c1b2d82d5097e312ea2c54 Cargo.toml
 78d62f50cea103fd8e661f9149a5e270 clippy.toml
 8aacab9a3cccaab8d982823d2fe84ed6 deny.toml
 951047896907ab2c27b48da4417205b9 hooks/commit-msg

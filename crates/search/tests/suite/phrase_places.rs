@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
+use std::ops::Range;
 
 use sift_core::num::far;
 use sift_core::query::holds;
@@ -111,8 +112,7 @@ impl Quoted {
     }
 }
 
-#[test]
-fn a_seeded_store_of_broken_and_glued_words_answers_quoted_texts_like_a_model_that_reads_every_passage() -> Tested {
+fn assert_broken_and_glued_answered(asked_now: Range<usize>) -> Tested {
     let mut random = Seeded::new(78);
     let texts: Vec<String> = (0..190)
         .map(|number| {
@@ -121,21 +121,37 @@ fn a_seeded_store_of_broken_and_glued_words_answers_quoted_texts_like_a_model_th
         })
         .collect();
     let kit = recorded(&texts)?;
-    let mut answered = 0;
-    for _ in 0..60 {
-        let quoted = Quoted::drawn(&mut random);
-        let met = texts.iter().enumerate().filter(|(_, text)| quoted.met_by(&[text]));
-        let expected: BTreeSet<usize> = met.map(|(number, _)| number).collect();
-        answered += usize::from(!expected.is_empty());
-        assert_records(&kit, &quoted.query, &expected)?;
+    let modelled: Vec<(Quoted, BTreeSet<usize>)> = (0..60)
+        .map(|_| {
+            let quoted = Quoted::drawn(&mut random);
+            let met = texts.iter().enumerate().filter(|(_, text)| quoted.met_by(&[text]));
+            let expected = met.map(|(number, _)| number).collect();
+            (quoted, expected)
+        })
+        .collect();
+    let answered = modelled.iter().filter(|(_, expected)| !expected.is_empty()).count();
+    assert!(answered > 15, "{answered} queries had an answer");
+    for (quoted, expected) in modelled.get(asked_now).unwrap_or_default() {
+        assert_records(&kit, &quoted.query, expected)?;
         let notes: BTreeSet<usize> = expected.iter().copied().filter(|number| number % 3 != 0).collect();
         for checks in [0, 4_096] {
             let filtered = asked(&kit, &quoted.query, checks, Some("kind = note"))?;
             assert_eq!(records(&filtered), notes, "{} of notes", quoted.query);
         }
     }
-    assert!(answered > 15, "{answered} queries had an answer");
     Ok(())
+}
+
+#[test]
+fn a_seeded_store_of_broken_and_glued_words_answers_the_first_thirty_quoted_texts_like_a_model_that_reads_every_passage()
+-> Tested {
+    assert_broken_and_glued_answered(0..30)
+}
+
+#[test]
+fn a_seeded_store_of_broken_and_glued_words_answers_the_last_thirty_quoted_texts_like_a_model_that_reads_every_passage()
+-> Tested {
+    assert_broken_and_glued_answered(30..60)
 }
 
 #[test]

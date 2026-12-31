@@ -38,6 +38,8 @@ pub(crate) const fn searched_from_idle(rig: &'static Rig, seed: u64) -> Cell {
 const BESIDE_WORK: usize = 5;
 const RARELY: usize = 7;
 const FROM_IDLE: usize = 9;
+const IN_WAVES_FROM: usize = 3;
+const EVERY_400_SECONDS: usize = 8;
 
 fn each_of(rig: &'static Rig, workloads: &'static [Workload]) -> Vec<Cell> {
     workloads.iter().map(|workload| exact(rig, &SETS[0], workload, SEEDS[0])).collect()
@@ -45,6 +47,26 @@ fn each_of(rig: &'static Rig, workloads: &'static [Workload]) -> Vec<Cell> {
 
 pub(crate) fn work_alone(rig: &'static Rig) -> Vec<Cell> {
     each_of(rig, &WORKLOADS[..BESIDE_WORK])
+}
+
+pub(crate) fn one_model_alone(rig: &'static Rig) -> Vec<Cell> {
+    each_of(rig, &WORKLOADS[..ALL_AT_ONCE])
+}
+
+pub(crate) fn all_work_at_once(rig: &'static Rig) -> Vec<Cell> {
+    each_of(rig, &WORKLOADS[ALL_AT_ONCE..IN_WAVES_FROM])
+}
+
+pub(crate) fn work_in_waves_and_of_unequal_worth(rig: &'static Rig) -> Vec<Cell> {
+    each_of(rig, &WORKLOADS[IN_WAVES_FROM..BESIDE_WORK])
+}
+
+pub(crate) fn searches_every_two_minutes_beside_work(rig: &'static Rig) -> Vec<Cell> {
+    each_of(rig, &WORKLOADS[RARELY..EVERY_400_SECONDS])
+}
+
+pub(crate) fn searches_every_400_seconds_beside_work(rig: &'static Rig) -> Vec<Cell> {
+    each_of(rig, &WORKLOADS[EVERY_400_SECONDS..FROM_IDLE])
 }
 
 pub(crate) fn frequent_searches_beside_work(rig: &'static Rig) -> Vec<Cell> {
@@ -74,10 +96,21 @@ pub(crate) fn other_guesses(rig: &'static Rig) -> Vec<Cell> {
     searched.flat_map(|workload| GUESSES.map(|one| guessed(workload, one))).collect()
 }
 
+fn assert_replayed(cell: &Cell, findings: &mut Vec<String>) {
+    let (first, again) = std::thread::scope(|scope| {
+        let beside = scope.spawn(|| outcome(cell));
+        (outcome(cell), beside.join())
+    });
+    match again {
+        Ok(again) => assert_properties(cell, &first, &again, findings),
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
 pub(crate) fn assert_holds(rigs: &'static [Rig], chosen: fn(&'static Rig) -> Vec<Cell>) {
     let mut findings = Vec::new();
     for cell in rigs.iter().flat_map(chosen) {
-        assert_properties(&cell, &outcome(&cell), &outcome(&cell), &mut findings);
+        assert_replayed(&cell, &mut findings);
     }
     assert_eq!(findings, Vec::<String>::new());
 }
@@ -98,7 +131,7 @@ pub(crate) fn assert_cell_holds(rig: &'static Rig, chosen: Chosen) {
     let Chosen { workload, guessed, seed } = chosen;
     let cell = Cell { rig, models: &SETS[0], workload, guessed, seed };
     let mut findings = Vec::new();
-    assert_properties(&cell, &outcome(&cell), &outcome(&cell), &mut findings);
+    assert_replayed(&cell, &mut findings);
     assert_eq!(findings, Vec::<String>::new());
 }
 
