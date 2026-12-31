@@ -182,6 +182,13 @@ codegen-units = 1
 lto = "fat"
 strip = "symbols"
 
+# The tests run this profile, and most of their time is the project's own code: a light optimisation takes a
+# third off a full run and keeps the long tests away from their limit (#744, #538). No debugger is used here,
+# so the build carries line tables alone, which the place of a panic needs.
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
 [profile.dev.package.quick-xml]
 opt-level = 3
 

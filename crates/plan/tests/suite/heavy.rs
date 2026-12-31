@@ -4,8 +4,9 @@ mod spread;
 
 use crate::matrix::tables::{CHURNING, SEVERAL, SINGLES, UNREAD};
 use crate::matrix::{
-    assert_holds, frequent_searches_beside_work, other_guesses, other_seeds_and_models, rare_searches_beside_work,
-    searches_from_idle, work_alone,
+    all_work_at_once, assert_holds, frequent_searches_beside_work, one_model_alone, other_guesses,
+    other_seeds_and_models, rare_searches_beside_work, searches_every_400_seconds_beside_work,
+    searches_every_two_minutes_beside_work, searches_from_idle, work_alone, work_in_waves_and_of_unequal_worth,
 };
 
 #[test]
@@ -129,8 +130,18 @@ fn every_property_holds_on_a_twelve_and_a_four_with_wrong_first_guesses() {
 }
 
 #[test]
-fn every_property_holds_on_three_cards_with_work_alone() {
-    assert_holds(&SEVERAL[3..4], work_alone);
+fn every_property_holds_on_three_cards_with_one_model_alone() {
+    assert_holds(&SEVERAL[3..4], one_model_alone);
+}
+
+#[test]
+fn every_property_holds_on_three_cards_with_all_work_at_once() {
+    assert_holds(&SEVERAL[3..4], all_work_at_once);
+}
+
+#[test]
+fn every_property_holds_on_three_cards_with_work_in_waves_and_of_unequal_worth() {
+    assert_holds(&SEVERAL[3..4], work_in_waves_and_of_unequal_worth);
 }
 
 #[test]
@@ -139,8 +150,13 @@ fn every_property_holds_on_three_cards_with_frequent_searches_beside_work() {
 }
 
 #[test]
-fn every_property_holds_on_three_cards_with_rare_searches_beside_work() {
-    assert_holds(&SEVERAL[3..4], rare_searches_beside_work);
+fn every_property_holds_on_three_cards_with_searches_every_two_minutes_beside_work() {
+    assert_holds(&SEVERAL[3..4], searches_every_two_minutes_beside_work);
+}
+
+#[test]
+fn every_property_holds_on_three_cards_with_searches_every_400_seconds_beside_work() {
+    assert_holds(&SEVERAL[3..4], searches_every_400_seconds_beside_work);
 }
 
 #[test]
