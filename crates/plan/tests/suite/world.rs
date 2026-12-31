@@ -17,6 +17,7 @@ use queue::{Call, Queue};
 pub(crate) use steps::{free, holding, truth};
 
 const TICK: Duration = Duration::from_millis(100);
+const AT_ONCE: Duration = Duration::from_millis(1);
 const CALL_UNITS: u64 = 4_096;
 const SEARCH_UNITS: u64 = 256;
 pub(crate) const UNREAD: u64 = u64::MAX >> 1;
@@ -55,13 +56,13 @@ pub(crate) struct Pace {
     pub(crate) tick: Duration,
     pub(crate) jitter: u64,
     pub(crate) call: u64,
-    pub(crate) calls: BTreeMap<ModelId, u64>,
+    pub(crate) rows: BTreeMap<ModelId, u64>,
     pub(crate) search: u64,
 }
 
 impl Default for Pace {
     fn default() -> Self {
-        Self { tick: TICK, jitter: 0, call: CALL_UNITS, calls: BTreeMap::new(), search: SEARCH_UNITS }
+        Self { tick: TICK, jitter: 0, call: CALL_UNITS, rows: BTreeMap::new(), search: SEARCH_UNITS }
     }
 }
 
@@ -95,6 +96,7 @@ pub(crate) struct World {
     pub(crate) hangs: BTreeSet<Hosting>,
     pub(crate) ready: BTreeMap<Hosting, u32>,
     pub(crate) leaving: BTreeMap<Hosting, Moment>,
+    stirred: bool,
     running: BTreeMap<DeviceId, Call>,
     queues: BTreeMap<ModelId, Queue>,
     pub(crate) asked: BTreeMap<ModelId, Vec<Moment>>,
@@ -119,6 +121,7 @@ impl World {
             hangs: BTreeSet::new(),
             ready: BTreeMap::new(),
             leaving: BTreeMap::new(),
+            stirred: false,
             running: BTreeMap::new(),
             queues: BTreeMap::new(),
             asked: BTreeMap::new(),
@@ -179,6 +182,7 @@ impl World {
         }
         steps::begin(self);
         self.now = next(self);
+        self.stirred = false;
     }
 
     pub(crate) fn run(&mut self, span: Duration) {
@@ -196,7 +200,7 @@ pub(crate) fn group_of(model: ModelId) -> ModelGroup {
 fn next(world: &World) -> Moment {
     let calls = world.running.values().map(|call| call.told);
     let ends = calls.chain(world.loading.values().map(|load| load.0)).chain(world.leaving.values().copied());
-    let limit = world.now.after(world.pace.tick);
+    let limit = world.now.after(if world.stirred { AT_ONCE } else { world.pace.tick });
     ends.filter(|at| *at > world.now).min().map_or(limit, |at| at.min(limit))
 }
 

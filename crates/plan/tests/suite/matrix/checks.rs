@@ -146,6 +146,35 @@ fn assert_no_thrash(cell: &Cell, outcome: &Outcome, findings: &mut Findings) {
     }
 }
 
+pub(crate) fn copies_in_vain(events: &[(Moment, Event)]) -> Vec<(Moment, Hosting)> {
+    let mut lying: BTreeMap<Hosting, Option<Moment>> = BTreeMap::new();
+    let mut vain = Vec::new();
+    for (at, event) in events {
+        match event {
+            Event::Load(hosting, _) => {
+                let beside = lying.keys().any(|other| other.model == hosting.model && other.device != hosting.device);
+                lying.insert(*hosting, beside.then_some(*at));
+            }
+            Event::Began(hosting, _) => {
+                lying.insert(*hosting, None);
+            }
+            Event::Unload(hosting, _) => vain.extend(lying.remove(hosting).flatten().map(|since| (since, *hosting))),
+            Event::Changed | Event::Asked => lying.values_mut().for_each(|since| *since = None),
+            Event::Refused(..) => {}
+        }
+    }
+    vain
+}
+
+fn assert_no_copy_in_vain(cell: &Cell, outcome: &Outcome, findings: &mut Findings) {
+    let equal = cell.rig.cards.iter().all(|size| cell.rig.cards.first() == Some(size));
+    let vain = if equal && cell.guessed == Guessed::Exact { copies_in_vain(&outcome.told.events) } else { Vec::new() };
+    if let Some((at, hosting)) = vain.first() {
+        let count = vain.len();
+        findings.push(format!("P9 [{}] {count} copies ran nothing, first {hosting:?} at {at:?}", named(cell)));
+    }
+}
+
 fn assert_no_form_is_refused_again_and_again(cell: &Cell, outcome: &Outcome, findings: &mut Findings) {
     let mut refused: BTreeMap<(Hosting, u32), usize> = BTreeMap::new();
     for (_, event) in &outcome.told.events {
@@ -177,6 +206,7 @@ pub(crate) fn assert_properties(cell: &Cell, outcome: &Outcome, again: &Outcome,
     assert_nothing_starves(cell, outcome, findings);
     assert_every_piece_ends(cell, outcome, findings);
     assert_no_thrash(cell, outcome, findings);
+    assert_no_copy_in_vain(cell, outcome, findings);
     assert_no_idle_device(cell, outcome, findings);
     assert_no_form_is_refused_again_and_again(cell, outcome, findings);
     assert_replay(cell, outcome, again, findings);

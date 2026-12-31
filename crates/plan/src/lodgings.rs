@@ -6,12 +6,12 @@ use sift_core::time::Moment;
 use crate::hosting::{DeviceId, Hosting, MOST_HOSTED};
 use crate::hung::LoadNews;
 use crate::ledger::{
-    DeviceRoom, FormRoom, Ledgers, MOST_DEVICES, Recount, missing_now, move_at, moved_at, outdated, recount, resize,
-    room_within, taken, unread,
+    DeviceRoom, FormRoom, Ledgers, MOST_DEVICES, Recount, forget_overfull, missing_now, most_together, move_at,
+    moved_at, note_overfull, outdated, recount, resize, room_within, shows_nothing, taken, unread,
 };
 use crate::prices::{Lodged, Prices, Quarters, Strait, group_of, pause_over, turn_of};
 use crate::reckoning::Directive;
-use crate::scales::{FreeRead, Stillness, temper, weigh};
+use crate::scales::{FreeRead, Stillness, leaving_on, temper, together, weigh};
 use crate::weights::{
     FormWeight, ShortStay, StayEnd, StayRead, StayShown, end_stay, find_fitting, forget_marks, forget_notes,
     measured_or_told, read_marks, room_for, shown,
@@ -119,15 +119,6 @@ fn fit_on(hosted: &mut BTreeMap<Hosting, Quarters>, device: DeviceId, since: Mom
     counted
 }
 
-fn leaving_on(hosted: &BTreeMap<Hosting, Quarters>, device: DeviceId) -> u64 {
-    let leaving = |quarters: &Quarters| match quarters.lodged() {
-        Lodged::Leaving { size } => quarters.weights.bytes(size),
-        Lodged::Out | Lodged::Loading { .. } | Lodged::In { .. } => 0,
-    };
-    let there = hosted.iter().filter(|(hosting, _)| hosting.device == device);
-    there.map(|(_, quarters)| leaving(quarters)).fold(0, u64::saturating_add)
-}
-
 fn shown_of(quarters: &Quarters) -> StayShown {
     shown(&quarters.weights, quarters.lodged().size().unwrap_or(0), quarters.reading)
 }
@@ -223,6 +214,15 @@ fn price(lodgings: &mut Lodgings, hosting: Hosting, prices: Prices) {
     }
 }
 
+fn crowd(lodgings: &mut Lodgings, hosting: Hosting, size: u32) {
+    let together = together(&lodgings.hosted, hosting, size);
+    lodgings.hosted.entry(hosting).and_modify(|quarters| quarters.weights.weigh(size, FormWeight::Refused));
+    let ledger = lodgings.ledgers.devices.get_mut(&hosting.device).filter(|ledger| shows_nothing(ledger));
+    if let Some((ledger, together)) = ledger.zip(together) {
+        note_overfull(ledger, together);
+    }
+}
+
 fn name_anew(quarters: &mut Quarters) {
     let lodged = quarters.lodged();
     quarters.stay_end = lodged.moves().then_some(StayEnd::Forgotten);
@@ -268,14 +268,13 @@ impl Lodgings {
             }
             Supply::Priced { hosting, prices } => price(self, hosting, prices),
             Supply::Unpriced { hosting } => unprice(self, hosting),
-            Supply::Crowded { hosting, size } => {
-                self.hosted.entry(hosting).and_modify(|quarters| quarters.weights.weigh(size, FormWeight::Refused));
-            }
+            Supply::Crowded { hosting, size } => crowd(self, hosting, size),
             Supply::Strained { hosting } => {
                 self.hosted.entry(hosting).and_modify(lose_a_call);
             }
             Supply::Anew { hosting } => {
                 self.hosted.entry(hosting).and_modify(name_anew);
+                self.ledgers.devices.entry(hosting.device).and_modify(forget_overfull);
             }
         }
     }
@@ -293,12 +292,16 @@ impl Lodgings {
     }
 
     pub fn settle(&mut self, hosting: Hosting, now: Moment) -> Option<f64> {
+        let Lodged::Loading { size, .. } = self.hosted.get(&hosting)?.lodged() else { return None };
+        let together = together(&self.hosted, hosting, size).unwrap_or(0);
         let quarters = self.hosted.get_mut(&hosting)?;
-        let Lodged::Loading { size, .. } = quarters.lodged() else { return None };
         let bytes = quarters.weights.bytes(size);
         self.ledgers.devices.entry(hosting.device).and_modify(|ledger| {
             ledger.take(bytes);
             move_at(ledger, now);
+            if together > most_together(ledger) {
+                forget_overfull(ledger);
+            }
         });
         quarters.settle(now)
     }

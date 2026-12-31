@@ -31,10 +31,8 @@ impl<'a> Undone<'a> {
         units_of(&self.left, model) > DONE
     }
 
-    pub(crate) fn divides(&self, model: ModelId, among: usize) -> bool {
-        let call = self.situation.calls.get(&model).copied().unwrap_or(0);
-        let taken = call.saturating_mul(u64::try_from(among).unwrap_or(u64::MAX));
-        units_of(&self.left, model) > real(taken).max(DONE)
+    pub(crate) fn outlasts(&self, model: ModelId, taken: u64) -> bool {
+        units_of(&self.left, model) > real(taken)
     }
 
     pub(crate) fn calling(&self, model: ModelId) -> bool {
@@ -78,6 +76,12 @@ impl<'a> Undone<'a> {
     pub(crate) fn answer(&self, model: ModelId) -> Option<f64> {
         self.answered.get(&model).copied()
     }
+}
+
+pub(crate) fn call_of(situation: &Situation, model: ModelId, rows: u32) -> u64 {
+    let ran = situation.calls.get(&model).copied().unwrap_or(0);
+    let searched = situation.backlogs.get(&model).map_or(0, |backlog| backlog.searches);
+    ran.max(searched).max(u64::from(rows))
 }
 
 pub(crate) fn unserved(undone: &Undone<'_>) -> BTreeSet<ModelId> {

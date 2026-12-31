@@ -20,7 +20,7 @@ pub(crate) struct Grade {
 pub(crate) struct Make {
     pub(crate) model: ModelId,
     pub(crate) searched: bool,
-    pub(crate) call: u64,
+    pub(crate) row: u64,
     pub(crate) grades: &'static [Grade],
 }
 
@@ -32,29 +32,24 @@ pub(crate) const MAKES: [Make; 6] = [
     Make {
         model: TEXT,
         searched: true,
-        call: 600_000,
+        row: 4_096,
         grades: &[grade(8, 17, 150_000.0, 2), grade(16, 30, 260_000.0, 3), grade(32, 54, 377_000.0, 4)],
     },
-    Make { model: PAGE, searched: false, call: 40, grades: &[grade(4, 22, 12.0, 4), grade(8, 38, 20.0, 5)] },
+    Make { model: PAGE, searched: false, row: 1, grades: &[grade(4, 22, 12.0, 4), grade(8, 38, 20.0, 5)] },
     Make {
         model: READING,
         searched: false,
-        call: 26_000,
-        grades: &[grade(4, 50, 6_000.0, 6), grade(8, 75, 9_500.0, 7), grade(16, 101, 13_000.0, 8)],
+        row: 1,
+        grades: &[grade(4, 50, 6.0, 6), grade(8, 75, 9.5, 7), grade(16, 101, 13.0, 8)],
     },
-    Make {
-        model: DESCRIBING,
-        searched: false,
-        call: 3_000,
-        grades: &[grade(1, 81, 900.0, 8), grade(2, 111, 1_500.0, 10)],
-    },
+    Make { model: DESCRIBING, searched: false, row: 1, grades: &[grade(1, 81, 0.9, 8), grade(2, 111, 1.5, 10)] },
     Make {
         model: RANKING,
         searched: true,
-        call: 80_000,
+        row: 2_048,
         grades: &[grade(10, 9, 30_000.0, 2), grade(20, 20, 50_000.0, 3)],
     },
-    Make { model: HUGE, searched: false, call: 100, grades: &[grade(1, 600, 100.0, 20)] },
+    Make { model: HUGE, searched: false, row: 1, grades: &[grade(1, 600, 1.0, 20)] },
 ];
 
 pub(crate) fn make(model: ModelId) -> &'static Make {

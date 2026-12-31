@@ -7,15 +7,15 @@ use crate::backlog::Backlog;
 use crate::demand::{SoughtModels, Stay, WorkDemand};
 use crate::hosting::{DeviceId, Hosting, MOST_HOSTED, ModelId};
 use crate::hung::{Failing, LoadNews, LoadTurn};
-use crate::ledger::FormRoom;
+use crate::ledger::{FormRoom, most_together};
 use crate::lodgings::{
     Carry, FormWanted, Lodgings, QuartersAt, Supply, held_on, offer, pauses_over, room_on, strained_on,
 };
 use crate::measure::Measure;
-use crate::prices::{Lodged, Quarters, failing_of, put_off, rate, turn_of, usual_of};
+use crate::prices::{Lodged, Quarters, failing_of, put_off, rate, turn_of, unused, usual_of};
 use crate::reckoning::{Directive, due};
 use crate::shifts::replanned;
-use crate::situation::{Situation, Standings};
+use crate::situation::{Footing, Situation, Standings};
 
 pub const FIRST_MARGIN: f64 = 0.1;
 
@@ -155,6 +155,15 @@ fn reasoned(situation: &Situation, directives: Vec<Directive>) -> Vec<Reasoned> 
     directives.into_iter().map(|directive| Reasoned { reason: reason(&directive), directive }).collect()
 }
 
+fn footings_at(lodgings: &Lodgings, lodging: &QuartersAt<'_>, now: Moment) -> Vec<Footing> {
+    let most = lodgings.ledgers().devices.get(&lodging.hosting.device).map_or(u64::MAX, most_together);
+    let mut footings = lodging.quarters.footings(now);
+    for footing in footings.iter_mut().filter(|footing| footing.bytes < u64::MAX) {
+        footing.bytes = footing.bytes.min(most);
+    }
+    footings
+}
+
 impl Planner {
     pub fn supply(&mut self, now: Moment, supply: Supply) {
         let went = matches!(supply, Supply::Went { .. });
@@ -202,7 +211,8 @@ impl Planner {
         let mut pressing = self.sought.unanswered(now);
         pressing.extend(self.demand.called());
         let untried = self.lodgings.quarters().filter(|lodging| lodging.quarters.untried(now));
-        let footings = |lodging: QuartersAt<'_>| (lodging.hosting, lodging.quarters.footings(now));
+        let unproven = self.lodgings.quarters().filter(|lodging| unused(lodging.quarters));
+        let footings = |lodging: QuartersAt<'_>| (lodging.hosting, footings_at(&self.lodgings, &lodging, now));
         let open = self.lodgings.quarters().filter(|lodging| !put_off(lodging.quarters));
         Situation {
             now,
@@ -215,6 +225,7 @@ impl Planner {
             wanted: self.sought.models(now),
             pressing,
             untried: untried.map(|lodging| lodging.hosting).collect(),
+            unused: unproven.map(|lodging| lodging.hosting).collect(),
             outrun: outrun(&self.lodgings),
         }
     }

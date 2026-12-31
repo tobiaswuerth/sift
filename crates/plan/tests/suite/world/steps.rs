@@ -166,6 +166,7 @@ fn unload(world: &mut World, hosting: Hosting, told: Reasoned) {
     let wait = delay(world);
     if wait.is_zero() {
         world.held.remove(&hosting);
+        world.stirred = true;
         world.planner.hear(world.now, Happening::Unloaded { hosting });
     } else {
         world.leaving.insert(hosting, world.now.after(wait));
@@ -232,10 +233,11 @@ pub(super) fn begin(world: &mut World) {
 
 fn start(world: &mut World, device: DeviceId, chosen: &Waits) {
     let hosting = Hosting { model: chosen.model, device };
-    let pace = world.pace.calls.get(&chosen.model).copied().unwrap_or(world.pace.call);
+    let rows = u64::from(world.ready.get(&hosting).copied().unwrap_or(0));
+    let most = world.pace.rows.get(&chosen.model).map_or(world.pace.call, |row| row.saturating_mul(rows));
     let search = world.pace.search;
     let queue = world.queues.entry(chosen.model).or_default();
-    let units = if chosen.search { search } else { queue.units().min(pace) };
+    let units = if chosen.search { search } else { queue.units().min(most) };
     if chosen.search {
         queue.searches = queue.searches.saturating_sub(1);
     } else {

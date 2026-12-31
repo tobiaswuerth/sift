@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::hosting::{DeviceId, Hosting, ModelId};
 use crate::situation::{Footing, Situation, Standings};
-use crate::undone::{DONE, Undone, stranded, unserved};
+use crate::undone::{DONE, Undone, call_of, stranded, unserved};
 
 pub const MOST_RECKONED_STEPS: usize = 256;
 
@@ -37,6 +37,7 @@ struct Lodger {
     footing: Footing,
     ready_at: f64,
     owed_call: bool,
+    unused: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,8 +60,8 @@ impl<'a> Reckoning<'a> {
     fn begin(situation: &'a Situation, standings: &'a Standings) -> Self {
         let lodged = |(hosting, size): (&Hosting, &u32)| {
             let footing = situation.footing(*hosting, *size)?;
-            let owed_call = situation.untried.contains(hosting);
-            Some((*hosting, Lodger { footing, ready_at: footing.ready.as_secs_f64(), owed_call }))
+            let (owed_call, unused) = (situation.untried.contains(hosting), situation.unused.contains(hosting));
+            Some((*hosting, Lodger { footing, ready_at: footing.ready.as_secs_f64(), owed_call, unused }))
         };
         let lodgers = situation.loaded.iter().filter_map(lodged).collect();
         Self { situation, standings, time: 0.0, undone: Undone::begin(situation), lodgers, directed: Vec::new() }
@@ -112,7 +113,8 @@ impl<'a> Reckoning<'a> {
     fn admit(&mut self, applicant: &Applicant) {
         let Applicant { hosting, lodger, .. } = *applicant;
         let stale = self.lodgers.contains_key(&hosting);
-        if stale && !movable(self, hosting, applicant) {
+        let unused = self.lodgers.get(&hosting).is_some_and(|lying| lying.unused);
+        if unused || (stale && !movable(self, hosting, applicant)) {
             return;
         }
         let Some(gone) = self.cleared(applicant) else { return };
@@ -134,18 +136,22 @@ impl<'a> Reckoning<'a> {
 
     fn serving(&self) -> Vec<Hosting> {
         let mut serving: Vec<Hosting> = Vec::new();
+        let mut taken: BTreeMap<ModelId, u64> = BTreeMap::new();
         let devices: BTreeSet<DeviceId> = self.lodgers.keys().map(|hosting| hosting.device).collect();
         for device in devices {
-            let beside = |model: ModelId| serving.iter().filter(|hosting| hosting.model == model).count();
+            let beside = |model: ModelId| taken.get(&model).copied().unwrap_or(0);
             let open = self.lodgers.iter().filter(|(hosting, _)| {
                 hosting.device == device
-                    && self.standings.stands(**hosting)
-                    && self.undone.divides(hosting.model, beside(hosting.model))
+                    && (hosting.on_card() || self.standings.stands(**hosting))
+                    && self.undone.outlasts(hosting.model, beside(hosting.model))
             });
-            let ranked = open.map(|(hosting, lodger)| (self.worth(*hosting, lodger), *hosting, self.ready(lodger)));
-            let due = ranked.filter(|(worth, _, ready)| *ready || worth.is_infinite());
+            let ranked = open.map(|(hosting, lodger)| (self.worth(*hosting, lodger), *hosting, lodger));
+            let due = ranked.filter(|(worth, _, lodger)| self.ready(lodger) || worth.is_infinite());
             let best = due.max_by(|one, other| one.0.total_cmp(&other.0).then(other.1.cmp(&one.1)));
-            serving.extend(best.filter(|(_, _, ready)| *ready).map(|(_, hosting, _)| hosting));
+            let Some((_, hosting, lodger)) = best.filter(|(_, _, lodger)| self.ready(lodger)) else { continue };
+            let call = call_of(self.situation, hosting.model, lodger.footing.size);
+            taken.entry(hosting.model).and_modify(|units| *units = units.saturating_add(call)).or_insert(call);
+            serving.push(hosting);
         }
         serving
     }
@@ -154,7 +160,7 @@ impl<'a> Reckoning<'a> {
         let mut rates: BTreeMap<ModelId, f64> = BTreeMap::new();
         let serving = self.serving();
         for (hosting, lodger) in self.lodgers.iter_mut().filter(|(hosting, _)| serving.contains(hosting)) {
-            lodger.owed_call = false;
+            (lodger.owed_call, lodger.unused) = (false, false);
             *rates.entry(hosting.model).or_insert(0.0) += lodger.footing.each.recip();
         }
         let loaded = self.lodgers.values().map(|lodger| lodger.ready_at - self.time).filter(|wait| *wait > DONE);
@@ -210,7 +216,7 @@ fn applying(run: &Reckoning<'_>, hosting: Hosting) -> Option<Applicant> {
         return None;
     }
     let footing = run.situation.footing(hosting, size)?;
-    let lodger = Lodger { footing, ready_at: run.time + footing.load.as_secs_f64(), owed_call: false };
+    let lodger = Lodger { footing, ready_at: run.time + footing.load.as_secs_f64(), owed_call: false, unused: false };
     Some(Applicant { hosting, lodger, worth: run.worth(hosting, &lodger) })
 }
 

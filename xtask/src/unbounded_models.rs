@@ -244,7 +244,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/plan/src/sizes.rs CallSizes",
         kind: "ladder",
-        hash: "2654d7f6bb8368249f5482b3f969a6fb",
+        hash: "585df8e951a84f7d16dd20208425a3d6",
         reason: "new() truncates the sizes to MOST_CALL_SIZES",
     },
 ];

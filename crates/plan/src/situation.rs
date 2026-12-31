@@ -28,6 +28,7 @@ pub struct Situation {
     pub wanted: BTreeSet<ModelId>,
     pub pressing: BTreeSet<ModelId>,
     pub untried: BTreeSet<Hosting>,
+    pub unused: BTreeSet<Hosting>,
     pub outrun: BTreeSet<Hosting>,
     pub calls: BTreeMap<ModelId, u64>,
 }
@@ -36,6 +37,10 @@ impl Situation {
     #[must_use]
     pub fn footing(&self, hosting: Hosting, size: u32) -> Option<Footing> {
         self.footings.get(&hosting)?.iter().take(MOST_FOOTINGS).find(|footing| footing.size == size).copied()
+    }
+
+    pub(crate) fn has_use_of(&self, model: ModelId) -> bool {
+        self.wanted.contains(&model) || self.backlogs.get(&model).is_some_and(|backlog| backlog.units > 0)
     }
 
     #[must_use]

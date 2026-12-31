@@ -262,6 +262,7 @@ crate::shifts::Replanned struct
 crate::shifts::Replanned.reckoned field Reckoned
 crate::shifts::Replanned.shifts field Vec < Shift >
 crate::shifts::Replanned.standings field Standings
+crate::shifts::Replanned.tried field usize
 crate::shifts::Shift # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::shifts::Shift enum {Stand (Stood), Leave (Hosting), Carry { from : Hosting , to : Stood }, Squeeze { stand : Stood , beside : Stood }}
 crate::shifts::Stood # [derive (Clone , Copy , Debug , PartialEq , Eq)]
@@ -290,6 +291,7 @@ crate::situation::Situation.now field Moment
 crate::situation::Situation.outrun field BTreeSet < Hosting >
 crate::situation::Situation.pressing field BTreeSet < ModelId >
 crate::situation::Situation.untried field BTreeSet < Hosting >
+crate::situation::Situation.unused field BTreeSet < Hosting >
 crate::situation::Situation.wanted field BTreeSet < ModelId >
 crate::situation::Situation::budget fn budget (& self , device : DeviceId) -> u64
 crate::situation::Situation::footing fn footing (& self , hosting : Hosting , size : u32) -> Option < Footing >

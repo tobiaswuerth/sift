@@ -112,6 +112,10 @@ pub(crate) const fn failing_of(quarters: &Quarters) -> Option<Failing> {
     quarters.failing
 }
 
+pub(crate) const fn unused(quarters: &Quarters) -> bool {
+    matches!(quarters.lodged, Lodged::In { .. }) && quarters.unproven.is_some()
+}
+
 pub(crate) const fn put_off(quarters: &Quarters) -> bool {
     matches!(quarters.failing, Some(Failing { until: Some(_), .. }))
 }

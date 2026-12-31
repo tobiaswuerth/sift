@@ -184,7 +184,8 @@ fn owed(mut sketch: Sketch, seeded: &mut Seeded) -> Sketch {
     sketch.situation.pressing.clear();
     for make in &MAKES {
         if seeded.below(4) > 0 {
-            let units = seeded.below(make.call.saturating_mul(100)).saturating_add(1);
+            let rows = make.grades.last().map_or(1, |grade| u64::from(grade.size));
+            let units = seeded.below(make.row.saturating_mul(rows).saturating_mul(100)).saturating_add(1);
             let worth = Duration::from_millis(seeded.below(1_000_000).saturating_add(1)).as_secs_f64();
             sketch = sketch.backlog(make.model, units, worth);
         }
