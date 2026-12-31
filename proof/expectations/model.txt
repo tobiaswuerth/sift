@@ -756,8 +756,11 @@ c027c0f89a7152d615c8bca742660cd1 tests/suite/writers.rs::Turned::write
 1dc07b55c3523512467b98f1874cced5 tests/suite/writers.rs::Turns::ready
 f3cbb2ab63849f335d9e4e6541331a38 tests/suite/writers.rs::Turns::step
 a2fd9b4310f46e0293864b120b696ca3 tests/suite/writers.rs::a_draft_that_another_worker_has_not_yet_written_into_outlives_a_tidying_and_becomes_its_record
+2e77500de950eb4172882a955c0f7c2c tests/suite/writers.rs::assert_two_writers_leave_the_record_and_say_nothing
 33194507db3daee1b60e146f438dd1de tests/suite/writers.rs::await_turn
 0532ee8e2c92b2e8d137cbfc4a5b1e01 tests/suite/writers.rs::const HANG
+4e77200135c9a544157e2fc2885547b0 tests/suite/writers.rs::const ORDERS
+607ff5e0b019346325ee029c2a4642ad tests/suite/writers.rs::const QUARTER
 236a45841454a97f5f7e3531531f548c tests/suite/writers.rs::const TURNS
 aa3d109647a34e53f00cdab813c14fec tests/suite/writers.rs::enum DraftsLeft
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/writers.rs::impl Files for Midway < '_ >
@@ -773,4 +776,7 @@ a7e4fa9a927d1410b39fba2cdbaf8ac6 tests/suite/writers.rs::struct Midway
 ecadd37a50955e971bcfdc93177c9225 tests/suite/writers.rs::struct Turned
 1f0658711e740478cd74e9306c710648 tests/suite/writers.rs::struct Turns
 b8e46ed85f40d6d08f76503e3bc84d40 tests/suite/writers.rs::turned
-8a017c2bd276f71a00576977b972f7e0 tests/suite/writers.rs::two_writers_of_one_package_leave_its_record_and_say_nothing_in_whatever_order_they_step
+544595a8644995bc2b768323f44f5900 tests/suite/writers.rs::two_writers_of_one_package_leave_its_record_in_the_first_quarter_of_the_orders_they_step_in
+75a8d744bcd40ce0353d67ba807c484b tests/suite/writers.rs::two_writers_of_one_package_leave_its_record_in_the_last_quarter_of_the_orders_they_step_in
+d60ce9e23d236d4587f5a8aab5705112 tests/suite/writers.rs::two_writers_of_one_package_leave_its_record_in_the_second_quarter_of_the_orders_they_step_in
+180a14526768e030064d6bbde2fc7904 tests/suite/writers.rs::two_writers_of_one_package_leave_its_record_in_the_third_quarter_of_the_orders_they_step_in

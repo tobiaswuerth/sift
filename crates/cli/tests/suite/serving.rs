@@ -318,7 +318,7 @@ fn a_call_whose_engine_cannot_start_says_why_at_once() -> Tested {
     assert!(said.starts_with(&format!("sift: the engine of {folder} could not start: ")), "{said}");
     assert!(said.contains(&address) && said.contains("`sift door --off` closes the network door"), "{said}");
     assert_eq!((code, kit.home.join("unstarted.txt").exists()), (Some(1), true));
-    drop(taken);
+    json(&sift(&kit.home, &["door", ANY_PORT])?)?;
     assert_eq!(sift(&kit.home, &["status"])?.status.code(), Some(0));
     assert!(!kit.home.join("unstarted.txt").exists());
     sift(&kit.home, &["stop"])?;

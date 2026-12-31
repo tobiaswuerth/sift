@@ -27,6 +27,10 @@ test-group = 'heavy'
 filter = 'package(xtask) & test(/^(commits|guard_after|guard_events|guard_worktrees|hooked|leaving|pushes|pushes_many)::/)'
 test-group = 'spawning'
 
+[[profile.default.overrides]]
+filter = 'test(/^heavy::/)'
+test-group = 'long'
+
 [profile.mutants]
 fail-fast = true
 
@@ -35,6 +39,9 @@ max-threads = 4
 
 [test-groups.spawning]
 max-threads = 3
+
+[test-groups.long]
+max-threads = 6
 "#;
 const GROUPS: [&str; 3] = ["all", "nursery", "pedantic"];
 const LINTS: &str = "\

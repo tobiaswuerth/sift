@@ -39,8 +39,8 @@ fn opened(home: &Path, address: &str, laid: &Laid) -> Result<std::process::Outpu
 fn a_door_given_a_certificate_and_its_key_keeps_both_and_says_that_it_speaks_tls() -> Tested {
     let kit = sandbox()?;
     let laid = laid(&kit, "door", &papers(1))?;
-    let told = json(&opened(&kit.home, "0.0.0.0:7461", &laid)?)?;
-    assert_eq!(at(&told, "/listen"), json!("0.0.0.0:7461"));
+    let told = json(&opened(&kit.home, ANY_PORT, &laid)?)?;
+    assert_eq!(at(&told, "/listen"), json!(ANY_PORT));
     assert_eq!(at(&told, "/speaks"), json!("TLS"));
     let status = json(&sift(&kit.home, &["status"])?)?;
     let held = |key: &str| {
