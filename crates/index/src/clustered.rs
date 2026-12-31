@@ -2,10 +2,11 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use sift_core::held::locked;
-use sift_core::num::wide;
+use sift_core::num::{at, wide};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
+use crate::sketch::Sketches;
 use crate::vectors::{Centred, Extent, MEMBER_BYTES, Vectors, stride};
 
 pub const CLUSTERED_FROM: u32 = 1 << 13;
@@ -42,7 +43,8 @@ pub(crate) fn centred(io: Io<'_>, vectors: &Vectors) -> Result<Arc<Centred>, Fai
     if starts.first() != Some(&0) || starts.last() != Some(&vectors.rows()) || !starts.is_sorted() {
         return Err(vectors.container.damaged());
     }
-    let read = Arc::new(Centred { centres, starts });
+    let sketches = Sketches::of(&centres, at(vectors.width()));
+    let read = Arc::new(Centred { centres, starts, sketches });
     *held = Some(Arc::clone(&read));
     Ok(read)
 }

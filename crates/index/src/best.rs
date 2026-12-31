@@ -3,20 +3,21 @@ use std::cmp::{Ordering, Reverse};
 use std::collections::BinaryHeap;
 use std::ops::Range;
 
-use sift_core::num::{at, thin};
+use sift_core::num::{at, thin, wide};
 use sift_core::rows::{RowSet, complement, occupied};
 use sift_core::score::weighed;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
+use crate::range_sums::{Hits, RangeSums, TermWeight};
 use crate::rows::RANGE;
 use crate::words::{List, RangeHead, Survey};
 
 const SEEDED: usize = 64;
+const WINDOW_RANGES: usize = 32;
 const STRETCH: usize = 64 << 10;
 const GAP: usize = 4 << 10;
-const SLOTS: usize = 128;
-const UNREACHED: f64 = -1.0;
+const UNREACHED: f64 = -0.0;
 const SHUT: f64 = f64::NEG_INFINITY;
 
 pub struct Wanted {
@@ -54,101 +55,20 @@ struct Entrant {
 struct Top {
     held: BinaryHeap<Entrant>,
     most: usize,
+    floor: f64,
 }
 
 impl Top {
-    fn worst(&self) -> Option<&Entrant> {
-        self.held.peek().filter(|_| self.held.len() >= self.most)
-    }
-
-    fn beats(&self, bound: f64) -> bool {
-        self.worst().is_some_and(|worst| bound.to_bits() < worst.score.0)
-    }
-
     fn offer(&mut self, row: u32, score: f64) {
-        let kept = Entrant { score: Reverse(score.to_bits()), row };
-        if self.worst().is_some_and(|worst| kept >= *worst) {
-            return;
+        let offered = Entrant { score: Reverse(score.to_bits()), row };
+        if self.held.len() < self.most {
+            self.held.push(offered);
+        } else if let Some(mut worst) = self.held.peek_mut().filter(|worst| offered < **worst) {
+            *worst = offered;
         }
-        self.held.push(kept);
-        if self.held.len() > self.most {
-            self.held.pop();
+        if let Some(worst) = self.held.peek().filter(|_| self.held.len() >= self.most) {
+            self.floor = f64::from_bits(worst.score.0);
         }
-    }
-}
-
-struct Ceilings {
-    held: Vec<f64>,
-    reached: u64,
-    scored: RowSet,
-}
-
-impl Ceilings {
-    fn wanted(&self, range: u32, top: &Top) -> bool {
-        let open = |bound: &f64| *bound > 0.0 && !top.beats(*bound);
-        !self.scored.contains(range) && self.held.get(at(range)).is_some_and(open)
-    }
-}
-
-fn rarest_first(wanted: &[Wanted]) -> Vec<&Wanted> {
-    let mut ordered: Vec<&Wanted> = wanted.iter().collect();
-    ordered.sort_by(|left, right| right.rarity.total_cmp(&left.rarity));
-    ordered
-}
-
-struct Picking<'a> {
-    rarest_first: &'a [&'a Wanted],
-    barred: &'a RowSet,
-    seeking: &'a Seeking<'a>,
-}
-
-impl Picking<'_> {
-    fn hits<'l>(&self, list: &'l List, head: &RangeHead) -> Result<Cow<'l, [u8]>, Failure> {
-        let kept = || Cow::Borrowed(list.bytes.get(head.span.clone()).unwrap_or_default());
-        let read = list.stretch(self.seeking.io, &head.span, self.seeking.survey)?;
-        Ok(read.map_or_else(kept, Cow::Owned))
-    }
-}
-
-struct Scoring {
-    sums: [f64; SLOTS],
-    seen: [bool; SLOTS],
-    touched: Vec<u8>,
-    peak: f64,
-    counted: u64,
-}
-
-impl Scoring {
-    fn add(&mut self, hits: &[u8], rarity: f64) -> Option<u8> {
-        let mut most = None;
-        for &[offset, impact] in hits.as_chunks::<2>().0 {
-            most = most.max(Some(impact));
-            let slot = usize::from(offset);
-            let Some((sum, seen)) = self.sums.get_mut(slot).zip(self.seen.get_mut(slot)) else { continue };
-            if !*seen {
-                *seen = true;
-                self.touched.push(offset);
-            }
-            *sum += weighed(rarity, impact);
-            self.peak = self.peak.max(*sum);
-            self.counted = self.counted.saturating_add(1);
-        }
-        most
-    }
-
-    fn settle(&mut self, range: u32, picking: &Picking<'_>, top: &mut Top) {
-        let first = range.saturating_mul(RANGE);
-        for offset in self.touched.drain(..) {
-            let slot = usize::from(offset);
-            let Some((sum, seen)) = self.sums.get_mut(slot).zip(self.seen.get_mut(slot)) else { continue };
-            let row = first.saturating_add(u32::from(offset));
-            if !picking.barred.contains(row) {
-                top.offer(row, *sum);
-            }
-            (*sum, *seen) = (0.0, false);
-        }
-        picking.seeking.survey.note_score(self.counted);
-        (self.peak, self.counted) = (0.0, 0);
     }
 }
 
@@ -158,30 +78,28 @@ struct Followed<'a> {
     next: usize,
     held: Cow<'a, [u8]>,
     from: usize,
-    head: Option<&'a RangeHead>,
-    most: f64,
 }
 
 impl<'a> Followed<'a> {
     fn of(term: &'a Wanted) -> Self {
-        Followed {
-            list: &term.list,
-            rarity: term.rarity,
-            next: 0,
-            held: Cow::Borrowed(&term.list.bytes),
-            from: 0,
-            head: None,
-            most: 0.0,
-        }
+        Followed { list: &term.list, rarity: term.rarity, next: 0, held: Cow::Borrowed(&term.list.bytes), from: 0 }
     }
 
-    fn enter(&mut self, range: u32) {
-        let heads = &self.list.heads;
-        while heads.get(self.next).is_some_and(|head| head.range < range) {
-            self.next = self.next.saturating_add(1);
+    fn enter(&mut self, first: u32) {
+        let ahead = self.list.heads.get(self.next..).unwrap_or_default();
+        let most = ahead.first().map_or(0, |head| at(first.saturating_sub(head.range)));
+        let near = ahead.get(..most).unwrap_or(ahead);
+        self.next = self.next.saturating_add(near.partition_point(|head| head.range < first));
+    }
+
+    fn read(&mut self, head: &RangeHead, ranking: &Ranking<'_>, most: usize) -> Result<Hits<'_>, Failure> {
+        let span = head.span();
+        if self.within(&span).is_none() {
+            let stretch = self.stretch(most, &|range| ranking.open(range).is_some());
+            let read = self.list.stretch(ranking.seeking.io, &stretch, ranking.seeking.survey)?;
+            (self.held, self.from) = (Cow::Owned(read.unwrap_or_default()), stretch.start);
         }
-        self.head = heads.get(self.next).filter(|head| head.range == range);
-        self.most = self.head.map_or(0.0, |head| weighed(self.rarity, head.most));
+        Ok(self.within(&span).unwrap_or_default().as_chunks::<2>().0)
     }
 
     fn within(&self, span: &Range<usize>) -> Option<&[u8]> {
@@ -190,21 +108,28 @@ impl<'a> Followed<'a> {
         self.held.get(start..end)
     }
 
-    fn stretch(&self, wanted: &dyn Fn(u32) -> bool) -> Range<usize> {
-        let ahead = self.list.heads.get(self.next..).unwrap_or_default();
-        let Some(first) = ahead.first() else { return 0..0 };
-        let mut end = first.span.end;
-        for later in ahead.iter().skip(1) {
-            let far = later.span.end.saturating_sub(first.span.start) > STRETCH;
-            if far || later.span.start.saturating_sub(end) > GAP {
+    fn stretch(&self, most: usize, wanted: &dyn Fn(u32) -> bool) -> Range<usize> {
+        let mut spans = self.list.heads.iter().skip(self.next).map(|head| (head.range, head.span()));
+        let Some((_, first)) = spans.next() else { return 0..0 };
+        let mut end = first.end;
+        for (range, span) in spans {
+            let far = span.end.saturating_sub(first.start) > most;
+            if far || span.start.saturating_sub(end) > GAP {
                 break;
             }
-            if wanted(later.range) {
-                end = later.span.end;
+            if wanted(range) {
+                end = span.end;
             }
         }
-        first.span.start..end
+        first.start..end
     }
+}
+
+struct Ranking<'a> {
+    seeking: &'a Seeking<'a>,
+    barred: &'a RowSet,
+    bounds: Vec<f64>,
+    top: Top,
 }
 
 pub fn best_read(
@@ -214,43 +139,48 @@ pub fn best_read(
     most: usize,
 ) -> Result<Vec<Found>, Failure> {
     let rarest_first = rarest_first(wanted);
-    let picking = Picking { rarest_first: &rarest_first, barred, seeking };
-    let mut bounds = bounds_of(&rarest_first, barred);
-    seeking.survey.add_ranges(bounds.reached);
-    let mut top = Top { held: BinaryHeap::new(), most };
-    if most > 0 {
-        let mut scoring =
-            Scoring { sums: [0.0; SLOTS], seen: [false; SLOTS], touched: Vec::new(), peak: 0.0, counted: 0 };
-        seed(&picking, &mut bounds, &mut top, &mut scoring)?;
-        sweep(&picking, &bounds, &mut top, &mut scoring)?;
+    let bounds = bounds_of(&rarest_first, barred);
+    seeking.survey.add_ranges(wide(bounds.iter().filter(|bound| bound.is_sign_positive()).count()));
+    if most == 0 {
+        return Ok(Vec::new());
     }
-    let ranked = top.held.into_sorted_vec().into_iter();
+    let mut window: Vec<RangeSums> = std::iter::repeat_with(RangeSums::closed).take(WINDOW_RANGES).collect();
+    let mut ranking = Ranking { seeking, barred, bounds, top: Top { held: BinaryHeap::new(), most, floor: 0.0 } };
+    ranking.seed(&rarest_first, &mut window)?;
+    ranking.sweep(&rarest_first, &mut window)?;
+    seeking.survey.note_score(window.iter().map(RangeSums::added).sum());
+    let ranked = ranking.top.held.into_sorted_vec().into_iter();
     Ok(ranked.map(|kept| Found { row: kept.row, score: f64::from_bits(kept.score.0) }).collect())
 }
 
-fn bounds_of(rarest_first: &[&Wanted], barred: &RowSet) -> Ceilings {
-    let (open, limit) = (complement(barred), barred.rows().div_ceil(RANGE));
-    let begun = (0..limit).map(|range| {
-        let first = range.saturating_mul(RANGE);
-        if occupied(&open, first..first.saturating_add(RANGE)) { UNREACHED } else { SHUT }
-    });
-    let mut bounds = Ceilings { held: begun.collect(), reached: 0, scored: RowSet::empty(limit) };
+fn rarest_first(wanted: &[Wanted]) -> Vec<&Wanted> {
+    let mut ordered: Vec<&Wanted> = wanted.iter().collect();
+    ordered.sort_by(|left, right| right.rarity.total_cmp(&left.rarity));
+    ordered
+}
+
+fn bounds_of(rarest_first: &[&Wanted], barred: &RowSet) -> Vec<f64> {
+    let mut bounds = vec![UNREACHED; at(barred.rows().div_ceil(RANGE))];
     for term in rarest_first {
         for head in &term.list.heads {
-            let Some(bound) = bounds.held.get_mut(at(head.range)).filter(|bound| **bound > SHUT) else { continue };
-            if *bound < 0.0 {
-                *bound = 0.0;
-                bounds.reached = bounds.reached.saturating_add(1);
+            if let Some(bound) = bounds.get_mut(at(head.range)) {
+                *bound += weighed(term.rarity, head.most);
             }
-            *bound += weighed(term.rarity, head.most);
+        }
+    }
+    let open = complement(barred);
+    for (range, bound) in (0_u32..).zip(&mut bounds) {
+        let first = range.saturating_mul(RANGE);
+        if !occupied(&open, first..first.saturating_add(RANGE)) {
+            *bound = SHUT;
         }
     }
     bounds
 }
 
-fn seeded(bounds: &Ceilings) -> Vec<Reach> {
-    let reachable = bounds.held.iter().enumerate().filter(|(_, bound)| **bound > 0.0);
-    let mut order: Vec<Reach> = reachable.map(|(range, bound)| Reach { bound: *bound, range: thin(range) }).collect();
+fn seeded(bounds: &[f64]) -> Vec<Reach> {
+    let reachable = (0_u32..).zip(bounds).filter(|(_, bound)| **bound > 0.0);
+    let mut order: Vec<Reach> = reachable.map(|(range, bound)| Reach { bound: *bound, range }).collect();
     let first = order.len().min(SEEDED);
     if first < order.len() {
         order.select_nth_unstable_by(first, falling);
@@ -260,73 +190,78 @@ fn seeded(bounds: &Ceilings) -> Vec<Reach> {
     order
 }
 
-fn seed(picking: &Picking<'_>, bounds: &mut Ceilings, top: &mut Top, scoring: &mut Scoring) -> Result<(), Failure> {
-    for Reach { bound, range } in seeded(bounds) {
-        if top.beats(bound) {
-            break;
-        }
-        for term in picking.rarest_first {
-            let place = term.list.heads.partition_point(|head| head.range < range);
-            let Some(head) = term.list.heads.get(place).filter(|head| head.range == range) else { continue };
-            let hits = picking.hits(&term.list, head)?;
-            term.list.sound(head, scoring.add(&hits, term.rarity))?;
-        }
-        scoring.settle(range, picking, top);
-        bounds.scored.insert(range);
+impl Ranking<'_> {
+    fn open(&self, range: u32) -> Option<f64> {
+        self.bounds.get(at(range)).copied().filter(|bound| *bound > 0.0 && *bound >= self.top.floor)
     }
-    Ok(())
-}
 
-fn sweep(picking: &Picking<'_>, bounds: &Ceilings, top: &mut Top, scoring: &mut Scoring) -> Result<(), Failure> {
-    let mut followed: Vec<Followed<'_>> = picking.rarest_first.iter().map(|term| Followed::of(term)).collect();
-    for range in 0..thin(bounds.held.len()) {
-        if !bounds.wanted(range, top) {
-            continue;
+    fn seed(&mut self, rarest_first: &[&Wanted], window: &mut [RangeSums]) -> Result<(), Failure> {
+        let Some(alone) = window.get_mut(..1) else { return Ok(()) };
+        for Reach { range, .. } in seeded(&self.bounds) {
+            let mut followed: Vec<Followed<'_>> = rarest_first.iter().map(|term| Followed::of(term)).collect();
+            self.rank(&mut followed, alone, range, 0)?;
+            let Some(bound) = self.bounds.get_mut(at(range)) else { continue };
+            *bound = SHUT;
         }
-        for term in &mut followed {
-            term.enter(range);
-        }
-        add_while_reaching(&mut followed, picking, bounds, top, scoring)?;
-        scoring.settle(range, picking, top);
+        Ok(())
     }
-    Ok(())
-}
 
-fn add_while_reaching(
-    mut coming: &mut [Followed<'_>],
-    picking: &Picking<'_>,
-    bounds: &Ceilings,
-    top: &Top,
-    scoring: &mut Scoring,
-) -> Result<(), Failure> {
-    while let Some((term, later)) = coming.split_first_mut() {
-        if let Some(head) = term.head {
-            follow(term, head, picking, &|ahead| bounds.wanted(ahead, top), scoring)?;
-            if top.beats(most_reachable(scoring.peak, later)) {
-                break;
+    fn sweep(&mut self, rarest_first: &[&Wanted], window: &mut [RangeSums]) -> Result<(), Failure> {
+        let mut followed: Vec<Followed<'_>> = rarest_first.iter().map(|term| Followed::of(term)).collect();
+        for first in (0..thin(self.bounds.len())).step_by(WINDOW_RANGES) {
+            self.rank(&mut followed, window, first, STRETCH)?;
+        }
+        Ok(())
+    }
+
+    fn rank(
+        &mut self,
+        followed: &mut [Followed<'_>],
+        window: &mut [RangeSums],
+        first: u32,
+        ahead: usize,
+    ) -> Result<(), Failure> {
+        for (range, sums) in (first..).zip(&mut *window) {
+            if let Some(bound) = self.open(range) {
+                sums.begin(bound);
             }
         }
-        coming = later;
+        if !window.iter().any(RangeSums::is_open) {
+            return Ok(());
+        }
+        for term in followed {
+            self.add(term, window, first, ahead)?;
+        }
+        for (range, sums) in (first..).zip(window).filter(|(_, sums)| sums.is_open()) {
+            self.settle(range, sums);
+        }
+        Ok(())
     }
-    Ok(())
-}
 
-fn most_reachable(peak: f64, later: &[Followed<'_>]) -> f64 {
-    later.iter().fold(peak, |reach, term| reach + term.most)
-}
-
-fn follow(
-    term: &mut Followed<'_>,
-    head: &RangeHead,
-    picking: &Picking<'_>,
-    wanted: &dyn Fn(u32) -> bool,
-    scoring: &mut Scoring,
-) -> Result<(), Failure> {
-    if term.within(&head.span).is_none() {
-        let stretch = term.stretch(wanted);
-        let read = term.list.stretch(picking.seeking.io, &stretch, picking.seeking.survey)?;
-        (term.held, term.from) = (Cow::Owned(read.unwrap_or_default()), stretch.start);
+    fn add(&self, term: &mut Followed<'_>, window: &mut [RangeSums], first: u32, ahead: usize) -> Result<(), Failure> {
+        let (list, rarity) = (term.list, term.rarity);
+        term.enter(first);
+        while let Some(head) = list.heads.get(term.next) {
+            let Some(sums) = window.get_mut(at(head.range.saturating_sub(first))) else { break };
+            if sums.is_open() && sums.reaches(self.top.floor, head.entries()) {
+                let hits = term.read(head, self, ahead)?;
+                list.rising(hits)?;
+                let shown = sums.add(hits, TermWeight { rarity, most: head.most }, self.top.floor);
+                list.sound(head, shown)?;
+            }
+            term.next = term.next.saturating_add(1);
+        }
+        Ok(())
     }
-    let shown = scoring.add(term.within(&head.span).unwrap_or_default(), term.rarity);
-    term.list.sound(head, shown)
+
+    fn settle(&mut self, range: u32, sums: &mut RangeSums) {
+        let first = range.saturating_mul(RANGE);
+        for found in sums.settled(self.top.floor) {
+            let row = first.saturating_add(u32::from(found.offset));
+            if !self.barred.contains(row) {
+                self.top.offer(row, found.sum);
+            }
+        }
+        sums.close();
+    }
 }

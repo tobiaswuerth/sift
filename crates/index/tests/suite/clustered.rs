@@ -65,11 +65,11 @@ pub(crate) fn topical(seeded: &mut Seeded, rows: usize, width: usize) -> Vec<Vec
     (0..rows).map(|row| near(topics.get(row % 40).unwrap_or(&Vec::new()), unit(seeded, width))).collect()
 }
 
-fn numbers(bytes: &[u8]) -> Vec<u32> {
+pub(crate) fn numbers(bytes: &[u8]) -> Vec<u32> {
     bytes.as_chunks::<4>().0.iter().map(|four| u32::from_le_bytes(*four)).collect()
 }
 
-fn section(rig: &Rig, name: &str, tag: &str) -> Result<Vec<u8>, Failure> {
+pub(crate) fn section(rig: &Rig, name: &str, tag: &str) -> Result<Vec<u8>, Failure> {
     Ok(rig.sections(name, &[tag])?.into_iter().next().map_or_default(|held| held.1))
 }
 

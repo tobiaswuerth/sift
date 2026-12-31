@@ -81,7 +81,7 @@ pub(crate) fn synced_whole(kit: &Kit) -> Tested {
     Ok(pool.close()?)
 }
 
-fn file_by_cluster(kit: &Kit, allowance: Allowance) -> Tested {
+pub(crate) fn file_by_cluster(kit: &Kit, allowance: Allowance) -> Tested {
     refiled(kit, |Plain { collection, name, span, codes }| {
         let pour = |mut sink: &mut Sink<'_>| codes.chunks_exact(at(span.width)).try_for_each(&mut sink);
         let pouring = Pouring { collection, io: collection.bulk(), name, span: *span, allowance };

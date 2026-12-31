@@ -2,7 +2,7 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use std::ops::Range;
 
-use sift_core::num::at;
+use sift_core::num::{at, thin, wide};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
@@ -11,9 +11,11 @@ use crate::cluster::dot;
 use crate::clustered::{centred, members, signs};
 use crate::residue::Aim;
 use crate::scan::{Neighbour, Sought, crowd};
+use crate::sketch::{Hint, MOST_LIKENESS};
 use crate::vectors::{Centred, MEMBER_BYTES, Vectors, code, stride};
 
 pub const PASSING: u64 = 16_000;
+const COMPARED_TIMES: u64 = 4;
 pub const RESCORED: usize = 3_200;
 pub const RANKED_LOT: usize = 4_096;
 pub const ESTIMATED_LOT: usize = 128;
@@ -54,6 +56,11 @@ pub fn reach(rows: u64, passing: u64) -> u64 {
 }
 
 #[must_use]
+pub fn likely(rows: u64, entries: u64) -> Option<u64> {
+    Some(entries.saturating_mul(COMPARED_TIMES)).filter(|held| *held < rows)
+}
+
+#[must_use]
 pub fn even(count: usize, most: usize) -> Vec<Range<usize>> {
     let lots = count.div_ceil(most.max(1));
     let each = count.checked_div(lots).unwrap_or(0);
@@ -62,21 +69,21 @@ pub fn even(count: usize, most: usize) -> Vec<Range<usize>> {
     (0..lots).map(|lot| start(lot)..start(lot.saturating_add(1))).collect()
 }
 
-pub fn ranked(
+fn foremost(
     io: Io<'_>,
     vectors: &Vectors,
     query: &[f32],
-    clusters: &Range<usize>,
+    clusters: impl Iterator<Item = u32>,
     reach: u64,
 ) -> Result<Vec<Nearby>, Failure> {
     let centred = centred(io, vectors)?;
     let asked: Vec<u8> = code(query).into_iter().map(i8::cast_unsigned).collect();
-    let starts = &centred.starts;
-    let sizes = starts.iter().zip(starts.iter().skip(1)).map(|(start, end)| end.saturating_sub(*start));
-    let numbered = centred.centres.chunks_exact(at(vectors.width()).max(1)).zip(sizes).zip(0_u32..);
-    let scored = numbered.skip(clusters.start).take(clusters.len()).filter(|((centre, _), _)| !blank(centre));
-    let all = scored.map(|((centre, rows), cluster)| Nearby { score: dot(&asked, centre), cluster, rows });
-    let mut ranked: Vec<Nearby> = all.collect();
+    let near = clusters.filter_map(|cluster| {
+        let Lodge { span, centre } = lodge(&centred, at(vectors.width()), cluster)?;
+        let score = (!blank(centre)).then(|| dot(&asked, centre))?;
+        Some(Nearby { score, cluster, rows: span.end.saturating_sub(span.start) })
+    });
+    let mut ranked: Vec<Nearby> = near.collect();
     ranked.sort_unstable_by_key(|one| (Reverse(one.score), one.cluster));
     let mut read = 0_u64;
     let within = ranked.iter().take_while(|one| {
@@ -87,6 +94,70 @@ pub fn ranked(
     let kept = within.count();
     ranked.truncate(kept);
     Ok(ranked)
+}
+
+pub fn ranked(
+    io: Io<'_>,
+    vectors: &Vectors,
+    query: &[f32],
+    clusters: &Range<usize>,
+    reach: u64,
+) -> Result<Vec<Nearby>, Failure> {
+    foremost(io, vectors, query, thin(clusters.start)..thin(clusters.end), reach)
+}
+
+pub fn compared(
+    io: Io<'_>,
+    vectors: &Vectors,
+    query: &[f32],
+    clusters: &[u32],
+    reach: u64,
+) -> Result<Vec<Nearby>, Failure> {
+    foremost(io, vectors, query, clusters.iter().copied(), reach)
+}
+
+pub struct Skimmed {
+    hints: Vec<Hint>,
+    lowest: usize,
+    entries: Vec<u64>,
+}
+
+impl Skimmed {
+    #[must_use]
+    pub fn likeliest(&self, least: u16) -> Vec<u32> {
+        self.hints.iter().filter(|hint| hint.likeness >= least).map(|hint| hint.cluster).collect()
+    }
+}
+
+pub fn skimmed(io: Io<'_>, vectors: &Vectors, query: &[f32], clusters: &Range<usize>) -> Result<Skimmed, Failure> {
+    let centred = centred(io, vectors)?;
+    let hints = centred.sketches.hints(clusters, &centred.sketches.aim(&code(query)));
+    let likenesses = || hints.iter().map(|hint| usize::from(hint.likeness));
+    let lowest = likenesses().min().unwrap_or(0);
+    let kinds = likenesses().max().map_or(0, |highest| highest.saturating_sub(lowest).saturating_add(1));
+    let mut entries = vec![0_u64; kinds];
+    for (hint, likeness) in hints.iter().zip(likenesses()) {
+        let Some(held) = entries.get_mut(likeness.saturating_sub(lowest)) else { continue };
+        let rows = span(&centred, hint.cluster).map_or(0, |rows| rows.len());
+        *held = held.saturating_add(wide(rows));
+    }
+    Ok(Skimmed { hints, lowest, entries })
+}
+
+#[must_use]
+pub fn least<'a>(lots: impl Iterator<Item = &'a Skimmed>, wanted: u64) -> u16 {
+    let mut all = vec![0_u64; usize::from(MOST_LIKENESS).saturating_add(1)];
+    for lot in lots {
+        for (sum, held) in all.iter_mut().skip(lot.lowest).zip(&lot.entries) {
+            *sum = sum.saturating_add(*held);
+        }
+    }
+    let mut held = 0_u64;
+    let reached = (0..=MOST_LIKENESS).zip(&all).rev().find(|(_, entries)| {
+        held = held.saturating_add(**entries);
+        held >= wanted
+    });
+    reached.map_or(0, |(likeness, _)| likeness)
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
@@ -163,10 +234,14 @@ struct Lodge<'a> {
     centre: &'a [u8],
 }
 
-fn lodge(centred: &Centred, width: usize, cluster: u32) -> Option<Lodge<'_>> {
+fn span(centred: &Centred, cluster: u32) -> Option<Range<u32>> {
     let number = at(cluster);
-    let span = *centred.starts.get(number)?..*centred.starts.get(number.checked_add(1)?)?;
-    let from = number.checked_mul(width)?;
+    Some(*centred.starts.get(number)?..*centred.starts.get(number.checked_add(1)?)?)
+}
+
+fn lodge(centred: &Centred, width: usize, cluster: u32) -> Option<Lodge<'_>> {
+    let span = span(centred, cluster)?;
+    let from = at(cluster).checked_mul(width)?;
     Some(Lodge { span, centre: centred.centres.get(from..from.checked_add(width)?)? })
 }
 

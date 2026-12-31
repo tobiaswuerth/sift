@@ -112,7 +112,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/search/src/asked.rs Asked",
         kind: "held",
-        hash: "acfe71397c6e568b33a243d697898706",
+        hash: "987aef6ff4d3d850ba79bbd18cb3feac",
         reason: "at most one for each collection that the search was asked of",
     },
     Allowed {

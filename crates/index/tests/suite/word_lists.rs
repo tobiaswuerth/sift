@@ -1,7 +1,7 @@
 use sift_core::rows::RowSet;
 use sift_core::wire::Writer;
 use sift_index::lex::Row;
-use sift_index::words::{Survey, Surveyed};
+use sift_index::words::{RangeHead, Survey, Surveyed};
 use sift_store::failure::Failure;
 use sift_testkit::seeded::Seeded;
 
@@ -56,7 +56,10 @@ fn a_counted_list_is_the_list_and_its_survey_counts_the_bytes_read_and_the_posti
     let ranges = |heads: &[sift_index::words::RangeHead]| -> Vec<u32> { heads.iter().map(|head| head.range).collect() };
     assert_eq!((counted.held, ranges(&counted.heads), &counted.bytes), (130, ranges(&plain.heads), &plain.bytes));
     assert_eq!((ranges(&counted.heads), counted.bytes.len()), (vec![0, 1], 260));
-    assert_eq!(survey.surveyed(), Surveyed { postings: 130, scored: 0, bytes: 266, ranges: 0, pointers: 0, reads: 0 });
+    assert_eq!(
+        survey.surveyed(),
+        Surveyed { postings: 130, scored: 0, bytes: 266, ranges: 0, pointers: 0, reads: 0, centres: 0 }
+    );
     assert_eq!(words.list_counted(rig.io(), "absent", &survey)?.map(|list| list.held), None);
     Ok(())
 }
@@ -125,7 +128,10 @@ fn a_survey_counts_each_pointer_it_is_told_of() {
     let survey = Survey::default();
     survey.note_pointer();
     survey.note_pointer();
-    assert_eq!(survey.surveyed(), Surveyed { postings: 0, scored: 0, bytes: 0, ranges: 0, pointers: 2, reads: 0 });
+    assert_eq!(
+        survey.surveyed(),
+        Surveyed { postings: 0, scored: 0, bytes: 0, ranges: 0, pointers: 2, reads: 0, centres: 0 }
+    );
 }
 
 #[test]
@@ -171,5 +177,15 @@ fn a_list_reaches_the_largest_range_a_row_number_can_name_and_no_further() -> Te
     let (_, beyond) = rig.opened("past.lex")?;
     let read = beyond.list(rig.io(), "alpha").map(|found| found.map(|whole| whole.held));
     assert_eq!(read, Err(Failure::Damaged("past.lex".into())));
+    Ok(())
+}
+
+#[test]
+fn the_heads_of_a_list_take_twelve_bytes_each_in_room_made_once() -> Tested {
+    let rig = Rig::new();
+    rig.lexed("sound.lex", alphas(70 * 128))?;
+    let list = rig.opened("sound.lex")?.1.bounds(rig.io(), "alpha", &Survey::default())?.ok_or("the list")?;
+    assert_eq!((list.heads.len(), list.heads.capacity()), (70, 70));
+    assert_eq!(size_of::<RangeHead>(), 12);
     Ok(())
 }

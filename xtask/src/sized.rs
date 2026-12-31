@@ -10,7 +10,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/rows.rs Rows",
         kind: "firsts",
-        hash: "90ad36e02dc4e910e90e76f726733d37",
+        hash: "a3d6a8d204fbfba5af17e76f6f7f5627",
         reason: "the content of the first of every RANGE rows, read whole when the segment is opened and bounded by its rows: input size",
     },
     Allowed {
@@ -22,13 +22,13 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/vectors.rs Centred",
         kind: "starts",
-        hash: "5d761bbc1509f2067c58b46dddaaf4ad",
+        hash: "6a7145d8a6644078db8a9a11f35f12f1",
         reason: "one offset per cluster of a clustered vector file, read with its centres and bounded by the segment's rows: input size",
     },
     Allowed {
         place: "crates/index/src/snapshot.rs Part",
         kind: "vectors",
-        hash: "3f74e4d5b2b1b729d854e08709fef42f",
+        hash: "8234d096bb5453128eb29b20d1e0e2ed",
         reason: "one entry per vector file attached to a segment part in the manifest: input size",
     },
     Allowed {
@@ -294,5 +294,17 @@ pub const SIZED: &[Allowed] = &[
         kind: "Join.files",
         hash: "1666a76b88c71fcb528d4622c9d24276",
         reason: "a number of eight bytes for each piece of vectors in one segment, which the join makes one: input size",
+    },
+    Allowed {
+        place: "crates/index/src/sketch.rs Sketches",
+        kind: "middles",
+        hash: "e7928ad0e6470c842839c00ea8a23090",
+        reason: "one number per dimension of a vector file's centres, made with their sketches at the first search and held while the file is open: input size",
+    },
+    Allowed {
+        place: "crates/index/src/sketch.rs Sketches",
+        kind: "levels",
+        hash: "c7ba3e04be5b0b6d8018cce75131afce",
+        reason: "one number per cluster of a clustered vector file, made with its sketch and held as long: input size",
     },
 ];
