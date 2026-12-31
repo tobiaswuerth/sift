@@ -2,6 +2,7 @@ use sift_model::onnx::{Attribute, Element, Setting};
 
 use crate::pack::PackFault;
 use crate::pack::graph::{Builder, integer};
+use crate::pack::maths::square_root;
 use crate::pack::precision::halved;
 use crate::pack::weights::STREAM_DIVISOR;
 
@@ -171,7 +172,7 @@ pub(crate) fn stream_eps(builder: &Builder, eps: f32) -> Result<f32, PackFault> 
         return Ok(eps);
     }
     let scaled = eps / NORM_SCALE;
-    let steepest = scaled.sqrt().recip();
+    let steepest = square_root(scaled).recip();
     halved(steepest).map(|_| scaled).ok_or_else(|| PackFault::HalfOverflow(String::from("the norm's epsilon")))
 }
 
@@ -267,7 +268,7 @@ pub(crate) struct Attention<'a> {
 
 pub(crate) fn attended(builder: &mut Builder, attention: &Attention<'_>, width: usize) -> Result<String, PackFault> {
     let size = f32::from(u16::try_from(width).unwrap_or(u16::MAX));
-    let scale = scalar_f32(builder, "attention_scale", 1.0 / size.sqrt())?;
+    let scale = scalar_f32(builder, "attention_scale", 1.0 / square_root(size))?;
     let scaled = binary(builder, "Mul", attention.query, &scale);
     let key_turned = transposed(builder, attention.key, &[0, 1, 3, 2]);
     let scores = binary(builder, "MatMul", &scaled, &key_turned);

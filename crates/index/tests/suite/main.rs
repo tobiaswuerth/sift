@@ -66,6 +66,7 @@ mod drafts;
 mod leaving;
 mod narrowing;
 mod narrowed_stores;
+mod one_bar;
 mod word_places;
 mod partial_lists;
 mod word_place_merges;

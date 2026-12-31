@@ -10,7 +10,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/rows.rs Rows",
         kind: "firsts",
-        hash: "a3d6a8d204fbfba5af17e76f6f7f5627",
+        hash: "f58d9ce1470efdbce689119038eab3db",
         reason: "the content of the first of every RANGE rows, read whole when the segment is opened and bounded by its rows: input size",
     },
     Allowed {
@@ -82,13 +82,13 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/catalog.rs Layer",
         kind: "blocks",
-        hash: "302b0c7b11e35d5b9085dab3d039d664",
+        hash: "f617c09d17364abeb68fb2e93d2b8b95",
         reason: "one path block per catalog block in the layer file, bounded by the layer's rows and file size: input size",
     },
     Allowed {
         place: "crates/store/src/catalog.rs Layer",
         kind: "block_bytes",
-        hash: "f9eac73c0a1499947f3c472b4e052974",
+        hash: "317f602cf2efd355e1bb850215a1ecf5",
         reason: "the first path of every catalog block, packed as the layer file holds them and read whole within that file's length: input size",
     },
     Allowed {
@@ -172,7 +172,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/manifest.rs Manifest",
         kind: "segments",
-        hash: "a4d3677eabf7562c97d9ed9531fee255",
+        hash: "8e9e9ed942084d179a778a6fc755142d",
         reason: "one segment per segment recorded in the manifest file: input size",
     },
     Allowed {
@@ -201,14 +201,8 @@ pub const SIZED: &[Allowed] = &[
     },
     Allowed {
         place: "crates/sync/src/addresses.rs Addresses",
-        kind: "owners",
-        hash: "fb31cfb38bb8e04731e4dc223889a032",
-        reason: "one slot of 21 bytes per record address of one sync, bounded by the source tree's records: input size",
-    },
-    Allowed {
-        place: "crates/sync/src/addresses.rs Addresses",
         kind: "files",
-        hash: "43476e79b6d783bfcddd85b783eb206b",
+        hash: "d3011d6bc3e99a4f261c5691b8a8a2b2",
         reason: "one number per file of one sync that holds others (records, an archive, mail), bounded by the source tree's files: input size",
     },
     Allowed {

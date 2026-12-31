@@ -4,12 +4,17 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
-use sift_store::catalog::Stamp;
+use sift_core::time::Deadline;
+use sift_index::collection::Collection;
+use sift_sched::pool::Pool;
+use sift_store::catalog::{Entry, Stamp, State};
 use sift_store::failure::Failure;
 use sift_sync::addresses::{Addresses, Owner, Owners};
 use sift_sync::source::{Extract, Listed, Listing, Source};
-use sift_sync::sync;
+use sift_sync::{Report, sync};
+use sift_testkit::clock::until;
 use sift_testkit::kit::Kit;
+use sift_testkit::tree::Tree;
 
 use crate::support::plan;
 
@@ -18,6 +23,7 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 type Slot = <Owners as IntoIterator>::Item;
 
 const MIB: u64 = 1 << 20;
+const LIMIT: Duration = Duration::from_secs(20);
 
 fn address(number: u32) -> u128 {
     ContentHash::of(&number.to_le_bytes()).short()
@@ -52,6 +58,120 @@ fn a_file_past_the_last_number_is_refused_rather_than_given_another_files_number
 fn a_record_is_remembered_in_a_slot_of_20_bytes_that_refers_to_no_path() {
     assert_eq!(size_of::<Slot>(), 20);
     assert!(!needs_drop::<Slot>());
+}
+
+fn row(path: &str, state: State) -> Entry {
+    Entry { path: path.to_owned(), state }
+}
+
+fn entered(path: &str) -> Entry {
+    row(path, State::Entered { size: 1, changed: 1, content: None })
+}
+
+#[test]
+fn an_address_is_held_only_until_the_store_has_taken_it_in() -> Tested {
+    let addresses = Addresses::default();
+    let owner = addresses.owner("rows.jsonl")?;
+    let paths: Vec<String> = (0..1_000).map(|number| format!("rows.jsonl#r{number}")).collect();
+    let held = || {
+        let again = paths.iter().map(|path| addresses.take(ContentHash::of(path.as_bytes()).short(), owner));
+        again.flatten().count().saturating_mul(size_of::<Slot>())
+    };
+    assert_eq!((held(), held()), (0, 20_000));
+    let gone = [row("rows.jsonl#r3", State::Gone), entered("plain.txt")];
+    addresses.forget_in_store(&gone);
+    let rows: Vec<Entry> = paths.iter().skip(10).map(|path| entered(path)).collect();
+    addresses.forget_in_store(&rows);
+    assert_eq!(held(), 200);
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+struct Gate {
+    path: &'static str,
+    from: u64,
+    entered: &'static str,
+}
+
+struct Awaiting {
+    tree: Arc<Tree>,
+    collection: Arc<Collection>,
+    gates: Vec<Gate>,
+}
+
+impl Awaiting {
+    fn entered(&self, path: &str) -> bool {
+        let known = self.collection.snapshot().catalog().get(self.collection.working(), path);
+        known.is_ok_and(|known| known.is_some())
+    }
+}
+
+impl Source for Awaiting {
+    fn list(&self, folder: &str) -> Result<Listing, Failure> {
+        self.tree.list(folder)
+    }
+
+    fn read(&self, path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
+        let deadline = Deadline::within(self.collection.clock(), LIMIT);
+        let open = |gate: &Gate| gate.path != path || from < gate.from || self.entered(gate.entered);
+        until(|| self.gates.iter().all(open) || deadline.passed(self.collection.clock()));
+        self.tree.read(path, from, most)
+    }
+}
+
+const LATER: &str = "later.txt";
+const HANDS: usize = 6;
+
+fn synced(kit: &Kit, first: Gate) -> Result<Report, Box<dyn std::error::Error>> {
+    kit.tree.put(LATER, "a note that is published after it");
+    let gates = vec![Gate { path: LATER, from: 0, entered: first.entered }, Gate { entered: LATER, ..first }];
+    let source = Awaiting { tree: Arc::clone(&kit.tree), collection: Arc::clone(&kit.collection), gates };
+    let pool = Pool::start(HANDS, Arc::clone(&kit.clock))?;
+    let report = sync(&pool, &kit.collection, Arc::new(source), plan(1, Duration::from_millis(1)))?;
+    pool.close()?;
+    Ok(report)
+}
+
+fn told(report: &Report) -> Vec<&str> {
+    report.failed.iter().map(|failed| failed.reason.as_str()).collect()
+}
+
+#[test]
+fn a_record_whose_id_the_store_has_already_taken_in_from_its_file_is_named_and_left_out() -> Tested {
+    let kit = Kit::new()?;
+    let padding = " ".repeat(1 << 16);
+    let line = |id: u32, text: &str| format!("{{\"id\": \"r{id}\", \"text\": \"{text} {id}\"{padding}}}\n");
+    let first: String = (0..20).map(|id| line(id, "granite")).collect();
+    kit.tree.put("rows.jsonl", &format!("{first}{}{}", line(5, "basalt"), line(30, "granite")));
+    let report = synced(&kit, Gate { path: "rows.jsonl", from: 1, entered: "rows.jsonl#r5" })?;
+    assert_eq!((report.added, report.failures, kit.found("basalt")?.len()), (22, 1, 0));
+    let reason = "line 21: another record of this file has the id `r5` too: give each record its own id";
+    assert_eq!(told(&report), [reason]);
+    Ok(())
+}
+
+#[test]
+fn a_record_whose_address_the_store_has_already_taken_in_for_a_file_is_refused_as_that_files() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put(FILE, "quartz file");
+    kit.tree.put("rows.jsonl", RECORD);
+    let report = synced(&kit, Gate { path: "rows.jsonl", from: 0, entered: FILE })?;
+    assert_eq!((report.added, report.failures, kit.found("basalt")?.len()), (2, 1, 0));
+    let reason = "line 1: its address is also another document's: rename the file or give the record another id";
+    assert_eq!(told(&report), [reason]);
+    Ok(())
+}
+
+#[test]
+fn a_claim_refused_by_what_the_store_has_taken_in_leaves_its_address_to_be_judged_the_same_again() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put(FILE, "quartz file");
+    kit.tree.put("rows.jsonl", &RECORD.repeat(2));
+    let report = synced(&kit, Gate { path: "rows.jsonl", from: 0, entered: FILE })?;
+    assert_eq!((report.added, report.failures, kit.found("basalt")?.len()), (2, 2, 0));
+    let reason = "its address is also another document's: rename the file or give the record another id";
+    assert_eq!(told(&report), [format!("line 1: {reason}"), format!("line 2: {reason}")]);
+    Ok(())
 }
 
 struct Watched {

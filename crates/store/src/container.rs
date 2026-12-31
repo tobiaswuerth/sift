@@ -8,7 +8,7 @@ use sift_core::wire::{Damaged, Reader, Writer};
 use crate::failure::Failure;
 use crate::files::{Draft, Io};
 pub use crate::section::{BLOCK, FINE, Grain};
-use crate::section::{Held, SectionReader};
+use crate::section::{Held, SectionReader, in_runs};
 
 const MAGIC: &[u8; 8] = b"SIFT4\0\0\x04";
 const TAIL: u64 = 24;
@@ -195,16 +195,7 @@ impl Container {
     }
 
     fn check(&self, io: Io<'_>) -> Result<(), Failure> {
-        for section in &self.sections {
-            let (reading, blocks) = (self.reading(io, section)?, section.grain.holding(section.length));
-            let mut from = 0;
-            while from < blocks {
-                let to = from.saturating_add(section.grain.run()).min(blocks);
-                reading.fetched(from..to)?;
-                from = to;
-            }
-        }
-        Ok(())
+        self.sections.iter().try_for_each(|section| in_runs(&self.reading(io, section)?, &mut |_run| ()))
     }
 
     fn reading<'a>(&'a self, io: Io<'a>, section: &'a Held) -> Result<SectionReader<'a>, Failure> {
@@ -223,7 +214,10 @@ impl Container {
     }
 
     pub fn whole(&self, io: Io<'_>, tag: &str) -> Result<Vec<u8>, Failure> {
-        self.read(io, tag, 0..self.length(tag))
+        let section = tagged(self, tag)?;
+        let mut bytes = Vec::with_capacity(far(section.length));
+        in_runs(&self.reading(io, section)?, &mut |run| bytes.extend_from_slice(run))?;
+        Ok(bytes)
     }
 
     pub fn read(&self, io: Io<'_>, tag: &str, range: Range<u64>) -> Result<Vec<u8>, Failure> {
@@ -231,9 +225,12 @@ impl Container {
     }
 
     pub fn gathered(&self, io: Io<'_>, tag: &str, ranges: &[Range<u64>]) -> Result<Vec<u8>, Failure> {
-        let section = self.sections.iter().find(|section| section.tag == tag).ok_or_else(|| self.damaged())?;
-        self.reading(io, section)?.gathered(ranges)
+        self.reading(io, tagged(self, tag)?)?.gathered(ranges)
     }
+}
+
+fn tagged<'a>(container: &'a Container, tag: &str) -> Result<&'a Held, Failure> {
+    container.sections.iter().find(|section| section.tag == tag).ok_or_else(|| container.damaged())
 }
 
 const fn most_footer(body: u64) -> u64 {

@@ -6,6 +6,7 @@ crate::addresses impl Default for Addresses
 crate::addresses mod
 crate::addresses::AddressHash type = [u8 ; 16]
 crate::addresses::Addresses struct
+crate::addresses::Addresses::forget_in_store fn forget_in_store (& self , rows : & [Entry])
 crate::addresses::Addresses::owner fn owner (& self , file : & str) -> Result < Owner , Failure >
 crate::addresses::Addresses::take fn take (& self , address : u128 , owner : Owner) -> Option < Owner >
 crate::addresses::Owner # [derive (Clone , Copy , Debug , PartialEq , Eq)]

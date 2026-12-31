@@ -103,7 +103,7 @@ a548ca8619884a8c94b93f9b90ee844e tests/suite/caching.rs::a_texts_file_keeps_the_
 e618d3821673afd58f3d55376461a974 tests/suite/caching.rs::const LINE
 bd60b5a9217f0715ba92a268e1c6b9d5 tests/suite/caching.rs::frames_that_fill_the_kept_bytes_exactly_all_stay
 e3029a9e2e7aa0c9c4ab2dc8d6a2dcf6 tests/suite/caching.rs::reads_of
-78b49bf0f4f784061527ea626fea59c5 tests/suite/caching.rs::what_a_read_fetched_is_kept_for_the_next_read_in_the_normal_and_in_the_bulk_cache
+8f8067b6b474fc4cc3e7ce5420579b94 tests/suite/caching.rs::what_a_read_fetched_is_kept_for_the_next_read_in_the_normal_and_in_the_bulk_cache
 66d0e837b2e9ed6decd7597bab783dce tests/suite/clearing.rs::Guarded::changed
 7b3ecf470902dd771935bc48f072cc27 tests/suite/clearing.rs::Guarded::delete
 121bf8e67158c8e102a867d8b359dfae tests/suite/clearing.rs::Guarded::read
@@ -427,12 +427,12 @@ d16379b61e51fcf337319fe9e994f4ff tests/suite/leaving.rs::drawn
 e7a08bcaf6c30b10f1256cb34f2dd398 tests/suite/leaving.rs::ranged
 3b68723baa752ad7d09f0196ba85cc6f tests/suite/leaving.rs::rare_and_common
 b80694e9b7135afac10d2fd6c57e4e58 tests/suite/leaving.rs::rare_words_among_common_ones_equal_scoring_every_row
-1d69643e8f926b568fc175415bba54aa tests/suite/leaving.rs::rated
+bab753c963e37bc91b6fe101bc6a13e7 tests/suite/leaving.rs::rated
 b133a6ef4acf3cfcc2efdd640782e404 tests/suite/leaving.rs::skewed
 25413c195dae554efc25edc60ce6a69a tests/suite/leaving.rs::stored
-205c112871c554b01af992f970fe19dc tests/suite/leaving.rs::struct Asked
+5531588a98cf828944752e9a31e126ba tests/suite/leaving.rs::struct Asked
 bb4326b50ab40f740395f0c835ef4855 tests/suite/leaving.rs::struct Ranged
-f3307b46cfe25426a91884577f7be9ed tests/suite/leaving.rs::terms
+c153e9588ec1a729b35f908cdd3b588d tests/suite/leaving.rs::terms
 35aa21d2429569971bcfc92969651cc4 tests/suite/leaving.rs::type Terms
 1a373735f3bb09789e846dff5d2b84ca tests/suite/leaving.rs::written
 419267a0ca6ac4cf6492da6121ab30b9 tests/suite/lexicon.rs::a_damaged_marked_rows_section_is_refused_as_damaged
@@ -550,6 +550,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod lots
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod merging
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod narrowed_stores
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod narrowing
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod one_bar
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod opening
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod outliving
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod page_loss
@@ -610,9 +611,9 @@ f45569fec59b6ae80b1f43f905aa13a6 tests/suite/merging.rs::the_vector_files_of_a_p
 19c015d76dc0cf9905e792afc418f0e1 tests/suite/narrowed_stores.rs::a_range_whose_entries_do_not_rise_is_refused_as_damaged_also_where_it_is_only_looked_up
 0c9da93961b3e2e560e52db8b6f52f50 tests/suite/narrowed_stores.rs::assert_drawn_equals_every_row
 f85c92726e2b4370238c9cd669170f6d tests/suite/narrowed_stores.rs::below
-73c4041afdf89e67cd8af8bcbf4b1671 tests/suite/narrowed_stores.rs::const SPREAD
-30e152fc5e4fc459df7183d59288c2e9 tests/suite/narrowed_stores.rs::const WEIGHTS
-7240039bcf0f48468f5df7caebdd457b tests/suite/narrowed_stores.rs::drawn
+1017e12a6f407afebeb06281322cd402 tests/suite/narrowed_stores.rs::const SPREAD
+19cba28662d0d500a6a1a57bab363ce5 tests/suite/narrowed_stores.rs::const WEIGHTS
+22ac0363199b227412784ce779bed662 tests/suite/narrowed_stores.rs::drawn
 92bd5c2691e3ab286c9e99c71271372c tests/suite/narrowed_stores.rs::empty
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/narrowed_stores.rs::impl Placed
 f637c2f2368eddd21d1d5c809200cfcd tests/suite/narrowed_stores.rs::placed
@@ -621,9 +622,9 @@ f637c2f2368eddd21d1d5c809200cfcd tests/suite/narrowed_stores.rs::placed
 beceadbe92bfaa43589b46372e7709f4 tests/suite/narrowed_stores.rs::rare_words_beside_full_ranges_in_stores_of_about_one_window_equal_scoring_every_row
 379eaba4ca60070f4db4f8f29410fff5 tests/suite/narrowed_stores.rs::rare_words_beside_full_ranges_over_several_windows_with_gaps_equal_scoring_every_row
 6edfd94a693db2025f66131d09dafc65 tests/suite/narrowed_stores.rs::rare_words_of_many_impacts_over_several_windows_with_gaps_equal_scoring_every_row
-46869e23a77cc959ae3d83612982b6d3 tests/suite/narrowed_stores.rs::struct Drawn
+fd22aa2f76e2cbf2d0d0234e5ccf8ad4 tests/suite/narrowed_stores.rs::struct Drawn
 af03b9c5716397b0614abcdf692b0833 tests/suite/narrowed_stores.rs::struct Placed
-2b3ef44473065c7acb2e6f54d04f9d80 tests/suite/narrowed_stores.rs::type Counts
+c2bf35390a4367a0a53899960460a660 tests/suite/narrowed_stores.rs::type Counts
 e9b9b2efa48894f856a9be954cc747d8 tests/suite/narrowing.rs::a_looked_up_row_that_ties_the_threshold_exactly_is_kept
 28761ee33f55b7015e947b33ff99702f tests/suite/narrowing.rs::a_looked_up_word_is_found_at_the_first_and_the_last_row_of_a_full_range
 a040a445cab31142b6e00e201e146762 tests/suite/narrowing.rs::a_looked_up_word_is_found_where_every_absent_row_lies_on_one_side
@@ -646,6 +647,23 @@ b7dcd690be6c87af01bcb363372773df tests/suite/narrowing.rs::probed
 9433641543795d5873c9a732cecf2bfd tests/suite/narrowing.rs::rows_that_a_looked_up_word_puts_out_of_reach_leave_the_list
 08f14258320d2bd60a9dd59f1f8ed701 tests/suite/narrowing.rs::rows_too_many_to_look_up_are_listed_anew_before_the_next_word
 f1571a7c4545b00a26ec4d1f4493a7f5 tests/suite/narrowing.rs::type Held
+f41d9c7410d0328d7bf97b6a3feb54f9 tests/suite/one_bar.rs::a_segment_hands_back_a_row_that_ties_the_bar_and_none_that_stays_below_it
+16a9129409932bdd3406cbd40f8a86c5 tests/suite/one_bar.rs::above
+d9ac82bdbcf3767e70de79fcdce913b6 tests/suite/one_bar.rs::assert_in_turn
+2aa1cd9af0f3708c4eb704634e78cbbd tests/suite/one_bar.rs::assert_segments_in_any_order_answer_as_every_row
+6ed04891a58d06264ec94f07a6c78512 tests/suite/one_bar.rs::const MOSTS
+56280883377334d7874f2a589f961c19 tests/suite/one_bar.rs::const RACES
+4cd47fad8af838fc80cd1e680bd31dd4 tests/suite/one_bar.rs::const RANGE_ROWS
+0692758f86c40ab503a1923771d37de0 tests/suite/one_bar.rs::filled
+fa3a6d48d6a34139f02045e16f20a04a tests/suite/one_bar.rs::merged
+04ae7310e3a5221598b2e9443fb0a8e0 tests/suite/one_bar.rs::raced
+b7c659df550371829bd54ea1cd3dcf53 tests/suite/one_bar.rs::segments_of_few_impacts_ranked_one_after_another_under_one_bar_answer_as_scoring_every_row
+6a2e37ecf5e9721eba3daf88ef16995b tests/suite/one_bar.rs::segments_of_many_impacts_ranked_one_after_another_under_one_bar_answer_as_scoring_every_row
+90170f2e651f91d3835105d4ba7d389f tests/suite/one_bar.rs::segments_ranked_at_the_same_time_under_one_bar_give_the_same_answer_every_time
+ea521625c7a59434c825124b702213ef tests/suite/one_bar.rs::shards
+98e0f54be4893110b49baa3d36fbe02d tests/suite/one_bar.rs::store
+a12c3bf4cc4fbe0e91f590ed4bc97edb tests/suite/one_bar.rs::struct Placed
+c4e52122294fa63782604fa3159d1583 tests/suite/one_bar.rs::struct Shard
 1c35ab9d2f60c4a4a7b09be385a186cd tests/suite/opening.rs::a_damaged_catalog_layer_leaves_the_segments_and_an_empty_catalog
 0aad1b34f7fa319000f51ce89b37895e tests/suite/opening.rs::a_damaged_dead_rows_file_costs_its_segment_and_a_damaged_vector_file_only_itself
 defe8a379b8e3eadd7557a7a974c1a92 tests/suite/opening.rs::a_damaged_newest_manifest_is_passed_over_and_its_number_is_not_reused_after_a_publish_and_restart

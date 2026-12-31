@@ -66,10 +66,10 @@ fn what_a_read_fetched_is_kept_for_the_next_read_in_the_normal_and_in_the_bulk_c
     let path = collection.folder().join(text_name(made.id));
     for (name, io) in [("patient", collection.working()), ("bulk", collection.bulk())] {
         let container = Container::open(io, &path)?;
-        let before = rig.files.faults.reads();
-        container.whole(io, "frames")?;
+        let (before, every) = (rig.files.faults.reads(), 0..container.length("frames"));
+        container.read(io, "frames", every.clone())?;
         let fetched = rig.files.faults.reads();
-        container.whole(io, "frames")?;
+        container.read(io, "frames", every)?;
         assert_ne!(fetched, before, "{name}");
         assert_eq!(rig.files.faults.reads(), fetched, "{name}");
     }

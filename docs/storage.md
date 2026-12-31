@@ -18,7 +18,7 @@ attached columns), per their documentation.
 | Later work attaches files | Vectors attach to a segment in parts; dead rows are a bitmap beside it. No file is rewritten because another derivation finished |
 | One row order per segment | Words, vectors and filters address the same rows, so one filter serves every leg |
 | One container | Sections in blocks of 64 KiB, or of 4 KiB where a reader asks for one entry at a time, each block with a checksum, and a footer that lists them: a file opens with three range reads and is written front to back, never held whole in memory |
-| Explicit reads | Every read is a file range into an owned buffer with a deadline, and is refused once that has passed; a search and a walk over a whole file read with one that never passes. Blocks go through a cache of 512 MiB a collection, in shards of 8 MiB with a lock each; only those of a clustered vector file and the texts of a page file and of a file of held documents are read past it. A walk over a whole file (a merge, a fold, a sync's look at the catalog) goes through a cache of its own that reads 64 KiB ahead. The files of a store stay open between reads, at most 512 handles, and are closed before a file is moved or removed. Nothing is memory-mapped |
+| Explicit reads | Every read is a file range into an owned buffer with a deadline, and is refused once that has passed; a search and a walk over a whole file read with one that never passes. Blocks go through a cache of 512 MiB a collection, in shards of 8 MiB with a lock each; only those of a clustered vector file and the texts of a page file and of a file of held documents are read past it, and so is a section that its reader holds whole in memory (the centres of the clusters, a filter, a sparse index), 8 MiB at a time, so that it never lies in memory twice. A walk over a whole file (a merge, a fold, a sync's look at the catalog) goes through a cache of its own that reads 64 KiB ahead. The files of a store stay open between reads, at most 512 handles, and are closed before a file is moved or removed. Nothing is memory-mapped |
 | Merges only bound | Eight segments of one size become one, during a sync and after it; a segment whose dead rows pass a fifth is written again. A merge changes no exact result |
 | Removal | A removed document is unreadable at once; its bytes stay until its segment is written again |
 
@@ -72,7 +72,7 @@ need the space of all of them: one that lacks only that waits until another has 
 | Text | 454-1,153 bytes, .58-.74 of the text | .35 of the text |
 | Word index | 307-889 bytes | 350 bytes |
 | Vectors | 1,152 bytes at 1,024 dims, 576 at 512 | the same |
-| In memory per 10^8 passages | Before: 2 GB of row tables and 11-43 GB of dictionaries, besides the cache. Now sparse indexes only; not measured | 4 GB besides the cache |
+| In memory per 10^8 passages | Before: 2 GB of row tables and 11-43 GB of dictionaries, besides the cache. Now the centres of the clusters, their sketches, the blocks' checksums and sparse indexes: 4.5 GB, reckoned from a store of 12.6 million passages ([evidence.md](evidence.md) 28) | 4 GB besides the cache |
 | The reference knowledge base | 360 GB | 270 GB |
 
 The vectors are the largest part and the only one a setting changes: 512 dimensions halve them for .007 of fused

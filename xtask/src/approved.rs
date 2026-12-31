@@ -37,6 +37,7 @@ const SHIPPED: &[Approved] = &[
     Approved { name: "http-body-util", users: &["sift-reach", "sift-serve"] },
     Approved { name: "hyper", users: &["sift-reach", "sift-serve"] },
     Approved { name: "hyper-util", users: &["sift-reach", "sift-serve"] },
+    Approved { name: "libm", users: &["sift-infer"] },
     Approved { name: "mimalloc", users: &["sift-cli"] },
     Approved { name: "mzstd", users: &["sift-index"] },
     Approved { name: "proc-macro2", users: &["xtask"] },

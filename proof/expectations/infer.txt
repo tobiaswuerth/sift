@@ -602,6 +602,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod line_pages
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod line_regions
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod line_strips
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod loads
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod maths
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod measured
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod outline_calls
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pack
@@ -637,6 +638,17 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod tether
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod weights
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod worker
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/main.rs::type Tested
+87fb3a08a55e3bf6e95c794643198fc1 tests/suite/maths.rs::a_cosine_keeps_its_bits
+7688a75c634af2cadadab19884a58a42 tests/suite/maths.rs::a_logarithm_keeps_its_bits
+d6c61995bab3d4deb3bd65f203f1a804 tests/suite/maths.rs::a_power_keeps_its_bits
+678ed759962834fcda05d38d7399d2d2 tests/suite/maths.rs::a_sine_keeps_its_bits
+da47a24fc36857de62c3256ce57d47c0 tests/suite/maths.rs::a_square_root_of_32_bits_keeps_its_bits
+7645e1b44dfd7e6ac26140e5026ad89d tests/suite/maths.rs::const OF_THE_SYSTEM
+2f0a65d10be023c2d19001b5e65c2743 tests/suite/maths.rs::const OWNER
+3965c522e8d0b19e79ad5934d3b1e24b tests/suite/maths.rs::const PACKER
+5167531607ed5ba35d113a70afdc1bc6 tests/suite/maths.rs::named
+82d8dd8c3c6529b0db82da80f48e1554 tests/suite/maths.rs::sources
+1c9933f4f0d2a03eda5786959cd9dd36 tests/suite/maths.rs::the_packer_computes_only_through_its_own_maths
 9a8f62831ff9d61604a8dc4180fd83b1 tests/suite/measured.rs::a_graph_that_answers_no_value_a_row_is_refused
 636e197e0a286acdb3198c6c3f2d4dae tests/suite/measured.rs::a_reference_vector_of_another_length_is_compared_by_its_direction_alone
 16ab83a78a80ec5b2fcd1e3751dc6ff2 tests/suite/measured.rs::a_row_without_a_vector_is_held_against_the_shortest_row_of_the_packages_reference

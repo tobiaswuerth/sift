@@ -87,8 +87,8 @@ fn folded(large: u64) -> Result<Folded, Box<dyn std::error::Error>> {
 
 #[test]
 fn a_fold_reads_and_writes_its_layers_in_pieces_of_one_block_however_many_rows_it_folds() -> Tested {
-    assert_eq!(folded(1_500)?, Folded { layers: 30, newest: Some(4_501), largest: BLOCK, reads: 97 });
-    assert_eq!(folded(4_000)?, Folded { layers: 30, newest: Some(12_001), largest: BLOCK, reads: 103 });
+    assert_eq!(folded(1_500)?, Folded { layers: 30, newest: Some(4_501), largest: BLOCK, reads: 100 });
+    assert_eq!(folded(4_000)?, Folded { layers: 30, newest: Some(12_001), largest: BLOCK, reads: 106 });
     Ok(())
 }
 

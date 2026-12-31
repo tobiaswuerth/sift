@@ -2,6 +2,7 @@ use sift_model::published_reader::DecoderShape;
 
 use crate::pack::PackFault;
 use crate::pack::graph::{Builder, output_at};
+use crate::pack::maths::square_root;
 use crate::pack::ops::{
     SliceSpan, binary, chosen, concat_values, linear, precise, reshaped, rms_norm, scalar_f32, shared_out, silu,
     sliced_last, sliced_span, transposed, vector_i64,
@@ -71,7 +72,7 @@ impl ReaderLayer<'_> {
         let query = self.even(builder, query, &named("self_attn.q_norm"))?;
         let query = turned_by(builder, &query, self.turns);
         let size = f32::from(u16::try_from(dim).unwrap_or(u16::MAX));
-        let scale = scalar_f32(builder, "attention_scale", size.sqrt().recip())?;
+        let scale = scalar_f32(builder, "attention_scale", square_root(size).recip())?;
         let query = binary(builder, "Mul", &query, &scale);
         let key = linear(builder, &inner, &k_weight);
         let key = headed(builder, &key, shared, dim);

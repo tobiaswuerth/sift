@@ -3,6 +3,7 @@ use sift_model::published_layout::LayoutShape;
 use crate::pack::PackFault;
 use crate::pack::graph::{Builder, integer};
 use crate::pack::layout::net::{Convolving, Heads, biased, conv_normed, evened, self_attended};
+use crate::pack::maths::{cosine, power, sine};
 use crate::pack::ops::{binary, concat_values, gelu_erf, reshaped, silu, transposed, vector_i64, vector_wide};
 use crate::pack::precision::narrowed;
 use sift_model::onnx::{Attribute, Setting};
@@ -41,10 +42,10 @@ pub(crate) fn projected(builder: &mut Builder, levels: &[String], part: &str) ->
 
 fn place_table(side: usize, hidden: usize) -> Vec<f32> {
     let quarter = hidden.div_euclid(TABLE_QUARTERS);
-    let rate = |turn: usize| TABLE_BASE.powf(-real(turn) / real(quarter.max(1)));
+    let rate = |turn: usize| power(TABLE_BASE, -real(turn) / real(quarter.max(1)));
     let waves = |place: usize| {
-        let sines = (0..quarter).map(move |turn| narrowed((real(place) * rate(turn)).sin()));
-        sines.chain((0..quarter).map(move |turn| narrowed((real(place) * rate(turn)).cos())))
+        let sines = (0..quarter).map(move |turn| narrowed(sine(real(place) * rate(turn))));
+        sines.chain((0..quarter).map(move |turn| narrowed(cosine(real(place) * rate(turn)))))
     };
     let cells = (0..side).flat_map(|row| (0..side).map(move |column| (row, column)));
     cells.flat_map(|(row, column)| waves(row).chain(waves(column))).collect()

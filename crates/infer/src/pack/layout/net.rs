@@ -1,5 +1,6 @@
 use crate::pack::PackFault;
 use crate::pack::graph::{Builder, integer};
+use crate::pack::maths::square_root;
 use crate::pack::ops::{biased_by, binary, integers, layer_norm, scalar_f32, transposed, unary, vector_i64};
 use crate::pack::shapes::{headed, joined};
 
@@ -102,7 +103,7 @@ pub(crate) fn self_attended(
     let keys = split(builder, placed, "k_proj")?;
     let values = split(builder, input, "v_proj")?;
     let size = f32::from(u16::try_from(each).unwrap_or(u16::MAX));
-    let scale = scalar_f32(builder, "attention_scale", size.sqrt().recip())?;
+    let scale = scalar_f32(builder, "attention_scale", square_root(size).recip())?;
     let scaled = binary(builder, "Mul", &query, &scale);
     let turned = transposed(builder, &keys, &[0, 1, 3, 2]);
     let scores = binary(builder, "MatMul", &scaled, &turned);

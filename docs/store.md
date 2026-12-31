@@ -85,18 +85,20 @@ lie in blocks of 4 KiB instead, which its entry in the footer says, since a sear
 `rows`, `terms`, `heads`, `place-rows` and `word-place-heads` of a `.lex` file, `contents`, `frame-index`, `marks` and
 `fields` of a `.text` file, `rows` and `contents` of a catalog file, `documents`, `pages`, `readings` and `pictures` of
 a page file, `paths`, `holders`, `documents`, `listed` and `pictures` of a file of held documents; and the `texts` of
-these two, the `word-places` of a `.lex` file and the `members`, `signs` and `codes` of a clustered vector file, which
-alone are read past the block cache. A file is written front to back, 64 KiB at a time, and never held whole in memory.
-A published file never changes. The footer's checksum covers every block's checksum, so with the length it tells one
-file from any other: the writer hands both to the manifest, and a file is opened only if it is the one the manifest
-names. A file of another segment or another store under the right name, or an older copy of it, is refused as damaged.
+these two, the `word-places` of a `.lex` file and the `members`, `signs` and `codes` of a clustered vector file, whose
+ranges alone are read past the block cache. A file is written front to back, 64 KiB at a time, and never held whole in
+memory. A published file never changes. The footer's checksum covers every block's checksum, so with the length it
+tells one file from any other: the writer hands both to the manifest, and a file is opened only if it is the one the
+manifest names. A file of another segment or another store under the right name, or an older copy of it, is refused as
+damaged.
 
-A segment's files are read by range: an open segment keeps the sparse indexes and reads rows, terms, lists and
-frames as a search needs them, through the collection's block cache (512 MiB). A merge, a fold and a sync's walk over
-the catalog read through a cache of 64 MiB of their own, which reads small blocks 64 KiB ahead. Beside each small
-block the cache holds some 130 bytes to find it by, which its size does not count: 3% of the block. An open text file
-also keeps the frames it decoded last, 512 KiB of text; the newest it keeps whatever its size, so that the passages
-of one long line are cut from one decoding.
+A segment's files are read by range: an open segment keeps the sparse indexes and reads rows, terms, lists and frames
+as a search needs them, through the collection's block cache (512 MiB). A section that its reader keeps whole (the
+sparse indexes, the filters, the centres of the clusters) is read past every cache, 8 MiB at a time, so that no byte of
+it is held twice. A merge, a fold and a sync's walk over the catalog read through a cache of 64 MiB of their own, which
+reads small blocks 64 KiB ahead. Beside each small block the cache holds some 130 bytes to find it by, which its size
+does not count: 3% of the block. An open text file also keeps the frames it decoded last, 512 KiB of text; the newest
+it keeps whatever its size, so that the passages of one long line are cut from one decoding.
 
 The container files that are read stay open between reads: `sift_store::disk::Disk` owns the handles, lends each to one
 reader at a time and keeps at most 512 that wait. It closes those of a file, and of what lies below a folder, before it

@@ -366,6 +366,10 @@ pub(crate) fn located(run: &Run, path: &str) -> Option<Position> {
     checked(run, run.begun_with().catalog().locate(run.collection.bulk(), path), None)
 }
 
+pub(crate) fn entered_since(run: &Run, path: &str) -> Option<Entry> {
+    checked(run, run.collection.snapshot().catalog().get(run.collection.bulk(), path), None)
+}
+
 pub(crate) fn path_held(run: &Run, path: &str) -> Option<HeldPath> {
     let snapshot = run.collection.snapshot();
     if snapshot.manifest().listed.documents == 0 {

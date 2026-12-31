@@ -10,7 +10,7 @@ use sift_testkit::meaning::{encode, meant};
 
 use crate::learned::ready;
 
-const BROKEN_OFF: &str = "kit was searched in part, as a step of the search broke off by a fault of sift: search again, and report it if it stays";
+pub(crate) const BROKEN_OFF: &str = "kit was searched in part, as a step of the search broke off by a fault of sift: search again, and report it if it stays";
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 

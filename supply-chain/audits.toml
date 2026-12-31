@@ -355,6 +355,12 @@ criteria = "safe-to-deploy"
 delta = "0.9.0 -> 0.9.1"
 notes = "Published 2026-11-13. New target conditions, portable OsStr encoding, the musl link name; prebuilt test DLLs removed; no new unsafe."
 
+[[audits.libm]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.2.16"
+notes = "Published 2026-01-24. By the rust-lang organisation: maths functions in Rust, ports of the musl and FreeBSD routines; used by the packer without default features, so no inline assembly is built and the same code runs on every system. Read by a reader and checked by the reviewer: the build script and its configure.rs read the target's variables and print cargo lines only; no dependency, no file, network, process or environment access in the library; unsafe in eleven files (the processor paths that the feature `arch` turns on, float and integer transmutes, a volatile read, and table lookups without a bounds check in release builds whose indices are bounded by construction as far as read). The constants were not compared with upstream digit by digit."
+
 [[audits.log]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"

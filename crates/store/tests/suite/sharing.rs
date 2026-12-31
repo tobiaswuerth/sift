@@ -1,8 +1,17 @@
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
+use sift_core::time::{Clock, Deadline};
 use sift_store::cache::{BlockKey, Cache};
+use sift_store::container::{BLOCK, Container, Tagged, packed};
+use sift_store::files::{Files, Io};
+use sift_testkit::clock::Still;
+use sift_testkit::memory::Memory;
 use sift_testkit::seeded::Seeded;
+
+type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const LARGE: usize = 1 << 20;
 
@@ -63,4 +72,25 @@ fn a_block_that_is_put_and_found_by_many_threads_at_once_is_never_another_one() 
         }
     });
     assert_eq!((found.load(Ordering::SeqCst), kept(&cache, 64)), (0, 24));
+}
+
+#[test]
+fn a_section_taken_whole_is_held_by_its_reader_alone_and_not_by_the_cache_too() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(1));
+    let (files, cache) = (Memory::from(clock), Cache::new(64 << 20));
+    let io = Io { files: &files, cache: &cache, deadline };
+    let section = vec![3; usize::try_from(BLOCK * 2 + BLOCK / 2)?];
+    let path = Path::new("store/one");
+    files.write(path, &packed(&[Tagged { tag: "centres", bytes: &section }]).bytes)?;
+    let container = Container::open(io, path)?;
+    let (file, length) = (container.imprint().identity, container.length("centres"));
+    let kept = || -> usize {
+        let blocks = (8..length.saturating_add(8)).step_by(64 << 10).map(|block| BlockKey { file, block });
+        blocks.filter_map(|key| cache.get(key)).map(|block| block.len()).sum()
+    };
+    assert_eq!((container.whole(io, "centres")?.len(), kept()), (163_840, 0));
+    container.read(io, "centres", 0..length)?;
+    assert_eq!(kept(), 163_840);
+    Ok(())
 }

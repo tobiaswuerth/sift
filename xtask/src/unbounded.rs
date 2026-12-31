@@ -16,14 +16,20 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/container.rs Container",
         kind: "sections",
-        hash: "c058c6feb828703942bd254cb2dac7f5",
+        hash: "8b3c53d89e9ecbc65aaebabf22438d0e",
         reason: "sections() refuses a footer that names more than MOST_FILE_SECTIONS",
     },
     Allowed {
         place: "crates/store/src/container.rs Container",
         kind: "footer",
-        hash: "7ca12d406413f232c19ac389b0488ae3",
+        hash: "1e20a52974f6553ed075c6114c24fbca",
         reason: "eight bytes for each block of the one file it describes, read whole within that file's length",
+    },
+    Allowed {
+        place: "crates/index/src/leaders.rs Leaders",
+        kind: "held",
+        hash: "a2b24636161bcf1efa8272d0b9f42e26",
+        reason: "at most `most` entries, the number of rows a search wants: once that many are held, `offer()` replaces the last one and adds none",
     },
     Allowed {
         place: "crates/index/src/collection.rs Collection",

@@ -3,6 +3,7 @@ use sift_model::published_layout::LayoutShape;
 use crate::pack::PackFault;
 use crate::pack::graph::Builder;
 use crate::pack::layout::net::biased;
+use crate::pack::maths::square_root;
 use crate::pack::ops::{binary, reduce_sum, scalar_f32, transposed, unary};
 
 const SELF_BAR: f32 = 10_000.0;
@@ -24,7 +25,7 @@ fn pointed(builder: &mut Builder, content: &str, names: [&str; 2], shape: &Layou
     let asked = biased(builder, &led, &format!("{pointer}.k_proj"))?;
     let turned = transposed(builder, &asked, &[0, 2, 1]);
     let met = binary(builder, "MatMul", &asking, &turned);
-    let scale = scalar_f32(builder, "pointer_scale", real(shape.pointer).sqrt().recip())?;
+    let scale = scalar_f32(builder, "pointer_scale", square_root(real(shape.pointer)).recip())?;
     Ok(binary(builder, "Mul", &met, &scale))
 }
 

@@ -1,3 +1,6 @@
+crate::bar mod
+crate::bar::Bar struct
+crate::bar::Bar::of const fn of (most : usize) -> Self
 crate::best mod
 crate::best::Found # [derive (Clone , Copy , Debug)]
 crate::best::Found struct
@@ -9,6 +12,7 @@ crate::best::Seeking.survey field & 'a Survey
 crate::best::Wanted struct
 crate::best::Wanted.list field List
 crate::best::Wanted.rarity field f64
+crate::best::best_above fn best_above (seeking : & Seeking < '_ > , wanted : & [Wanted] , barred : & RowSet , bar : & Bar) -> Result < Vec < Found > , Failure >
 crate::best::best_read fn best_read (seeking : & Seeking < '_ > , wanted : & [Wanted] , barred : & RowSet , most : usize ,) -> Result < Vec < Found > , Failure >
 crate::blanks mod
 crate::blanks::blank fn blank (bytes : & [u8]) -> bool

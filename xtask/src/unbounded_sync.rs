@@ -2,6 +2,12 @@ use crate::allowed::Allowed;
 
 pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
+        place: "crates/sync/src/addresses.rs Addresses",
+        kind: "owners",
+        hash: "07c73a66fd3b8efd5d3d00ca19e19cae",
+        reason: "one slot of 21 bytes per record address that one sync has read and not yet published: forget_in_store() takes it out once publish() has entered its row, and lodging() gives back the slot of a claim that the store already holds: call life",
+    },
+    Allowed {
         place: "crates/sync/src/naming.rs VectorlessNotes",
         kind: "noted",
         hash: "7d5a22f0ae28f81c28c73a7a551fc0c5",
@@ -40,7 +46,7 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/done.rs Done",
         kind: "sealed",
-        hash: "aeff9c9e63d5c1f574184b805c88bb0c",
+        hash: "16a93262b3abaf913628c909f8d2eb57",
         reason: "the segments sealed during one sync, bounded by the input source: call life",
     },
     Allowed {
@@ -238,7 +244,7 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/unpublished_readings.rs UnpublishedReadings",
         kind: "made",
-        hash: "4282e5b3d985b22346c669f0774acad5",
+        hash: "693f579b81bfcbe9140f10bf3242a7d4",
         reason: "the readings of one sync that are in no layer of pages yet, one for each step of a picture, which forget_in_store() takes out once a publish wrote them: call life",
     },
     Allowed {

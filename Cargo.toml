@@ -67,6 +67,7 @@ hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
 image-webp = "=0.2.5"
 mail-parser = { version = "=1.0.6", default-features = false, features = ["full_encoding"] }
+libm = { version = "=0.2.16", default-features = false }
 mimalloc = "0.1.52"
 mzstd = "0.2.17"
 ruzstd = "0.9.1"

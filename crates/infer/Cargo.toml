@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap = { workspace = true }
+libm = { workspace = true }
 ort = { workspace = true }
 sift-core = { workspace = true }
 sift-model = { workspace = true }

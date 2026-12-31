@@ -308,6 +308,6 @@ fn reads_beside(layers: u32, marked: fn(Manifest) -> Manifest) -> Tested<(usize,
 fn a_fold_and_a_new_count_of_page_layers_read_their_rows_64_kibibytes_ahead() -> Tested {
     let (whole, lacking) = (|now| now, |now| Manifest { lacking: true, ..now });
     let read = (reads_beside(3, whole)?, reads_beside(4, whole)?, reads_beside(3, lacking)?);
-    assert_eq!(read, ((3, 28), (0, 40), (3, 42)));
+    assert_eq!(read, ((3, 31), (0, 43), (3, 45)));
     Ok(())
 }

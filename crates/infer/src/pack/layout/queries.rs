@@ -4,6 +4,7 @@ use crate::pack::PackFault;
 use crate::pack::graph::{Builder, integer, paired};
 use crate::pack::layout::hybrid::projected;
 use crate::pack::layout::net::{biased, evened, mlp};
+use crate::pack::maths::logarithm;
 use crate::pack::ops::{binary, concat_values, reduce_max, reshaped, transposed, unsqueeze, vector_i64};
 use crate::pack::precision::narrowed;
 
@@ -33,7 +34,7 @@ struct Anchors {
 
 fn logit(share: f32) -> f32 {
     let share = f64::from(share);
-    narrowed((share / (1.0 - share)).ln())
+    narrowed(logarithm(share / (1.0 - share)))
 }
 
 fn anchors(shape: &LayoutShape) -> Anchors {

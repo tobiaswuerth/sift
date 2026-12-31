@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use sift_core::query::Query;
 use sift_core::rows::{RowSet, absent, complement};
-use sift_index::best::{Found, Seeking, Wanted, best_read};
+use sift_index::bar::Bar;
+use sift_index::best::{Found, Seeking, Wanted, best_above, best_read};
 use sift_index::collection::Collection;
 use sift_index::snapshot::Part;
 use sift_index::words::Survey;
@@ -55,9 +56,16 @@ pub(crate) fn done<T: Send + 'static>(pool: &Pool, tasks: Vec<ScoreJob<T>>) -> V
 }
 
 impl Scorable {
+    fn seeking(&self) -> Seeking<'_> {
+        Seeking { io: self.collection.working(), survey: self.survey.as_ref() }
+    }
+
     fn best(&self, barred: &RowSet, most: usize) -> Result<Vec<Found>, Failure> {
-        let seeking = Seeking { io: self.collection.working(), survey: self.survey.as_ref() };
-        best_read(&seeking, &self.wanted, barred, most)
+        best_read(&self.seeking(), &self.wanted, barred, most)
+    }
+
+    fn best_above(&self, bar: &Bar) -> Result<Vec<Found>, Failure> {
+        best_above(&self.seeking(), &self.wanted, &self.barred, bar)
     }
 
     pub(crate) fn quoted(&self) -> bool {
@@ -92,14 +100,16 @@ pub(crate) struct RowsFound {
 
 pub(crate) struct RowSource {
     listing: Arc<Scorable>,
+    bar: Arc<Bar>,
     ranked: Option<Vec<Found>>,
     standing: Option<RowSet>,
     so_far: GleanedSoFar,
 }
 
 impl RowSource {
-    pub(crate) fn of(listing: &Arc<Scorable>) -> Self {
-        Self { listing: Arc::clone(listing), ranked: None, standing: None, so_far: GleanedSoFar::default() }
+    pub(crate) fn of(listing: &Arc<Scorable>, bar: &Arc<Bar>) -> Self {
+        let (listing, bar) = (Arc::clone(listing), Arc::clone(bar));
+        Self { listing, bar, ranked: None, standing: None, so_far: GleanedSoFar::default() }
     }
 
     pub(crate) const fn listing(&self) -> &Arc<Scorable> {
@@ -109,7 +119,7 @@ impl RowSource {
     pub(crate) fn looked(mut self, first: usize, owed: RowsOwed) -> Result<RowsFound, Failure> {
         let listing = Arc::clone(&self.listing);
         if !listing.quoted() {
-            let rows = listing.best(&listing.barred, owed.rows)?;
+            let rows = listing.best_above(&self.bar)?;
             return Ok(RowsFound { source: self, rows, owed, left: Remaining::Nothing });
         }
         if let Some(standing) = self.standing.take() {
