@@ -121,7 +121,7 @@ fn assert_plainly_best(first: usize) -> Tested {
 }
 
 #[test]
-fn a_question_of_thirty_words_reads_each_word_list_in_long_stretches() -> Tested {
+fn a_question_of_thirty_words_takes_each_word_list_from_the_cache_by_the_block() -> Tested {
     let rig = Rig::new();
     let io = rig.io();
     let mut seeded = Seeded::new(731);
@@ -133,7 +133,7 @@ fn a_question_of_thirty_words_reads_each_word_list_in_long_stretches() -> Tested
     let best = best_read(&Seeking { io, survey: &survey }, &wanted, &barred, 200)?;
     assert_eq!(scored(&best), lexed.plainly(&wanted, &WORDS, &barred, 200));
     let read = survey.surveyed();
-    assert_eq!((read.ranges, read.reads), (500, 1_866));
+    assert_eq!((read.ranges, read.reads), (500, 146));
     Ok(())
 }
 
@@ -180,19 +180,19 @@ fn reads_of(rig: &Rig, path: &str, ranges: u32) -> Result<u64, Failure> {
 }
 
 #[test]
-fn a_stretch_holds_up_to_64_kib_of_a_list_and_no_more() -> Tested {
+fn a_list_is_taken_from_the_cache_by_blocks_of_64_kib_and_each_of_them_once() -> Tested {
     let rig = Rig::new();
     rig.lexed("even.lex", every_row(576, &|_| 9))?;
-    assert_eq!(reads_of(&rig, "even.lex", 576)?, 66);
+    assert_eq!(reads_of(&rig, "even.lex", 576)?, 3);
     Ok(())
 }
 
 #[test]
-fn a_stretch_runs_over_up_to_4_kib_that_are_not_wanted_and_ends_before_more() -> Tested {
+fn ranges_that_are_scored_out_of_their_order_cost_no_further_read_within_a_block() -> Tested {
     let rig = Rig::new();
     let scored_first = |range: u32| matches!(range, 0..=30 | 40..=55 | 60..=76);
     rig.lexed("gaps.lex", every_row(80, &|range| if scored_first(range) { 200 } else { 9 }))?;
-    assert_eq!(reads_of(&rig, "gaps.lex", 80)?, 66);
+    assert_eq!(reads_of(&rig, "gaps.lex", 80)?, 1);
     Ok(())
 }
 

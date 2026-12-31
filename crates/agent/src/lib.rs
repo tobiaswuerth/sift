@@ -1,3 +1,4 @@
+pub mod opening;
 pub mod known;
 pub mod calls;
 pub mod machine;

@@ -86,7 +86,7 @@ fn a_word_list_is_read_by_the_ranges_that_can_enter_the_result() -> Tested {
     assert_eq!(found.iter().map(|held| held.row).collect::<Vec<_>>(), [896, 897, 898]);
     assert_eq!(
         survey.surveyed(),
-        Surveyed { postings: 128, scored: 128, bytes: 286, ranges: 10, pointers: 0, reads: 1, centres: 0 }
+        Surveyed { postings: 128, scored: 128, bytes: 286, copied: 0, ranges: 10, pointers: 0, reads: 1, centres: 0 }
     );
     Ok(())
 }
@@ -106,7 +106,7 @@ fn bounds_are_kept_only_for_ranges_holding_a_wanted_word() -> Tested {
     assert_eq!(found.len(), 128);
     assert_eq!(
         survey.surveyed(),
-        Surveyed { postings: 128, scored: 128, bytes: 259, ranges: 1, pointers: 0, reads: 1, centres: 0 }
+        Surveyed { postings: 128, scored: 128, bytes: 259, copied: 0, ranges: 1, pointers: 0, reads: 1, centres: 0 }
     );
     Ok(())
 }
@@ -177,7 +177,7 @@ fn ranges_beyond_the_barred_rows_are_never_scored() -> Tested {
     assert_eq!(found.len(), 0);
     assert_eq!(
         survey.surveyed(),
-        Surveyed { postings: 0, scored: 0, bytes: 3, ranges: 0, pointers: 0, reads: 0, centres: 0 }
+        Surveyed { postings: 0, scored: 0, bytes: 3, copied: 0, ranges: 0, pointers: 0, reads: 0, centres: 0 }
     );
     Ok(())
 }

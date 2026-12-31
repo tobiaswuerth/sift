@@ -64,6 +64,7 @@ mod resuming;
 mod estimates;
 mod drafts;
 mod leaving;
+mod lending;
 mod narrowing;
 mod narrowed_stores;
 mod one_bar;

@@ -65,7 +65,7 @@ fn a_range_in_which_no_row_can_reach_the_threshold_is_left_unread() -> Tested {
     })?;
     let question = [asked("alpha", 4.0), asked("beta", 4.0), asked("zeta", 1.0)];
     let answered = assert_answer(&rig, &words, &question, 1)?;
-    assert_eq!((answered.read.reads, answered.read.scored), (5, 5));
+    assert_eq!((answered.read.postings, answered.read.scored), (5, 5));
     Ok(())
 }
 
@@ -81,7 +81,7 @@ fn a_range_is_left_once_the_last_listed_row_cannot_reach_the_threshold() -> Test
         ])
     })?;
     let answered = assert_answer(&rig, &words, &THREE_STEPS, 1)?;
-    assert_eq!((answered.read.reads, answered.read.scored), (5, 5));
+    assert_eq!((answered.read.postings, answered.read.scored), (4 + 40, 5));
     Ok(())
 }
 

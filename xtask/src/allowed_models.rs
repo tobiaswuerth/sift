@@ -2,6 +2,18 @@ use crate::allowed::Allowed;
 
 pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
+        place: "crates/agent/src/serving.rs open",
+        kind: "drop",
+        hash: "5bbd61d6a8aeeb832ed99290942c7ef8",
+        reason: "the send fails only where the loop of serve() has ended, which has no engine left to price a model for",
+    },
+    Allowed {
+        place: "crates/agent/src/serving.rs open",
+        kind: "send",
+        hash: "5bbd61d6a8aeeb832ed99290942c7ef8",
+        reason: "the thread that opens a model's package waits with what it read while EVENTS_AHEAD events lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
+    },
+    Allowed {
         place: "crates/infer/src/pack/place.rs PackingPlace::run",
         kind: "ok",
         hash: "682e717da8f3e1850aff630c986c3bf9",

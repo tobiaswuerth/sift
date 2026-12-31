@@ -1821,3 +1821,171 @@ call, and its first wave may still be planned for one copy too many. On unequal 
 48 GB) with rare searches, and with loads guessed ten times too fast, the new property still finds copies that
 run nothing. Planning again at once after a refusal starved a model for over 400 s in two cells and was left out
 of the simulation. Real cards and Linux were not checked.
+
+## 31. Why a search now and then lost its meaning, and what a question's vector depends on
+
+Measured on the reference machine on 2026-12-31 with release builds of v4 at `953e109c` and of the second part of
+#775. Whole searches went through the HTTP door on the store of 12,577,699 passages with the 909 questions of section
+26, every passage of an answer named; the bits of vectors were compared by a program of its own that calls the model
+worker's session directly.
+
+**What had been seen, and what it was.** With the ranking model off, two runs of one build gave another answer to 2
+of 909 questions where other engines used the same worker, and a run of the first part of #775 to 1 of 909. It had
+been put down to the question's vector. The runs kept from then say otherwise: in each case one of the two answers
+says that meaning was left out because its model was still loading. No vector had moved. There are two causes, and
+only the second is about the vector.
+
+**The first cause: the planner put the model out between two searches.** How long an idle model of search stays was
+learned as the span that costs least over the last 64 pauses between searches. After 64 quick ones that is the
+longest of them, a fraction of a second, so the first pause a little longer put the model out, with the reason
+"nothing waits for it". On the store of 249,069 passages: after 80 quick searches, whose longest pause of the last 64
+was about 36 ms, `status` showed the model gone from the card .3 s after the last search. The next search loaded it
+again, on the same card in the same form, and its encode step took 1.0 s. Where such a load takes more than twice
+its usual time a search does not wait for it: the question is then embedded nowhere, and the words answer alone.
+
+It was met once as it happens, in a quiet run of the build before with the ranking model on. Question 570 took 362
+ms, longer than any of the 64 before it; both models were put out; question 571 took 5.3 s, and 572 and 573 were
+answered without meaning, other from the first place on.
+
+| | Before | With #775, second part |
+|---|---|---|
+| 80 quick searches, then 20 pauses of 1.1 to 4 s: searches that met a model put out | 2, each at a new longest pause | 0 |
+| The large store, ten runs of each build: runs in which a search lost its meaning | 1 (2 questions) | 0 |
+
+**The mend.** A stay is now nothing, five minutes, or as long as a longer pause that was seen. Loading a model anew is
+charged as five minutes of holding it, so a shorter stay can never be the safe choice against a pause that the
+samples did not show. With five minutes among the candidates it ties with the longest short pause and wins the tie;
+pauses below it are no candidates at all, so that a few long pauses among many quick ones do not pull the stay down
+to a fraction of a second. Bounding a learned stay to a safe range is what the literature on such choices advises
+[2603.29233]. A stay still never holds a device against waiting work or a shortage of memory.
+
+**The second cause: the shape of the call, on the card's route without a built engine.** One and the same call is
+exact on every route. The questions whose vector changes a bit when only the call changes:
+
+| What changes | Built engine | The card's other route | Processor, 24 questions |
+|---|---|---|---|
+| Nothing: the same call again | 0 of 909 | 0 of 909 | 0 |
+| Padding, to the next 512 tokens (processor: to 128) | 0 of 909 | 855 of 909 | 0 |
+| Rows, 1 against 2 to 32 of the same (processor: 2 and 4) | 0 of 200 | 200 of 200 | 0 |
+| Other neighbours in a call of the same shape | 0 of 200 | 0 of 200 | not measured |
+| 2, 5, 16 questions of a search in one call against each alone | 0, 0, 0 of 909 | 908, 909, 909 of 909 | not measured |
+
+They move by up to .0012 in a value, at a cosine of at least .99994. A search of one phrasing was never touched, since
+its call holds one row. A search of several was: before a model stands its phrasings go one a call, later together,
+and where they are cut follows the call size measured on the device.
+
+**Not mended, and why.** A mend was built and measured, and left out by the owner's word of 2026-12-31. In it the
+worker ran the questions of a search in shapes that follow from each question alone: on a card padded to the next
+step of its own length, in runs of as many rows as fit 512 tokens. That made every vector on the card's other route
+the same bits alone and in company. Three things stood against it.
+
+- **It mended nothing that was seen.** Every difference between two runs was the first cause.
+- **It cost every search of several phrasings,** which is how an agent asks. Measured by the reviewer on a quiet
+  machine (no other work of sift's on it, the processor at 0 to 3% between runs, the card idle at its full clock),
+  v4 at `0eee40e7` against the build with it, each run twice, median / p95 of the encode step in ms: one phrasing
+  3.8 / 4.4 without and 3.8 / 4.3 with it; five phrasings 3.9 / 8.4 without and 6.7 / 17.5 with it; twenty 5.1 /
+  32.8 without and 10.6 / 50.2 with it. Phrasings of different lengths went in runs of their own, and a run on the
+  built engine costs about 2.8 ms however small it is.
+- **The route it protects is to go** once the built engine is the one route of a card (#277).
+
+So on the card's route without a built engine a question's vector still depends on what shares its call. A search
+of several phrasings is one call there, and the same call each time once its model stands.
+
+**What landed, measured.** By the reviewer on 2026-12-31 between 16:39 and 17:19: v4 at `0eee40e7` against the build
+that landed (the stay of a model, the join of an engine below, and the third part of #764, section 32), on the store
+of 12,577,699 passages with `size` 20,000: 3,633 questions of one phrasing, 909 searches of five phrasings and 455 of
+twenty. The runs of v4 are those of the quiet afternoon above, with one of five and one of twenty phrasings taken
+again between the runs of the new build; the processor stood at 0 to 21% at the start of a run. Median / p95 in ms.
+
+| | v4 | The build that landed |
+|---|---|---|
+| Five phrasings: encode step | 3.9 / 8.4, 3.9 / 8.4 and 3.9 / 8.3 | 3.9 / 8.3 and 3.9 / 8.3 |
+| the words step | 13.9 / 44.9, 14.7 / 41.2 and 13.9 / 43.9 | 12.6 / 34.0 and 12.0 / 38.5 |
+| the whole search, sum of the steps' medians | 158.7, 160.9 and 159.9 | 160.0 and 157.7 |
+| Twenty phrasings: encode step | 5.1 / 32.8, 5.1 / 32.5 and 5.1 / 32.4 | 5.1 / 32.8 and 5.1 / 32.6 |
+| the words step | 55.6 / 137.1, 58.2 / 141.3 and 57.8 / 148.6 | 47.5 / 120.0 and 45.1 / 115.2 |
+| the whole search, sum of the steps' medians | 590.6, 592.7 and 598.3 | 588.1 and 586.3 |
+| One phrasing: encode step | 3.8 / 4.4 and 3.7 / 4.2 | 3.9 / 4.5 |
+| the vector step | 26.4 / 33.6 and 24.0 / 31.2 | 27.5 / 33.9 |
+
+- **The same answers as v4:** the same passages in the same order for 3,633 of 3,633 questions with the ranking
+  model off and with it on, for 909 of 909 searches of five phrasings and for 455 of 455 of twenty; nDCG@10 is .6498
+  without and .6761 with the ranking model for both builds.
+- **The same answers beside a second engine:** while another engine searched through the same agent, four searches
+  at a time with the ranking model on, two runs of 909 questions gave the same order for 909 of 909, with the
+  ranking model off and with it on, and the same as the quiet run for 909 of 909 each.
+- **Not given:** the run with the ranking model on and the words step alone were taken while other work used 13 to
+  74% of the processor, so their times decide nothing; the words step alone stands in section 32.
+
+- **What still moves a vector is the form of the model.** An engine built for 32 rows gives all 909 questions other
+  bits than one built for 16 or for 64, by up to .0008 at a cosine of at least .999997. With one engine beside the
+  package, which is what `sift-model engine` builds unless it is told a size, a card always serves the same form.
+  Several can meet where more sizes were built, where several cards serve side by side, or while the processor
+  serves because no card can take the model, a load on the card failed or the card proved slower. The planner
+  chooses at each load, by the memory that is free, the speed measured and the work that waits.
+- **A load that comes for another reason can still cost a search its meaning:** where a shortage of memory puts a
+  model out and its load runs long, the search answers by its words and says so (#749).
+- **An engine that joined held every search of the others up for .8 to .9 s,** in four of four joins, because the one
+  thread of the agent that serves all engines read the recipe and the tokenizer of both models again for each device
+  before it took the next call. They are now read once for a package, on a thread of their own, and what the prices need
+  is kept with the model, so that a second engine's join has none of them read and in four of four joins held up no
+  search.
+
+## 32. The word ranking decodes its lists inside the blocks of the cache
+
+Counted on the reference machine on 2026-12-31 with v4 at `ed714226` and with the third part of #764, on the store of
+12,577,699 passages without vectors (ten segments) and the 1,000 public questions of section 23.
+
+**Where a long question's time went.** Samples of the engine held to one core, questions of 16 to 31 words: the ranking
+took 67 to 69% of the engine's cycles. Of the ranking, 53% decoded and summed entries and a third went into reading
+the lists through the block cache: 12% copied bytes out of its blocks, 7% read blocks that the cache lacked, the rest
+found blocks, waited for the lock of a shard and allocated. A quarter of the ranking was spent on the 64 ranges scored
+first, two thirds of that on reading them, each range of each word by a read of its own. For quoted text the copies
+under the reading of its lists did not show in the samples; that reading is left as it was.
+
+**What changed.** A ranking took 64 KiB of a word's list at a time out of the cache, in a copy, and used a fifth of it.
+Now it borrows the block that holds a range, decodes the range where it lies, and keeps the block until the word needs
+another, from the ranges scored first on. Only a range that lies in two blocks is joined in a copy, at most 256 bytes
+where a block begins; the decoder sees one run of bytes either way. RocksDB lends its cached blocks in the same way and
+copies what does not lie in one piece (its PinnableSlice, 14% more reads a second at values of 1 KB and 34% at 10 KB).
+
+| A question, over ten segments | Before, mean / median | Decoded in place, mean / median |
+|---|---|---|
+| Bytes copied out of the cache | 17,491,163 / 3,576,799 | 2,233 / 662 |
+| The same, 16 to 31 words | 60,174,715 / 61,421,578 | 7,640 / 7,420 |
+| Entries taken from the lists | 8,745,582 / 1,788,400 | 1,756,749 / 272,546 |
+| Trips to the cache | 4,769 / 3,204 | 1,485 / 748 |
+| Entries scored | 1,573,286 / 182,955 | 1,573,286 / 182,955 |
+
+- **The same answers:** the same rows with the same scores to the bit in every segment for all 1,000 questions, ranked
+  segment after segment, and the same number of entries scored for each.
+- **What a ranking holds:** one block of 64 KiB for each word, so at most 4 MiB for the 64 words a phrasing may have, in
+  each segment that is ranked. A borrowed block that the cache drops meanwhile lives until the word needs another one.
+  Before, each word held a copy of up to 64 KiB beside the cache's own block.
+- **What stays as it was:** a block is checked against its checksum when it enters the cache, and a read that goes to
+  the file keeps its deadline.
+
+Measured by the reviewer on 2026-12-31 between 14:52 and 16:14 on a quiet machine (no other work of sift's on it,
+the processor at 0 to 11% at the start of a run, the card idle at its full clock): v4 at `0eee40e7` against that
+build with this change and the second part of #775 as it was first built (section 31; what was left out of it
+afterwards lies in the model worker and touches no word), the two in turn, every run twice. Every question
+asked four times, the best of the last three counted; the words step in milliseconds as median / p95 / mean.
+
+| The words step | Before, both runs | Decoded in place, both runs |
+|---|---|---|
+| One core, all 1,000 questions | 7.9 / 53.9 / 17.0 and 7.8 / 54.0 / 16.9 | 6.9 / 49.7 / 15.2 and 7.0 / 48.6 / 15.2 |
+| One core, 1 to 8 words (433) | 4.3 / 15.4 / 5.8 and 4.2 / 15.5 / 5.8 | 3.9 / 14.1 / 5.3 and 3.9 / 13.7 / 5.3 |
+| One core, 9 to 15 words (366) | 11.1 / 37.5 / 16.6 and 11.0 / 37.3 / 16.5 | 9.8 / 34.3 / 14.8 and 9.9 / 34.0 / 14.8 |
+| One core, 16 to 31 words (145) | 45.1 / 76.1 / 45.4 and 44.7 / 78.5 / 45.4 | 40.2 / 71.3 / 41.2 and 41.1 / 70.9 / 41.0 |
+| One core, 32 words and more (56) | 30.2 / 79.6 / 32.7 and 29.7 / 78.0 / 32.4 | 25.7 / 72.0 / 27.9 and 25.4 / 71.1 / 27.9 |
+| The pool, all questions | 2.1 / 11.4 / 3.9 and 2.2 / 11.3 / 3.9 | 2.0 / 10.1 / 3.5 and 2.0 / 10.4 / 3.5 |
+| The pool, 16 to 31 words | 9.5 / 16.2 / 9.6 and 9.5 / 16.2 / 9.6 | 8.7 / 14.3 / 8.6 and 8.7 / 14.5 / 8.6 |
+
+In whole searches on the store with vectors (3,633 questions of one phrasing, `size` 20,000) the words step takes
+4.4 / 18.9 and 4.0 / 16.2 ms before (median / p95) and 3.6 / 14.3 and 3.6 / 14.8 after; with five phrasings 13.9 /
+44.9 and 14.7 / 41.2 before and 12.7 / 40.2 and 12.5 / 42.0 after; with twenty 55.6 / 137.1 and 58.2 / 141.3 before
+and 51.0 / 116.0 and 48.2 / 118.3 after. The same passages came in the same order for all 1,000 questions on one
+core and on the pool, and for every question of the whole searches (section 31).
+
+- **A tenth of the words step** at the mean on one core and on the pool, a little more at the median, and most for
+  the longest questions. Against the yardstick of section 23 the comparison is taken again with all sizes (#781).

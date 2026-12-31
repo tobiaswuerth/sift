@@ -36,11 +36,12 @@ crate::clock::Calendar type = Arc < dyn Fn () -> Duration + Send + Sync >
 crate::clock::SystemClock struct
 crate::clock::machine_calendar fn machine_calendar () -> Calendar
 crate::container mod
-crate::container use crate :: section :: { BLOCK , FINE , Grain }
+crate::container use crate :: section :: { BLOCK , FINE , Grain , Loan }
 crate::container::Container struct
 crate::container::Container::damaged fn damaged (& self) -> Failure
 crate::container::Container::gathered fn gathered (& self , io : Io < '_ > , tag : & str , ranges : & [Range < u64 >]) -> Result < Vec < u8 > , Failure >
 crate::container::Container::imprint const fn imprint (& self) -> Imprint
+crate::container::Container::lend fn lend (& self , io : Io < '_ > , tag : & str , range : Range < u64 >) -> Result < Loan , Failure >
 crate::container::Container::length fn length (& self , tag : & str) -> u64
 crate::container::Container::open fn open (io : Io < '_ > , path : & Path) -> Result < Self , Failure >
 crate::container::Container::read fn read (& self , io : Io < '_ > , tag : & str , range : Range < u64 >) -> Result < Vec < u8 > , Failure >
@@ -432,6 +433,9 @@ crate::section::FINE const u64
 crate::section::Grain # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::section::Grain enum {Coarse, Fine, Scattered}
 crate::section::Grain::block const fn block (self) -> u64
+crate::section::Loan struct
+crate::section::Loan::copied const fn copied (& self) -> u64
+crate::section::Loan::get fn get (& self , range : & Range < u64 >) -> Option < & [u8] >
 crate::shards mod
 crate::shards::Shards impl < T : Default >
 crate::shards::Shards struct < T >

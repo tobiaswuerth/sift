@@ -16,37 +16,37 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/calls.rs CallQueues",
         kind: "waiting",
-        hash: "c80658eebdae6e95ebbd5ba9ed386a79",
+        hash: "67287cc9dcc46f136ae3e6ec2ef99ae2",
         reason: "queue() refuses a call once MOST_QUEUED wait, requeue() only puts back calls that pop() took out or in_hand held, at most MOST_IN_HAND, and there is one queue per model, at most MOST_MODELS",
     },
     Allowed {
         place: "crates/agent/src/known.rs Registry",
         kind: "named",
-        hash: "71140dd04745eb82117e0e2632c190fc",
+        hash: "7052af38a9775dec9d6d033ada715911",
         reason: "one name per model, inserted by know() beside it, which refuses past MOST_MODELS",
     },
     Allowed {
         place: "crates/agent/src/known.rs DevicesRead",
         kind: "devices",
-        hash: "e0ba64b32a7b01be458dfb1aebd775f9",
+        hash: "8df58ac7c8024187dfaa75a6fe705c41",
         reason: "DriverReader reads at most MOST_ANSWERED bytes of the driver's answer, a card a line, and read() truncates to MOST_DEVICES_READ",
     },
     Allowed {
         place: "crates/agent/src/machine.rs EngineSeat",
         kind: "owed",
-        hash: "1c669e80ee7307f86ea7c45f57e01b1c",
+        hash: "9e3e8ecde906161a7ceff420d74bb316",
         reason: "one backlog per model of the registry that the engine uses, at most MOST_MODELS",
     },
     Allowed {
         place: "crates/agent/src/machine.rs EngineSeat",
         kind: "sought",
-        hash: "9d44cbd0bfd48ba34e9d4ff25e9d9f5d",
+        hash: "3e109bd9b9b2aac452f9d4e281037075",
         reason: "the models among the engine's own that it sought, which `seek_all()` takes from those it uses alone: at most MOST_MODELS",
     },
     Allowed {
         place: "crates/agent/src/machine.rs WorkerSeat",
         kind: "hosted",
-        hash: "d98a4b39def58bf7e142a8fcdf90630e",
+        hash: "7033794c04876f8c8b673cc1f06679f8",
         reason: "one entry per model of the registry, at most MOST_MODELS; vacate() takes it out",
     },
     Allowed {
@@ -58,13 +58,13 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "devices",
-        hash: "61c8582c4419702afb8f99d6235b6531",
+        hash: "dd5d74aa39572740af9159072e4d0b7d",
         reason: "read() truncates a reading to MOST_DEVICES_READ and takes out what it lacks before it adds",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "engines",
-        hash: "f37556996e64b014639cc01d0a698408",
+        hash: "9e9cdab22219ad8d223f7f5f91101b91",
         reason: "join() seats no engine once MOST_ENGINES sit, and leave() takes one out",
     },
     Allowed {
@@ -82,25 +82,25 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "gaps",
-        hash: "9650a33c9a99ed5fab52af836ce532a9",
+        hash: "2a2e009beb808798d207c7fa1381b375",
         reason: "one history per model of the registry, at most MOST_MODELS",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "reasons",
-        hash: "a4e437ca9b27d3e5f73871b1c4f9502f",
+        hash: "af5d83ccb65064984a420a1c157a3ea4",
         reason: "one reason per model and device, at most MOST_MODELS times MOST_DEVICES_READ: vacate() takes one out with its hosting and go() those of a device that left",
     },
     Allowed {
         place: "crates/agent/src/serving.rs Shell",
         kind: "workers",
-        hash: "c6a461684187403e99d3ae995b267225",
+        hash: "036da79fceeb71dcc0322c4a9ddc592c",
         reason: "one per seat of the machine's workers, which load() holds to MOST_WORKERS; End takes it out",
     },
     Allowed {
         place: "crates/agent/src/serving.rs Shell",
         kind: "owed",
-        hash: "a295288627e7093a9854d56d3372b308",
+        hash: "078435859e593cc0d90b3f0828bb8d1a",
         reason: "emptied by take() before it returns; beside the event taken it holds only what the failed sends and starts since the last take put there",
     },
     Allowed {
@@ -226,7 +226,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/model/src/priced.rs ModelPriced",
         kind: "forms",
-        hash: "541e7a225f83f7bee2e79b91a44ac5d3",
+        hash: "4f967d1dec63fd4b7bb74ed4e0a2540b",
         reason: "priced() truncates to MOST_FORMS before it answers",
     },
     Allowed {

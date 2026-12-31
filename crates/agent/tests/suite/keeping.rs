@@ -89,13 +89,17 @@ fn a_searchs_calls_are_not_counted_as_new_searches() {
 }
 
 #[test]
-fn searches_close_together_shorten_how_long_their_model_is_kept() {
+fn a_pause_after_many_quick_searches_does_not_put_their_model_out_before_five_minutes() {
     let mut rig = embedding_in(card_and_processor(), CARD);
     for _ in 0..=sift_plan::stay::MOST_GAPS {
-        rig.pass(Duration::from_secs(2));
+        rig.pass(Duration::from_millis(60));
         rig.sought(1, &[7]);
     }
     rig.pass(Duration::from_secs(3));
+    assert_eq!(rested(&mut rig), signed([]));
+    rig.pass(Duration::from_secs(296));
+    assert_eq!(rested(&mut rig), signed([]));
+    rig.pass(Duration::from_secs(2));
     assert_eq!(rested(&mut rig), signed([unload()]));
 }
 

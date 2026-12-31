@@ -16,13 +16,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/container.rs Container",
         kind: "sections",
-        hash: "8b3c53d89e9ecbc65aaebabf22438d0e",
+        hash: "2eed9797eab88ef253c270bd607c0ad6",
         reason: "sections() refuses a footer that names more than MOST_FILE_SECTIONS",
     },
     Allowed {
         place: "crates/store/src/container.rs Container",
         kind: "footer",
-        hash: "1e20a52974f6553ed075c6114c24fbca",
+        hash: "9c04df729d1edfbef7e97c65d7d1be48",
         reason: "eight bytes for each block of the one file it describes, read whole within that file's length",
     },
     Allowed {
@@ -58,7 +58,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/vectors.rs Centred",
         kind: "centres",
-        hash: "1bebd9cf8ec416382faee0bcb212c36c",
+        hash: "12b1533ecb42eff248fd3a5c64774de7",
         reason: "one 8-bit centre per cluster of a clustered vector file, about 29 bytes a row of its segment, loaded at the first search and held while the file is open: the layout the owner chose on 2026-12-22 (#205)",
     },
     Allowed {

@@ -1,15 +1,22 @@
 use std::collections::{BTreeMap, VecDeque};
+use std::fmt;
 use std::io::{self, Read, Write};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex};
 
 use sift_core::held::locked;
 use sift_core::time::{Clock, Moment};
+use sift_model::unfit::Unfit;
+use sift_plan::hosting::ModelId;
 use sift_plan::hung::silent;
 use sift_proto::agent::{AgentTold, CloseAnswer};
+use sift_proto::asks::PackageAt;
 use sift_proto::stream::receive;
 use sift_proto::worker::{SIGN_EVERY, VERSION, WorkerNews, WorkerOrder};
+use sift_sched::pool::unbroken;
+use sift_store::failure::Failure;
 
 use crate::calls::MOST_IN_HAND;
 use crate::devices::DeviceReader;
@@ -28,6 +35,7 @@ pub const WORKER_ORDERS_AHEAD: usize = 64;
 const WORKER_DEAF: &str = "the model worker took no order for ten seconds and was ended";
 const ORDERS_UNSTARTED: &str = "no order could be queued for the model worker";
 const WORKER_GONE: &str = "the model worker ended";
+const FILES_UNREAD: &str = "the model's files there could not be read";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AgentStay {
@@ -174,6 +182,26 @@ fn distrust(shell: &Shell, worker: WorkerKey, event: &AgentEvent) {
     }
 }
 
+fn unopened(package: &PackageAt, why: &dyn fmt::Display) -> Unfit {
+    Unfit::Unreadable(Failure::Refused {
+        path: PathBuf::from(&package.folder),
+        reason: format!("{FILES_UNREAD}: {why}"),
+    })
+}
+
+fn open(shell: &mut Shell, model: ModelId, package: PackageAt) {
+    let Some(opening) = shell.machine.pricer.opening(&package) else { return };
+    let (events, at) = (shell.events.clone(), package.clone());
+    let reading = move || {
+        let pricer = unbroken(opening).unwrap_or_else(|lost| Err(unopened(&at, &lost)));
+        drop(events.send(AgentHeard::Event(AgentEvent::Opened { model, package: at, pricer })));
+    };
+    if let Err(error) = (shell.spawn)("sift-agent-pricing".to_owned(), Box::new(reading)) {
+        let pricer = Err(unopened(&package, &error));
+        shell.owed.push_back(AgentEvent::Opened { model, package, pricer });
+    }
+}
+
 impl Shell {
     fn tell(&mut self, engine: u32, told: AgentTold) {
         let sent = locked(&self.engines).held.get(&engine).map(|held| held.out.try_send(told));
@@ -233,6 +261,7 @@ impl Shell {
 
     fn carry(&mut self, effect: AgentEffect) {
         match effect {
+            AgentEffect::Open { model, package } => open(self, model, package),
             AgentEffect::Tell { engine, told } => self.tell(engine, told),
             AgentEffect::Part { engine } => {
                 locked(&self.engines).held.remove(&engine);

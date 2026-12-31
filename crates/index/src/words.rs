@@ -5,7 +5,7 @@ use std::sync::Arc;
 use sift_core::num::{at, thin, wide};
 use sift_core::rows::{RowSet, occupied};
 use sift_core::wire::{Damaged, Reader};
-use sift_store::container::Container;
+use sift_store::container::{Container, Loan};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
@@ -35,6 +35,7 @@ impl RangeHead {
 }
 
 const PAIR: usize = 2;
+const HITS: &str = "hits";
 
 pub struct HitsAt {
     container: Arc<Container>,
@@ -42,12 +43,22 @@ pub struct HitsAt {
 }
 
 impl HitsAt {
-    fn stretch(&self, io: Io<'_>, span: &Range<usize>, survey: &Survey) -> Result<Vec<u8>, Failure> {
+    fn placed(&self, span: &Range<usize>) -> Range<u64> {
         let base = self.hits.start;
-        let start = base.saturating_add(wide(span.start));
-        let end = base.saturating_add(wide(span.end));
-        let bytes = self.container.read(io, "hits", start..end)?;
+        base.saturating_add(wide(span.start))..base.saturating_add(wide(span.end))
+    }
+
+    fn lend(&self, io: Io<'_>, span: &Range<usize>, survey: &Survey) -> Result<Loan, Failure> {
+        let loan = self.container.lend(io, HITS, self.placed(span))?;
+        survey.note_copy(loan.copied());
+        survey.note_read();
+        Ok(loan)
+    }
+
+    fn stretch(&self, io: Io<'_>, span: &Range<usize>, survey: &Survey) -> Result<Vec<u8>, Failure> {
+        let bytes = self.container.read(io, HITS, self.placed(span))?;
         survey.add_bytes(wide(bytes.len()));
+        survey.note_copy(wide(bytes.len()));
         survey.add_postings(wide(bytes.len() / 2));
         survey.note_read();
         Ok(bytes)
@@ -98,6 +109,17 @@ impl List {
 
     pub fn range(&self, io: Io<'_>, head: &RangeHead, survey: &Survey) -> Result<Vec<InRange>, Failure> {
         self.origin.as_ref().map_or_else(|| Ok(self.hits(head).collect()), |origin| origin.range(io, head, survey))
+    }
+
+    pub(crate) fn lend(&self, io: Io<'_>, span: &Range<usize>, survey: &Survey) -> Result<Option<Loan>, Failure> {
+        self.origin.as_ref().map(|origin| origin.lend(io, span, survey)).transpose()
+    }
+
+    pub(crate) fn within<'a>(&'a self, loan: Option<&'a Loan>, span: &Range<usize>) -> Option<&'a [u8]> {
+        match self.origin.as_ref().zip(loan) {
+            Some((origin, loan)) => loan.get(&origin.placed(span)),
+            None => self.bytes.get(span.clone()),
+        }
     }
 
     pub(crate) fn stretch(&self, io: Io<'_>, span: &Range<usize>, survey: &Survey) -> Result<Option<Vec<u8>>, Failure> {
@@ -283,10 +305,11 @@ impl Terms<'_> {
 
 fn read_list(words: &Words, io: Io<'_>, term: &Term, survey: Option<&Survey>) -> Result<List, Failure> {
     let heads = words.container.read(io, "heads", term.heads.clone())?;
-    let hits = words.container.read(io, "hits", term.hits.clone())?;
+    let hits = words.container.read(io, HITS, term.hits.clone())?;
     if let Some(survey) = survey {
         survey.add_bytes(wide(heads.len().saturating_add(hits.len())));
         survey.add_postings(wide(hits.len() / 2));
+        survey.note_copy(wide(hits.len()));
     }
     decoded(&heads, hits, term, &words.container).map_err(|Damaged| words.container.damaged())
 }

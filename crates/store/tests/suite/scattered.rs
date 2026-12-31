@@ -15,18 +15,18 @@ use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
-const LENGTH: usize = 400_000;
-const NAMED: &str = "grained";
+pub(crate) const LENGTH: usize = 400_000;
+pub(crate) const NAMED: &str = "grained";
 
-struct Scene {
-    files: Memory,
+pub(crate) struct Scene {
+    pub(crate) files: Memory,
     deadline: Deadline,
-    cache: Cache,
+    pub(crate) cache: Cache,
     held: Vec<u8>,
 }
 
 impl Scene {
-    fn set(length: usize) -> Result<Self, Failure> {
+    pub(crate) fn set(length: usize) -> Result<Self, Failure> {
         let clock: Arc<dyn Clock> = Arc::new(Still::default());
         let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(5));
         let files = Memory::from(clock);
@@ -35,19 +35,21 @@ impl Scene {
         packer.write(&held)?;
         packer.section("coarse")?;
         packer.write(&held)?;
+        packer.section_in("kept", Grain::Fine)?;
+        packer.write(&held)?;
         packer.finish()?;
         Ok(Self { files, deadline, cache: Cache::new(64 << 20), held })
     }
 
-    fn io(&self) -> Io<'_> {
+    pub(crate) fn io(&self) -> Io<'_> {
         Io { files: &self.files, cache: &self.cache, deadline: self.deadline }
     }
 
-    fn container(&self) -> Result<Container, Failure> {
+    pub(crate) fn container(&self) -> Result<Container, Failure> {
         Container::open(self.io(), Path::new(NAMED))
     }
 
-    fn at(&self, ranges: &[Range<u64>]) -> Vec<u8> {
+    pub(crate) fn at(&self, ranges: &[Range<u64>]) -> Vec<u8> {
         let place = |at: u64| usize::try_from(at).unwrap_or(usize::MAX);
         ranges
             .iter()

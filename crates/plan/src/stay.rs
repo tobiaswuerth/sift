@@ -31,7 +31,8 @@ impl SearchGaps {
             let each = |gap: Duration| if gap <= stay { gap } else { stay.saturating_add(FIRST_STAY) };
             gaps().map(each).fold(Duration::ZERO, Duration::saturating_add)
         };
-        let stays = std::iter::once(Duration::ZERO).chain(gaps());
+        let longer = self.seen.iter().copied().filter(|gap| *gap > FIRST_STAY);
+        let stays = [Duration::ZERO, FIRST_STAY].into_iter().chain(longer);
         stays.min_by_key(|stay| (cost(*stay), Reverse(*stay))).unwrap_or(FIRST_STAY)
     }
 }

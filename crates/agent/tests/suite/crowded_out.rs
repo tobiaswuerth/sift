@@ -131,7 +131,10 @@ impl Script {
                         .retain(|(place, model), _| *place != worker.device.place || key(*model, *place) != worker);
                 }
                 AgentEffect::Tell { told, .. } => self.told(told),
-                AgentEffect::Start { .. } | AgentEffect::Part { .. } | AgentEffect::Close => {}
+                AgentEffect::Open { .. }
+                | AgentEffect::Start { .. }
+                | AgentEffect::Part { .. }
+                | AgentEffect::Close => {}
             }
         }
     }

@@ -76,7 +76,10 @@ impl Play {
                 AgentEffect::Order { worker, order } => self.bench.ordered(worker, order),
                 AgentEffect::Tell { told, .. } => self.tally.heard(&told),
                 AgentEffect::End { worker } => self.bench.purge(worker),
-                AgentEffect::Start { .. } | AgentEffect::Part { .. } | AgentEffect::Close => {}
+                AgentEffect::Open { .. }
+                | AgentEffect::Start { .. }
+                | AgentEffect::Part { .. }
+                | AgentEffect::Close => {}
             }
         }
     }

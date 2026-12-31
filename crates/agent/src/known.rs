@@ -11,6 +11,8 @@ use sift_plan::prices::{Price, Prices};
 use sift_proto::asks::PackageAt;
 use sift_proto::worker::{ModelKind, ModelLoad};
 
+use crate::opening::OpeningTurn;
+
 pub const MOST_MODELS: usize = 64;
 pub const MOST_DEVICES_KNOWN: usize = 64;
 pub const MACHINE: u32 = 0;
@@ -67,8 +69,14 @@ pub struct DevicesSampled {
     pub at: Moment,
 }
 
+pub type PackageOpening = Box<dyn FnOnce() -> Result<Box<dyn Pricer>, Unfit> + Send>;
+
 pub trait Pricer: Send {
     fn priced(&self, package: &PackageAt, device: &DeviceRead) -> Result<ModelPriced, Unfit>;
+
+    fn opening(&self, _package: &PackageAt) -> Option<PackageOpening> {
+        None
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -132,12 +140,20 @@ pub(crate) struct DeviceTried {
 
 pub(crate) struct ModelKnown {
     pub(crate) package: PackageAt,
+    pub(crate) pricer: Option<Result<Box<dyn Pricer>, Unfit>>,
+    pub(crate) opening: OpeningTurn,
     pub(crate) beside: Option<ModelId>,
     pub(crate) tried: BTreeMap<DeviceId, DeviceTried>,
     pub(crate) told: Option<String>,
 }
 
 impl ModelKnown {
+    pub(crate) fn open_anew(&mut self, package: &PackageAt) {
+        self.pricer = None;
+        self.tried.clear();
+        self.opening.ask(package.clone());
+    }
+
     pub(crate) fn list(&self, device: DeviceId) -> Option<&ModelPriced> {
         if let DeviceQuote::Listed(list) = &self.tried.get(&device)?.quote { Some(list) } else { None }
     }
@@ -212,6 +228,10 @@ pub(crate) fn folders_of(registry: &Registry, model: ModelId) -> Option<ModelFol
     Some(ModelFolders { own: known.package.folder.clone(), beside: beside.map(|beside| beside.package.folder.clone()) })
 }
 
+pub(crate) fn known_in(registry: &mut Registry, model: ModelId) -> Option<&mut ModelKnown> {
+    registry.models.get_mut(&model)
+}
+
 pub(crate) fn tell(registry: &mut Registry, model: ModelId, told: Option<String>) {
     registry.models.entry(model).and_modify(|known| known.told = told);
 }
@@ -231,7 +251,9 @@ impl Registry {
         }
         let id = ModelId(u32::try_from(self.models.len()).map_or(u32::MAX, |held| held.saturating_add(1)));
         self.named.insert(paired, id);
-        self.models.insert(id, ModelKnown { package: package.clone(), beside, tried: BTreeMap::new(), told: None });
+        let (package, opening) = (package.clone(), OpeningTurn::default());
+        let known = ModelKnown { package, pricer: None, opening, beside, tried: BTreeMap::new(), told: None };
+        self.models.insert(id, known);
         Some(id)
     }
 
