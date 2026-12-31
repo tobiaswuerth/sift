@@ -14,9 +14,9 @@ use crate::world::UNREAD;
 
 pub(crate) const SMALL: u64 = 50;
 pub(crate) const LOAD_FIRST: Directive = Directive::Load { hosting: held(1), size: 1 };
-const LOAD_SECOND: Directive = Directive::Load { hosting: held(2), size: 1 };
+pub(crate) const LOAD_SECOND: Directive = Directive::Load { hosting: held(2), size: 1 };
 
-fn refused_beside_a_small_one() -> Planner {
+pub(crate) fn refused_beside_a_small_one() -> Planner {
     let mut planner = priced(&[SMALL, 300]);
     landed(&mut planner, &[1], after(1));
     reads(&mut planner, TOTAL - SMALL, after(2));
@@ -166,12 +166,12 @@ fn a_load_that_failed_at_a_size_that_is_not_told_leaves_the_weights_as_they_are(
     assert_eq!(weights(&planner), [TOLD]);
 }
 
-fn crowded(planner: &mut Planner, model: u32, now: Moment) {
+pub(crate) fn crowded(planner: &mut Planner, model: u32, now: Moment) {
     planner.hear(now, Happening::Unloaded { hosting: held(model) });
     planner.supply(now, Supply::Crowded { hosting: held(model), size: 1 });
 }
 
-fn refused_where_no_memory_is_read() -> Planner {
+pub(crate) fn refused_where_no_memory_is_read() -> Planner {
     let mut planner = offered_by(UNREAD, &[SMALL, 300]);
     landed(&mut planner, &[1], after(1));
     reads(&mut planner, UNREAD, after(2));

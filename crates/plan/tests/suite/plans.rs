@@ -53,12 +53,11 @@ fn two_unequal_cards_share_text_and_page_work_and_end_in_about_half_the_time_of_
             Directive::Load { hosting: on(TEXT, large), size: 32 },
             Directive::Load { hosting: on(TEXT, small), size: 8 },
             Directive::Load { hosting: on(READING, large), size: 16 },
-            Directive::Load { hosting: on(PAGE, large), size: 8 },
             Directive::Load { hosting: on(PAGE, small), size: 8 },
         ]
     );
     let told = reckoned(&sketch.situation, &planned.standings);
-    assert_eq!((planned.shifts.len(), (told.end * 100.0).round()), (6, 4369.0));
+    assert_eq!((planned.shifts.len(), (told.end * 100.0).round()), (5, 4376.0));
 }
 
 #[test]

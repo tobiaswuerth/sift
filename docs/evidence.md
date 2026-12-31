@@ -1763,3 +1763,61 @@ reads the packer's sources and fails where another file names a maths function o
 - **The same from both systems:** a name is the hash of a package's contents, so six equal names are six equal
   packages; for the embedding package the files were compared byte for byte as well.
 - **Not checked:** a Mac. The maths is the same code there; the runtime that writes the reference vectors is not.
+
+## 30. A wave of work on many cards loads a model only where it has work for it
+
+Reckoned on 2026-12-31 by the planner's simulated machines, v4 at `ed714226` and the change of #760: equal cards of
+24 GB, all five models, work that comes in waves. No real card was used.
+
+**The cause.** The fault began at two cards, not at eight: three of ten loads there already ran nothing, and the
+property that looks for such loads allowed ten more loads than calls and so hid it. The traced run (eight cards,
+the third seed) showed two faults. At 12 s the size of a model's call was not yet known and counted as nothing, so
+eight copies of the page model were reckoned to finish in 5.25 s against 7.0 s for one, and one call then took the
+whole wave. At 70 s copies that the planner remembered stayed, because 7.002 s counted as later than
+7.001999999999999 s.
+
+**The mend.** The simulation first, as the owner decided for this issue: its calls are cut at rows times units a
+row, reading and describing count crops, and its world plans again at once after a model has left. Then the
+planner: a call is taken to carry at least the rows of its form, and a search is one call; a difference below the
+planner's own threshold no longer decides; a copy that lies on a card counts as serving until it is put out, and
+keeps its size until its first call; a model is planned for no more copies at once than its waiting work makes
+calls.
+
+| Cards | Loads before, for 28 calls | Loads after |
+|---|---|---|
+| 2 | 12 | 12 |
+| 3 | 16 | 14 |
+| 4 | 19 | 16 |
+| 5 | 22 | 18 |
+| 7 | 26 | 18 |
+| 8 and 16 | not counted (21 and 22 loads for 9 calls in the simulation as it was) | 18 |
+
+- **None of the loads after the mend runs nothing.** A property of its own now says so for exact first guesses on
+  equal cards, and the two cells of the issue are in the suite.
+- **One expectation changed:** on two unequal cards a plan makes 5 shifts and takes 43.76 s where it made 6 and
+  took 43.69 s: one load fewer for 0.07 s.
+- **A device whose memory cannot be read.** With the simulation accurate, one such device refused the same form
+  three times: a landing had erased what the refusal before it had taught. The ledger of such a device now keeps
+  the least sum of weights that did not fit there, also after the refused form has landed alone, and models whose
+  weights reach it are neither planned nor granted together; one model alone always is. The note goes when a
+  reading shows memory taken, when the device's size changes, when that much lands after all, or when a model
+  there is named anew.
+
+**The planner's own time for one first plan** (a release build on a busy machine):
+
+| Cards | One model: reckonings, time | Five models: reckonings, time |
+|---|---|---|
+| 1 | 5, 0.08 ms | 136, 0.5 ms |
+| 4 | 41, 0.08 ms | 816, 4.7 ms |
+| 8 | 129, 0.34 ms | 584, 2.8 ms |
+| 16 | 129, 0.37 ms | 584, 2.8 ms |
+
+Before, sixteen cards took 2,433 and 1,891 reckonings, up to 22 ms: models without work and repeats of equal
+empty cards are now skipped, and a plan no longer tries to drop the places of idle models. Once measured times
+differ between cards they are no longer equal, and the growth by rounds, places and steps returns.
+
+**What is left.** A model that embeds or ranks has tokens as its units, so the rows of its form understate a
+call, and its first wave may still be planned for one copy too many. On unequal machines (24, 12 and 8 GB; 4 and
+48 GB) with rare searches, and with loads guessed ten times too fast, the new property still finds copies that
+run nothing. Planning again at once after a refusal starved a model for over 400 s in two cells and was left out
+of the simulation. Real cards and Linux were not checked.

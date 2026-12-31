@@ -69,7 +69,7 @@ fn factors(guessed: Guessed, seeded: &mut Seeded) -> (f64, u64, u64) {
     }
 }
 
-fn truth(grade: Grade, device: DeviceId) -> Truth {
+pub(crate) fn truth(grade: Grade, device: DeviceId) -> Truth {
     let processor = device == PROCESSOR;
     let slower = if processor { PROCESSOR_SLOWER } else { 1.0 };
     let load = if processor { PROCESSOR_LOAD } else { Duration::from_secs(grade.load) };
@@ -110,7 +110,7 @@ fn staged(cell: Cell) -> Stage {
     if cell.rig.reading == Reading::CardsAlone {
         world.unread.insert(PROCESSOR);
     }
-    world.pace.calls = MAKES.iter().map(|make| (make.model, make.call)).collect();
+    world.pace.rows = MAKES.iter().map(|make| (make.model, make.row)).collect();
     let seeded = Seeded::new(cell.seed.wrapping_add(100));
     let mut stage =
         Stage { cell, world, totals: BTreeMap::new(), grades: BTreeMap::new(), seeded, gaps: BTreeMap::new() };
@@ -136,7 +136,7 @@ fn script(cell: Cell) -> Vec<(u64, Act)> {
     let mut script: Vec<(u64, Act)> = Vec::new();
     for bulk in cell.workload.bulk.iter().filter(|bulk| offered(&bulk.model)) {
         let speed = make(bulk.model).grades.last().map_or(1.0, |grade| grade.a_second);
-        let units = Duration::from_secs_f64(speed).as_secs().saturating_mul(bulk.seconds);
+        let units = Duration::from_secs(bulk.seconds).mul_f64(speed).as_secs();
         script.push((bulk.at, Act::Work { model: bulk.model, units, worth: bulk.worth }));
     }
     script.extend(cell.workload.searches.iter().map(|at| (*at, Act::Search)));
@@ -199,10 +199,21 @@ fn act(stage: &mut Stage, act: Act) {
     }
 }
 
-fn slowest(stage: &Stage, model: ModelId) -> Option<(f64, Duration)> {
-    let speed = fitting(stage, model).map(|(_, truth)| truth.a_second).min_by(f64::total_cmp)?;
-    let load = fitting(stage, model).map(|(_, truth)| truth.load).max()?;
-    Some((speed, load))
+struct Slowest {
+    speed: f64,
+    load: Duration,
+    call: Duration,
+}
+
+fn slowest(stage: &Stage, model: ModelId) -> Option<Slowest> {
+    let truths = || fitting(stage, model).map(|(_, truth)| truth);
+    let row = Duration::from_secs(make(model).row);
+    let call = |truth: Truth| row.saturating_mul(truth.size).div_f64(truth.a_second);
+    Some(Slowest {
+        speed: truths().map(|truth| truth.a_second).min_by(f64::total_cmp)?,
+        load: truths().map(|truth| truth.load).max()?,
+        call: truths().map(call).max()?,
+    })
 }
 
 struct Bounds {
@@ -215,11 +226,11 @@ fn bounds(stage: &Stage, given: &BTreeMap<ModelId, u64>) -> Bounds {
     let mut loads = Duration::ZERO;
     let mut call = Duration::ZERO;
     for model in stage.cell.models.offered {
-        let Some((speed, load)) = slowest(stage, *model) else { continue };
+        let Some(Slowest { speed, load, call: longest }) = slowest(stage, *model) else { continue };
         let all = Duration::from_secs(given.get(model).copied().unwrap_or(0));
         work = work.saturating_add(all.div_f64(speed).saturating_mul(2)).saturating_add(load.saturating_mul(10));
         loads = loads.saturating_add(load);
-        call = call.max(Duration::from_secs(make(*model).call).div_f64(speed));
+        call = call.max(longest);
     }
     let search = Duration::from_secs(5).saturating_add(loads).saturating_add(call.saturating_mul(2));
     Bounds { work, search }

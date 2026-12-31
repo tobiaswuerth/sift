@@ -16,7 +16,7 @@ const fn truth(size: u32, gigabyte_tenths: u64, a_second: f64, load: u64) -> Tru
     Truth { size, bytes: tenths(gigabyte_tenths), a_second, load: Duration::from_secs(load) }
 }
 
-fn offered(world: &mut World, hosting: Hosting, interest: Interest, grades: &[Truth]) {
+pub(crate) fn offered(world: &mut World, hosting: Hosting, interest: Interest, grades: &[Truth]) {
     let price = |truth: &Truth| Price { size: truth.size, bytes: truth.bytes, each: 1.0 / truth.a_second, built: true };
     let load = grades.iter().map(|truth| truth.load).max().unwrap_or_default();
     let group = group_of(hosting.model);
@@ -44,7 +44,7 @@ fn loads_of(world: &World, model: ModelId) -> Vec<u32> {
 fn a_model_that_has_just_loaded_is_not_unloaded_and_loaded_again_at_the_same_size_with_nothing_run_between() {
     let card = card(0);
     let mut world = World::new(1).device(card, tenths(80));
-    world.pace.calls = [(TEXT, 260_000), (READING, 13_000)].into();
+    world.pace.rows = [(TEXT, 16_250), (READING, 3_250)].into();
     offered(
         &mut world,
         on(TEXT, card),

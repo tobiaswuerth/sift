@@ -49,6 +49,7 @@ pub struct DeviceLedger {
     freeing: u64,
     rooms: Headrooms,
     moved: Moment,
+    overfull: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,6 +99,7 @@ pub(crate) fn resize(ledger: &mut DeviceLedger, total: u64) -> bool {
     if anew {
         ledger.total = total;
         ledger.rooms = Headrooms::default();
+        ledger.overfull = None;
     }
     anew
 }
@@ -109,6 +111,25 @@ pub(crate) fn room_within(ledger: &DeviceLedger, now: Moment, span: Duration) ->
 pub(crate) fn unread(ledger: &mut DeviceLedger) {
     ledger.free = None;
     ledger.rooms = Headrooms::default();
+}
+
+pub(crate) fn shows_nothing(ledger: &DeviceLedger) -> bool {
+    ledger.free == Some(ledger.total)
+}
+
+pub(crate) fn note_overfull(ledger: &mut DeviceLedger, bytes: u64) {
+    ledger.overfull = Some(ledger.overfull.map_or(bytes, |least| least.min(bytes)));
+}
+
+pub(crate) const fn forget_overfull(ledger: &mut DeviceLedger) {
+    ledger.overfull = None;
+}
+
+pub(crate) const fn most_together(ledger: &DeviceLedger) -> u64 {
+    match ledger.overfull {
+        Some(bytes) => bytes.saturating_sub(1),
+        None => u64::MAX,
+    }
 }
 
 pub(crate) const fn missing_now(ledger: &DeviceLedger) -> u64 {
@@ -139,7 +160,7 @@ impl DeviceLedger {
     #[must_use]
     pub fn new(total: u64) -> Self {
         let (rooms, moved) = (Headrooms::default(), Moment::default());
-        Self { total, free: None, ours: 0, promised: 0, landed: 0, freeing: 0, rooms, moved }
+        Self { total, free: None, ours: 0, promised: 0, landed: 0, freeing: 0, rooms, moved, overfull: None }
     }
 
     #[must_use]
@@ -150,6 +171,7 @@ impl DeviceLedger {
     pub fn read(&mut self, free: u64, at: Moment) {
         let free = free.min(self.total);
         self.free = Some(free);
+        self.overfull.take_if(|_| free < self.total);
         self.freeing = 0;
         self.landed = 0;
         let held = self.ours.saturating_add(self.promised);
@@ -165,7 +187,8 @@ impl DeviceLedger {
         let unread = self.promised.saturating_add(self.landed);
         let kept = bytes.saturating_add(self.tenth());
         let known = self.ours.saturating_add(self.promised);
-        let granted = free.saturating_sub(unread) >= kept && self.total.saturating_sub(known) >= kept;
+        let together = known == 0 || known.saturating_add(bytes) <= most_together(self);
+        let granted = together && free.saturating_sub(unread) >= kept && self.total.saturating_sub(known) >= kept;
         if granted {
             self.promised = self.promised.saturating_add(bytes);
         }
@@ -193,7 +216,7 @@ impl DeviceLedger {
 
     #[must_use]
     pub fn budget(&self, now: Moment, span: Duration) -> u64 {
-        room_within(self, now, span).map_or(0, DeviceRoom::budget)
+        room_within(self, now, span).map_or(0, DeviceRoom::budget).min(most_together(self))
     }
 }
 

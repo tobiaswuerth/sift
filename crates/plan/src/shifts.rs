@@ -1,6 +1,9 @@
-use crate::hosting::{Hosting, ModelId};
+use std::collections::BTreeSet;
+
+use crate::hosting::{DeviceId, Hosting, ModelId};
 use crate::reckoning::{Reckoned, reckoned};
-use crate::situation::{Situation, Standings};
+use crate::situation::{Footing, Situation, Standings};
+use crate::undone::DONE;
 
 pub const MOST_SHIFTS: usize = 64;
 
@@ -32,7 +35,7 @@ impl Shift {
 }
 
 fn beyond(new: f64, old: f64, margin: f64) -> bool {
-    new.mul_add(margin, new) < old
+    new.mul_add(margin, new) + DONE < old
 }
 
 fn decided(tried: f64, held: f64, margin: f64) -> Option<bool> {
@@ -46,7 +49,7 @@ fn serving_more(new: &Reckoned, old: &Reckoned) -> Option<bool> {
 }
 
 fn sparing(new: &Reckoned, old: &Reckoned) -> bool {
-    let later = new.answered > old.answered || new.end > old.end;
+    let later = beyond(old.answered, new.answered, 0.0) || beyond(old.end, new.end, 0.0);
     new.displaced < old.displaced || (new.displaced == old.displaced && new.loads < old.loads && !later)
 }
 
@@ -59,18 +62,46 @@ fn sooner(new: &Reckoned, old: &Reckoned, margin: f64) -> bool {
     judged.unwrap_or_else(|| sparing(new, old))
 }
 
+fn alike(situation: &Situation, one: DeviceId, other: DeviceId) -> bool {
+    let priced = |device: DeviceId| {
+        let there = situation.footings.iter().filter(move |(hosting, _)| hosting.device == device);
+        there.filter(|(hosting, _)| situation.has_use_of(hosting.model)).map(|(hosting, sizes)| (hosting.model, sizes))
+    };
+    situation.budget(one) == situation.budget(other) && priced(one).eq(priced(other))
+}
+
+fn repeated(situation: &Situation, standings: &Standings) -> BTreeSet<DeviceId> {
+    let held = standings.hostings().chain(situation.loaded.keys().copied());
+    let taken: BTreeSet<DeviceId> = held.map(|hosting| hosting.device).collect();
+    let mut first: Vec<DeviceId> = Vec::new();
+    let mut repeated = BTreeSet::new();
+    for device in situation.budgets.keys().copied().filter(|device| !taken.contains(device)) {
+        if first.iter().any(|before| alike(situation, *before, device)) {
+            repeated.insert(device);
+        } else {
+            first.push(device);
+        }
+    }
+    repeated
+}
+
 fn other_sizes(situation: &Situation, standings: &Standings) -> Vec<Stood> {
-    let sized = |(hosting, footings): (&Hosting, &Vec<crate::situation::Footing>)| {
+    let repeated = repeated(situation, standings);
+    let sized = |(hosting, footings): (&Hosting, &Vec<Footing>)| {
         let stood = standings.sized(*hosting);
         let sizes = footings.iter().map(|footing| footing.size).filter(move |size| stood != Some(*size));
         sizes.map(|size| Stood { hosting: *hosting, size }).collect::<Vec<_>>()
     };
-    situation.footings.iter().flat_map(sized).collect()
+    let useful = |(hosting, _): &(&Hosting, &Vec<Footing>)| {
+        situation.has_use_of(hosting.model) && !repeated.contains(&hosting.device)
+    };
+    situation.footings.iter().filter(useful).flat_map(sized).collect()
 }
 
 fn shifts(situation: &Situation, standings: &Standings) -> Vec<Shift> {
     let others = other_sizes(situation, standings);
-    let mut found: Vec<Shift> = standings.hostings().map(Shift::Leave).collect();
+    let useful = standings.hostings().filter(|hosting| situation.has_use_of(hosting.model));
+    let mut found: Vec<Shift> = useful.map(Shift::Leave).collect();
     for stand in &others {
         found.push(Shift::Stand(*stand));
         let fresh = standings.sized(stand.hosting).is_none();
@@ -91,6 +122,7 @@ pub struct Replanned {
     pub standings: Standings,
     pub shifts: Vec<Shift>,
     pub reckoned: Reckoned,
+    pub tried: usize,
 }
 
 struct Considered {
@@ -117,13 +149,14 @@ fn steadied(situation: &Situation, standings: Standings) -> Standings {
     kept_to_cards(situation, &steady)
 }
 
-fn best_shift(situation: &Situation, held: &Replanned, margin: f64) -> Option<Considered> {
+fn best_shift(situation: &Situation, held: &mut Replanned, margin: f64) -> Option<Considered> {
     let mut chosen: Option<Considered> = None;
     for shift in shifts(situation, &held.standings) {
         let standings = steadied(situation, shift.made(&held.standings));
         if standings == held.standings {
             continue;
         }
+        held.tried = held.tried.saturating_add(1);
         let tried = Considered { shift, reckoned: reckoned(situation, &standings), standings };
         let leads = chosen.as_ref().is_none_or(|leading| sooner(&tried.reckoned, &leading.reckoned, 0.0));
         if leads && sooner(&tried.reckoned, &held.reckoned, margin) {
@@ -133,12 +166,19 @@ fn best_shift(situation: &Situation, held: &Replanned, margin: f64) -> Option<Co
     chosen
 }
 
+fn with_those_lying(situation: &Situation, standings: &Standings) -> Standings {
+    let lying = situation.loaded.iter().filter(|(hosting, _)| situation.has_use_of(hosting.model));
+    let unnamed = lying.filter(|(hosting, _)| !standings.stands(**hosting));
+    unnamed.fold(standings.clone(), |all, (hosting, size)| all.with(*hosting, *size))
+}
+
 #[must_use]
 pub fn replanned(situation: &Situation, standings: &Standings, margin: f64) -> Replanned {
-    let steady = steadied(situation, standings.clone());
-    let mut held = Replanned { reckoned: reckoned(situation, &steady), standings: steady, shifts: Vec::new() };
+    let steady = steadied(situation, with_those_lying(situation, standings));
+    let mut held =
+        Replanned { reckoned: reckoned(situation, &steady), standings: steady, shifts: Vec::new(), tried: 1 };
     for _ in 0..MOST_SHIFTS {
-        let Some(tried) = best_shift(situation, &held, margin) else { break };
+        let Some(tried) = best_shift(situation, &mut held, margin) else { break };
         held.shifts.push(tried.shift);
         (held.standings, held.reckoned) = (tried.standings, tried.reckoned);
     }

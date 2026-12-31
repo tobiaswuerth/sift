@@ -14,6 +14,37 @@ cd826bcb55ff178ca487fb4c677b3b59 tests/suite/bounds.rs::searched
 148ddeaa9d7353592834407b27c678d3 tests/suite/bounds.rs::supplied
 ba75d60f5899e83800add2a4718af303 tests/suite/bounds.rs::waiting
 67a4057068ff30f6da0ffccb3b5f5a2b tests/suite/bounds.rs::work_for_a_model_that_has_no_quarters_plans_nothing
+deab7ccdf1147472f7538ba5a0c49844 tests/suite/copies.rs::a_copy_that_ran_no_call_yet_keeps_its_size_and_may_change_it_after_its_first_call
+0c4d0bd83b8b01c5f7612ace8bdff7dc tests/suite/copies.rs::a_model_at_work_is_not_carried_to_another_card_that_ends_no_sooner
+0a58cdef62e19912d2cca6f8515412f0 tests/suite/copies.rs::a_plan_made_again_keeps_the_size_it_chose_for_a_copy_that_lies_there_in_another
+a38f120720f0fb33558a63a78f4ca4af tests/suite/copies.rs::a_plan_may_change_the_size_of_a_landed_copy_once_its_first_call_is_behind_it
+960448038cf93e69dabc4df061492b78 tests/suite/copies.rs::a_plan_tries_a_place_once_however_many_empty_cards_are_alike
+0936ce93b1d7ecc5c0eff184309fe646 tests/suite/copies.rs::a_plan_tries_no_place_for_a_model_that_nothing_waits_for
+aa29f5f50b2b43d5a8fa02c80cfb1886 tests/suite/copies.rs::a_search_is_answered_by_one_copy_however_many_cards_are_free
+70436b31d42a0e2c32901dee3db34b3f tests/suite/copies.rs::a_second_load_is_not_spared_where_the_answer_to_a_search_would_come_a_little_later
+9bb412574c022f0406d8600f3e4453f9 tests/suite/copies.rs::a_second_load_is_not_spared_where_the_work_would_end_a_little_later
+cb5f2da760835dfedf04952c72942665 tests/suite/copies.rs::a_wave_of_five_calls_gets_no_more_copies_than_it_has_calls_before_any_call_has_run
+ce48f595824f997209e8a166f0068c25 tests/suite/copies.rs::a_wave_that_one_call_carries_is_loaded_on_one_of_two_free_cards
+d4415c5d89e0ca71b1afab290b9a1c00 tests/suite/copies.rs::cards_that_are_alike_get_the_plan_that_they_would_get_if_each_were_tried
+eb8c8e091b20da2748038b6e5cf43a42 tests/suite/copies.rs::const BUDGET
+89398a2dc8397a5fae4dd48248051c60 tests/suite/copies.rs::const FIVE_CALLS
+76fc3287876cafc22b65cb91081517ee tests/suite/copies.rs::const MACHINES
+39ad1ac777d6027d05eb45c22580537b tests/suite/copies.rs::const ONE_CALL
+bed07559cc1501f2968cd77710b82996 tests/suite/copies.rs::const TRIED
+cb4dac142e2d3857ad03f010d391b27b tests/suite/copies.rs::const WAVES
+7c05e0b496238cd994771e9c5f5527a4 tests/suite/copies.rs::copies_remembered_from_a_wave_are_not_loaded_for_the_next_one_that_a_single_call_carries
+4a31686bc4783e2ab233984bd2971f1b tests/suite/copies.rs::equal_cards
+f5c3bab6123523639e6e48eb88e9caf4 tests/suite/copies.rs::free_cards
+f8b7b7464e6bafc08727695e7ba33990 tests/suite/copies.rs::loaded_again_unused
+8902a00e893fbafb186eefc3df60b96f tests/suite/copies.rs::of_two_empty_cards_the_faster_one_is_tried_too_and_of_two_equal_ones_the_one_that_is_not_filled
+dd77b565abb480c28db46c015dac09a9 tests/suite/copies.rs::offered_everywhere
+912e0853eecca5b8fe02132cf6c4bd3b tests/suite/copies.rs::on_generated_equal_cards_no_copy_runs_nothing_no_work_is_lost_and_a_search_goes_first
+acc50c0cb6072d70766f26e6a0595b14 tests/suite/copies.rs::planned
+df147b9ac6bfe6bb858fab77dcc7e5f7 tests/suite/copies.rs::ready_after
+f8c49d659ceccb14ac1b4961c3bf76eb tests/suite/copies.rs::the_last_call_of_a_model_at_work_is_left_to_it_though_its_card_is_wanted_by_other_work
+27fa619ae09045001f60d025c3ac329c tests/suite/copies.rs::the_model_kept_for_the_next_search_outstays_an_idle_one_that_no_plan_names
+96a58f427838ea3317cd0866f608ce9d tests/suite/copies.rs::told_apart
+d75046de8288bdbb114779d386bfa203 tests/suite/copies.rs::waves_given
 ea66b57cf68ddba75e826bf0015feefb tests/suite/errors.rs::a_shift_that_gains_less_than_the_error_is_not_taken_and_one_that_gains_more_is
 052d705578f7feabd65b34b1516d13b0 tests/suite/errors.rs::asked_after_being_wrong_by
 cbde48c699df4e3369cdad8da506a9c1 tests/suite/errors.rs::const FIRST
@@ -150,6 +181,7 @@ c2f3ee3909733a82eae89d98e4448bf2 tests/suite/heavy/many.rs::every_property_holds
 035a18430f5731ec75b0814f51cb48fc tests/suite/heavy/many.rs::every_property_holds_on_eight_equal_cards_with_weights_guessed_small
 71ca264c56594555507ca7d1a7b0be97 tests/suite/heavy/many.rs::every_property_holds_on_eight_equal_cards_with_work_in_waves
 19bb24ea0ad427ced25e5fad64c92344 tests/suite/heavy/many.rs::every_property_holds_on_eight_equal_cards_with_work_in_waves_of_a_second_seed
+160c79d067103b8bbc7fe98f62f37dd3 tests/suite/heavy/many.rs::every_property_holds_on_eight_equal_cards_with_work_in_waves_of_a_third_seed
 55b74797e993fa7c46ff60e6bf0ddeb5 tests/suite/heavy/many.rs::every_property_holds_on_sixteen_equal_cards_with_all_work_at_once
 c27bfb9adabac1e0ce630fcda498f80c tests/suite/heavy/many.rs::every_property_holds_on_sixteen_equal_cards_with_loads_guessed_fast
 a08bd8873941f31fb6777c012d8607d8 tests/suite/heavy/many.rs::every_property_holds_on_sixteen_equal_cards_with_mixed_first_guesses
@@ -157,6 +189,7 @@ a08bd8873941f31fb6777c012d8607d8 tests/suite/heavy/many.rs::every_property_holds
 ba4f4e0d7aea0532e23b02e7af6c5ccb tests/suite/heavy/many.rs::every_property_holds_on_sixteen_equal_cards_with_searches_from_idle
 f056a40912dd6f4b9467d03982a498f2 tests/suite/heavy/many.rs::every_property_holds_on_sixteen_equal_cards_with_weights_guessed_large
 afb1e41de1eb0de8932a53d4ad610635 tests/suite/heavy/many.rs::every_property_holds_on_sixteen_equal_cards_with_weights_guessed_small
+b07477f941e077c256ec64abca3d300d tests/suite/heavy/many.rs::every_property_holds_on_sixteen_equal_cards_with_work_in_waves
 111ae28d5c9429c224e794f1b184bd92 tests/suite/heavy/many.rs::exact
 73055663934cf5df135dfbc3a5a97b9f tests/suite/heavy/many.rs::guessed
 23e7a30af946d2c624928cd6433be016 tests/suite/heavy/scaling.rs::a_larger_card_never_serves_fewer_models_than_a_smaller_one
@@ -192,7 +225,7 @@ b5057b47cbb0561e67eca07003509a54 tests/suite/heavy/scaling.rs::const MORE_CARDS
 6b7bc2fbfb77cdfda10eec421fedf39d tests/suite/heavy/scaling.rs::no_plan_asks_of_one_of_several_devices_more_than_it_holds_less_the_tenth_kept_free
 63267ef305af7fd19634e7b2747a36be tests/suite/heavy/scaling.rs::no_plan_asks_of_one_of_two_or_four_equal_cards_more_than_it_holds_less_the_tenth_kept_free
 34368938e3a9d34b66f0d4f8b77de09f tests/suite/heavy/scaling.rs::on_a_card
-39cc6682333c53f0b578258cc8b1780e tests/suite/heavy/scaling.rs::owed
+97e00a0d0aa0f5d49d2883509d6b3eb0 tests/suite/heavy/scaling.rs::owed
 21b1ba5def6dbf942af9f2c45cd68f50 tests/suite/heavy/scaling.rs::served
 263ab40f41b8873eb46f24e11d701386 tests/suite/heavy/scaling.rs::sketched
 fa0611cab2f920124c2abf837b9e8203 tests/suite/heavy/scaling.rs::two_small_models_lie_together_on_the_one_card_there_is
@@ -275,7 +308,7 @@ a547763c7a548667816e6c943e9decff tests/suite/limits.rs::who_was_not_heard_for_te
 7be8a61de46021b5895db3951278b7e6 tests/suite/main.rs::Sketch::backlog
 022f300391af4fd6fa3d1391fa286b50 tests/suite/main.rs::Sketch::device
 559a4d8ef68a59352fdc05b6b8a842b0 tests/suite/main.rs::Sketch::footing
-00e494047505cd9eb2c21ed0b903f7f1 tests/suite/main.rs::Sketch::new
+7ff30329b0e41c58dfc9505b4e01b2dc tests/suite/main.rs::Sketch::new
 f6a71586678839b94feab167f7081370 tests/suite/main.rs::Sketch::sought
 7eebc256be1d79d7253811a33f4f3969 tests/suite/main.rs::card
 3f2cfffb865320535af85303a5146068 tests/suite/main.rs::const DESCRIBING
@@ -286,6 +319,7 @@ b494fbc0839a978c69bfff76487dcf7f tests/suite/main.rs::const RANKING
 41c3e21c267ee7e7b4373cb4b82ca673 tests/suite/main.rs::const TEXT
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/main.rs::impl Sketch
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod bounds
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod copies
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod errors
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod feeding
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod hanging
@@ -303,6 +337,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod resizing
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod review
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rules
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod stays
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod together
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod turns
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod unanswered
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod weighing
@@ -387,15 +422,17 @@ d104d3d798e28b6dd48595de8f66ff74 tests/suite/matrix.rs::searches_from_idle
 dcb49b196b0da8810b6167d7431d67ed tests/suite/matrix.rs::work_alone
 7848865137cee7c571639a05d153fed6 tests/suite/matrix/checks.rs::assert_budget
 9cb6be7dab0ef5c007559df1d491391b tests/suite/matrix/checks.rs::assert_every_piece_ends
+229e46d98527f5a3bb6c0fbc225aa186 tests/suite/matrix/checks.rs::assert_no_copy_in_vain
 18a8bf3f91ced87874c5ce43154bbd48 tests/suite/matrix/checks.rs::assert_no_fault
 9b7daf6b380a8e3a0cc118afa7b9c64e tests/suite/matrix/checks.rs::assert_no_form_is_refused_again_and_again
 e4b8add411f7f00427a5d01647af7e8b tests/suite/matrix/checks.rs::assert_no_idle_device
 a375d0c872365f8a506761029d94c9a6 tests/suite/matrix/checks.rs::assert_no_thrash
 8a1ea826ac1b00730cbf15565b3256e4 tests/suite/matrix/checks.rs::assert_nothing_starves
-a8fe322a80fd4c1b85fa4d710954c507 tests/suite/matrix/checks.rs::assert_properties
+f8107c266c8033ab1e36a3f02ad28419 tests/suite/matrix/checks.rs::assert_properties
 60569a65c95ededc905fccd02c334418 tests/suite/matrix/checks.rs::assert_replay
 5ddad8b263d6eb3b1774a4f0b7ea35eb tests/suite/matrix/checks.rs::assert_search_first
 3279979d53de0ed44f973dc9f3f7b3f9 tests/suite/matrix/checks.rs::const MOST_REFUSED
+c05f17c3d753462dc4a58cb0276d5096 tests/suite/matrix/checks.rs::copies_in_vain
 7cc911541899dd071bea3a4c7edb323c tests/suite/matrix/checks.rs::crowded_out
 d3a4d9a91367a74a912cb86ae3e1cdbe tests/suite/matrix/checks.rs::displaced
 14a9cbe39e0951b24f965da10fdf631f tests/suite/matrix/checks.rs::named
@@ -403,7 +440,7 @@ e4a9d621af9661cde6e6737628fce3a5 tests/suite/matrix/checks.rs::struct Stint
 2f429fc6254343b25dc05271b3ad16c5 tests/suite/matrix/checks.rs::thrashed
 4bc5aea5dcca584ac0423f34391fbeb0 tests/suite/matrix/checks.rs::type Findings
 121de009115baadb16167d527b7044b9 tests/suite/matrix/findings.rs::a_model_that_a_search_waits_for_is_not_loaded_anew_at_a_larger_size_before_it_answers
-07e60472626ef6b0d9cb9202784c45e7 tests/suite/matrix/findings.rs::a_model_that_has_just_loaded_is_not_unloaded_and_loaded_again_at_the_same_size_with_nothing_run_between
+30c83a1ad3a8b5e0832f5416d19dad73 tests/suite/matrix/findings.rs::a_model_that_has_just_loaded_is_not_unloaded_and_loaded_again_at_the_same_size_with_nothing_run_between
 50f943740035628231ae921693eefe3f tests/suite/matrix/findings.rs::a_model_that_takes_more_memory_than_it_was_priced_at_is_tried_twice_and_not_again
 4ab45a109b300d40bdb9fbd120af6346 tests/suite/matrix/findings.rs::a_search_takes_the_card_from_a_searched_model_that_only_has_bulk_work
 a127b64a6e6c6be163dd80995ebfb496 tests/suite/matrix/findings.rs::bulk_work_is_done_on_a_card_that_holds_only_a_searched_model_no_call_waits_for
@@ -411,7 +448,7 @@ a127b64a6e6c6be163dd80995ebfb496 tests/suite/matrix/findings.rs::bulk_work_is_do
 379b61307d88959838814b5a1170c466 tests/suite/matrix/findings.rs::const EXACT_SEARCHED
 0c08d2dbecfeadf52234c30897e3cd60 tests/suite/matrix/findings.rs::loads_of
 a0c4210ee797000ee765556abf85eb75 tests/suite/matrix/findings.rs::no_bulk_call_begins_on_a_device_while_the_model_of_a_waiting_search_loads_there
-ec143f3979b1d76bd8e8f0e280384ca5 tests/suite/matrix/findings.rs::offered
+e182782d0b9bd70a4f2bf0945bf8c729 tests/suite/matrix/findings.rs::offered
 005730a6b83cb76bda96128c38c68e8b tests/suite/matrix/findings.rs::the_search_for_a_better_plan_ends_before_its_count_does
 c502f1d9452b4048bf112da6977ca7bd tests/suite/matrix/findings.rs::truth
 fe802d6d5ae41bc1aa1781332b480f70 tests/suite/matrix/loads.rs::bulk
@@ -429,7 +466,7 @@ a4e2ea1e53807da0b278a38e9343d270 tests/suite/matrix/loads.rs::struct Workload
 0ea4891e6be43c2288e6f615a6663996 tests/suite/matrix/loads.rs::work
 3b0ff083f5c6b2dea12652b8ff5a5109 tests/suite/matrix/run.rs::act
 8ca708536fe8b68f4b1b5cb249aebc2b tests/suite/matrix/run.rs::arrive
-6fd4694283e963a57b4add2e655819c3 tests/suite/matrix/run.rs::bounds
+addddaa3c4fcc2d92b96b23e01bcea76 tests/suite/matrix/run.rs::bounds
 56ba80b0fce9183026b0a472a8983894 tests/suite/matrix/run.rs::budget
 74cb71b6fb6e6aa7368f90342cd229c2 tests/suite/matrix/run.rs::const JITTER_MS
 83c55f03d6d790482fef054f5cc681ca tests/suite/matrix/run.rs::const LONGEST_TICK
@@ -441,22 +478,23 @@ e956a6c4bf0eb18ae02c54f930b46457 tests/suite/matrix/run.rs::finished
 77af8f76a1f8253a4ed377fa3d1b0f91 tests/suite/matrix/run.rs::hosted
 0bf534e9ed4a03cd17d86f0349c6f52a tests/suite/matrix/run.rs::outcome
 cb3e3ccb90f1fe67d4b90f03b9280ced tests/suite/matrix/run.rs::outcome_of
-8ede0619f7b3c992b0f303c9604e33ba tests/suite/matrix/run.rs::script
+e998fd990814923051121446d97f6a9f tests/suite/matrix/run.rs::script
 2ba19a7bd3222ed529540db9ed4a041c tests/suite/matrix/run.rs::search
-a8bb0606c0641319c1dc0fff57fca17c tests/suite/matrix/run.rs::slowest
-1d5999a24a7460a1f2165ec9fb1cc474 tests/suite/matrix/run.rs::staged
+f9394fe642f5c4b41b0605fa5aa319e7 tests/suite/matrix/run.rs::slowest
+1f59081d42dfafd60183bec0abc2d324 tests/suite/matrix/run.rs::staged
 cb083791653c3df310baa04dc54b8a52 tests/suite/matrix/run.rs::struct Bounds
 8342f84c1224629eea364117546dd4a0 tests/suite/matrix/run.rs::struct Cell
 340f2aeffca3fa4f5b8b928a7f92bbff tests/suite/matrix/run.rs::struct Outcome
+db099632106528206538ae71e264a2bf tests/suite/matrix/run.rs::struct Slowest
 ac03fd257fcf4ff2271604d392e3e968 tests/suite/matrix/run.rs::struct Stage
-bf72d942ca48d4a978aeeb58ee25665a tests/suite/matrix/run.rs::truth
+d0b1e0242b7a17b29534751f9f93d065 tests/suite/matrix/run.rs::truth
 48f542550d61efa7c7efe1d26e17c4a8 tests/suite/matrix/tables.rs::cards
 1660941beb1d6f898b186a6a1fbc406f tests/suite/matrix/tables.rs::const BARE
 63736d4553bb2feba46668782da3b30d tests/suite/matrix/tables.rs::const CHURNING
 16d9970f0eb9a467627e47069aee0905 tests/suite/matrix/tables.rs::const FILLED
 2c9e9015dc27ac14e7e1d4fcaa0cee58 tests/suite/matrix/tables.rs::const HUGE
 810f2e81cae38d9cc0aa2be74f316d11 tests/suite/matrix/tables.rs::const LONE
-bd3c74a05664b8bbb54c1512b5b7fa58 tests/suite/matrix/tables.rs::const MAKES
+d2429bc364fac1212c2c7756f606c8d7 tests/suite/matrix/tables.rs::const MAKES
 f34ee6db68e6d534dfb3292e36be6b7a tests/suite/matrix/tables.rs::const MANY
 6a839d261d20c93664bf3cbdf0344110 tests/suite/matrix/tables.rs::const MIXED
 bfe4fc36685dc3f6cd367b42250039ed tests/suite/matrix/tables.rs::const PROCESSOR
@@ -472,7 +510,7 @@ cea5e43ae5a2b7ad10640cc0f91e4360 tests/suite/matrix/tables.rs::const UNREAD
 dd4078a316059d2e6654296c3573003c tests/suite/matrix/tables.rs::make
 4a09396406e56f830d13486f4ee3910f tests/suite/matrix/tables.rs::rig
 c455f15ca3413b11715d7726ef05476c tests/suite/matrix/tables.rs::struct Grade
-637a45a301b0c8197417a8be0e7b7802 tests/suite/matrix/tables.rs::struct Make
+22d85bbfad34d2f83c4d2d15e470fb83 tests/suite/matrix/tables.rs::struct Make
 103dbe3033ac3e9ef3dc5ab6774325cc tests/suite/matrix/tables.rs::struct Rig
 e5981b7a13f07bcc4928df0cd395bf68 tests/suite/matrix/tables.rs::unread
 cb229f00f6cdde19afd63b0d788ce074 tests/suite/matrix/watch.rs::Watch::look
@@ -499,7 +537,7 @@ c55226e36811509b365b0722c7e84b7d tests/suite/pausing.rs::paused_until
 291cadbe74e2a15be73814caed11ddea tests/suite/plans.rs::a_search_on_a_small_card_gets_its_models_there_beside_a_smaller_bulk_model
 97c5a65691446a2746a73687c0d9f0f3 tests/suite/plans.rs::on_one_large_card_text_page_and_reading_stand_together_and_describing_takes_its_turn
 34bca3a2de31b254d3946b9bc03cf8c1 tests/suite/plans.rs::one_large_card
-55be23b7b98061d1b4a5dda2e20268e0 tests/suite/plans.rs::two_unequal_cards_share_text_and_page_work_and_end_in_about_half_the_time_of_one
+a50daa3125e9358e94a0be2dfc500867 tests/suite/plans.rs::two_unequal_cards_share_text_and_page_work_and_end_in_about_half_the_time_of_one
 aeff8a09289634e6d94f2666c48f47e9 tests/suite/properties.rs::a_search_runs_before_any_bulk_call_that_waits_and_its_models_are_loaded_for_it
 e048a6ba7dac71583aed65eaa794f27a tests/suite/properties.rs::every_piece_of_work_is_done_once_and_no_load_leaves_less_than_a_tenth_free
 95fa0475059068bf6bf1c5ad7b5d65ed tests/suite/properties.rs::large
@@ -522,13 +560,13 @@ bc07484305dc8456136780cd56a15f89 tests/suite/refusals.rs::a_refused_model_is_ask
 66092c8d50f5681b21573cb3fb6bde7e tests/suite/refusals.rs::asked_alone
 439733623fac9be7055f87ad61e1d6be tests/suite/refusals.rs::both_refused_at_once
 8c5d0ad6760b61b89c165abbce7137d0 tests/suite/refusals.rs::const LOAD_FIRST
-09eaea1148a11ba1255aeb91608d017e tests/suite/refusals.rs::const LOAD_SECOND
+84489549142cbf175224e70d36e35663 tests/suite/refusals.rs::const LOAD_SECOND
 eb74bd61fcedf574086c0eddc664d720 tests/suite/refusals.rs::const SMALL
-c0224c8489e52d1bdd038f815c547983 tests/suite/refusals.rs::crowded
+2caa79e0626cf8ec5cf27ee6e40b9bfe tests/suite/refusals.rs::crowded
 47b80af0036f60f5938161f1b945a50e tests/suite/refusals.rs::models_whose_loads_failed_beside_each_other_are_each_asked_for_alone_though_no_more_memory_is_free
 d2af1dd2e52f1c3167b07e56d3379876 tests/suite/refusals.rs::offered
-91cb8097bf4227fa973d96e53025e27a tests/suite/refusals.rs::refused_beside_a_small_one
-f20833f1e7b1b9a4b002296332c4db73 tests/suite/refusals.rs::refused_where_no_memory_is_read
+2294a7d9a318e643e2a0172d08d14ab8 tests/suite/refusals.rs::refused_beside_a_small_one
+46c894fac08ffdca255281e89b39e26d tests/suite/refusals.rs::refused_where_no_memory_is_read
 b8144a8d8a4f5585e06395ce1dafe22a tests/suite/refusals.rs::what_a_device_offers_a_refused_model_is_reckoned_anew_only_while_no_model_loads_or_leaves_there
 5986c8ae7d777a95c159e9c18cb84409 tests/suite/refusals.rs::what_a_refused_model_had_counts_the_larger_of_two_sizes_of_the_other_and_no_model_of_another_device
 2f883aea79577d244622c2dc53d79131 tests/suite/renewal.rs::a_hosting_that_is_loading_or_in_ignores_a_new_price_list
@@ -550,6 +588,7 @@ f303e2ebae22d06764fd6dc14a52aa99 tests/suite/renewal.rs::run_and_left
 325b3308fce802604130fce9a5f8716a tests/suite/resizing.rs::resized
 f59a1714507b66d8b6c25ec74bb38346 tests/suite/resizing.rs::what_was_read_free_under_another_total_no_longer_counts
 ff0ed4368b562520f0b16f3937c69946 tests/suite/review.rs::a_call_of_no_units_and_an_ended_call_leave_the_margin_as_it_was
+a6981df9ca89e045c65e98dbf05ccf3d tests/suite/review.rs::a_copy_is_unused_from_its_landing_until_a_call_has_served_units
 ca86316276ea0ce533f500455f97cbf2 tests/suite/review.rs::a_hosting_that_is_out_and_can_no_longer_be_priced_is_forgotten_and_one_that_is_in_is_kept
 1ba7a1d2dc676be0f9b255d31a5ab227 tests/suite/review.rs::a_hosting_with_a_call_in_hand_drains_and_is_unloaded_once_the_call_is_over
 6466c3751a0c4bea8756f5092e5d1d94 tests/suite/review.rs::a_load_that_cannot_be_granted_does_not_hold_back_an_unload
@@ -599,6 +638,15 @@ b87c5a54ffdc7ef810a0f184a652c8de tests/suite/stays.rs::model
 1ab9c6299119aaad0bb320ec61004269 tests/suite/stays.rs::read
 514642926194a02fdc9aff41caff2081 tests/suite/stays.rs::struct StayWorld
 beca5c2a28c6873d67f460c608dc60d4 tests/suite/stays.rs::world
+af355ff0df2ec46b16c60130128b005a tests/suite/together.rs::a_load_that_has_not_begun_is_not_counted_among_what_a_refused_model_lay_beside
+d3768fc2d2aaf660b8a84997eabbae72 tests/suite/together.rs::a_model_larger_than_what_did_not_fit_together_loads_alone_and_its_landing_ends_the_note
+2abcd1a2c03e13fc5216626f7de89059 tests/suite/together.rs::a_model_refused_beside_another_is_not_loaded_beside_it_again_though_it_landed_alone_meanwhile
+cdbf4adb48fc77bf0a672b3ae478f7f6 tests/suite/together.rs::a_refusal_lowers_nothing_that_a_device_offers_whose_memory_is_read
+b21ec4d81362b0d091680f8737c6ea45 tests/suite/together.rs::an_idle_neighbour_of_a_refused_model_stays_until_a_reading_follows_the_refusal
+83a541460ace2eeb1298f33fd18f8c0d tests/suite/together.rs::of_several_sums_that_did_not_fit_the_least_counts_and_one_just_below_it_that_landed_leaves_it
+b32e63bdd34a19653df1408c5f3c3a06 tests/suite/together.rs::one_lies_on_another_device
+efe97d6690343966339663a37fd32895 tests/suite/together.rs::refused_then_landed_alone_and_offered_again
+3bc30c3392764ba86ce5f01baf0bf5b4 tests/suite/together.rs::what_did_not_fit_together_is_forgotten_once_memory_is_read_or_a_model_named_anew_and_not_as_a_process_ends
 a6eb3e9e10799681809a11039e511a0f tests/suite/turns.rs::a_load_for_work_waits_until_the_search_that_waits_on_that_device_has_its_answer
 696fe0a7b71a3132c0cfd6671488faff tests/suite/turns.rs::a_loaded_model_whose_search_is_under_way_is_not_loaded_smaller_to_let_another_in
 1384cb16b3758863ca5ef01bfa1111f0 tests/suite/turns.rs::a_model_kept_by_its_stay_gives_way_to_work_and_one_whose_search_is_under_way_does_not
@@ -663,19 +711,20 @@ a2689bb080d7a317cb5d9b214827c735 tests/suite/weighing.rs::offered_by
 2dd95475147fc4e6376888cef0ccdff8 tests/suite/weighing.rs::the_most_units_that_one_call_of_a_model_carried_are_kept
 b1cf0b9915ced494799af04861d6dc74 tests/suite/weighing.rs::weights
 39c7a4c88321acf909c20fab83659894 tests/suite/weighing.rs::what_a_forgotten_hosting_gave_back_is_counted_for_no_other
-f4e304700d4b854b9250be83ebb59ac0 tests/suite/world.rs::Pace::default
+d2a83f09690dbcc26efd20f5d2630238 tests/suite/world.rs::Pace::default
 26c54943a7f1ff3cf2f6ff4129d37500 tests/suite/world.rs::World::device
 aecc5cdde7bf6fb52bca7f0d36b34c10 tests/suite/world.rs::World::hosting
-5db98d81012ca94df6774f08634836db tests/suite/world.rs::World::new
+048ba31e427408414d6fc9783189c891 tests/suite/world.rs::World::new
 6ac48a074478b2251dbd348720bac1b5 tests/suite/world.rs::World::others
 7de20fb942e2143a6fbbcd584a677e97 tests/suite/world.rs::World::priced
 398eed6eaec9f970c8b5b5f4c6333750 tests/suite/world.rs::World::run
 478c15ce7671820a9bb7631ebf5667e1 tests/suite/world.rs::World::search
-975a8256c62d819096a380f023491ebe tests/suite/world.rs::World::tick
+c0bd38b9911ea9f8a545f96508e0d7f9 tests/suite/world.rs::World::tick
 4d483c34d3c295601269d793bf4afcdc tests/suite/world.rs::World::waiting
 72173f64a5ce96a2cf589833b8643fcd tests/suite/world.rs::World::work
 8640e7c83dd0f0ea96d6a1d78ddaba3d tests/suite/world.rs::busy_on
 625e01379f8794d5470af311dbae02bc tests/suite/world.rs::came
+2174663ab885c0aad43f69ff6c99f9e3 tests/suite/world.rs::const AT_ONCE
 a2a7e59ed8ecd52aca767c4446fd2a68 tests/suite/world.rs::const CALL_UNITS
 084b70c67e2f45ae56efca4d6d87a159 tests/suite/world.rs::const SEARCH_UNITS
 23467f55224218302210b8d7082f37f7 tests/suite/world.rs::const TICK
@@ -689,13 +738,13 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/world.rs::impl Default for Pace
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/world.rs::impl World
 e436acb4b40175eb9014c83cdc3e937a tests/suite/world.rs::mod queue
 e436acb4b40175eb9014c83cdc3e937a tests/suite/world.rs::mod steps
-8856ba85aae9d23cb63e1a1d23ce29f7 tests/suite/world.rs::next
+4ab4b84592c19094b47cdb48f5763e5e tests/suite/world.rs::next
 ad7ede381dc829843bdaa5c1e79a3a0e tests/suite/world.rs::offer
 7e40ab15592d2a088299e1936e9d8ce2 tests/suite/world.rs::struct Guess
-49b20846dfac3930a0733a073310de5e tests/suite/world.rs::struct Pace
+f0382a15403accfbb8a551d0bd476a66 tests/suite/world.rs::struct Pace
 c6bd161d174ab5e231c30a6c23776e0a tests/suite/world.rs::struct Told
 653b82ee8fecb280e908b6e6e214bfe3 tests/suite/world.rs::struct Truth
-5f7d1ae208a8bb6e01af54533cefb5c6 tests/suite/world.rs::struct World
+e1b58236d1ec2632025764862e83a56e tests/suite/world.rs::struct World
 f06a15cddfcd4795014aa0ff91a06114 tests/suite/world.rs::went
 897a98a6f172fffcd62acac7b87e92b6 tests/suite/world/queue.rs::Queue::add
 7d9f1c71512255c1ef4c677c0dec7b7e tests/suite/world/queue.rs::Queue::backlog
@@ -718,7 +767,7 @@ e99c33abe7e4507b41a5322355aa73f0 tests/suite/world/steps.rs::of_one_worker
 c96ba17a8bd21b634ceffa6adfe09a16 tests/suite/world/steps.rs::refuse
 4f30a3ba650970fd9676408f5898b35f tests/suite/world/steps.rs::report
 8a7504f8ffa9fbb73232ced95e53aa8c tests/suite/world/steps.rs::sought_there
-20a6a93f708b62431f8084befe058f1f tests/suite/world/steps.rs::start
+2a004233e7c08183599cad7adb56f437 tests/suite/world/steps.rs::start
 35452367bd70aca09f86a3f3c37ab591 tests/suite/world/steps.rs::truth
-5e3566ad7f8d3b6857cd8faef56d1e90 tests/suite/world/steps.rs::unload
+aa35de1754828b50a2693f32562ad5fe tests/suite/world/steps.rs::unload
 9d47df30ff4a64cda5ceed42e5691674 tests/suite/world/steps.rs::waits

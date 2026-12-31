@@ -3,6 +3,7 @@ use std::time::Duration;
 use sift_core::time::Moment;
 use sift_plan::backlog::Backlog;
 use sift_plan::hosting::{DeviceId, DevicePlace, Hosting, ModelGroup, ModelId};
+use sift_plan::hung::LoadNews;
 use sift_plan::lodgings::Supply;
 use sift_plan::planner::{Happening, Planner, Reason};
 use sift_plan::prices::{Price, Prices};
@@ -311,4 +312,29 @@ fn a_shortage_that_the_draining_hosting_covers_unloads_nothing_beside_it() {
     planner.supply(after(1), Supply::Read { device: PLACE, free: 40 });
     assert_eq!(unloads(&directed(&mut planner, after(1))), 0);
     assert_eq!(planner.draining().iter().copied().collect::<Vec<_>>(), [held(1)]);
+}
+
+#[test]
+fn a_copy_is_unused_from_its_landing_until_a_call_has_served_units() {
+    let mut planner = planner_with(1, 100);
+    let (now, hosting) = (Moment::at(0), held(1));
+    let mut unused = Vec::new();
+    owing(&mut planner, 1, 1_000, now);
+    planner.direct(now);
+    let steps = [
+        Happening::Load { hosting, news: LoadNews::Began },
+        Happening::Loaded { hosting },
+        Happening::Ran { hosting, units: 0, took: Duration::from_secs(1) },
+        Happening::Unloaded { hosting },
+    ];
+    for step in steps {
+        planner.hear(now, step);
+        unused.push(planner.situation(now).unused.contains(&hosting));
+    }
+    planner.direct(now);
+    for step in [Happening::Loaded { hosting }, Happening::Ran { hosting, units: 8, took: Duration::from_secs(1) }] {
+        planner.hear(now, step);
+        unused.push(planner.situation(now).unused.contains(&hosting));
+    }
+    assert_eq!(unused, [false, true, true, false, true, false]);
 }

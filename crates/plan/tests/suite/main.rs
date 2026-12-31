@@ -1,4 +1,5 @@
 mod bounds;
+mod copies;
 mod errors;
 mod feeding;
 mod hanging;
@@ -15,6 +16,7 @@ mod renewal;
 mod resizing;
 mod review;
 mod stays;
+mod together;
 mod rules;
 mod turns;
 mod unanswered;
@@ -64,6 +66,7 @@ impl Sketch {
             wanted: BTreeSet::new(),
             pressing: BTreeSet::new(),
             untried: BTreeSet::new(),
+            unused: BTreeSet::new(),
             outrun: BTreeSet::new(),
             calls: BTreeMap::new(),
         };

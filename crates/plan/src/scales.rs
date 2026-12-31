@@ -68,6 +68,28 @@ impl Stillness {
     }
 }
 
+pub(crate) fn leaving_on(hosted: &HostedQuarters, device: DeviceId) -> u64 {
+    let leaving = |quarters: &Quarters| match quarters.lodged() {
+        Lodged::Leaving { size } => quarters.weights.bytes(size),
+        Lodged::Out | Lodged::Loading { .. } | Lodged::In { .. } => 0,
+    };
+    let there = hosted.iter().filter(|(hosting, _)| hosting.device == device);
+    there.map(|(_, quarters)| leaving(quarters)).fold(0, u64::saturating_add)
+}
+
+pub(crate) fn together(hosted: &HostedQuarters, hosting: Hosting, size: u32) -> Option<u64> {
+    let weight = |quarters: &Quarters, form| measured_or_told(&quarters.weights, form);
+    let own = hosted.get(&hosting).map(|quarters| weight(quarters, size)).filter(|own| *own > 0)?;
+    let holds = |quarters: &Quarters| match quarters.lodged() {
+        Lodged::Out | Lodged::Loading { began: None, .. } => 0,
+        Lodged::Loading { size: held, .. } | Lodged::In { size: held } | Lodged::Leaving { size: held } => {
+            weight(quarters, held)
+        }
+    };
+    let beside = hosted.iter().filter(|(other, _)| other.device == hosting.device && **other != hosting);
+    Some(beside.map(|(_, quarters)| holds(quarters)).fold(own, u64::saturating_add))
+}
+
 fn known(hosted: &HostedQuarters, forms: &[LodgedForm]) -> u64 {
     let bytes = forms.iter().filter_map(|form| Some(hosted.get(&form.hosting)?.weights.bytes(form.size)));
     bytes.fold(0, u64::saturating_add)

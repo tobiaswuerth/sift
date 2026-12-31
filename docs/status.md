@@ -3,7 +3,7 @@
 **Not ready for a release.** The engine works and meets its speed bars; scans, installing it on other machines,
 and the proof and review pass are open.
 
-The branch v4 on 2026-12-31: 25 issues open, 265 closed; 105,570 lines in twenty crates, 8,045 tests. Decisions:
+The branch v4 on 2026-12-31: 24 issues open, 266 closed; 105,707 lines in twenty crates, 8,072 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ done · 🟡 partly · ❌ open
@@ -14,7 +14,7 @@ The branch v4 on 2026-12-31: 25 issues open, 265 closed; 105,570 lines in twenty
 |---|---|---|---|
 | ✅ | Store, sync, search | Segments under manifests; a sync on one pool; search by words, meaning and ranking; quoted text found by the places of its words | |
 | ✅ | The doors | Command line, HTTP with TLS 1.3 and scoped tokens, MCP over stdio with cancel and progress, checked with the official client for Python; a search that nobody waits for any more is taken back and stops; a search does not wait out a load that runs long: it answers by words and says so | A caller that only hangs up is not noticed before its answer is written |
-| 🟡 | Models and their agent | One agent a user and machine places every model, on a card where it fits; a worker that no longer moves is ended and its place tried again later; a sync waits for an agent that does not answer; a passage that ends the worker is left out alone, the sync goes on and every later sync asks for it again by itself; a package's files are read again once their check is a day old | A real hang was never produced; on eight and more cards a wave of work loads copies that run nothing [#760](../../../issues/760) |
+| 🟡 | Models and their agent | One agent a user and machine places every model, on a card where it fits; a worker that no longer moves is ended and its place tried again later; a sync waits for an agent that does not answer; a passage that ends the worker is left out alone, the sync goes on and every later sync asks for it again by itself; a package's files are read again once their check is a day old | A real hang was never produced; a model that embeds or ranks may still get one copy too many for its first wave on many cards ([evidence.md](evidence.md), section 30) |
 | 🟡 | Documents | Word, Excel, PowerPoint, PDF text, mail, archives; pages read by a model inside the sync, a document entering once when its pages are read | Scans at the measured rate, pictures and tables on pages [#222](../../../issues/222) [#224](../../../issues/224) [#282](../../../issues/282) [#283](../../../issues/283); the older binary Office formats, HEIC, 7z and rar are not read |
 | ❌ | Installing it | Setup on the developer's machine; model packages fetched by name; an engine and its agent run as two instances behind TLS, the agent ended and started again during a sync | A release to install [#501](../../../issues/501); setup that offers the routes fitting a machine [#562](../../../issues/562) [#277](../../../issues/277); Linux checked by hand, last on 2026-12-29; macOS never checked [#498](../../../issues/498); no CI; an engine and an agent on two machines never run |
 | 🟡 | Scale | Measured at four sizes up to 12.4 million passages: a first sync in under two hours that ends a second after its last passage, a search at 57 ms at the median, a sync with nothing changed in 3.5 s; what that says of 135 million passages is in [evidence.md](evidence.md), section 22 | Comparing every cluster centre grows with the store; a sketch of each now ranks them first and only the likeliest are compared in full (4 ms less of the vector step at 12.6 million passages, [evidence.md](evidence.md), section 25), and what that makes of the reckoned 200 to 280 ms at 135 million passages is measured with the four sizes [#763](../../../issues/763); held to one core the word search still needs two to three times the time of Lucene [#764](../../../issues/764); the engine's memory beside the cache is reckoned at 4.5 GB for 100 million passages against a goal of 4 ([evidence.md](evidence.md), section 28); the four sizes measured again [#781](../../../issues/781); the reference knowledge base itself, last of all |
@@ -46,7 +46,7 @@ Each issue says what it needs and when it is done. 🖥 needs the GPU · 👤 wa
 
 **1 Tests and gate** · [#180](../../../issues/180) proof owed at the bar
 
-**2 Runtime** · [#195](../../../issues/195) proof of model, infer and encode · [#197](../../../issues/197) the whole gate passes · [#277](../../../issues/277) what the project prepares for the last step on a user's machine 🖥👤 · [#477](../../../issues/477) the boundary to the GPU runtime · [#498](../../../issues/498) the fast route on a Mac · [#501](../../../issues/501) the release avenues 👤 · [#562](../../../issues/562) setup offers the GPU routes that fit · [#760](../../../issues/760) a wave of work on eight and more cards
+**2 Runtime** · [#195](../../../issues/195) proof of model, infer and encode · [#197](../../../issues/197) the whole gate passes · [#277](../../../issues/277) what the project prepares for the last step on a user's machine 🖥👤 · [#477](../../../issues/477) the boundary to the GPU runtime · [#498](../../../issues/498) the fast route on a Mac · [#501](../../../issues/501) the release avenues 👤 · [#562](../../../issues/562) setup offers the GPU routes that fit
 
 **5 A search that scales** · [#763](../../../issues/763) the search by meaning keeps its recall and its time as a store grows 🖥 · [#764](../../../issues/764) the words step of a long question at the reference size · [#775](../../../issues/775) a few answers ordered differently between runs with the reranker · [#781](../../../issues/781) the four sizes measured again, and the docs 🖥
 
@@ -56,4 +56,4 @@ Each issue says what it needs and when it is done. 🖥 needs the GPU · 👤 wa
 
 **Without a milestone** · [#772](../../../issues/772) a name for the process that holds the models · [#773](../../../issues/773) call widths measured on the device, pages ahead of need 🖥
 
-No open issue: 3 Ranking.
+No open issue: 3 Ranking; 4 A build that finishes.
