@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::process::Command;
 
 use sift_testkit::tiny::TinyModel;
 
@@ -84,28 +83,5 @@ fn a_ranking_engine_has_the_rung_of_one_phrasing_beside_the_whole_call() -> Test
     assert_eq!(unasked.folder, built.folder);
     let whole = sift_infer::pack::engine_at(&folder, &builder, 100)?;
     assert_eq!(std::fs::read_to_string(whole.folder.join(RECORD))?, r#"{"rows":100,"tokens":512}"#);
-    Ok(())
-}
-
-#[test]
-fn the_engine_command_takes_the_rung_as_its_rows() -> Tested {
-    let package = crate::recorded::made_in(QWEN, 512)?;
-    let folder = package.output.path().join(package.package.name().to_string());
-    let tools = tempfile::tempdir()?;
-    let builder = compile(tools.path(), "ok")?;
-    let run = |rows: &str| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_sift-model"));
-        command.arg("engine").arg("--package").arg(&folder).arg("--builder").arg(&builder).arg("--rows").arg(rows);
-        command.output()
-    };
-    let ran = run("8")?;
-    assert_eq!(ran.status.code(), Some(0), "{}", String::from_utf8_lossy(&ran.stderr));
-    let expected = folder.join("engines").join("nvidia-geforce-rtx-4090-10.16.1").join("8x512");
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), format!("{}\n", expected.display()));
-    assert_eq!(std::fs::read_to_string(expected.join(RECORD))?, r#"{"rows":8,"tokens":512}"#);
-    let refused = run("7")?;
-    assert_eq!(refused.status.code(), Some(1));
-    let said = String::from_utf8_lossy(&refused.stderr).into_owned();
-    assert!(said.contains("an engine of 7 rows is no size sift builds for this model"), "{said}");
     Ok(())
 }

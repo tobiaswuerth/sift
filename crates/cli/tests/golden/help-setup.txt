@@ -8,7 +8,5 @@ Options:
       --device <DEVICE>          What runs the models: an NVIDIA GPU of this machine, or its processor [possible values: gpu, cpu]
       --agent <TOKEN@HOST:PORT>  Run the models on another machine's `sift agent --listen`, over TLS; this machine gets no model
       --certificate <FILE>       The certificate that vouches for that agent, in place of this machine's store
-      --defaults                 Ask nothing and take what fits this machine for every answer not given
-      --check                    Show what setup would do and download, and change nothing
       --verify                   Read the packages that are here whole, and bring one anew whose contents were altered
   -h, --help                     Print help

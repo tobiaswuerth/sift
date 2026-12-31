@@ -29,6 +29,7 @@ use crate::http::exchange::{
 use crate::http::secured::{GREETING, Welcomed, welcomed};
 use crate::http::taking::Taking;
 use crate::wire::marks::{MARK_PATH, PULSE_PATH, marked};
+use crate::wire::requests::ANSWER_HEADER;
 
 const MOST_HEAD: usize = 16 << 10;
 const ASKING: Duration = Duration::from_secs(5);
@@ -134,8 +135,8 @@ async fn unless<Work: Future, Ending: Future>(work: Work, ending: Ending) -> Opt
     .await
 }
 
-fn call_id(request: &Request<Incoming>) -> Option<String> {
-    let given = request.headers().get(CALL_HEADER)?;
+fn header(request: &Request<Incoming>, name: &str) -> Option<String> {
+    let given = request.headers().get(name)?;
     Some(String::from_utf8_lossy(given.as_bytes()).into_owned())
 }
 
@@ -176,7 +177,7 @@ impl Connection {
     async fn called(&self, request: &mut Request<Incoming>, asking: Pin<&mut Sleep>) -> Result<Answered, Answered> {
         let (given, guard) = (token(request)?, Arc::clone(&self.reception.guard));
         let reach = aside(move || guard(&given)).await??;
-        let (path, id) = (request.uri().path().to_owned(), call_id(request));
+        let (path, id) = (request.uri().path().to_owned(), header(request, CALL_HEADER));
         if path == WITHDRAW_PATH {
             return Ok(self.open.withdrawn(id.as_deref()));
         }
@@ -184,7 +185,7 @@ impl Connection {
         let body = read(request.body_mut(), asking).await?;
         let asker = Asker::default();
         let _open = self.open.open(id.filter(|_| place.is_some()), &asker);
-        let inbound = Inbound { path, body, reach, asker };
+        let inbound = Inbound { path, body, reach, asker, answer: header(request, ANSWER_HEADER) };
         let handler = Arc::clone(&self.reception.handler);
         let mut leaving = self.leaving.clone();
         let working = aside(move || {

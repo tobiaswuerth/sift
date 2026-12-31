@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 use sift_engine::engine::{Engine, Options};
 use sift_engine::reply::{HostedState, ModelStatus, Models, Reply, SyncPhase};
 use sift_proto::asks::EngineAsk;
@@ -11,7 +11,7 @@ use sift_testkit::encoder::Fake;
 use sift_testkit::worker::Serving;
 
 use crate::meaning::{Meant, meant};
-use crate::rig::{Tested, Unplugged, answered, host, options, searching, settled, status, sync, unhost};
+use crate::rig::{Tested, Unplugged, Wait, answered, host, options, searching, settled, status, sync, unhost};
 use crate::toldagent::{FETCHING, FILES_REASON, ToldAgent, awaiting_room};
 
 fn encoded_before(kit: &Meant) -> Result<ContentHash, Box<dyn std::error::Error>> {

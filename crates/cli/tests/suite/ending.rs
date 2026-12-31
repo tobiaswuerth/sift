@@ -7,7 +7,8 @@ use sift_testkit::clock::until;
 
 use crate::agent::Running;
 use crate::rig::{
-    NO_LISTENER, Sandbox, Tested, agent_of, at, binary, command, end_agent, json, refused, sandbox, text,
+    NO_LISTENER, Sandbox, Tested, agent_of, at, binary, command, end_agent, json, refused, sandbox, set_package,
+    set_section, sift, text,
 };
 
 const RELATIVE: &str = "near-agent";
@@ -137,6 +138,23 @@ fn an_engine_told_an_agent_folder_that_is_no_whole_path_says_so_under_its_own_ag
 }
 
 #[test]
+fn a_folder_for_the_models_files_that_is_no_whole_path_is_refused_by_the_agent_and_told_by_the_engine() -> Tested {
+    let kit = sandbox()?;
+    set_section(&kit.home, "agent", &format!("packages = '{RELATIVE}'"))?;
+    let said = "`agent.packages` in sift.toml is `near-agent`: name the folder of the models' files by its whole path, \
+                from the root";
+    let own = agent_of(&kit.home);
+    let output = command(Some(&kit.home), &["agent"]).env("SIFT4_AGENT", &own).output()?;
+    let (code, told) = refused(&output);
+    assert_eq!((code, told.lines().last()), (Some(1), Some(format!("sift: {said}").as_str())));
+    set_package(&kit.home, "model", "nowhere")?;
+    let status = json(&sift(&kit.home, &["status"])?)?;
+    let unstarted = format!("sift's agent could not be started: {said}");
+    assert_eq!(at(&status, "/agents/0/fault"), json!(unstarted), "{status}");
+    Ok(())
+}
+
+#[test]
 fn an_agent_that_cannot_read_its_records_of_checked_packages_says_so_and_goes_on() -> Tested {
     let kit = sandbox()?;
     let folder = kit.root.join("agent-ending");
@@ -149,6 +167,20 @@ fn an_agent_that_cannot_read_its_records_of_checked_packages_says_so_and_goes_on
     let trouble =
         format!("the records of checked packages could not be kept in order at {}: ", folder.join("checks").display());
     until(|| fs::read_to_string(&said).is_ok_and(|said| said.contains(&trouble)));
+    assert_eq!(running.0.try_wait()?, None);
+    Ok(())
+}
+
+#[test]
+fn an_agent_starts_though_the_folder_it_is_to_keep_the_models_files_in_is_not_there_yet() -> Tested {
+    let kit = sandbox()?;
+    let absent = kit.root.join("models-to-be");
+    set_section(&kit.home, "agent", &format!("packages = '{}'", text(&absent)))?;
+    let own = agent_of(&kit.home);
+    let mut agent = command(Some(&kit.home), &["agent"]);
+    agent.env("SIFT4_AGENT", &own).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut running = Running(agent.spawn()?, own.clone());
+    until(|| own.join("agent.door").is_file());
     assert_eq!(running.0.try_wait()?, None);
     Ok(())
 }

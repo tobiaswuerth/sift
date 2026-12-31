@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 #[cfg(unix)]
 use crate::meaning::modelled;
 #[cfg(unix)]
-use crate::rig::{Tested, at, binary, command_of, json, quiet, sift, worker};
+use crate::rig::{Tested, at, binary, command_of, json, quiet, set_package, sift, worker};
 
 #[cfg(unix)]
 const CUT_AFTER: usize = 24;
@@ -62,7 +62,7 @@ fn a_sync_outlives_the_end_of_the_engines_own_model_worker_in_the_middle_of_its_
     let (kit, model) = modelled()?;
     let folder = kit.root.join("programs");
     let program = cut_off_once(&folder)?;
-    json(&sift(&kit.home, &["model", &model])?)?;
+    set_package(&kit.home, "model", &model)?;
     assert_whole(&json(&command_of(&program, Some(&kit.home), &["sync"]).output()?)?);
     assert!(folder.join("once").is_dir() && folder.join("anew").is_dir());
     quiet(&kit.home)?;

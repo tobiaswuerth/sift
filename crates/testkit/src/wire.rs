@@ -62,6 +62,7 @@ pub struct Route {
 pub struct Seen {
     pub path: String,
     pub bearer: String,
+    pub answer: Option<String>,
     pub body: String,
 }
 
@@ -109,6 +110,7 @@ fn heard(stream: &TcpStream) -> io::Result<Seen> {
     stream.set_read_timeout(Some(WIRE_PATIENCE))?;
     let mut reader = BufReader::new(stream);
     let (mut first, mut bearer, mut length) = (String::new(), String::new(), 0);
+    let mut answer = None;
     reader.read_line(&mut first)?;
     loop {
         let mut line = String::new();
@@ -118,13 +120,14 @@ fn heard(stream: &TcpStream) -> io::Result<Seen> {
         match name.to_ascii_lowercase().as_str() {
             "content-length" => length = value.trim().parse().unwrap_or(0),
             "authorization" => value.trim().strip_prefix("Bearer ").unwrap_or_default().clone_into(&mut bearer),
+            "sift-answer" => answer = Some(value.trim().to_owned()),
             _ => {}
         }
     }
     let mut body = vec![0; far(length)];
     reader.read_exact(&mut body)?;
     let path = first.split(' ').nth(1).unwrap_or_default().to_owned();
-    Ok(Seen { path, bearer, body: String::from_utf8_lossy(&body).into_owned() })
+    Ok(Seen { path, bearer, answer, body: String::from_utf8_lossy(&body).into_owned() })
 }
 
 fn answer(stream: &TcpStream, routes: &[Route], log: &Log, pause: Duration) -> io::Result<()> {

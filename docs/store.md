@@ -32,14 +32,14 @@ The folder that `sift-model pack` is told to write to, and a package that `sift-
 | `<hash>/engines/.building/<n>/` and `<n>.lock` | The same as under `.staging`, for the engine being built | `sift-model engine` | The folder and the lock as above |
 
 The agent's folder, one for a user and machine: `sift4-agent` in the user's data folder, or the one that `SIFT4_AGENT`
-or `sift agent --folder` names ([engine.md](engine.md) 5):
+names ([engine.md](engine.md) 5):
 
 | File | Holds | Written by | Deleted |
 |---|---|---|---|
 | `LOCK` | Nothing; locked while one agent holds the folder. An engine, `sift agent --end` or `sift agent --listen` that finds it free takes it for the moment in which it removes the door file a killed agent left | `sift_store::lock::Lock` | Never |
 | `agent.token` | The token that every engine greets the agent with, also one of another machine | The first agent of the folder, once (a draft `agent.token.new` renamed over it; a draft that a kill left is removed before the next is written) | Never by sift |
 | `agent.door` | Three lines: the loopback address of the running agent, its token, and the address at which it listens for other machines, which is empty where it does not | `sift agent` once it listens, through `sift_agent::door::announce` (a draft `agent.door.new` renamed over it; a draft that a kill left is removed before the next is written) | By that agent when it ends in order. One that a killed agent left is removed by the next engine call or `sift agent --end` that finds `LOCK` free, or by the next agent as it starts |
-| `packages/<hash>/` | A model's files: what an engine of another machine uses, read for an engine of this one too while it is here. `sift agent --packages` names another folder in place of `packages/`, with the same contents | `sift agent`, through `sift_fetch::named::brought`, every file checked as for a home's package before the folder is put in place; or a person by hand, for a model that sift does not provide | Never by sift |
+| `packages/<hash>/` | A model's files: what an engine of another machine uses, read for an engine of this one too while it is here. The setting `agent.packages` names another folder in place of `packages/`, with the same contents | `sift agent`, through `sift_fetch::named::brought`, every file checked as for a home's package before the folder is put in place; or a person by hand, for a model that sift does not provide | Never by sift |
 | `packages/.staging/<hash>/` | Those files as they arrive, each in parts until it is whole and matches its hash | The same | Moved to `packages/<hash>/` in one step, as in a home; what a cut fetch left stays, and the next fetch goes on from it |
 | `packages/.staging/<hash>.lock` | Nothing; locked while one fetch of that package runs | `sift_store::lock::Lock` | Never |
 | `checks/<hash>.check` | The record of a check: that the package in one folder was read whole and its contents hash to its name. It holds the folder's path, the package's name, and for `package.json` and each file it lists the length and the time of its last change; its own name is the hash of that path. A load that finds every length and time as recorded does not read the package whole | The model worker that checked the package, through `sift_model::checks`, in the folder that the agent hands every worker as `--checks`: whole, through a draft of its own, `<hash>.check.<time>.new` with the time its check began, renamed over the record | By a worker: when a load that opened the package fails, for whatever reason, so that the next one reads it whole and says whether it was altered; when a worker writes a record, those whose package's folder is gone or that name none (a draft still empty may be one that another worker is about to write, and is counted), and beyond 64 the ones written longest ago. By the agent, through the same module: when a worker ends while it loads the package, and when the agent, which after its start reads each package whose record is a day old again, while no model works or loads, finds that its contents no longer hash to its name or that it is gone; a package it finds whole has its record written anew, so that it is read at most once a day A draft that a kill left counts and goes like a record |
@@ -54,7 +54,7 @@ file that changes in the moment of the check may keep the time it had. A load du
 crash or a hang, leaves the record: a file damaged with the same length and time that ends the worker is told as altered
 only by `sift setup --verify`. The record of a package folder whose path is no text goes as soon as another is written,
 since the path it holds names no folder. Any record may be deleted by hand. A fetch,
-`sift setup --verify`, `sift model` with a folder and the commands of `sift-model` neither use nor write one.
+`sift setup --verify` and the commands of `sift-model` neither use nor write one.
 
 Files written on Unix are readable by their owner only (the stores hold derived copies of private documents, the
 configuration and the doors their tokens).

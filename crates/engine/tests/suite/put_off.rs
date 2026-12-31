@@ -2,12 +2,12 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 use sift_engine::engine::{Engine, Options};
 use sift_engine::reply::{ModelStatus, Reply, SyncPhase, Synced};
 
 use crate::meaning::{Meant, meant};
-use crate::rig::{Tested, Unplugged, answered, options, places, searching, settled, status, sync};
+use crate::rig::{Tested, Unplugged, Wait, answered, options, places, searching, settled, status, sync};
 use crate::toldagent::{ToldAgent, put_off};
 use crate::twin::{OWN_WHY, package_of, unable_own};
 
@@ -51,7 +51,7 @@ impl Fullness {
         let told = sync(&self.engine, &[], Wait::Words)?.pop().ok_or("one collection")?;
         assert_eq!((told.phase, told.fault), (SyncPhase::Meaning, None));
         let asking = Arc::clone(&self.engine);
-        Ok(std::thread::spawn(move || sync(&asking, &[], Wait::Meaning).map_err(|error| error.to_string())))
+        Ok(std::thread::spawn(move || sync(&asking, &[], Wait::Pages).map_err(|error| error.to_string())))
     }
 
     fn sentence(&self, reason: &str) -> String {

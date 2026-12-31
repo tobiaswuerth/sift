@@ -30,6 +30,7 @@ pub(crate) struct Inbound {
     pub(crate) body: Vec<u8>,
     pub(crate) reach: Granted,
     pub(crate) asker: Asker,
+    pub(crate) answer: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

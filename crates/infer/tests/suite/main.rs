@@ -40,7 +40,6 @@ mod describing_model;
 mod describing_seats;
 mod describing_engines;
 mod line_engines;
-mod fetch;
 mod golden;
 mod graph;
 mod half;

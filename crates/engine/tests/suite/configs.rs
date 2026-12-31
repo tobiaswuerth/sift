@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use sift_engine::config::{AgentNamed, Config, Origin, Remote, Secret, check_name};
 use sift_engine::door::Door;
 use sift_engine::fault::Fault;
-use sift_engine::settings::table::listed;
+use sift_engine::settings::table::changed;
 
 use crate::rig::Tested;
 
@@ -120,7 +120,7 @@ fn a_token_that_holds_an_at_sign_is_read_whole_and_never_shown() -> Tested {
     assert_eq!((agent.token.as_str(), agent.address.as_str()), ("pa@ss", "gpu:7000"));
     assert_eq!(AgentNamed::parse(&agent.written())?, agent);
     let config = Config { agent: Some(agent), ..Config::default() };
-    let shown: Vec<String> = listed(&config).into_iter().filter(|one| !one.default).map(|one| one.value).collect();
+    let shown: Vec<String> = changed(&config).into_iter().map(|one| one.value).collect();
     assert_eq!(shown, ["redacted@gpu:7000"]);
     Ok(())
 }

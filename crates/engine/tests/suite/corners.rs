@@ -6,7 +6,6 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_engine::call::Wait;
 use sift_engine::config::{Config, ModelChoice};
 use sift_engine::engine::Engine;
 use sift_engine::fault::Fault;
@@ -22,11 +21,12 @@ use sift_testkit::kit::{MFA, VPN};
 use sift_testkit::worker::Serving;
 
 use crate::fakes::Scripted;
-use crate::rig::{Gate, Rig, Tested, answered, listed, options, read, searching, settled, status, sync};
+use crate::rig::{Gate, Rig, Tested, Wait, answered, listed, options, read, searching, settled, status, sync};
 
 #[derive(Default)]
 pub(crate) struct Armed {
     pub(crate) removals: AtomicBool,
+    pub(crate) refusal: AtomicBool,
     reads: AtomicBool,
     pub(crate) links: AtomicBool,
     pub(crate) gate: OnceLock<Arc<Gate>>,
@@ -72,7 +72,8 @@ impl Files for Failing {
         if let Some(gate) = self.armed.gate.get().filter(|_| published) {
             gate.pass();
         }
-        if published && self.armed.removals.load(Ordering::SeqCst) {
+        let refuses = || self.armed.removals.load(Ordering::SeqCst) || self.armed.refusal.swap(false, Ordering::SeqCst);
+        if published && refuses() {
             return Err(Failure::Refused { path: path.to_path_buf(), reason: "the disk refuses".to_owned() });
         }
         self.inner.remove(path)

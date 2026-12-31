@@ -192,8 +192,7 @@ fn check_pin(name: &str, file: &str, length: u64, hash: &str) -> Result<(), Unfi
     check_hash(name, &format!("the file `{file}`"), hash)
 }
 
-#[must_use]
-pub fn plain(text: &str) -> bool {
+fn plain(text: &str) -> bool {
     (1..=MOST_LABEL).contains(&text.len())
         && text.chars().all(|letter| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_' | '.'))
         && text.chars().any(|letter| letter.is_ascii_alphanumeric())

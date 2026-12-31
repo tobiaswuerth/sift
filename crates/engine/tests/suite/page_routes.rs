@@ -2,11 +2,10 @@ use std::error::Error;
 use std::fs;
 use std::path::Path;
 
-use sift_engine::call::Wait;
 use sift_engine::page_reply::PagesReading;
 use sift_engine::reply::ModelStatus;
 
-use crate::rig::{Tested, status};
+use crate::rig::{Tested, Wait, status};
 use crate::scans::{Scans, detail, held_scans, only, whole_pages};
 
 #[test]

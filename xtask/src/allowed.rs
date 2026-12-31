@@ -40,7 +40,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/serve/src/http/connection.rs aside",
         kind: "await",
-        hash: "623b85903566cd75bf0a702f1e49e988",
+        hash: "7036dbd82243f62f84d404197dd420e4",
         reason: "awaits work on a blocking thread, which ends with the work itself: the check of a token reads one file of the home, as any read of a file does, and the handler's call is awaited by called() under unless(), which leaves it when the door leaves",
     },
     Allowed {
@@ -112,7 +112,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/convert/src/main.rs main",
         kind: "drop",
-        hash: "f00088d03ca24bec1e329834804d0953",
+        hash: "163f64ef74a7595efc7b4ea6fdb7f9c1",
         reason: "the line goes to standard error, the last place this program has to tell anyone: that nobody reads it changes nothing, and the exit code says that it failed",
     },
     Allowed {
@@ -244,7 +244,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/models.rs ModelsHeld::build",
         kind: "ok",
-        hash: "f13c57cdcff65464385372360b34b44e",
+        hash: "07d8a1226bf04c460f21d17a6b06ec15",
         reason: "only a package that opened has a hash: the fault stays in its Result, which becomes encoders, rankers or readers and is named by status",
     },
     Allowed {

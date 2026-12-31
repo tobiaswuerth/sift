@@ -3,7 +3,7 @@ use std::path::Path;
 
 use sift_core::hash::{ContentHash, Hashing};
 use sift_model::formula::Purpose;
-use sift_model::offered::{FilePin, Provided, check, entry, lookup, plain};
+use sift_model::offered::{FilePin, Provided, check, entry, lookup};
 use sift_model::package::Package;
 use sift_model::provided::PROVIDED;
 use sift_model::unfit::Unfit;
@@ -56,6 +56,11 @@ const TWICE: Provided = Provided { files: &[FILE, FILE], ..ALPHA };
 fn wrong(name: &str, what: &str) -> Unfit {
     Unfit::Entry { name: name.to_owned(), what: what.to_owned() }
 }
+
+const LONGEST_LABEL: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\
+     aaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const OVERLONG_LABEL: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\
+     aaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 fn refusal(entry: &Provided) -> Option<Unfit> {
     check(std::slice::from_ref(entry)).err()
@@ -312,14 +317,14 @@ fn a_name_that_appears_twice_is_refused() {
 
 #[test]
 fn a_name_that_a_caller_cannot_tell_from_a_folder_is_no_name_of_a_package() {
-    for name in ["..", ".", "-_-", "", "two words", "no-such/package", "a".repeat(129).as_str()] {
-        assert!(!plain(name), "{name}");
+    assert_eq!((LONGEST_LABEL.len(), OVERLONG_LABEL.len()), (128, 129));
+    for name in ["..", ".", "-_-", "", "two words", "no-such/package", OVERLONG_LABEL] {
+        let named = Provided { name, ..ALPHA };
+        assert_eq!(refusal(&named), Some(wrong(name, &format!("its name {LABEL}"))), "{name}");
     }
-    for name in ["a", "4", "..a", "a".repeat(128).as_str()] {
-        assert!(plain(name), "{name}");
+    for name in ["a", "4", "..a", LONGEST_LABEL] {
+        assert_eq!(refusal(&Provided { name, ..ALPHA }), None, "{name}");
     }
-    let dots = Provided { name: "..", ..ALPHA };
-    assert_eq!(refusal(&dots), Some(wrong("..", &format!("its name {LABEL}"))));
 }
 
 #[test]

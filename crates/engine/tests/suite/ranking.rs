@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sift_core::time::{Clock, Deadline};
-use sift_engine::call::Wait;
 use sift_engine::config::{AgentNamed, ModelChoice, Secret};
 use sift_engine::reply::ModelStatus;
 use sift_model::package::{Package, Trust};
@@ -18,7 +17,8 @@ use sift_testkit::worker::Serving;
 use crate::both::unanswering;
 use crate::meaning::{fault_of, meant, working};
 use crate::rig::{
-    NO_OWN_AGENT, PATIENCE, Rig, Tested, abandoned, answered, modelled_ranker, places, searching, settled, status, sync,
+    NO_OWN_AGENT, PATIENCE, Rig, Tested, Wait, abandoned, answered, modelled_ranker, places, searching, settled,
+    status, sync,
 };
 
 const NOTES: [(&str, &str); 3] = [
@@ -105,7 +105,7 @@ fn a_search_is_ordered_by_a_ranker_joined_over_a_worker_address_and_a_new_addres
 }
 
 #[test]
-fn a_package_that_stands_for_the_other_kind_of_model_in_the_settings_fails_with_the_command_that_sets_it() -> Tested {
+fn a_package_that_stands_for_the_other_kind_of_model_in_the_settings_fails_with_the_line_to_mend() -> Tested {
     let kit = meant()?;
     let (ranker, _name) = ranker_folder(&kit.rig)?;
     kit.rig.configure(|config| {
@@ -114,11 +114,17 @@ fn a_package_that_stands_for_the_other_kind_of_model_in_the_settings_fails_with_
     })?;
     let engine = kit.rig.engine()?;
     let fault = fault_of(&engine)?;
-    assert!(fault.contains(": this model ranks and does not encode: set it with `sift ranker FOLDER`"), "{fault}");
+    let file = kit.rig.home.folder.join("sift.toml").display().to_string();
+    let named = |section: &str, why: &str| {
+        let advice = "write another folder there, or take the line out and run `sift setup`";
+        format!("the line `package` under `[{section}]` in {file}: {why}; {advice}")
+    };
+    let ranks = named("model", "this model ranks and does not encode: it belongs under `[ranker]`");
+    assert!(fault.contains(&ranks), "{fault}");
     engine.call(&searching(&["amber"], &[], 4_000))?;
     until(|| status(&engine).is_ok_and(|seen| matches!(seen.ranker, ModelStatus::Failed(_))));
-    let encodes = "this model encodes and does not rank: set it with `sift model FOLDER`";
-    assert_eq!(status(&engine)?.ranker, ModelStatus::Failed(encodes.to_owned()));
+    let encodes = named("ranker", "this model encodes and does not rank: it belongs under `[model]`");
+    assert_eq!(status(&engine)?.ranker, ModelStatus::Failed(encodes));
     Ok(())
 }
 

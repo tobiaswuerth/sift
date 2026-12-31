@@ -2,13 +2,14 @@ use std::path::{Path, PathBuf};
 
 use sift_engine::config::{AgentNamed, Config, ModelChoice, Origin, Remote, Secret};
 use sift_engine::home::CONFIG;
-use sift_engine::settings::table::{TUNABLES, listed};
+use sift_engine::reply::SettingChanged;
+use sift_engine::settings::table::changed;
 use sift_engine::tuning::Readable;
 
 use crate::rig::{Rig, Tested};
 
 pub(crate) const OPENING: &str =
-    "# sift's settings. A key that is absent has its default: `sift config` lists every key.\n\n";
+    "# sift's settings. A key that is absent has its default: `sift status` shows what differs.\n\n";
 
 const KEPT: &str = "# my settings\n\n# the embedder\n[model]\npackage = \"models/embedder\"\n\n\
 # the engine\n[engine]\n# keep it warm\nidle_minutes = 30   # half an hour\n\n[reading]\nexcel = true\npdf = false\n\n[door]\nlisten = \"0.0.0.0:7000\"\n";
@@ -19,6 +20,10 @@ pub(crate) fn contents(rig: &Rig) -> Result<String, Box<dyn std::error::Error>> 
 
 pub(crate) fn placed(rig: &Rig, written: &str) -> Tested {
     Ok(rig.home.put(CONFIG, written.as_bytes())?)
+}
+
+fn differing(key: &str, value: &str, default: &str) -> SettingChanged {
+    SettingChanged { key: key.to_owned(), value: value.to_owned(), default: default.to_owned() }
 }
 
 fn idle(rig: &Rig, minutes: u64) -> Tested {
@@ -37,11 +42,7 @@ fn the_first_change_of_a_fresh_home_writes_one_comment_line_and_only_what_was_se
 fn a_file_with_one_setting_leaves_every_other_at_its_default() -> Tested {
     let rig = Rig::new()?;
     placed(&rig, "[engine]\nidle_minutes = 9\n")?;
-    let held = listed(&rig.home.read()?);
-    let changed: Vec<(&str, &str)> =
-        held.iter().filter(|one| !one.default).map(|one| (one.key.as_str(), one.value.as_str())).collect();
-    assert_eq!(changed, [("engine.idle_minutes", "9")]);
-    assert_eq!(held.len(), TUNABLES.len());
+    assert_eq!(changed(&rig.home.read()?), [differing("engine.idle_minutes", "9", "5")]);
     Ok(())
 }
 
@@ -151,9 +152,7 @@ fn the_dimensions_a_collection_keeps_stand_in_its_section_and_leave_it_when_it_k
     })?;
     let kept = "# mine\n[collections.notes]\nfolder = \"data/notes\" # here\ndimensions = 512\n";
     assert_eq!((contents(&rig)?.as_str(), rig.home.read()?.dimensions.get("notes")), (kept, Some(&512)));
-    let shown = listed(&rig.home.read()?);
-    let row = shown.iter().find(|one| one.key == "collections.notes.dimensions");
-    assert_eq!(row.map(|one| (one.value.as_str(), one.default)), Some(("512", false)));
+    assert_eq!(changed(&rig.home.read()?), [differing("collections.notes.dimensions", "512", "all")]);
     rig.configure(|config| {
         config.dimensions.insert("notes".to_owned(), 256);
     })?;
@@ -164,6 +163,7 @@ fn the_dimensions_a_collection_keeps_stand_in_its_section_and_leave_it_when_it_k
     let read = rig.home.read()?;
     assert_eq!(contents(&rig)?, "# mine\n[collections.notes]\nfolder = \"data/notes\" # here\n");
     assert_eq!((read.dimensions.len(), read.collections.len()), (0, 1));
+    assert_eq!(changed(&read), []);
     Ok(())
 }
 
@@ -267,11 +267,28 @@ fn the_agent_and_its_certificate_are_set_read_back_and_listed_without_the_token(
     let held = rig.home.read()?;
     assert_eq!(held.agent, Some(AgentNamed::parse("tok@host:7462")?));
     assert_eq!(held.agent_certificate, Some(PathBuf::from("papers/agent.pem")));
-    let shown: Vec<(String, String)> =
-        listed(&held).into_iter().filter(|one| !one.default).map(|one| (one.key, one.value)).collect();
     let wanted = [("agent.address", "redacted@host:7462"), ("agent.certificate", "papers/agent.pem")];
-    assert_eq!(shown, wanted.map(|(key, value)| (key.to_owned(), value.to_owned())));
+    assert_eq!(changed(&held), wanted.map(|(key, value)| differing(key, value, "none")));
     rig.configure(|config| (config.agent, config.agent_certificate) = (None, None))?;
     assert_eq!(contents(&rig)?, format!("{OPENING}[agent]\n"));
+    Ok(())
+}
+
+#[test]
+fn the_time_of_a_doors_answer_and_the_agents_folder_of_model_files_are_read_and_shown_beside_their_defaults() -> Tested
+{
+    let rig = Rig::new()?;
+    placed(&rig, "[door]\nanswer_seconds = 20\n\n[agent]\npackages = \"/models\"\n")?;
+    let held = rig.home.read()?;
+    assert_eq!(held.tuning.door_answer, std::time::Duration::from_secs(20));
+    assert_eq!(held.agent_packages, Some(PathBuf::from("/models")));
+    let wanted = [differing("agent.packages", "/models", "none"), differing("door.answer_seconds", "20", "50")];
+    assert_eq!(changed(&held), wanted);
+    for refused in ["0", "3601"] {
+        placed(&rig, &format!("[door]\nanswer_seconds = {refused}\n"))?;
+        let said = rig.home.read().err().ok_or("a refusal")?.to_string();
+        let advice = format!("`door.answer_seconds` is {refused}: give a number from 1 to 3600");
+        assert!(said.ends_with(&advice), "{said}");
+    }
     Ok(())
 }

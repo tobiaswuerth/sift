@@ -18,8 +18,8 @@ use sift_reach::dial::Dialer;
 use sift_testkit::clock::{Still, until};
 use sift_tls::trust::Trusted;
 
-use crate::agent::{Listening, agent_in, assert_says_where_it_listens, listening_with, papers};
-use crate::rig::{Sandbox, Tested, end_agent, sandbox, text};
+use crate::agent::{Listening, agent_in, assert_says_where_it_listens, listening, papers};
+use crate::rig::{Sandbox, Tested, end_agent, sandbox, set_section, text};
 
 const UNFETCHED: &str = "the model's files could not be fetched to the agent's machine";
 const ANEW: &str = "end the engine with `sift stop`, and its next call has them fetched anew";
@@ -92,7 +92,8 @@ struct Served {
 }
 
 fn served(kit: &Sandbox, packages: &str) -> Result<Served, Box<dyn std::error::Error>> {
-    let mut agent = listening_with(kit, "127.0.0.1:0", &["--packages", packages])?;
+    set_section(&kit.home, "agent", &format!("packages = '{packages}'"))?;
+    let mut agent = listening(kit, "127.0.0.1:0")?;
     let address = assert_says_where_it_listens(kit, &mut agent)?;
     until(|| agent_in(kit).join("agent.door").is_file());
     let mut far = FarEngine::joined(kit, address)?;

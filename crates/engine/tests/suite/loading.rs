@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use sift_engine::call::{Call, Syncing, Wait};
 use sift_engine::config::ModelChoice;
 use sift_engine::engine::Engine;
 use sift_engine::reply::{ModelStatus, Reply, SyncPhase, Synced};
@@ -10,7 +9,8 @@ use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::scripted::WorkerScript;
 use sift_testkit::worker::Serving;
 
-use crate::rig::{Rig, Tested, answered, host, listed, places, searching, settled, status, sync};
+use crate::asking::taking_over;
+use crate::rig::{Rig, Tested, Wait, answered, host, listed, places, searching, settled, status, sync, syncing};
 
 const NOTES: [(&str, &str); 3] = [
     ("a.md", "amber cedar delta ember"),
@@ -20,14 +20,14 @@ const NOTES: [(&str, &str); 3] = [
 
 pub(crate) const UNSET: &str = "meaning: no model is set any more: this sync encodes no further";
 
-struct Waiting {
-    engine: Engine,
-    served: Serving,
-    rig: Rig,
-    folder: PathBuf,
+pub(crate) struct Waiting {
+    pub(crate) engine: Engine,
+    pub(crate) served: Serving,
+    pub(crate) rig: Rig,
+    pub(crate) folder: PathBuf,
 }
 
-fn waiting() -> Result<Waiting, Box<dyn std::error::Error>> {
+pub(crate) fn waiting() -> Result<Waiting, Box<dyn std::error::Error>> {
     let rig = Rig::new()?;
     let folder = rig.folder("notes", &NOTES)?;
     rig.add("notes", &folder)?;
@@ -39,7 +39,7 @@ fn waiting() -> Result<Waiting, Box<dyn std::error::Error>> {
     Ok(Waiting { engine, served, rig, folder })
 }
 
-fn finished(engine: &Engine) -> Result<Synced, Box<dyn std::error::Error>> {
+pub(crate) fn finished(engine: &Engine) -> Result<Synced, Box<dyn std::error::Error>> {
     settled(engine);
     let seen = status(engine)?;
     Ok(seen.collections.first().and_then(|detail| detail.last.clone()).ok_or("a finished round")?)
@@ -70,7 +70,7 @@ fn a_sync_whose_agent_is_still_at_work_indexes_its_words_and_encodes_in_the_same
 fn a_sync_asked_while_another_runs_is_answered_by_a_fresh_round() -> Tested {
     let Waiting { engine, served, rig: _rig, .. } = waiting()?;
     sync(&engine, &[], Wait::Words)?;
-    let impatient = Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Meaning, patience: Duration::ZERO });
+    let impatient = syncing(&[], Wait::Nothing);
     let Reply::Synced(early) = engine.call(&impatient)? else { return Err("no sync".into()) };
     assert_eq!(early.first().map(|one| (one.unchanged, one.fault.clone())), Some((0, None)));
     served.resume();
@@ -84,9 +84,9 @@ fn a_sync_asked_while_a_round_waits_for_its_agent_indexes_what_changed_without_t
     let Waiting { engine, served, rig: _rig, folder } = waiting()?;
     sync(&engine, &[], Wait::Words)?;
     std::fs::write(folder.join("d.md"), "nectar orchid pebble quartz")?;
-    let again = sync(&engine, &[], Wait::Words)?;
-    let one = again.first().ok_or("one sync")?;
-    assert_eq!((one.phase, one.added, one.unchanged, one.fault.as_deref()), (SyncPhase::Meaning, 1, 3, None));
+    let again = taking_over(&engine, "notes", 4)?;
+    let shown = (again.phase, again.added, again.unchanged, again.fault.as_deref());
+    assert_eq!(shown, (SyncPhase::Meaning, 1, 3, None));
     let found = answered(&engine, &searching(&["nectar orchid"], &[], 4_000))?;
     assert_eq!(places(&found), ["notes/d.md:1-1"]);
     served.resume();

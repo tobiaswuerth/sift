@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline};
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 use sift_engine::changes;
 use sift_engine::config::{Origin, Remote, Secret};
 use sift_engine::engine::{Engine, Options};
@@ -21,7 +21,7 @@ use sift_testkit::clock::{Still, until};
 
 use crate::fakes::Scripted;
 use crate::remote::remote;
-use crate::rig::{Gate, Rig, Tested, Unplugged, gated, listed, options, status, sync, syncing};
+use crate::rig::{Gate, Rig, Tested, Unplugged, Wait, gated, listed, options, status, sync, syncing};
 
 type Event = Box<dyn FnOnce() + Send>;
 

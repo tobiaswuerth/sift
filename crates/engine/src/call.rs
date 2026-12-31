@@ -1,18 +1,25 @@
 use std::time::Duration;
 
+use sift_core::time::{Clock, Deadline};
 pub use sift_search::read::View;
 
 pub const MOST_POINTERS: usize = 20;
 pub const DEFAULT_SIZE: usize = 4_000;
 pub const MOST_PATIENCE: Duration = Duration::from_hours(24);
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Wait {
-    Nothing,
-    #[default]
-    Words,
-    Meaning,
-    Pages,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AnswerTime {
+    Within(Duration),
+    OnceDone,
+}
+
+impl AnswerTime {
+    pub(crate) fn until(self, clock: &dyn Clock) -> Option<Deadline> {
+        match self {
+            Self::Within(span) => Some(Deadline::within(clock, span)),
+            Self::OnceDone => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,8 +44,7 @@ pub struct Reading {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Syncing {
     pub collections: Vec<String>,
-    pub wait: Wait,
-    pub patience: Duration,
+    pub answer: Option<AnswerTime>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,15 +69,6 @@ impl Call {
             Self::Load(_) => "load",
             Self::Status => "status",
             Self::Stop => "stop",
-        }
-    }
-
-    #[must_use]
-    pub const fn patience(&self) -> Duration {
-        match self {
-            Self::Sync(syncing) => syncing.patience,
-            Self::Load(patience) => *patience,
-            Self::Search(_) | Self::Read(_) | Self::Collections | Self::Status | Self::Stop => Duration::ZERO,
         }
     }
 }

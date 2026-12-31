@@ -18,14 +18,15 @@ use sift_store::failure::Failure;
 use sift_sync::report::MOST_NAMED;
 
 use crate::access::{Granted, NO_SYNC};
-use crate::call::{Call, MOST_POINTERS, Reading, Searched, Syncing, Wait};
+use crate::call::{AnswerTime, Call, MOST_POINTERS, Reading, Searched, Syncing};
 use crate::certificate::door_certificate;
+use crate::config::Config;
 use crate::door;
 use crate::far::{self, CALLER, CallWait, Distant, Far, merged};
 use crate::fault::Fault;
 use crate::halt::Halt;
 use crate::handover::further;
-use crate::home::Home;
+use crate::home::{CONFIG, Home};
 use crate::job::Started;
 use crate::jobs::{Jobs, losses_now};
 use crate::models::{ModelsShown, agent_away, pages_hindered};
@@ -33,8 +34,10 @@ use crate::orders::Orders;
 use crate::page_reply::PagesReading;
 use crate::page_status::{NAMING_SPAN, Naming, PagesFound, PagesShown, pages_found, pages_known};
 use crate::reply::{
-    Described, Detail, Documents, MOST_FIELDS_LISTED, Missed, ModelStatus, Models, Status, SyncPhase, Synced,
+    Described, Detail, Documents, MOST_FIELDS_LISTED, Missed, ModelStatus, Models, SettingsShown, Status, SyncPhase,
+    Synced,
 };
+use crate::settings::table::changed;
 use crate::setup::{Scoped, Setup};
 use crate::tokens;
 use crate::vectorless::without_vector;
@@ -172,6 +175,8 @@ impl Handling<'_> {
             return Err(Fault::Misasked(NO_SYNC.to_owned()));
         }
         let Scoped { scopes, held, distant, broken } = self.setup.scoped(&syncing.collections, reach)?;
+        let answer = syncing.answer.unwrap_or(AnswerTime::Within(self.setup.config.tuning.door_answer));
+        let until = answer.until(self.home.clock.as_ref());
         let asked = |name: &str, local| self.orders.order(&self.setup, name, local);
         let ordered = scopes.iter().zip(&held).map(|(scope, local)| asked(&scope.name, local));
         let started: Vec<Result<_, Fault>> = ordered.map(|order| self.jobs.start(order)).collect();
@@ -184,29 +189,27 @@ impl Handling<'_> {
             .iter()
             .map(|distant| {
                 let collections = vec![distant.remote.collection.clone()];
-                let call = Call::Sync(Syncing { collections, ..syncing.clone() });
+                let call = Call::Sync(Syncing { collections, answer: Some(answer) });
                 move || far.call(&distant.remote, &call, CallWait::WhileAlive, &Asker::default())
             })
             .collect();
         let Alongside { jobs: called, main: mut synced } =
-            alongside(CALLER, calls, |_refused| self.synced(&started, syncing));
+            alongside(CALLER, calls, |_refused| self.synced(&started, until));
         synced.extend(broken.iter().map(|broken| Synced::failed(&broken.name, &broken.fault)));
         synced.extend(distant.iter().zip(called).map(|(distant, called)| distant.synced(called, &syncing.collections)));
         Ok(synced)
     }
 
-    fn synced(&self, started: &[Started], syncing: &Syncing) -> Vec<Synced> {
+    fn synced(&self, started: &[Started], until: Option<Deadline>) -> Vec<Synced> {
         let models = &self.setup.models;
-        let mut synced = self.jobs.synced(started, syncing, &|| pages_hindered(models));
+        let mut synced = self.jobs.synced(started, until, &|| pages_hindered(models));
         for one in &mut synced {
             let [encoder, _] = models.agents_awaited();
             let meant = encoder.filter(|_| one.phase == SyncPhase::Meaning);
             let paged =
                 if let PagesReading::Waiting(why) = &one.pages.reading { agent_away(models, why) } else { None };
             let paged = paged.filter(|why| meant.as_ref() != Some(why));
-            if let PagesReading::Ended(why) = &one.pages.reading
-                && syncing.wait == Wait::Pages
-            {
+            if let PagesReading::Ended(why) = &one.pages.reading {
                 one.fault = Some(further(one.fault.take(), format!("pages: {why}")));
             }
             if one.fault.is_none() {
@@ -276,6 +279,7 @@ impl Handling<'_> {
         }
         Ok(Status {
             home: self.home.folder.to_string_lossy().into_owned(),
+            settings: settings_shown(self.home, &self.setup.config),
             model,
             ranker,
             reader,
@@ -316,6 +320,10 @@ impl Handling<'_> {
             fault: lacking(&snapshot).or(unlisted),
         }
     }
+}
+
+fn settings_shown(home: &Home, config: &Config) -> SettingsShown {
+    SettingsShown { file: home.folder.join(CONFIG).to_string_lossy().into_owned(), changed: changed(config) }
 }
 
 fn noted(note: Option<String>, more: impl Iterator<Item = String>) -> Option<String> {

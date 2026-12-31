@@ -3,11 +3,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_core::held::Asker;
 use sift_core::time::Deadline;
+use sift_engine::access::Granted;
 use sift_engine::access::Rights;
-use sift_engine::call::{Call, Wait};
-use sift_engine::engine::{Options, call_with};
+use sift_engine::call::Call;
+use sift_engine::engine::Options;
 use sift_engine::page_reply::{ModelPages, PagesReading, PagesTold};
 use sift_engine::reply::{LeftUndone, ModelStatus, Reply, SyncPhase};
 use sift_model::layout_package::LayoutPackage;
@@ -18,7 +18,8 @@ use sift_testkit::clock::until;
 use sift_testkit::reader::{PageLot, being_written, whole};
 
 use crate::agents::told_model;
-use crate::rig::{Gate, NO_OWN_AGENT, Tested, listed, status, sync, syncing, unhost};
+use crate::asking::taking_up;
+use crate::rig::{Gate, NO_OWN_AGENT, Tested, Wait, listed, status, sync, syncing, unhost};
 use crate::scans::{
     A_SECOND, ModelOrder, Scans, detail, folder_of, held_scans, let_go, model_orders, only, read_out, readers_loaded,
     text_of, waits, whole_pages,
@@ -115,7 +116,7 @@ fn a_sync_asked_while_pages_are_read_finds_what_is_new_and_goes_on_with_what_is_
     until(|| detail(&engine, "scans").is_ok_and(|seen| seen.pages.read == 1));
     assert_eq!(scans.fake.asked(2).len(), 2);
     fs::write(folder.join("note.md"), "amber cedar")?;
-    let synced = only(&engine, "scans", Wait::Meaning)?;
+    let synced = taking_up(&engine, "scans", Granted::Everything)?;
     let again = PagesTold { taken_up: true, ..held_scans(1, UNDERWAY) };
     assert_eq!((synced.phase, synced.added, synced.pages), (SyncPhase::Pages, 1, again));
     scans.lot("b.bmp", PageLot::Read(whole(&text_of("b.bmp"))))?;
@@ -136,7 +137,7 @@ fn whoever_waits_for_the_pages_of_a_sync_waits_on_when_another_sync_calls_its_re
     let asking = Arc::clone(&engine);
     let waiter = std::thread::spawn(move || asking.call(&syncing(&["scans"], Wait::Pages)));
     assert_eq!(scans.fake.asked(1), ["a.bmp page 1"]);
-    let second = only(&engine, "scans", Wait::Meaning)?;
+    let second = taking_up(&engine, "scans", Granted::Everything)?;
     assert!(second.pages.taken_up);
     scans.lot("a.bmp", PageLot::Read(whole(&text_of("a.bmp"))))?;
     scans.fake.let_go("a.bmp", 1);
@@ -177,15 +178,16 @@ fn a_reading_that_waits_for_room_for_its_model_says_so() -> Tested {
     waits(&engine, "scans", |pages| *pages == held_scans(1, PagesReading::Ended(unable.to_owned())));
     told_model(&agent, layout, None, HostingStands::Awaited, why);
     waits(&engine, "scans", |pages| *pages == wanted);
-    let asked = only(&engine, "scans", Wait::Meaning)?;
+    let asked = taking_up(&engine, "scans", Granted::Everything)?;
     assert_eq!(asked.pages, PagesTold { taken_up: true, ..wanted });
     let reach = scoped(&["scans"], Rights { sync: true });
-    let Reply::Synced(told) = call_with(&engine, &syncing(&["scans"], Wait::Meaning), &reach, &Asker::default())?
-    else {
-        return Err("a sync is answered with its report".into());
+    let told = loop {
+        let reading = taking_up(&engine, "scans", reach.clone())?.pages.reading;
+        if reading != PagesReading::Idle {
+            break reading;
+        }
     };
-    let told: Vec<PagesReading> = told.into_iter().map(|one| one.pages.reading).collect();
-    assert_eq!(told, [PagesReading::Waiting(UNTOLD.to_owned())], "a token hears that it waits and not for what");
+    assert_eq!(told, PagesReading::Waiting(UNTOLD.to_owned()), "a token hears that it waits and not for what");
     engine.call(&Call::Stop)?;
     gate.open();
     Ok(())

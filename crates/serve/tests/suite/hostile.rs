@@ -90,10 +90,24 @@ fn hostile_body(rng: &mut Seeded) -> Vec<u8> {
     }
 }
 
+fn hostile_answer(rng: &mut Seeded) -> String {
+    let said = match rng.below(5) {
+        0 => rng.word().to_owned(),
+        1 => rng.below(u64::MAX).to_string(),
+        2 => rng.below(90_000).to_string(),
+        3 => format!("-{}", rng.below(9)),
+        _ => rng.words(3),
+    };
+    format!("Content-Length: 0\r\nsift-answer: {said}\r\n")
+}
+
 fn hostile_request(rng: &mut Seeded, token: &str) -> (Vec<u8>, bool) {
     if rng.below(5) == 0 {
         let garbage = scattered(rng);
         return (garbage, false);
+    }
+    if rng.below(6) == 0 {
+        return (head("POST /v1/sync HTTP/1.1", token, &hostile_answer(rng)).into_bytes(), true);
     }
     let calls = ["search", "read", "collections", "sync", "load", "status", "stop", "nope"];
     let path = match rng.below(4) {

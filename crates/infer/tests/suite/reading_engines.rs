@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use sift_infer::pack::engine_at;
 use sift_infer::reader_engines::{ENGINE_PARTS, EnginePart, READING_RUNGS, ReaderBoxes, rows_among};
 use sift_model::package::Device;
 use sift_model::reading_recipe::ReadingRecipe;
@@ -15,10 +16,9 @@ fn folder_of(bench: &Bench) -> Result<PathBuf, Box<dyn std::error::Error>> {
     Ok(decoder.parent().and_then(Path::parent).ok_or("a package folder")?.to_owned())
 }
 
-fn built(folder: &Path, builder: &Path, rows: Option<&str>) -> Result<std::process::Output, std::io::Error> {
+fn built(folder: &Path, builder: &Path) -> Result<std::process::Output, std::io::Error> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_sift-model"));
-    command.arg("engine").arg("--package").arg(folder).arg("--builder").arg(builder);
-    command.args(rows.map(|rows| ["--rows", rows]).into_iter().flatten()).output()
+    command.arg("engine").arg("--package").arg(folder).arg("--builder").arg(builder).output()
 }
 
 #[test]
@@ -27,7 +27,7 @@ fn the_engine_command_builds_the_six_engines_of_a_reading_package_under_its_rung
     let folder = folder_of(&bench)?;
     let tools = tempfile::tempdir()?;
     let builder = compile(tools.path(), "ok")?;
-    let ran = built(&folder, &builder, None)?;
+    let ran = built(&folder, &builder)?;
     assert_eq!(ran.status.code(), Some(0), "{}", String::from_utf8_lossy(&ran.stderr));
     let rung = folder.join("engines").join("nvidia-geforce-rtx-4090-10.16.1").join("8x320");
     assert_eq!(String::from_utf8_lossy(&ran.stdout), format!("{}\n", rung.display()));
@@ -136,13 +136,10 @@ fn a_reading_package_is_built_for_the_rows_it_offers_only() -> Tested {
     let folder = folder_of(&bench)?;
     let tools = tempfile::tempdir()?;
     let builder = compile(tools.path(), "ok")?;
-    let refused = built(&folder, &builder, Some("3"))?;
-    assert_eq!(refused.status.code(), Some(1));
-    let said = "sift-model: an engine of 3 rows is no size sift builds for this model: choose one of 1, 2, 4, 8\n";
-    assert_eq!(String::from_utf8_lossy(&refused.stderr), said);
-    let small = built(&folder, &builder, Some("2"))?;
-    assert_eq!(small.status.code(), Some(0), "{}", String::from_utf8_lossy(&small.stderr));
-    assert!(String::from_utf8_lossy(&small.stdout).trim_end().ends_with("2x320"));
+    let refused = engine_at(&folder, &builder, 3).err().map(|fault| fault.to_string());
+    let said = "an engine of 3 rows is no size sift builds for this model: choose one of 1, 2, 4, 8";
+    assert_eq!(refused.as_deref(), Some(said));
+    assert!(engine_at(&folder, &builder, 2)?.folder.ends_with("2x320"));
     let chosen = [None, Some(3), Some(2)].map(|asked| rows_among(&READING_RUNGS, asked));
     assert_eq!(chosen, [Some(8), None, Some(2)]);
     assert_eq!(READING_RUNGS, [1, 2, 4, 8]);

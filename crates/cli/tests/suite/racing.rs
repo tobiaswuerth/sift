@@ -115,7 +115,7 @@ fn a_collection_waits_for_the_settings_as_long_as_another_works_on_them() -> Tes
     });
     let told: Value = serde_json::from_str(&added.ok_or("a call that ended")??)?;
     let source = text(&shared.place("ours"));
-    assert_eq!(told, json!({"added": "notes", "source": source, "dimensions": null, "next": NEXT}));
+    assert_eq!(told, json!({"added": "notes", "source": source, "next": NEXT}));
     Ok(())
 }
 

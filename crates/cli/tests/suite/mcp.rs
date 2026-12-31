@@ -29,7 +29,7 @@ pub(crate) fn conversed(home: &Path, lines: &str) -> Result<Vec<Value>, Box<dyn 
 fn an_agent_initializes_lists_the_tools_and_searches_over_standard_streams() -> Tested {
     let kit = sandbox()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    sift(&kit.home, &["sync", "--wait", "words"])?;
+    sift(&kit.home, &["sync"])?;
     let answers = conversed(&kit.home, &format!("{}\n", LINES.join("\n")))?;
     assert_eq!(answers.iter().map(|answer| at(answer, "/id")).collect::<Vec<_>>(), [json!(1), json!(2), json!(3)]);
     assert_eq!(at(answers.first().ok_or("initialize")?, "/result/serverInfo/name"), json!("sift"));

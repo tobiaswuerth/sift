@@ -1,4 +1,5 @@
 mod broken;
+mod asking;
 mod attack;
 mod corners;
 mod cramped;
@@ -47,6 +48,7 @@ mod mistakes;
 mod tuned;
 mod earlier;
 mod expiring;
+mod in_time;
 mod listed_docs;
 mod yielding;
 mod taken_over;

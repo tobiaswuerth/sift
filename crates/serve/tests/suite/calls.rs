@@ -1,8 +1,13 @@
 use std::fmt::Write;
+use std::time::Duration;
 
 use serde_json::{Value, json};
+use sift_engine::config::Origin;
+use sift_testkit::wire::{Fixed, Route, exchange};
 
-use crate::rig::{Hosted, Tested, at};
+use crate::far::remote;
+use crate::raw::head;
+use crate::rig::{Hosted, Tested, at, json as json_of};
 
 const TEXTS: &str = "expected a text or a list of texts";
 const SIZE_RULE: &str = "`size` must be a whole number from 0 to 1000000";
@@ -74,19 +79,9 @@ fn a_read_or_a_sync_with_an_unknown_key_a_wrong_type_or_a_value_out_of_bounds_is
             "{\"pointers\": \"a\", \"outline\": true, \"find\": \"x\"}",
             "give `outline` or `find`, not both".to_owned(),
         ),
-        (
-            "sync",
-            "{\"wait\": \"later\"}",
-            refused("sync", "unknown variant `later`, expected one of `words`, `meaning`, `pages`, `nothing`"),
-        ),
-        ("sync", "{\"wait\": 5}", refused("sync", "invalid type: number, expected string or map")),
-        ("sync", "{\"patience_s\": 86401}", "`patience_s` must be a whole number from 0 to 86400".to_owned()),
+        ("sync", "{\"wait\": \"words\"}", refused("sync", "unknown field `wait`, expected `collections`")),
+        ("sync", "{\"patience_s\": 5}", refused("sync", "unknown field `patience_s`, expected `collections`")),
         ("load", "{\"patience_s\": 86401}", "`patience_s` must be a whole number from 0 to 86400".to_owned()),
-        (
-            "sync",
-            "{\"deadline_ms\": 5}",
-            refused("sync", "unknown field `deadline_ms`, expected one of `collections`, `wait`, `patience_s`"),
-        ),
     ])
 }
 
@@ -117,15 +112,39 @@ fn the_bounds_themselves_are_accepted() -> Tested {
         ("search", "{\"query\": \"wireguard\", \"compact\": null, \"timed\": null, \"where\": null}"),
         ("read", "{\"pointers\": \"alpha/vpn.md\", \"outline\": null, \"find\": null}"),
         ("read", "{\"pointers\": \"alpha/vpn.md\", \"size\": 1000000}"),
-        ("sync", "{\"patience_s\": 86400, \"wait\": \"nothing\", \"collections\": []}"),
-        ("sync", "{\"patience_s\": 0, \"wait\": \"meaning\"}"),
-        ("sync", "{\"wait\": \"words\", \"collections\": \"alpha\"}"),
+        ("sync", "{\"collections\": []}"),
+        ("sync", "{\"collections\": \"alpha\"}"),
         ("load", "{\"patience_s\": 86400}"),
         ("load", "{}"),
     ] {
         let (status, answered) = hosted.value(&format!("/v1/{call}"), body)?;
         assert_eq!(status, 200, "{call} {body}: {answered}");
     }
+    Ok(())
+}
+
+#[test]
+fn the_header_that_says_when_a_sync_is_answered_is_taken_for_a_sync_alone_and_refused_when_it_says_neither() -> Tested {
+    let hosted = Hosted::new()?;
+    let asked = |call: &str, answer: &str| {
+        let first = format!("POST /v1/{call} HTTP/1.1");
+        let raw = head(&first, &hosted.token, &format!("sift-answer: {answer}\r\nContent-Length: 0\r\n"));
+        exchange(&hosted.address, raw.as_bytes())
+    };
+    for answer in ["done", "0", "86400"] {
+        assert_eq!(asked("sync", answer)?.status, 200, "{answer}");
+    }
+    for answer in ["soon", "-1", "1.5"] {
+        let refused = asked("sync", answer)?;
+        let said = format!("`sift-answer` is `{answer}`: give whole seconds, or `done`");
+        assert_eq!((refused.status, at(&json_of(&refused.body)?, "/error")), (400, said));
+    }
+    for answer in ["86401", "18446744073709551615"] {
+        let refused = asked("sync", answer)?;
+        let said = "`sift-answer` must be a whole number from 0 to 86400";
+        assert_eq!((refused.status, at(&json_of(&refused.body)?, "/error")), (400, said.to_owned()), "{answer}");
+    }
+    assert_eq!(asked("collections", "soon")?.status, 200);
     Ok(())
 }
 
@@ -197,5 +216,28 @@ fn a_document_held_twice_is_one_hit_naming_the_other_place_as_a_copy() -> Tested
     let (_, found) = hosted.value("/v1/search", "{\"query\": \"zebrafish\"}")?;
     assert_eq!(found.pointer("/hits").and_then(Value::as_array).map(Vec::len), Some(1), "{found}");
     assert_eq!(found.pointer("/hits/0/copies"), Some(&json!(["beta/tank/two.md"])));
+    Ok(())
+}
+
+#[test]
+fn a_door_passes_the_time_of_a_sync_on_to_the_sift_that_serves_the_collection() -> Tested {
+    let far = Fixed::start(vec![Route { path: "/v1/sync", status: 200, body: "{\"synced\": []}".to_owned() }])?;
+    let address = far.address.clone();
+    let hosted = Hosted::over(|config| {
+        config.collections.insert("team".to_owned(), Origin::Remote(remote(&address, "tok")));
+        config.tuning.door_answer = Duration::from_secs(7);
+    })?;
+    let body = "{\"collections\": \"team\"}";
+    let asked = |answer: &str| {
+        let length = format!("{answer}Content-Length: {}\r\n", body.len());
+        let raw = head("POST /v1/sync HTTP/1.1", &hosted.token, &length);
+        exchange(&hosted.address, format!("{raw}{body}").as_bytes())
+    };
+    let mut said = Vec::new();
+    for answer in ["", "sift-answer: done\r\n", "sift-answer: 3\r\n"] {
+        assert_eq!(asked(answer)?.status, 200, "{answer}");
+        said.push(far.seen().pop().and_then(|one| one.answer));
+    }
+    assert_eq!(said, ["7", "done", "3"].map(|one| Some(one.to_owned())));
     Ok(())
 }

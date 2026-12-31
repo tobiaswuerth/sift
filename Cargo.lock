@@ -1764,7 +1764,6 @@ dependencies = [
  "clap",
  "ort",
  "sift-core",
- "sift-fetch",
  "sift-model",
  "sift-proto",
  "sift-sched",

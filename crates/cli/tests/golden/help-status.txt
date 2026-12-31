@@ -1,4 +1,4 @@
-Show the home's collections, model and doors in detail
+Show the home's collections, models, doors and changed settings in detail
 
 Usage: sift status [OPTIONS]
 

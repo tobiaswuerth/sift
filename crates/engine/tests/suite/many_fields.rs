@@ -1,7 +1,6 @@
-use sift_engine::call::Wait;
 use sift_engine::reply::MOST_FIELDS_LISTED;
 
-use crate::rig::{Rig, Tested, listed, sync};
+use crate::rig::{Rig, Tested, Wait, listed, sync};
 
 const NOTES: usize = 4;
 const OWN: usize = 30;

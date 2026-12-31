@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 use sift_engine::engine::Engine;
 use sift_engine::models::MODEL_LOADING;
 use sift_engine::reply::Reply;
@@ -8,7 +8,7 @@ use sift_testkit::encoder::Fake;
 use sift_testkit::worker::Serving;
 
 use crate::meaning::meant;
-use crate::rig::{NO_LISTENER, Tested, served_by, status, sync};
+use crate::rig::{NO_LISTENER, Tested, Wait, served_by, status, sync};
 
 fn far_fault(engine: &Engine) -> Result<String, Box<dyn std::error::Error>> {
     let shown = status(engine)?.agents.pop().ok_or("the agent the settings name")?;

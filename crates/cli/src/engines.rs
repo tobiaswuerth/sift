@@ -19,7 +19,7 @@ const BUILDING: Duration = Duration::from_mins(35);
 const MOST_BUILT_SAYS: usize = 1 << 20;
 const BUILDER: &str = "trtexec";
 const NO_BUILDER: &str = "a GPU runs a reading model on engines that TensorRT's own builder makes from it, and none \
-                          is here: name the program `trtexec` of TensorRT with `--builder FILE`";
+                          is here: put the folder that holds the program `trtexec` of TensorRT on the search path";
 const NOTHING_SAID: &str = "it said nothing";
 
 pub struct EngineAsked<'a> {
@@ -75,10 +75,7 @@ pub(crate) fn make_ready(home: &Home, model: &ReadingFolder, maker: &mut EngineM
     Ok(format!("{} built, {there} there before", lacking.len()))
 }
 
-pub fn found_builder(home: &Home, named: Option<&Path>, searched: &[PathBuf]) -> Result<PathBuf, Fault> {
-    if let Some(named) = named {
-        return std::path::absolute(named).map_err(Fault::refused);
-    }
+pub fn found_builder(home: &Home, searched: &[PathBuf]) -> Result<PathBuf, Fault> {
     let runtimes = home.folder.join(RUNTIMES);
     let supplied = folders(ModelRoute::TensorRt).into_iter().map(|name| runtimes.join(name));
     let program = format!("{BUILDER}{}", std::env::consts::EXE_SUFFIX);

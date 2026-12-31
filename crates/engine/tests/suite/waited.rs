@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 use sift_engine::engine::{Engine, Options};
 use sift_engine::reply::{LeftUndone, ModelStatus, Reply, Status, SyncPhase, Synced};
 use sift_proto::asks::EngineAsk;
@@ -16,7 +16,7 @@ use crate::both::unanswering;
 use crate::meaning::{Meant, meant};
 use crate::relay::Relay;
 use crate::rig::{
-    Tested, Unplugged, answered, counting, host, listed, options, places, searching, settled, status, sync,
+    Tested, Unplugged, Wait, answered, counting, host, listed, options, places, searching, settled, status, sync,
 };
 use crate::toldagent::ToldAgent;
 use crate::twin::{FAR_WHY, OWN_WHY, package_of, unable_own};
@@ -50,7 +50,7 @@ type Waiting = JoinHandle<Result<Vec<Synced>, String>>;
 impl Afar {
     fn waiting(&self) -> Waiting {
         let asking = Arc::clone(&self.engine);
-        std::thread::spawn(move || sync(&asking, &[], Wait::Meaning).map_err(|error| error.to_string()))
+        std::thread::spawn(move || sync(&asking, &[], Wait::Pages).map_err(|error| error.to_string()))
     }
 
     fn asked_here(&self) -> usize {
@@ -284,7 +284,7 @@ fn flapping(losses: usize) -> Result<Flapping, Box<dyn std::error::Error>> {
     let chosen = Options { agent: own.own(), ..options(&kit.rig) };
     let engine = Arc::new(Engine::open(kit.rig.home.clone(), chosen, Arc::new(Unplugged))?);
     let asking = Arc::clone(&engine);
-    let first = std::thread::spawn(move || sync(&asking, &[], Wait::Meaning).map_err(|error| error.to_string()));
+    let first = std::thread::spawn(move || sync(&asking, &[], Wait::Pages).map_err(|error| error.to_string()));
     let flapping = Flapping { engine, relay, far, kit, first, _own: own };
     (1..=losses).try_for_each(|loss| flapping.lose(loss))?;
     Ok(flapping)

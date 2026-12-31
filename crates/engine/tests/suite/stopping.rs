@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_core::held::Asker;
 use sift_core::time::Clock;
 use sift_engine::access::Granted;
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 use sift_engine::engine::{Engine, Options, call_with};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
@@ -15,7 +15,7 @@ use sift_testkit::clock::{Still, until};
 use sift_testkit::kit::VPN;
 use sift_testkit::memory::{Memory, stalled_write};
 
-use crate::rig::{Gate, Rig, Tested, Unplugged, gated, options, settled, sync, syncing};
+use crate::rig::{Gate, Rig, Tested, Unplugged, Wait, gated, options, settled, sync, syncing};
 
 const SOON_GIVEN_UP: Duration = Duration::from_millis(20);
 const STOPPED: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";

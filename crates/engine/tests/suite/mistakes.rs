@@ -18,15 +18,24 @@ pub(crate) fn assert_refused(cases: &[(&[u8], &str)]) -> Tested {
 #[test]
 fn a_section_or_a_key_that_is_no_setting_is_refused() -> Tested {
     assert_refused(&[
-        (b"[colour]\nred = 1\n", "`colour` is no section of the settings: `sift config` lists the settings"),
+        (
+            b"[colour]\nred = 1\n",
+            "`colour` is no section of the settings: the sections are model, ranker, reader, agent, runtime, door, engine, reading and collections",
+        ),
         (b"[model]\ncolour = 1\n", "`model.colour` is no setting: `model` holds package"),
         (
             b"[reading]\ncolour = 1\n",
             "`reading.colour` is no setting: `reading` holds pdf, word, powerpoint, excel, web, mail, archives, \
              seconds_a_file, memory_mib",
         ),
-        (b"model = \"x\"\n", "`model` stands outside a section: `sift config` lists the settings"),
-        (b"collections = 1\n", "`collections` stands outside a section: `sift config` lists the settings"),
+        (
+            b"model = \"x\"\n",
+            "`model` stands outside a section: the sections are model, ranker, reader, agent, runtime, door, engine, reading and collections",
+        ),
+        (
+            b"collections = 1\n",
+            "`collections` stands outside a section: the sections are model, ranker, reader, agent, runtime, door, engine, reading and collections",
+        ),
     ])
 }
 

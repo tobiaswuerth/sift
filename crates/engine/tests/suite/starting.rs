@@ -1,11 +1,10 @@
 use std::sync::Arc;
 
-use sift_engine::call::Wait;
 use sift_engine::engine::Engine;
 use sift_testkit::encoder::Fake;
 use sift_testkit::worker::Serving;
 
-use crate::rig::{Rig, Tested, Unplugged, host, options, refusing, sync, syncing};
+use crate::rig::{Rig, Tested, Unplugged, Wait, host, options, refusing, sync, syncing};
 
 const NOTES: [(&str, &str); 1] = [("a.md", "amber cedar delta ember")];
 

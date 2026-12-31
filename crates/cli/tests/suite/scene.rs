@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, from_str, json};
-use sift_cli::arguments::{Caution, Hardware, SetupArguments};
+use sift_cli::arguments::{Hardware, SetupArguments};
 use sift_cli::named::Offering;
 use sift_cli::setup::{Abode, Answers, Asking, Console, Premises, Scout, Surroundings, setup};
 use sift_core::time::Deadline;
@@ -203,22 +203,19 @@ impl Scene {
 
     pub(crate) fn led(&self, held: Console<'_>, flags: &SetupArguments, asking: Asking<'_>) -> Result<bool, Fault> {
         let Console { input, said, told, attended, screen, invoked, watched_every } = held;
-        let (input, said, told) = (&mut *input, &mut *said, &mut *told);
-        let mut console = Console { input, said, told, attended, screen, invoked, watched_every };
-        console.open()?;
-        let housing = &|folder: &Path| self.housed(folder);
-        let usual = self.counter.home.folder.clone();
-        let abode = self.named.clone().map_or_else(|| Abode::Usual { usual, noted: self.noted.clone() }, Abode::Named);
-        let probe = &|| (self.meanwhile)(&self.housed(&self.counter.home.folder)).and_then(|()| self.gpu.clone());
-        let scout = &Scout::new(TABLES, probe);
-        let premises = Premises { housing, entries: self.counter.entries(), scout };
-        let answers = &Answers::sought(&mut console, premises, abode, flags)?;
-        let home = &self.housed(&answers.dwelling().folder);
-        let dial = || Ok(self.counter.dialled(self.serving));
-        let offering =
-            Offering { entries: self.counter.entries(), libraries: TABLES, dial: &dial, onlooker: &mut Silent };
-        let engine = &mut |call: &Call| asking(call).and_then(|reply| placed(reply, home));
-        setup(&mut Surroundings { home, answers, housing, offering, scout, console, asking: engine }, flags)
+        premised(self, |premises, abode| {
+            let (input, said, told) = (&mut *input, &mut *said, &mut *told);
+            let mut console = Console { input, said, told, attended, screen, invoked, watched_every };
+            console.open()?;
+            let Premises { housing, scout, .. } = premises;
+            let answers = &Answers::sought(&mut console, premises, abode, flags)?;
+            let home = &self.housed(&answers.dwelling().folder);
+            let dial = || Ok(self.counter.dialled(self.serving));
+            let offering =
+                Offering { entries: self.counter.entries(), libraries: TABLES, dial: &dial, onlooker: &mut Silent };
+            let engine = &mut |call: &Call| asking(call).and_then(|reply| placed(reply, home));
+            setup(&mut Surroundings { home, answers, housing, offering, scout, console, asking: engine }, flags)
+        })
     }
 
     pub(crate) fn asked(&self, call: &Call) -> Result<Reply, Fault> {
@@ -260,20 +257,33 @@ pub(crate) fn published(home: &Home, name: &str, folder: &Path) -> Tested {
     Ok(publish(home.files.as_ref(), &home.store(name), &manifest)?.settle()?)
 }
 
+fn premised<T>(scene: &Scene, act: impl FnOnce(Premises<'_>, Abode) -> Result<T, Fault>) -> Result<T, Fault> {
+    let housing = &|folder: &Path| scene.housed(folder);
+    let usual = scene.counter.home.folder.clone();
+    let abode = scene.named.clone().map_or_else(|| Abode::Usual { usual, noted: scene.noted.clone() }, Abode::Named);
+    let probe = &|| (scene.meanwhile)(&scene.housed(&scene.counter.home.folder)).and_then(|()| scene.gpu.clone());
+    let scout = &Scout::new(TABLES, probe);
+    act(Premises { housing, entries: scene.counter.entries(), scout }, abode)
+}
+
+pub(crate) fn answered(scene: &Scene, answers: &str) -> Result<(), Fault> {
+    let (input, said, told) = (&mut Cursor::new(answers), &mut Vec::new(), &mut Vec::new());
+    let (screen, invoked, watched_every) = (Screen::Lines, scene.invoked, BRIEF);
+    let mut console = Console { input, said, told, attended: true, screen, invoked, watched_every };
+    let flags = SetupArguments::default();
+    premised(scene, |premises, abode| Answers::sought(&mut console, premises, abode, &flags).map(drop))
+}
+
 pub(crate) fn defaults() -> SetupArguments {
-    SetupArguments { defaults: true, ..SetupArguments::default() }
+    SetupArguments::default()
 }
 
 pub(crate) fn on(device: Hardware) -> SetupArguments {
     SetupArguments { device: Some(device), ..SetupArguments::default() }
 }
 
-pub(crate) fn checking(flags: SetupArguments) -> SetupArguments {
-    SetupArguments { caution: Caution { check: true, verify: false }, ..flags }
-}
-
 pub(crate) fn verifying(flags: SetupArguments) -> SetupArguments {
-    SetupArguments { caution: Caution { check: false, verify: true }, ..flags }
+    SetupArguments { verify: true, ..flags }
 }
 
 pub(crate) fn states(told: &str) -> Result<Vec<Value>, serde_json::Error> {

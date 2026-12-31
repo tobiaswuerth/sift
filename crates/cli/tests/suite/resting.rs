@@ -1,29 +1,42 @@
 use std::fs;
 use std::path::Path;
-use std::process::Output;
+use std::process::{Child, Stdio};
 
 use serde_json::json;
 use sift_testkit::clock::until;
 
 use crate::meaning::modelled;
-use crate::rig::{Tested, at, command, json as json_of};
+use crate::rig::{Tested, at, command, json as json_of, quiet, set_package, sift};
 
 const IDLE: &str = "2";
 
-fn sift(home: &Path, arguments: &[&str]) -> Result<Output, std::io::Error> {
-    command(Some(home), arguments).env("SIFT4_IDLE_S", IDLE).output()
+struct Serving(Child);
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        self.0.kill().ok();
+        self.0.wait().ok();
+    }
+}
+
+fn serving(home: &Path) -> Result<Serving, std::io::Error> {
+    let mut engine = command(Some(home), &["serve", "--idle", IDLE]);
+    let engine = engine.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+    until(|| home.join("door.json").is_file());
+    Ok(Serving(engine))
 }
 
 #[test]
 fn an_engine_that_serves_lets_go_of_a_model_that_no_search_asked_for_once_its_work_is_done() -> Tested {
     let (kit, model) = modelled()?;
-    json_of(&sift(&kit.home, &["model", &model])?)?;
-    let synced = json_of(&sift(&kit.home, &["sync", "--wait", "meaning"])?)?;
-    assert_eq!(at(&synced, "/synced/0/encoded"), at(&synced, "/synced/0/passages"));
+    set_package(&kit.home, "model", &model)?;
+    let _serving = serving(&kit.home)?;
     let door = || fs::read_to_string(kit.home.join("door.json"));
     let served = door()?;
+    let synced = json_of(&sift(&kit.home, &["sync"])?)?;
+    assert_eq!(at(&synced, "/synced/0/encoded"), at(&synced, "/synced/0/passages"));
     let status = || sift(&kit.home, &["status"]).ok().and_then(|output| json_of(&output).ok());
     until(|| status().is_some_and(|status| at(&status, "/model") == json!("not loaded")));
     assert_eq!(door()?, served, "one engine served from the sync on");
-    Ok(())
+    Ok(quiet(&kit.home)?)
 }

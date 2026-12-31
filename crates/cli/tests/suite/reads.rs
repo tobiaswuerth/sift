@@ -18,7 +18,7 @@ fn ready(extra: &[(&str, &str)]) -> Result<crate::rig::Sandbox, Box<dyn std::err
         fs::write(kit.notes.join(name), body)?;
     }
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    json(&sift(&kit.home, &["sync"])?)?;
     assert!(kit.home.starts_with(&kit.root));
     Ok(kit)
 }
@@ -94,7 +94,7 @@ fn find_with_empty_text_is_reported_as_a_failed_pointer() -> Tested {
 fn a_picture_and_an_empty_note_say_through_every_door_why_they_hold_no_text() -> Tested {
     let kit = ready(&[("empty.md", "")])?;
     fs::write(kit.notes.join("quay.bmp"), ONE_DOT)?;
-    json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    json(&sift(&kit.home, &["sync"])?)?;
     let failed = json!([
         { "pointer": "notes/quay.bmp",
           "reason": "`notes/quay.bmp` holds no text: 1 page is not read, as no reading model was set: \

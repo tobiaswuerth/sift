@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use std::sync::Arc;
 
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 use sift_engine::config::Secret;
 use sift_engine::door::{Door, announce};
 use sift_engine::engine::Engine;
@@ -13,8 +13,8 @@ use sift_sync::report::{Dropped, Skipped};
 use sift_testkit::kit::{MFA, VPN};
 
 use crate::rig::{
-    Gate, Rig, Tested, Unplugged, answered, converter_program, gated_options, listed, options, places, read, searching,
-    settled, status, sync, syncing,
+    Gate, Rig, Tested, Unplugged, Wait, answered, converter_program, gated_options, listed, options, places, read,
+    searching, settled, status, sync, syncing,
 };
 
 fn notes(rig: &Rig) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {

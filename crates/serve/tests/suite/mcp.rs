@@ -146,7 +146,7 @@ fn the_tool_schemas_offer_where_outline_and_find() -> Tested {
     };
     assert_eq!(properties("search"), ["collections", "compact", "fields", "query", "size", "where"]);
     assert_eq!(properties("read"), ["fields", "find", "outline", "pointers", "size"]);
-    assert_eq!(properties("sync"), ["collections", "patience_s", "wait"]);
+    assert_eq!(properties("sync"), ["collections"]);
     Ok(())
 }
 
@@ -193,7 +193,7 @@ fn the_tool_schemas_give_the_shape_of_queries_pointers_and_size() -> Tested {
 #[test]
 fn every_tool_can_be_called_and_answers_with_json_text() -> Tested {
     let held = held()?;
-    let (_, synced) = run(&held.caller, &[called(1, "sync", &json!({ "wait": "words" }))])?;
+    let (_, synced) = run(&held.caller, &[called(1, "sync", &json!({}))])?;
     assert!(!tool_text(&synced, 1)?.0);
     let lines = [
         called(2, "collections", &json!({})),
@@ -242,6 +242,7 @@ fn a_tool_that_does_not_exist_or_is_misused_is_a_result_with_is_error_not_a_prot
         called(7, "search", &json!({ "query": "x", "collections": ["zeta"] })),
         called(8, "collections", &json!({ "x": 1 })),
         called(9, "collections", &json!([])),
+        called(10, "sync", &json!({ "patience_s": 5 })),
     ];
     let messages = session(&lines)?;
     let wanted = [
@@ -254,13 +255,11 @@ fn a_tool_that_does_not_exist_or_is_misused_is_a_result_with_is_error_not_a_prot
              `size`, `compact`, `fields`, `timed`",
         ),
         (5, "`size` must be a whole number from 0 to 1000000"),
-        (
-            6,
-            "the sync request is refused: unknown variant `later`, expected one of `words`, `meaning`, `pages`, `nothing`",
-        ),
+        (6, "the sync request is refused: unknown field `wait`, expected `collections`"),
         (7, "there is no collection `zeta`: the collections are alpha, beta"),
         (8, "the collections request holds the unknown key `x`: it takes no keys"),
         (9, "the collections request is not an object"),
+        (10, "the sync request is refused: unknown field `patience_s`, expected `collections`"),
     ];
     for (id, text) in wanted {
         assert_eq!(tool_text(&messages, id)?, (true, text.to_owned()), "{id}");
@@ -338,7 +337,7 @@ fn string_ids_are_echoed_and_every_message_is_one_line() -> Tested {
 
 #[test]
 fn at_the_end_of_input_the_calls_still_in_flight_are_answered_before_it_returns() -> Tested {
-    let lines: Vec<String> = (1..=8).map(|id| called(id, "sync", &json!({ "wait": "meaning" }))).collect();
+    let lines: Vec<String> = (1..=8).map(|id| called(id, "sync", &json!({}))).collect();
     let messages = session(&lines)?;
     for id in 1..=8 {
         let (error, text) = tool_text(&messages, id)?;

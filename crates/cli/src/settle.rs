@@ -1,5 +1,5 @@
 use std::error::Error;
-use std::path::{Path, PathBuf, absolute};
+use std::path::{PathBuf, absolute};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -9,10 +9,8 @@ use sift_engine::config::{Config, Origin, Remote, Secret, check_name};
 use sift_engine::door::{confide, vacated, withheld};
 use sift_engine::engine::{Engine, Options};
 use sift_engine::fault::Fault;
-use sift_engine::home::{CONFIG, Home, standing};
+use sift_engine::home::{Home, standing};
 use sift_engine::starter::threaded;
-use sift_model::formula::Purpose;
-use sift_model::provided::PROVIDED;
 use sift_sched::pool::{Naps, cores};
 use sift_serve::far::HttpFar;
 use sift_serve::host::{Doors, Host, check};
@@ -30,7 +28,7 @@ use crate::arguments::{Adding, Change, TokenAdding, TokenCommand};
 use crate::engines::{EngineMaker, found_builder, run_builder};
 use crate::graphics::{probed, probers};
 use crate::home::check_unicode;
-use crate::models::{Chosen, choose, choose_reader};
+use crate::models::choose_reader;
 use crate::outcome::{Outcome, Telling};
 use crate::vacancy::Vacancy;
 use crate::watching::{Look, WATCHED_EVERY, screen};
@@ -43,7 +41,6 @@ const UPKEEP: Duration = Duration::from_secs(5);
 const ADDED_ANEW: &str = "no: the name was added again meanwhile, and its store is in use";
 const NONE_STORED: &str = "there was none: the collection was never synced here";
 const NO_TOKEN: &str = "`--token` is empty: give the token that the other sift printed when it was made";
-const NOT_HERE: &str = "a collection another sift serves keeps the dimensions that sift keeps: leave --dimensions out";
 
 fn beside(name: &str) -> std::io::Result<PathBuf> {
     Ok(std::env::current_exe()?.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
@@ -64,14 +61,8 @@ pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outco
             );
             remove(home, &name, &kept)?
         }
-        Change::Move { name, folder } => relocate(home, &name, folder, &format!("{invoked} sync {name}"))?,
-        Change::Model { folder, none: _ } => {
-            choose(home, Chosen { kind: Purpose::Embedding, package: folder }, PROVIDED)?
-        }
-        Change::Ranker { folder, none: _ } => {
-            choose(home, Chosen { kind: Purpose::Ranking, package: folder }, PROVIDED)?
-        }
-        Change::Reader { folder, builder, none: _ } => set_reader(home, folder, builder.as_deref())?,
+        Change::Move { name, folder } => relocate(home, &name, folder, invoked)?,
+        Change::Reader { folder } => set_reader(home, folder)?,
         Change::Add(adding) => {
             let next = if adding.remote.is_some() {
                 format!("{invoked} collections")
@@ -88,23 +79,17 @@ pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outco
     Ok(Outcome::whole(text))
 }
 
-fn set_reader(home: &Home, folder: Option<PathBuf>, builder: Option<&Path>) -> Result<String, Box<dyn Error>> {
+fn set_reader(home: &Home, folder: PathBuf) -> Result<String, Box<dyn Error>> {
     let (program, clock, said) = (beside("sift-model")?, home.clock.as_ref(), &mut std::io::stderr());
     let searched: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
     let every = screen(said).drawn().then_some(WATCHED_EVERY);
     let mut maker = EngineMaker {
         probe: &|| probed(&probers(), clock),
-        builder: &|| found_builder(home, builder, &searched),
+        builder: &|| found_builder(home, &searched),
         build: &|asked| run_builder(&program, asked, clock),
         look: Look { said, every },
     };
     Ok(choose_reader(home, folder, &mut maker)?)
-}
-
-pub(crate) fn settings(home: &Home) -> Result<Outcome, Box<dyn Error>> {
-    let file = home.folder.join(CONFIG);
-    let held = sift_engine::settings::table::listed(&home.read()?);
-    Ok(Outcome::whole(sift_serve::wire::printed::settings(&file.to_string_lossy(), &held)))
 }
 
 pub(crate) fn tokens(home: &Home, command: TokenCommand) -> Result<Outcome, Box<dyn Error>> {
@@ -121,8 +106,7 @@ pub(crate) fn tokens(home: &Home, command: TokenCommand) -> Result<Outcome, Box<
 }
 
 fn added_token(home: &Home, adding: TokenAdding) -> Result<String, Fault> {
-    let collections: Vec<String> = adding.given.into_iter().chain(adding.flagged).collect();
-    let grant = Grant::new(collections, Rights { sync: adding.sync })?;
+    let grant = Grant::new(adding.collections, Rights { sync: adding.sync })?;
     let minted = sift_engine::tokens::add(home, &adding.name, grant)?;
     Ok(sift_serve::wire::printed::token_added(&adding.name, &minted))
 }
@@ -149,9 +133,6 @@ fn origin(home: &Home, adding: Adding) -> Result<Origin, Fault> {
             let certificate = adding.certificate.map(absolute).transpose().map_err(Fault::refused)?;
             let remote = Remote { address: remote, token: Secret::new(token), collection, certificate };
             HttpFar::new(home).trusted(&remote)?;
-            if adding.dimensions.is_some() {
-                return Err(Fault::Refused(NOT_HERE.to_owned()));
-            }
             Ok(Origin::Remote(remote))
         }
         _ => Err(Fault::Refused("give a FOLDER, or --remote HOST:PORT with --token TOKEN".to_owned())),
@@ -159,7 +140,7 @@ fn origin(home: &Home, adding: Adding) -> Result<Origin, Fault> {
 }
 
 pub fn add(home: &Home, adding: Adding, next: &str) -> Result<String, Fault> {
-    let (name, dimensions) = (adding.name.clone(), adding.dimensions);
+    let name = adding.name.clone();
     check_name(&name)?;
     unheld(&home.read()?, &name)?;
     let origin = origin(home, adding)?;
@@ -167,13 +148,9 @@ pub fn add(home: &Home, adding: Adding, next: &str) -> Result<String, Fault> {
     let vacancy = Vacancy::sought(home, &name, &origin)?;
     changes::change(home, |config| {
         unheld(config, &name)?;
-        vacancy.enter(config, &name, origin)?;
-        config.dimensions.extend(dimensions.map(|kept| (name.clone(), kept)));
-        Ok(())
+        vacancy.enter(config, &name, origin)
     })?;
-    let kept = dimensions.map(|kept| kept.to_string());
-    let notice = Notice::new().with("added", Some(&name)).with("source", Some(&from));
-    Ok(notice.with("dimensions", kept.as_deref()).with("next", Some(next)).shown())
+    Ok(Notice::new().with("added", Some(&name)).with("source", Some(&from)).with("next", Some(next)).shown())
 }
 
 fn shown(held: &Origin) -> String {
@@ -202,17 +179,17 @@ pub fn remove(home: &Home, name: &str, kept: &str) -> Result<String, Fault> {
     Ok(Notice::new().with("removed", Some(name)).with("store_erased", Some(erased)).shown())
 }
 
-fn relocate(home: &Home, name: &str, folder: PathBuf, next: &str) -> Result<String, Fault> {
+fn relocate(home: &Home, name: &str, folder: PathBuf, invoked: &str) -> Result<String, Fault> {
     check_name(name)?;
     ensure_local(home, name)?;
     let folder = checked_folder(home, folder)?;
     let source = folder.to_string_lossy().into_owned();
-    let _held = vacant_home(home, name)?;
-    let notice = changes::change(home, |config| {
+    let _held = vacant_home(home, name, invoked)?;
+    let next = format!("{invoked} sync {name}");
+    changes::change(home, |config| {
         config.retarget(name, &folder)?;
-        Ok(Notice::new().with("moved", Some(name)).with("source", Some(&source)).with("next", Some(next)).shown())
-    })?;
-    Ok(notice)
+        Ok(Notice::new().with("moved", Some(name)).with("source", Some(&source)).with("next", Some(&next)).shown())
+    })
 }
 
 fn ensure_local(home: &Home, name: &str) -> Result<(), Fault> {
@@ -235,11 +212,11 @@ fn checked_folder(home: &Home, folder: PathBuf) -> Result<PathBuf, Fault> {
     Ok(folder)
 }
 
-fn vacant_home(home: &Home, name: &str) -> Result<Lock, Fault> {
+fn vacant_home(home: &Home, name: &str, invoked: &str) -> Result<Lock, Fault> {
     match vacated(home) {
         Err(Failure::Owned(_)) => Err(Fault::Refused(format!(
-            "a sync of the collection `{name}` may be running: the engine holds the home; run `sift stop`, then \
-             move it"
+            "a sync of the collection `{name}` may be running: the engine holds the home; run `{invoked} stop`, \
+             then move it"
         ))),
         held => Ok(held?),
     }

@@ -1,10 +1,9 @@
 use std::fs;
 
-use sift_engine::call::Wait;
 use sift_engine::engine::Engine;
 use sift_testkit::kit::{MFA, VPN};
 
-use crate::rig::{Rig, Tested, answered, places, searching, sync};
+use crate::rig::{Rig, Tested, Wait, answered, places, searching, sync};
 
 const FILES: [(&str, &str); 2] = [("vpn.md", VPN), ("old/mfa.txt", MFA)];
 

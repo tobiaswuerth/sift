@@ -18,10 +18,11 @@ crate::access::Rights::named fn named (words : & [String]) -> Result < Self , Fa
 crate::access::Rights::words fn words (self) -> Vec < & 'static str >
 crate::call mod
 crate::call use sift_search :: read :: View
+crate::call::AnswerTime # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::call::AnswerTime enum {Within (Duration), OnceDone}
 crate::call::Call # [derive (Clone , Debug , PartialEq , Eq)]
 crate::call::Call enum {Search (Searched), Read (Reading), Collections, Sync (Syncing), Load (Duration), Status, Stop}
 crate::call::Call::name const fn name (& self) -> & 'static str
-crate::call::Call::patience const fn patience (& self) -> Duration
 crate::call::DEFAULT_SIZE const usize
 crate::call::MOST_PATIENCE const Duration
 crate::call::MOST_POINTERS const usize
@@ -42,11 +43,8 @@ crate::call::Searched.size field usize
 crate::call::Searched.timed field bool
 crate::call::Syncing # [derive (Clone , Debug , PartialEq , Eq)]
 crate::call::Syncing struct
+crate::call::Syncing.answer field Option < AnswerTime >
 crate::call::Syncing.collections field Vec < String >
-crate::call::Syncing.patience field Duration
-crate::call::Syncing.wait field Wait
-crate::call::Wait # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
-crate::call::Wait enum {Nothing, # [default] Words, Meaning, Pages}
 crate::certificate mod
 crate::certificate::PemBytes struct
 crate::certificate::PemFile struct < 'a >
@@ -75,6 +73,7 @@ crate::config::Config # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::config::Config struct
 crate::config::Config.agent field Option < AgentNamed >
 crate::config::Config.agent_certificate field Option < PathBuf >
+crate::config::Config.agent_packages field Option < PathBuf >
 crate::config::Config.certificate field Option < PathBuf >
 crate::config::Config.collections field BTreeMap < String , Origin >
 crate::config::Config.dimensions field BTreeMap < String , u32 >
@@ -341,6 +340,15 @@ crate::reply::PageCount.whole field bool
 crate::reply::Reply # [derive (Clone , Debug , PartialEq , Eq)]
 crate::reply::Reply enum {Answer (Answer), Documents (Documents), Collections (Vec < Described >), Synced (Vec < Synced >), Loaded (Models), Status (Box < Status >), Stopping { note : Option < String > }}
 crate::reply::Reply::faulted fn faulted (& self) -> bool
+crate::reply::SettingChanged # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::reply::SettingChanged struct
+crate::reply::SettingChanged.default field String
+crate::reply::SettingChanged.key field String
+crate::reply::SettingChanged.value field String
+crate::reply::SettingsShown # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::reply::SettingsShown struct
+crate::reply::SettingsShown.changed field Vec < SettingChanged >
+crate::reply::SettingsShown.file field String
 crate::reply::Status # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::Status struct
 crate::reply::Status.agents field Vec < AgentStatus >
@@ -355,6 +363,7 @@ crate::reply::Status.model field ModelStatus
 crate::reply::Status.ranker field ModelStatus
 crate::reply::Status.reader field ModelStatus
 crate::reply::Status.remote field Vec < Described >
+crate::reply::Status.settings field SettingsShown
 crate::reply::Status.tokens field Option < String >
 crate::reply::SyncPhase # [derive (Clone , Copy , Debug , Default , PartialEq , Eq , PartialOrd , Ord)]
 crate::reply::SyncPhase enum {# [default] Words, Meaning, Pages, Merging, Done}
@@ -420,12 +429,6 @@ crate::settings mod
 crate::settings::table impl fmt :: Display for Stated
 crate::settings::table mod
 crate::settings::table::FolderSlot type = fn (& mut Config) -> & mut Option < PathBuf >
-crate::settings::table::InForce # [derive (Clone , Debug , PartialEq , Eq)]
-crate::settings::table::InForce struct
-crate::settings::table::InForce.about field & 'static str
-crate::settings::table::InForce.default field bool
-crate::settings::table::InForce.key field String
-crate::settings::table::InForce.value field String
 crate::settings::table::NumberSlot enum {Minutes (fn (& mut Config) -> & mut Duration), Seconds (fn (& mut Config) -> & mut Duration), Mebibytes (fn (& mut Config) -> & mut u64)}
 crate::settings::table::NumberSlot::range const fn range (& self) -> RangeInclusive < u64 >
 crate::settings::table::NumberSlot::set fn set (& self , config : & mut Config , count : u64)
@@ -436,12 +439,12 @@ crate::settings::table::Stated enum {Text (String), Number (u64), Switch (bool)}
 crate::settings::table::TUNABLES const & [Tunable]
 crate::settings::table::TextSlot enum {Folder (FolderSlot), Package (fn (& mut Config) -> & mut ModelChoice), Agent, Route, Address}
 crate::settings::table::Tunable struct
-crate::settings::table::Tunable.about field & 'static str
 crate::settings::table::Tunable.key field & 'static str
 crate::settings::table::Tunable.put field Put
 crate::settings::table::Tunable.stated field Read
 crate::settings::table::Tunable.table field & 'static str
-crate::settings::table::listed fn listed (config : & Config) -> Vec < InForce >
+crate::settings::table::Tunable::shown fn shown (& self , config : & Config) -> String
+crate::settings::table::changed fn changed (config : & Config) -> Vec < SettingChanged >
 crate::starter mod
 crate::starter::Starter type = Arc < dyn Fn (String , Task) -> io :: Result < () > + Send + Sync >
 crate::starter::threaded fn threaded () -> Starter
@@ -472,6 +475,7 @@ crate::tuning::Readable::kinds const fn kinds (self) -> & 'static [& 'static str
 crate::tuning::Tuning # [derive (Clone , Debug , PartialEq , Eq)]
 crate::tuning::Tuning struct
 crate::tuning::Tuning.convert_memory field u64
+crate::tuning::Tuning.door_answer field Duration
 crate::tuning::Tuning.engine_idle field Duration
 crate::tuning::Tuning.file_patience field Duration
 crate::tuning::Tuning.unread field LeftOut

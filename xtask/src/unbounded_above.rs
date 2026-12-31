@@ -4,25 +4,25 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "collections",
-        hash: "3d4769f756ff73363df7d25f164630aa",
+        hash: "48818cdf3b8b1e6ec504d8b966a24024",
         reason: "one entry per collection in sift.toml, the size of the configuration read at start, each name at most MOST_NAME",
     },
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "dimensions",
-        hash: "00e622a964cb9f11eb11d83fa2349ce3",
+        hash: "fbbcad22307d7d6d2070145aeb99f808",
         reason: "at most one entry per collection in sift.toml, read from that collection's own section",
     },
     Allowed {
         place: "crates/engine/src/round_heard.rs RoundHeard",
         kind: "stages",
-        hash: "6958d85ba643027fb204d9e99067c6ff",
+        hash: "bc56259fbb0ba6736d6d06a0fe88684d",
         reason: "one for each stage of the fixed tables WORD_STAGES and MEANING_STAGES, as the sync of one round tells them",
     },
     Allowed {
         place: "crates/engine/src/jobs.rs Jobs",
         kind: "held",
-        hash: "d502e367d568ce74df1e7ee728e140ea",
+        hash: "2debc17f6175404707012f3895c33d27",
         reason: "one job per collection a sync named since the engine began, at most the names sift.toml held, reused across syncs",
     },
     Allowed {
@@ -82,7 +82,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/serve/src/http/exchange.rs Inbound",
         kind: "body",
-        hash: "8a1f77fec307c077a7b9e011222855f4",
+        hash: "656140ace35e76e444e0617db03f9b3a",
         reason: "read through a limit of MOST_BODY, one MiB, in connection.rs, and dropped with its call",
     },
     Allowed {

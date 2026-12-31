@@ -9,14 +9,14 @@ use sift_core::held::locked;
 use sift_core::time::Clock;
 use sift_encode::WorkerFault;
 use sift_engine::access::{Grant, Rights};
-use sift_engine::call::{Call, Syncing, Wait};
+use sift_engine::call::{AnswerTime, Call, Syncing};
 use sift_engine::config::{Config, Origin};
 use sift_engine::door::DOOR;
 use sift_engine::engine::{Engine, Options};
 use sift_engine::far::Far;
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
-use sift_engine::reply::Reply;
+use sift_engine::reply::{Reply, SettingChanged, SettingsShown};
 use sift_engine::starter::threaded;
 use sift_engine::tokens::{self, Minted};
 use sift_sched::pool::Naps;
@@ -34,7 +34,6 @@ pub(crate) type Tested = Result<(), Box<dyn Error>>;
 const NO_AGENT: &str = "no agent in this test";
 pub(crate) const NOW: Duration = Duration::from_secs(2_000_000_000);
 const WORKER_THREADS: usize = 2;
-const SYNC_PATIENCE: Duration = Duration::from_secs(30);
 
 pub(crate) fn options() -> Options {
     Options {
@@ -116,7 +115,7 @@ pub(crate) fn folders(pairs: &[(&str, &Path)]) -> Config {
 }
 
 pub(crate) const fn synced_words() -> Call {
-    Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Words, patience: SYNC_PATIENCE })
+    Call::Sync(Syncing { collections: Vec::new(), answer: Some(AnswerTime::OnceDone) })
 }
 
 pub(crate) fn json(bytes: &[u8]) -> Result<Value, serde_json::Error> {
@@ -259,4 +258,9 @@ impl Engines {
 
 pub(crate) fn caller(home: &Home, engines: &Arc<Engines>) -> Caller {
     Caller::new(home.clone(), engines.starter())
+}
+
+pub(crate) fn one_changed() -> SettingsShown {
+    let [key, value, default] = ["door.answer_seconds", "20", "50"].map(str::to_owned);
+    SettingsShown { file: "home/sift.toml".to_owned(), changed: vec![SettingChanged { key, value, default }] }
 }

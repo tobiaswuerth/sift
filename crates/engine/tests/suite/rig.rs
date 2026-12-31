@@ -10,14 +10,14 @@ use sift_core::held::{Asker, awaited, locked};
 use sift_core::time::Clock;
 use sift_core::time::Deadline;
 use sift_encode::{Reached, WorkerFault};
-use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
+use sift_engine::call::{Call, Reading, Searched, View};
 use sift_engine::changes;
 use sift_engine::config::{AgentNamed, Config, ModelChoice, Origin};
 use sift_engine::engine::{Engine, Options};
 use sift_engine::far::{CallWait, Far};
 use sift_engine::home::Home;
 use sift_engine::models::OwnAgent;
-use sift_engine::reply::{Described, Documents, ModelStatus, Reply, Status, Synced};
+use sift_engine::reply::{Described, Documents, ModelStatus, Reply, Status};
 use sift_engine::starter::{Starter, threaded};
 use sift_model::package::{Package, Trust};
 use sift_sched::pool::{Naps, Task};
@@ -31,6 +31,9 @@ use sift_testkit::vouched::papers_in;
 use sift_testkit::worker::Serving;
 
 pub(crate) use sift_testkit::listen::NO_LISTENER;
+
+pub(crate) use crate::asking::{Wait, sync, syncing};
+
 pub(crate) const STOPPED_SYNC: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
 
 pub(crate) type Tested = Result<(), Box<dyn Error>>;
@@ -285,7 +288,7 @@ impl Far for Unplugged {
     }
 }
 
-fn owned(items: &[&str]) -> Vec<String> {
+pub(crate) fn owned(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| (*item).to_owned()).collect()
 }
 
@@ -309,10 +312,6 @@ pub(crate) fn reading(pointers: &[&str], size: usize) -> Call {
     Call::Read(Reading { pointers: owned(pointers), size, shape: View::Lines, fields: Vec::new() })
 }
 
-pub(crate) fn syncing(collections: &[&str], wait: Wait) -> Call {
-    Call::Sync(Syncing { collections: owned(collections), wait, patience: PATIENCE })
-}
-
 pub(crate) fn answered(engine: &Engine, call: &Call) -> Result<Answer, Box<dyn Error>> {
     let reply = engine.call(call)?;
     let Reply::Answer(answer) = reply else { return Err(format!("a search was answered with {reply:?}").into()) };
@@ -323,12 +322,6 @@ pub(crate) fn read(engine: &Engine, pointers: &[&str], size: usize) -> Result<Do
     let reply = engine.call(&reading(pointers, size))?;
     let Reply::Documents(documents) = reply else { return Err(format!("a read was answered with {reply:?}").into()) };
     Ok(documents)
-}
-
-pub(crate) fn sync(engine: &Engine, collections: &[&str], wait: Wait) -> Result<Vec<Synced>, Box<dyn Error>> {
-    let reply = engine.call(&syncing(collections, wait))?;
-    let Reply::Synced(synced) = reply else { return Err(format!("a sync was answered with {reply:?}").into()) };
-    Ok(synced)
 }
 
 pub(crate) fn listed(engine: &Engine) -> Result<Vec<Described>, Box<dyn Error>> {

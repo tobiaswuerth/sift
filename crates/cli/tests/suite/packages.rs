@@ -11,7 +11,7 @@ use sift_testkit::vouched::papers_in;
 
 use crate::agent::Running;
 use crate::meaning::modelled;
-use crate::rig::{Sandbox, Tested, agent_of, at, command, json, sift, text};
+use crate::rig::{Sandbox, Tested, agent_of, at, command, json, set_package, set_section, sift, text};
 
 const UNLOADABLE: &str = "meaning: the model cannot be loaded on any device of this agent: the package file `graphs.cpu` \
                           cannot be used, as it holds no graph on this machine, which keeps only what the engine reads of \
@@ -57,7 +57,7 @@ fn started(machine: &FarMachine, packages: Option<&Path>) -> Result<Running, Box
     let runtime = text(library.parent().ok_or("a folder")?);
     let mut agent = command(Some(&machine.kit.home), &["agent", "--folder", &folder, "--runtime", &runtime]);
     if let Some(packages) = packages {
-        agent.args(["--packages", &text(packages)]);
+        set_section(&machine.kit.home, "agent", &format!("packages = '{}'", text(packages)))?;
     }
     agent.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     let running = Running(agent.spawn()?, agent_of(&machine.kit.home));
@@ -66,7 +66,7 @@ fn started(machine: &FarMachine, packages: Option<&Path>) -> Result<Running, Box
 }
 
 fn synced(machine: &FarMachine) -> Result<Value, Box<dyn std::error::Error>> {
-    let output = sift(&machine.kit.home, &["sync", "--wait", "meaning"])?;
+    let output = sift(&machine.kit.home, &["sync"])?;
     Ok(serde_json::from_slice(&output.stdout)?)
 }
 
@@ -151,9 +151,9 @@ fn unplaced_far(shelved: Shelving) -> Result<Value, Box<dyn std::error::Error>> 
     let folder = text(&far_folder);
     let mut far = command(Some(&kit.home), &["agent", "--folder", &folder, "--listen", "127.0.0.1:0"]);
     far.args(["--certificate", &text(&files.certificate), "--key", &text(&files.key)]);
-    if matches!(shelved, Shelving::Named) {
-        far.args(["--packages", &text(&held)]);
-    }
+    let shelf =
+        if matches!(shelved, Shelving::Named) { format!("packages = '{}'\n", text(&held)) } else { String::new() };
+    set_section(&kit.home, "agent", &shelf)?;
     far.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     let mut running = Running(far.spawn()?, far_folder.clone());
     let mut said = BufReader::new(running.0.stderr.take().ok_or("the errors")?).lines();
@@ -162,13 +162,9 @@ fn unplaced_far(shelved: Shelving) -> Result<Value, Box<dyn std::error::Error>> 
     let address = address.ok_or("an address")?.0.to_owned();
     until(|| far_folder.join("agent.door").is_file());
     let token = fs::read_to_string(far_folder.join("agent.token"))?;
-    let settings = fs::read_to_string(kit.home.join("sift.toml"))?;
-    let named = format!(
-        "[model]\npackage = '{model}'\n[agent]\naddress = \"{}@{address}\"\ncertificate = '{}'\n",
-        token.trim(),
-        files.certificate.display()
-    );
-    fs::write(kit.home.join("sift.toml"), format!("{settings}\n{named}"))?;
+    set_package(&kit.home, "model", &model)?;
+    let named = format!("address = \"{}@{address}\"\ncertificate = '{}'\n", token.trim(), files.certificate.display());
+    set_section(&kit.home, "agent", &named)?;
     let status = json(&sift(&kit.home, &["status"])?)?;
     assert_eq!(at(&status, "/agents/1/fault"), Value::Null, "{status}");
     Ok(at(&status, "/agents/1/unplaced/0/why"))

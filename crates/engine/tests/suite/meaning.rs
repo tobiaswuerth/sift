@@ -2,7 +2,6 @@ use std::net::TcpListener;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_engine::call::Wait;
 use sift_engine::config::{AgentNamed, ModelChoice};
 use sift_engine::engine::Engine;
 use sift_engine::reply::{ModelStatus, SyncPhase};
@@ -13,8 +12,8 @@ use sift_testkit::vouched::hang_up_on;
 use sift_testkit::worker::Serving;
 
 use crate::rig::{
-    Rig, Tested, Unplugged, abandoned, answered, host, listed, places, searching, served_by, settled, status, sync,
-    timing_options,
+    Rig, Tested, Unplugged, Wait, abandoned, answered, host, listed, places, searching, served_by, settled, status,
+    sync, timing_options,
 };
 
 const NOTES: [(&str, &str); 3] = [

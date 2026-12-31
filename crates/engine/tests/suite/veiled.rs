@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use sift_core::held::Asker;
 use sift_engine::access::{Granted, Rights};
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 use sift_engine::config::{ModelChoice, Origin, Remote, Secret};
 use sift_engine::engine::{Engine, call_with};
 use sift_engine::far::{CallWait, Far};
@@ -18,7 +18,7 @@ use sift_testkit::kit::VPN;
 use sift_testkit::scripted::WorkerScript;
 use sift_testkit::worker::Serving;
 
-use crate::rig::{Rig, Tested, modelled, reading, searched, searching, served_by, settled, sync, syncing};
+use crate::rig::{Rig, Tested, Wait, modelled, reading, searched, searching, served_by, settled, sync, syncing};
 use crate::tokens::granted;
 
 const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";

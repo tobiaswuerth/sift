@@ -122,7 +122,7 @@ impl Proposal {
             Abode::Named(folder) => return Ok(Self { folder, asks: false, earlier: None }),
             Abode::Usual { usual, noted } => (usual, noted),
         };
-        let asks = console.attended && !flags.defaults && flags.data.is_none();
+        let asks = console.attended && flags.data.is_none();
         let folder = if let Some(written) = &flags.data {
             habitable(housing, written)?
         } else if asks {

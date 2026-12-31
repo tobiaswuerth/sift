@@ -76,7 +76,7 @@ fn a_folder_that_holds_no_package_is_told_as_that_and_not_as_one_to_rename() -> 
         let told = opened(&rig, Path::new(folder)).err().map(|unfit| unfit.to_string());
         let wanted = format!(
             "`{folder}` holds no model package, as its package.json is missing: name the folder that `sift-model pack` \
-             wrote, or a model that sift provides by its name"
+             wrote"
         );
         assert_eq!(told, Some(wanted));
     }

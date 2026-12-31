@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::Clock;
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 use sift_engine::engine::{Engine, Options};
 use sift_engine::page_reply::PagesReading;
 use sift_engine::reply::{LeftUndone, Reply, SyncPhase};
@@ -12,7 +12,7 @@ use sift_testkit::worker::Serving;
 
 use crate::page_workers::{Elsewhere, at, elsewhere};
 use crate::relay::Relay;
-use crate::rig::{NO_OWN_AGENT, Tested, status, unhost};
+use crate::rig::{NO_OWN_AGENT, Tested, Wait, status, unhost};
 use crate::scans::{Scans, detail, held_scans, only, read_out, text_of, waits, whole_pages};
 
 const TRY: Duration = Duration::from_secs(10);

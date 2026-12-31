@@ -3,7 +3,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 use sift_engine::config::Config;
 use sift_engine::fault::Fault;
 use sift_engine::home::CONFIG;
@@ -12,7 +12,7 @@ use sift_testkit::encoder::Fake;
 use sift_testkit::kit::{MFA, VPN};
 use sift_testkit::worker::Serving;
 
-use crate::rig::{Rig, Tested, listed, served_by, settled, status, sync};
+use crate::rig::{Rig, Tested, Wait, listed, served_by, settled, status, sync};
 
 fn store_bytes(rig: &Rig) -> Result<BTreeMap<PathBuf, Vec<u8>>, Box<dyn std::error::Error>> {
     let mut held = BTreeMap::new();

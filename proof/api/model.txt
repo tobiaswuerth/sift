@@ -273,7 +273,6 @@ crate::offered::SCHEME const & str
 crate::offered::check fn check (entries : & [Provided]) -> Result < () , Unfit >
 crate::offered::entry fn entry (entries : & [Provided] , files : & dyn Files , folder : & Path , name : & str , deadline : Deadline ,) -> Result < String , Unfit >
 crate::offered::lookup fn lookup < 'a > (entries : & 'a [Provided] , name : & str , kind : Purpose) -> Result < & 'a Provided , Unfit >
-crate::offered::plain fn plain (text : & str) -> bool
 crate::onnx impl fmt :: Display for Flaw
 crate::onnx impl std :: error :: Error for Flaw
 crate::onnx mod

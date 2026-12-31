@@ -11,7 +11,7 @@ use sift_core::held::Asker;
 use sift_core::num::far;
 use sift_core::time::Clock;
 use sift_encode::ASKER_LEFT;
-use sift_engine::call::{Call, Syncing, Wait};
+use sift_engine::call::{AnswerTime, Call, Syncing};
 use sift_engine::config::{ModelChoice, Origin, Remote};
 use sift_engine::engine::Engine;
 use sift_engine::far::{CallWait, Far};
@@ -44,7 +44,6 @@ const HOSTILE: u64 = 120;
 const SOUND: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 const TAKEN: &str = r#"{"withdrawn":true}"#;
 const NOT_OPEN: &str = r#"{"withdrawn":false}"#;
-const SYNCED_PATIENCE: Duration = Duration::from_secs(8);
 
 #[derive(Default)]
 struct Holding {
@@ -109,7 +108,7 @@ fn waiting() -> Result<Waiting, Box<dyn std::error::Error>> {
     let far: Arc<dyn Far> = Arc::<Holding>::clone(&holding);
     let engine = Arc::new(Engine::open(home.clone(), chosen, far)?);
     let collections = vec!["notes".to_owned()];
-    engine.call(&Call::Sync(Syncing { collections, wait: Wait::Meaning, patience: SYNCED_PATIENCE }))?;
+    engine.call(&Call::Sync(Syncing { collections, answer: Some(AnswerTime::OnceDone) }))?;
     assert_eq!(served.asked().len(), 1, "the sync encoded its one passage in one call");
     let host = Host::open_given(&engine, Opened::loopback()?)?;
     let (address, token) = door_of(&home)?;

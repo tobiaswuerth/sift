@@ -12,7 +12,6 @@ use sift_testkit::programs::{CONVERT_WORKER, Companion, MODEL_WORKER};
 use tempfile::TempDir;
 
 const PATIENCE: u32 = 8_000;
-const IDLE: &str = "20";
 
 pub(crate) type Tested = Result<(), Box<dyn Error>>;
 
@@ -140,6 +139,26 @@ pub(crate) fn configure_runtime(home: &Path) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn without_section(settings: &str, head: &str) -> String {
+    let mut inside = false;
+    let kept = |line: &&str| {
+        inside = if line.starts_with('[') { *line == head } else { inside };
+        !inside
+    };
+    settings.lines().filter(kept).collect::<Vec<_>>().join("\n")
+}
+
+pub(crate) fn set_section(home: &Path, section: &str, written: &str) -> Result<(), std::io::Error> {
+    let (file, head) = (home.join("sift.toml"), format!("[{section}]"));
+    fs::create_dir_all(home)?;
+    let settings = if file.is_file() { fs::read_to_string(&file)? } else { String::new() };
+    fs::write(file, format!("{}\n\n{head}\n{written}\n", without_section(&settings, &head)))
+}
+
+pub(crate) fn set_package(home: &Path, section: &str, package: &str) -> Result<(), std::io::Error> {
+    set_section(home, section, &format!("package = '{package}'"))
+}
+
 pub(crate) fn sandbox() -> Result<Sandbox, std::io::Error> {
     converter().map_err(|unplaced| std::io::Error::other(unplaced.to_string()))?;
     let folder = tempfile::tempdir()?;
@@ -164,7 +183,7 @@ pub(crate) fn command_of(program: &Path, home: Option<&Path>, arguments: &[&str]
     if packaged().is_some() {
         homes::bare(&mut command);
     }
-    homes::sealed(&mut command).env("SIFT4_IDLE_S", IDLE);
+    homes::sealed(&mut command);
     if let Some(home) = home {
         command.env("SIFT4_AGENT", agent_of(home)).arg("--home").arg(home);
     }

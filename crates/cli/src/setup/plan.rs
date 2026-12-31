@@ -12,7 +12,7 @@ use sift_model::gpu::gigabytes;
 use sift_model::offered::Provided;
 use sift_sync::folder::Folder;
 
-use crate::models::{RemoteRun, choice, fitting, held, section};
+use crate::models::{RemoteRun, choice, held, require_model, section};
 use crate::named::{Deliveries, Offering, Packages, Parcel, Whereabouts, hauled, place, room};
 use crate::setup::directions::{Course, Directions, Scout, Supplies};
 use crate::setup::dwelling::free;
@@ -79,7 +79,8 @@ pub(crate) fn arriving(load: &dyn Load) -> u64 {
 
 fn unfit(folder: PathBuf, kind: Purpose, fault: &Fault) -> Provision<'static> {
     let section = section(kind);
-    let why = format!("{fault}: set another with `sift {section} FOLDER`, or take `package` out of `[{section}]`");
+    let why =
+        format!("{fault}: write another folder as `package` under `[{section}]` in sift.toml, or take that line out");
     Provision::Unfit { folder, why }
 }
 
@@ -103,6 +104,13 @@ impl<'a> Findings<'a> {
         entry.map_or_else(|| folder.to_string_lossy().into_owned(), |entry| entry.name.to_owned())
     }
 
+    fn own(&self, folder: PathBuf, kind: Purpose) -> Provision<'a> {
+        match require_model(self.packages.home, &folder, kind, self.packages.trust) {
+            Ok(()) => Provision::Kept(Some(folder)),
+            Err(fault) => unfit(folder, kind, &fault),
+        }
+    }
+
     fn provision(&self, kind: Purpose, remote: Option<&RemoteRun>) -> Result<Provision<'a>, Fault> {
         let found = match choice(&self.config, kind) {
             ModelChoice::Without => return Ok(Provision::Kept(None)),
@@ -117,10 +125,7 @@ impl<'a> Findings<'a> {
             Whereabouts::Folder(_) | Whereabouts::Offered(_) => found,
         };
         Ok(match found {
-            Whereabouts::Folder(folder) => {
-                let fits = fitting(self.packages.home, folder.clone(), kind, self.packages.trust);
-                fits.map_or_else(|fault| unfit(folder.clone(), kind, &fault), |_| Provision::Kept(Some(folder.clone())))
-            }
+            Whereabouts::Folder(folder) => self.own(folder, kind),
             Whereabouts::Offered(offered) if offered.here && self.set(&offered.place, kind) => {
                 Provision::Kept(Some(offered.place))
             }
@@ -140,10 +145,6 @@ impl<'a> Findings<'a> {
     fn away(&self, siting: &Siting) -> bool {
         let wanted = [Purpose::Embedding, Purpose::Ranking].into_iter().any(|kind| self.wants(kind));
         wanted && siting.remote().is_some()
-    }
-
-    pub(crate) fn settled(&self) -> bool {
-        self.config.route.is_some() || self.away(&Siting::as_set(&self.config))
     }
 
     pub(crate) fn plan(&self, siting: &Siting) -> Result<Agenda<'a>, Fault> {
@@ -175,9 +176,8 @@ impl<'a> Agenda<'a> {
         [&self.model, &self.ranker].into_iter().filter_map(awaited).collect()
     }
 
-    pub(crate) fn awaited(&self) -> Vec<String> {
-        let libraries = self.supplies().map(Supplies::named);
-        libraries.chain(self.packages().iter().map(|load| load.label().to_owned())).collect()
+    pub(crate) fn whole(&self) -> bool {
+        self.supplies().next().is_none() && self.packages().is_empty()
     }
 
     fn libraries(&self) -> Vec<RouteLibraries<'_>> {

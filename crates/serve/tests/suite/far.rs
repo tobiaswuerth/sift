@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use sift_core::held::Asker;
 use sift_engine::access::Rights;
-use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
+use sift_engine::call::{AnswerTime, Call, Reading, Searched, Syncing, View};
 use sift_engine::config::{Config, Origin, Remote, Secret};
 use sift_engine::far::{CallWait, Far};
 use sift_engine::fault::Fault;
@@ -62,12 +62,12 @@ pub(crate) fn read_call() -> Call {
     reading(View::Lines)
 }
 
-pub(crate) const fn syncing(wait: Wait) -> Call {
-    Call::Sync(Syncing { collections: Vec::new(), wait, patience: PATIENCE })
+pub(crate) const fn syncing(answer: Option<AnswerTime>) -> Call {
+    Call::Sync(Syncing { collections: Vec::new(), answer })
 }
 
 pub(crate) const fn sync_call() -> Call {
-    syncing(Wait::Words)
+    syncing(Some(AnswerTime::OnceDone))
 }
 
 pub(crate) const fn path_of(call: &Call) -> &'static str {
@@ -168,9 +168,6 @@ fn every_call_is_written_as_the_json_the_door_reads() -> Tested {
         reading(View::Find("gull".to_owned())),
         reading(View::Outline),
         sync_call(),
-        syncing(Wait::Meaning),
-        syncing(Wait::Pages),
-        syncing(Wait::Nothing),
         Call::Collections,
         Call::Load(Duration::from_secs(5)),
         Call::Search(searched()),
@@ -184,10 +181,7 @@ fn every_call_is_written_as_the_json_the_door_reads() -> Tested {
         [
             r#"{"pointers":["docs/a.md"],"size":100,"outline":false,"find":"gull","fields":[]}"#,
             r#"{"pointers":["docs/a.md"],"size":100,"outline":true,"find":null,"fields":[]}"#,
-            r#"{"collections":[],"wait":"words","patience_s":5}"#,
-            r#"{"collections":[],"wait":"meaning","patience_s":5}"#,
-            r#"{"collections":[],"wait":"pages","patience_s":5}"#,
-            r#"{"collections":[],"wait":"nothing","patience_s":5}"#,
+            r#"{"collections":[]}"#,
             "{}",
             r#"{"patience_s":5}"#,
             r#"{"query":["wireguard"],"where":null,"collections":["docs"],"size":4000,"compact":false,"fields":[]}"#,
@@ -208,7 +202,7 @@ fn a_call_is_written_with_everything_it_asks_for() -> Tested {
     let calls = [
         Call::Search(Searched { filter, compact: true, fields: year(), timed: true, ..searched() }),
         Call::Read(Reading { pointers: vec!["docs/a.md".to_owned()], size: 100, shape: View::Lines, fields: year() }),
-        Call::Sync(Syncing { collections: docs(), wait: Wait::Words, patience: PATIENCE }),
+        Call::Sync(Syncing { collections: docs(), answer: None }),
     ];
     for call in calls {
         far().call(&remote(&server.address, "tok"), &call, CallWait::Within(PATIENCE), &Asker::default())?;
@@ -219,9 +213,22 @@ fn a_call_is_written_with_everything_it_asks_for() -> Tested {
         [
             r#"{"query":["wireguard"],"where":"year >= 2024","collections":["docs"],"size":4000,"compact":true,"fields":["year"],"timed":true}"#,
             r#"{"pointers":["docs/a.md"],"size":100,"outline":false,"find":null,"fields":["year"]}"#,
-            r#"{"collections":["docs"],"wait":"words","patience_s":5}"#,
+            r#"{"collections":["docs"]}"#,
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn a_sync_says_when_it_wants_its_answer_beside_the_call_and_every_other_call_says_nothing() -> Tested {
+    let server =
+        Fixed::start(vec![route("/v1/sync", 200, r#"{"synced": []}"#), route("/v1/search", 200, r#"{"hits": []}"#)])?;
+    let answers = [Some(AnswerTime::OnceDone), Some(AnswerTime::Within(PATIENCE)), None];
+    for call in answers.map(syncing).into_iter().chain([searching()]) {
+        far().call(&remote(&server.address, "tok"), &call, CallWait::Within(PATIENCE), &Asker::default())?;
+    }
+    let said: Vec<Option<String>> = server.seen().into_iter().map(|one| one.answer).collect();
+    assert_eq!(said, [Some("done".to_owned()), Some("5".to_owned()), None, None]);
     Ok(())
 }
 
@@ -343,7 +350,7 @@ fn a_sync_of_a_home_fails_not_over_a_collection_whose_token_may_only_search_unle
     let engine = near.engine_with(Arc::new(far()))?;
     let told = |collections: &[&str]| -> Result<_, Fault> {
         let collections = collections.iter().map(|name| (*name).to_owned()).collect();
-        let reply = engine.call(&Call::Sync(Syncing { collections, wait: Wait::Words, patience: PATIENCE }))?;
+        let reply = engine.call(&Call::Sync(Syncing { collections, answer: Some(AnswerTime::OnceDone) }))?;
         let Reply::Synced(told) = reply else { return Err(Fault::Failed("no report".to_owned())) };
         Ok(told.into_iter().map(|one| (one.name.clone(), one.faulted(), one.fault)).collect::<Vec<_>>())
     };

@@ -4,7 +4,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sift_core::time::Clock;
-use sift_engine::call::{Call, Wait};
+use sift_engine::access::Granted;
+use sift_engine::call::Call;
 use sift_engine::config::ModelChoice;
 use sift_engine::engine::{Engine, Options};
 use sift_engine::page_reply::PagesReading;
@@ -18,8 +19,9 @@ use sift_testkit::reader::{PageLot, whole};
 use sift_testkit::scan::{copy_folder, scanned};
 use sift_testkit::worker::{Serving, serving_all_but};
 
+use crate::asking::taking_up;
 use crate::relay::Relay;
-use crate::rig::{Tested, listed, status};
+use crate::rig::{Tested, Wait, listed, status};
 use crate::scans::{
     Remembered, Scans, detail, held_scans, only, read_out, reading_alone, remembering, scans_on, text_of, waits,
 };
@@ -53,7 +55,7 @@ fn whoever_waits_for_pages_hears_what_failed_in_the_sync_that_took_the_reading_u
     fs::write(folder.join("b.bmp"), scanned("b.bmp")?)?;
     scans.lot("b.bmp", PageLot::Read(whole(&text_of("b.bmp"))))?;
     fs::remove_file(folder.join("gone.md"))?;
-    let second = only(&engine, "scans", Wait::Words)?;
+    let second = taking_up(&engine, "scans", Granted::Everything)?;
     assert_eq!((second.failures, second.removed), (1, 1));
     scans.answer_all(&["a.bmp"])?;
     let told = heard(waiter)?;
@@ -93,7 +95,7 @@ fn whoever_waits_for_the_meaning_waits_on_while_passages_of_their_sync_are_not_e
     let engine = Arc::new(scans.engine_with(Options { pulse, ..scans.options()? })?);
     let entering = stalled_write(&files.faults, ".lex");
     let [sieve, opening] = [(); 2].map(|()| stalled_read(&files.faults, "pages/"));
-    let waiter = waiting(&engine, Wait::Meaning);
+    let waiter = waiting(&engine, Wait::Pages);
     until(|| sieve.met());
     sieve.end();
     until(|| entering.met() && opening.met());

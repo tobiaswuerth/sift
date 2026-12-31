@@ -3,7 +3,7 @@ use std::fs;
 
 use sift_core::held::Asker;
 use sift_engine::access::{Granted, Rights};
-use sift_engine::call::{Call, Syncing, Wait};
+use sift_engine::call::Call;
 use sift_engine::config::ModelChoice;
 use sift_engine::engine::{Engine, call_with};
 use sift_engine::fault::Fault;
@@ -13,7 +13,7 @@ use sift_search::answer::LACKING;
 use sift_store::lock::Lock;
 use sift_testkit::kit::VPN;
 
-use crate::rig::{PATIENCE, Rig, Tested, reading, searching, settled};
+use crate::rig::{PATIENCE, Rig, Tested, Wait, reading, searching, settled, syncing};
 use crate::tokens::granted;
 
 const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";
@@ -37,10 +37,6 @@ fn served() -> Result<Served, Box<dyn std::error::Error>> {
     Ok(Served { rig, engine, reach, _held: held })
 }
 
-const fn syncing() -> Call {
-    Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Words, patience: PATIENCE })
-}
-
 fn unplaced(served: &Served, reply: &Reply) -> bool {
     let folder = format!("{:?}", served.rig.dir.path().to_string_lossy());
     !format!("{reply:?}").contains(folder.trim_matches('"'))
@@ -50,7 +46,7 @@ fn unplaced(served: &Served, reply: &Reply) -> bool {
 fn a_named_token_is_told_of_a_collection_its_name_and_counts_and_of_a_broken_one_only_that_it_does_not_work() -> Tested
 {
     let served = served()?;
-    let synced = call_with(&served.engine, &syncing(), &served.reach, &Asker::default())?;
+    let synced = call_with(&served.engine, &syncing(&[], Wait::Pages), &served.reach, &Asker::default())?;
     let Reply::Synced(reports) = &synced else { return Err("no sync".into()) };
     let wanted = [
         Synced { name: "notes".to_owned(), added: 1, skipped: 1, passages: 2, ..done(reports, "notes") },
@@ -79,7 +75,7 @@ fn done(reports: &[Synced], name: &str) -> Synced {
 #[test]
 fn a_named_token_reads_and_searches_past_a_broken_collection_without_its_reason() -> Tested {
     let served = served()?;
-    call_with(&served.engine, &syncing(), &served.reach, &Asker::default())?;
+    call_with(&served.engine, &syncing(&[], Wait::Pages), &served.reach, &Asker::default())?;
     settled(&served.engine);
     let answered = call_with(&served.engine, &searching(&["wireguard"], &[], 4_000), &served.reach, &Asker::default())?;
     let Reply::Answer(answer) = &answered else { return Err("no answer".into()) };
@@ -106,7 +102,7 @@ fn a_named_token_is_not_told_why_a_model_did_not_start() -> Tested {
     served.rig.configure(|config| config.ranker = ModelChoice::Package(ranker.clone()))?;
     let Reply::Loaded(models) = served.engine.call(&Call::Load(PATIENCE))? else { return Err("no models".into()) };
     assert!(matches!(models.ranker, ModelStatus::Failed(_)), "{models:?}");
-    call_with(&served.engine, &syncing(), &Granted::Everything, &Asker::default())?;
+    call_with(&served.engine, &syncing(&[], Wait::Pages), &Granted::Everything, &Asker::default())?;
     settled(&served.engine);
     let query = searching(&["wireguard"], &["notes"], 4_000);
     let partial = |reach: &Granted| -> Result<String, Box<dyn std::error::Error>> {
@@ -124,7 +120,12 @@ fn a_named_token_is_not_told_why_a_model_did_not_start() -> Tested {
 fn a_call_that_fails_where_it_is_served_tells_a_named_token_only_that_and_the_local_caller_why() -> Tested {
     let served = served()?;
     served.rig.home.put(CONFIG, b"not toml")?;
-    for call in [searching(&["wireguard"], &[], 4_000), Call::Collections, syncing(), reading(&["notes/vpn.md"], 100)] {
+    for call in [
+        searching(&["wireguard"], &[], 4_000),
+        Call::Collections,
+        syncing(&[], Wait::Pages),
+        reading(&["notes/vpn.md"], 100),
+    ] {
         assert_eq!(
             call_with(&served.engine, &call, &served.reach, &Asker::default()),
             Err(Fault::Failed(UNTOLD.to_owned()))
@@ -143,7 +144,7 @@ fn a_call_that_fails_where_it_is_served_tells_a_named_token_only_that_and_the_lo
 #[test]
 fn an_answer_says_that_a_collection_is_searched_in_part_and_only_the_listing_names_the_store_file() -> Tested {
     let served = served()?;
-    call_with(&served.engine, &syncing(), &served.reach, &Asker::default())?;
+    call_with(&served.engine, &syncing(&[], Wait::Pages), &served.reach, &Asker::default())?;
     settled(&served.engine);
     let seg = served.rig.home.store("notes").join("seg");
     let held = fs::read_dir(&seg)?.filter_map(Result::ok).map(|entry| entry.path());

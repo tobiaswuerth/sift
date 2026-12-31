@@ -3,14 +3,13 @@ use std::sync::Arc;
 
 use sift_core::held::Asker;
 use sift_engine::access::Rights;
-use sift_engine::call::Wait;
 use sift_engine::engine::{Engine, call_with};
 use sift_engine::reply::{Reply, SyncPhase};
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::scripted::WorkerScript;
 use sift_testkit::worker::Serving;
 
-use crate::rig::{Rig, Tested, answered, listed, searching, served_by, settled, sync, syncing};
+use crate::rig::{Rig, Tested, Wait, answered, listed, searching, served_by, settled, sync, syncing};
 use crate::tokens::scoped;
 
 const NOTES: [(&str, &str); 3] = [

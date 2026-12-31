@@ -9,7 +9,7 @@ use sift_testkit::tiny::TinyModel;
 
 use crate::named::OFFERED_NAME;
 use crate::rig::{Tested, at};
-use crate::scene::{Loading, Scene, at_step, checking, defaults, kept, last, on, states};
+use crate::scene::{Loading, Scene, at_step, defaults, kept, last, on, states};
 use crate::wheels::libraries_alone;
 
 const LIBRARY: &str = "the model did not start: the runtime library onnxruntime.dll cannot be loaded";
@@ -104,18 +104,6 @@ fn a_ranking_model_is_started_too_and_a_second_run_starts_what_is_kept() -> Test
     let again = scene.run(&SetupArguments::default(), None);
     assert_eq!((again.ready, again.loads.len()), (Ok(false), 1));
     assert_eq!(last(&again.told)?, ended());
-    Ok(())
-}
-
-#[test]
-fn a_check_starts_no_model_and_so_does_not_say_that_sift_is_ready() -> Tested {
-    let scene = Scene::begin()?;
-    scene.run(&defaults(), None);
-    let seen = scene.run(&checking(SetupArguments::default()), None);
-    assert_eq!((seen.ready, seen.loads.len()), (Ok(false), 0));
-    let told = json!({"step": "start", "package": OFFERED_NAME, "state": "wanted"});
-    assert_eq!(at_step(&seen.told, "start")?, told);
-    assert_eq!(last(&seen.told)?, json!({"step": "ready", "ready": false, "missing": [], "next": null}));
     Ok(())
 }
 

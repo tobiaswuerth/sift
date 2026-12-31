@@ -1,12 +1,11 @@
 use std::fs;
 use std::sync::Arc;
 
-use sift_engine::call::Wait;
 use sift_engine::engine::Engine;
 use sift_engine::reply::Synced;
 use sift_engine::tuning::Readable;
 
-use crate::rig::{Rig, Tested, Unplugged, answered, converter_program, options, places, searching, sync};
+use crate::rig::{Rig, Tested, Unplugged, Wait, answered, converter_program, options, places, searching, sync};
 
 const COMMENT_BYTES: usize = 40_000_000;
 const ATTACHED_COMMENT_BYTES: usize = 12 << 20;

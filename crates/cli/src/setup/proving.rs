@@ -158,13 +158,6 @@ fn agents(asking: Asking<'_>) -> Result<Vec<AgentStatus>, Fault> {
     Ok(status.agents)
 }
 
-pub(crate) fn plan(startable: &[Startable], console: &mut Console<'_>) -> Result<(), Fault> {
-    console.mark(4, STARTING)?;
-    let wanted =
-        |package| SetupStep::Start { package, device: None, state: SetupState::Wanted, elapsed_ms: None, why: None };
-    startable.iter().try_for_each(|one| console.tell(&wanted(&one.package)))
-}
-
 pub(crate) fn prove(trial: &ModelTrial<'_>, console: &mut Console<'_>, asking: Asking<'_>) -> Result<Proof, Fault> {
     let mut proof = Proof::default();
     console.mark(4, trial.title())?;

@@ -49,7 +49,7 @@ fn a_scan_is_read_behind_the_sync_of_a_caller_that_waits_for_its_pages() -> Test
     let agent = reading_agent(fake)?;
     let engine = rig.engine_of(reading_options(&agent)?, Arc::new(far()))?;
     let door = hosted(rig, engine, DoorWaits::default())?;
-    let (code, synced) = door.value("/v1/sync", "{\"wait\": \"pages\"}")?;
+    let (code, synced) = door.value("/v1/sync", "{}")?;
     assert_eq!((code, synced.pointer("/synced/0/fault")), (200, None), "{synced}");
     let (_, status) = door.value("/v1/status", "{}")?;
     let read = |key: &str| status.pointer(&format!("/collections/0/pages/{key}")).cloned();

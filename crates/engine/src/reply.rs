@@ -274,8 +274,22 @@ pub struct CertificateStatus {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SettingChanged {
+    pub key: String,
+    pub value: String,
+    pub default: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SettingsShown {
+    pub file: String,
+    pub changed: Vec<SettingChanged>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Status {
     pub home: String,
+    pub settings: SettingsShown,
     pub model: ModelStatus,
     pub ranker: ModelStatus,
     pub reader: ModelStatus,

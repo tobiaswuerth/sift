@@ -84,13 +84,13 @@ fn a_named_token_syncs_only_with_its_right_and_only_its_collections() -> Tested 
     let address = hosted.network()?;
     granted(&hosted, "reader", &["alpha"], Rights::default(), "reader-secret")?;
     granted(&hosted, "syncer", &["beta"], Rights { sync: true }, "syncer-secret")?;
-    let no_right = called(&address, "/v1/sync", "reader-secret", r#"{"wait":"nothing"}"#)?;
+    let no_right = called(&address, "/v1/sync", "reader-secret", "{}")?;
     assert_eq!(no_right.status, 400);
     assert_eq!(at(&json(&no_right.body)?, "/error"), "this token may search and read its collections but may not sync");
-    let synced = called(&address, "/v1/sync", "syncer-secret", r#"{"wait":"nothing"}"#)?;
+    let synced = called(&address, "/v1/sync", "syncer-secret", "{}")?;
     assert_eq!(synced.status, 200);
     assert_eq!(names(&json(&synced.body)?, "/synced"), ["beta"]);
-    let out_of_reach = called(&address, "/v1/sync", "syncer-secret", r#"{"collections":["alpha"],"wait":"nothing"}"#)?;
+    let out_of_reach = called(&address, "/v1/sync", "syncer-secret", r#"{"collections":["alpha"]}"#)?;
     assert_eq!(out_of_reach.status, 400);
     assert_eq!(at(&json(&out_of_reach.body)?, "/error"), "there is no collection `alpha`: the collections are beta");
     Ok(())

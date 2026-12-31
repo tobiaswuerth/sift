@@ -15,8 +15,8 @@ use sift_testkit::vouched::papers_in;
 
 use crate::meaning::modelled;
 use crate::named::OFFERED_NAME;
-use crate::rig::{NO_LISTENER, Tested, at, json as json_of, sift, text};
-use crate::scene::{Scene, at_step, checking, defaults, last, on, states};
+use crate::rig::{NO_LISTENER, Tested, at, json as json_of, set_package, sift, text};
+use crate::scene::{Scene, at_step, defaults, last, on, states};
 use crate::setup::lines;
 use crate::wheels::{gpu, libraries_alone};
 
@@ -246,7 +246,7 @@ fn a_person_who_chooses_an_agent_for_a_ranking_model_is_asked_once_for_it_and_bo
 #[test]
 fn the_command_ends_with_success_where_nobody_listens_at_the_agent_yet() -> Tested {
     let (kit, model) = modelled()?;
-    sift(&kit.home, &["model", &model])?;
+    set_package(&kit.home, "model", &model)?;
     let settings = fs::read_to_string(kit.home.join("sift.toml"))?;
     fs::write(kit.home.join("sift.toml"), format!("{settings}\n[ranker]\npackage = \"none\"\n"))?;
     let address = NO_LISTENER;
@@ -262,18 +262,6 @@ fn the_command_ends_with_success_where_nobody_listens_at_the_agent_yet() -> Test
     assert_eq!(at(&status, "/agents/1/agent"), json!(address));
     let fault = at(&status, "/agents/1/fault");
     assert!(fault.as_str().is_some_and(|said| said.contains("refused") && !said.contains(address)), "{status}");
-    Ok(())
-}
-
-#[test]
-fn a_check_with_an_agent_names_the_little_that_would_come_and_changes_nothing() -> Tested {
-    let scene = equipped()?;
-    let seen = scene.run(&checking(at_agent(AGENT)), Some("\n"));
-    assert_eq!(at(&last(&seen.told)?, "/missing"), json!([OFFERED_NAME]));
-    let model = json!({"step": "model", "package": OFFERED_NAME, "state": "wanted", "why": STARTED_THERE});
-    assert_eq!((seen.ready, at_step(&seen.told, "model")?), (Ok(false), model));
-    assert!(seen.said.contains("\n1 of 5  Another machine runs the models\n"), "{}", seen.said);
-    assert_eq!((scene.counter.dials.get(), scene.counter.home.folder.try_exists()?), (0, false));
     Ok(())
 }
 

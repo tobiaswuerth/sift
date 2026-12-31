@@ -636,6 +636,7 @@ crate::wire::Route.path field & 'static str
 crate::wire::Route.status field u16
 crate::wire::Seen # [derive (Clone , Debug , PartialEq , Eq)]
 crate::wire::Seen struct
+crate::wire::Seen.answer field Option < String >
 crate::wire::Seen.bearer field String
 crate::wire::Seen.body field String
 crate::wire::Seen.path field String

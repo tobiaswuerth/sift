@@ -213,7 +213,9 @@ fn handler(engine: &Arc<Engine>, door: Door) -> Handler {
                 "the calls live under /v1/: search, read, collections, sync, load, status, stop",
             );
         };
-        let answered = requests::decoded(name, &asked.body).and_then(|call| {
+        let decoded = requests::decoded(name, &asked.body);
+        let called = decoded.and_then(|call| requests::answering(call, asked.answer.as_deref()));
+        let answered = called.and_then(|call| {
             let reply = call_with(engine.as_ref(), &call, &asked.reach, &asked.asker)?;
             if matches!(reply, Reply::Stopping { .. }) {
                 door::withdraw(engine.home(), &door)?;

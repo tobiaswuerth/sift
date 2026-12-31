@@ -5,7 +5,7 @@ use std::process::Output;
 use serde_json::{Value, json};
 
 use crate::meaning::modelled;
-use crate::rig::{Sandbox, Tested, at, refused, sandbox, sift, text};
+use crate::rig::{Sandbox, Tested, at, refused, sandbox, set_package, sift, text};
 
 pub(crate) fn lines(output: &Output) -> Result<Vec<Value>, serde_json::Error> {
     String::from_utf8_lossy(&output.stdout).lines().map(serde_json::from_str).collect()
@@ -26,16 +26,6 @@ fn settings(home: &Path) -> Result<String, std::io::Error> {
 }
 
 #[test]
-fn a_new_home_without_a_terminal_is_refused_with_the_flags_that_answer_and_nothing_is_made() -> Tested {
-    let kit = sandbox()?;
-    let said = "sift: nobody is here to ask, and nothing was changed: say what runs the models with --device gpu, \
-                --device cpu or --agent TOKEN@HOST:PORT, or take what fits this machine with --defaults";
-    assert_eq!(refused(&sift(&kit.home, &["setup"])?), (Some(1), said.to_owned()));
-    assert!(!kit.home.exists());
-    Ok(())
-}
-
-#[test]
 fn a_home_of_words_alone_is_set_up_without_a_download_and_a_second_run_changes_nothing() -> Tested {
     let kit = sandbox()?;
     worded(&kit)?;
@@ -53,34 +43,11 @@ fn a_home_of_words_alone_is_set_up_without_a_download_and_a_second_run_changes_n
     let first = sift(&kit.home, &["setup", "--device", "cpu"])?;
     assert_eq!((lines(&first)?, first.status.code()), (told("set").to_vec(), Some(0)));
     let before = settings(&kit.home)?;
-    for words in [["setup"].as_slice(), &["setup", "--device", "cpu"], &["setup", "--defaults"], &["setup", "--check"]]
-    {
+    for words in [["setup"].as_slice(), &["setup", "--device", "cpu"]] {
         let again = sift(&kit.home, words)?;
         assert_eq!((lines(&again)?, again.status.code()), (told("kept").to_vec(), Some(0)), "{words:?}");
     }
     assert_eq!(settings(&kit.home)?, before);
-    Ok(())
-}
-
-#[test]
-fn a_check_of_a_new_home_names_what_every_machine_needs_and_makes_nothing() -> Tested {
-    let kit = sandbox()?;
-    let output = sift(&kit.home, &["setup", "--device", "cpu", "--check"])?;
-    let told = lines(&output)?;
-    let missing = json!(["ONNX Runtime", "voyage-4-nano", "multilingual-reranker-base"]);
-    let last = json!({"step": "ready", "ready": false, "missing": missing, "next": null});
-    assert_eq!((told.last(), output.status.code()), (Some(&last), Some(1)));
-    assert!(!kit.home.exists());
-    Ok(())
-}
-
-#[test]
-fn a_check_with_the_defaults_asks_this_machine_for_its_gpu_and_makes_nothing() -> Tested {
-    let kit = sandbox()?;
-    let output = sift(&kit.home, &["setup", "--defaults", "--check"])?;
-    let last = lines(&output)?.pop().ok_or("a last line")?;
-    assert_eq!((at(&last, "/missing/0"), output.status.code()), (json!("ONNX Runtime"), Some(1)));
-    assert!(!kit.home.exists());
     Ok(())
 }
 
@@ -101,7 +68,7 @@ fn a_machine_that_trusts_no_server_is_told_so_for_each_thing_to_fetch_and_no_tes
 #[test]
 fn a_model_of_ones_own_is_kept_and_started_and_nothing_is_brought() -> Tested {
     let (kit, model) = modelled()?;
-    sift(&kit.home, &["model", &model])?;
+    set_package(&kit.home, "model", &model)?;
     fs::write(kit.home.join("sift.toml"), format!("{}\n[ranker]\npackage = \"none\"\n", settings(&kit.home)?))?;
     let output = sift(&kit.home, &["setup", "--device", "cpu"])?;
     let mut said = lines(&output)?;
@@ -130,5 +97,15 @@ fn a_flag_that_setup_no_longer_has_is_refused() -> Tested {
         assert!(said.starts_with(&format!("error: unexpected argument '{flag}' found")), "{said}");
     }
     assert!(!kit.home.exists());
+    Ok(())
+}
+
+#[test]
+fn setup_without_a_terminal_or_a_device_takes_what_fits_and_goes_to_fetch_it() -> Tested {
+    let kit = sandbox()?;
+    let output = sift(&kit.home, &["setup"])?;
+    let last = lines(&output)?.pop().ok_or("a last line")?;
+    assert_eq!((at(&last, "/missing/0"), output.status.code()), (json!("ONNX Runtime"), Some(1)), "{last}");
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("nobody is here to ask"));
     Ok(())
 }

@@ -3,7 +3,7 @@
 **Not ready for a release.** The engine works and meets its speed bars; scans, installing it on other machines,
 and the proof and review pass are open.
 
-The branch v4 on 2026-12-30: 29 issues open, 261 closed; 104,935 lines in twenty crates, 7,969 tests. Decisions:
+The branch v4 on 2026-12-31: 28 issues open, 262 closed; 104,903 lines in twenty crates, 7,954 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ done · 🟡 partly · ❌ open
@@ -56,6 +56,6 @@ Each issue says what it needs and when it is done. 🖥 needs the GPU · 👤 wa
 
 **8 Hardening** · [#538](../../../issues/538) tests that run for most of their limit · [#599](../../../issues/599) whole crates read before their mutation run · [#730](../../../issues/730) the documentation for a release · [#731](../../../issues/731) everything questioned once · [#743](../../../issues/743) the tests read for what they prove · [#744](../../../issues/744) the gate's tests take less time
 
-**Without a milestone** · [#770](../../../issues/770) every command, flag and setting earns its place 👤 · [#771](../../../issues/771) the packer's tables by a maths crate in pure Rust · [#772](../../../issues/772) a name for the process that holds the models 👤 · [#773](../../../issues/773) call widths measured on the device, pages ahead of need 🖥
+**Without a milestone** · [#771](../../../issues/771) the packer's tables by a maths crate in pure Rust · [#772](../../../issues/772) a name for the process that holds the models · [#773](../../../issues/773) call widths measured on the device, pages ahead of need 🖥
 
 No open issue: 3 Ranking.

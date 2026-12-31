@@ -1,7 +1,7 @@
 use std::fs;
 use std::io::Read;
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::Arc;
 
@@ -15,7 +15,7 @@ use sift_proto::worker::{ModelKind, VERSION};
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
 use sift_store::lock::Lock;
-use sift_testkit::encoder::{Fake, Manner};
+use sift_testkit::encoder::{FAKE_WIDTH, Fake, Manner};
 use sift_testkit::reader::PageLot;
 use sift_testkit::reading_models::lay_stubs;
 use sift_testkit::scan::{half_black, one_by_one};
@@ -23,11 +23,11 @@ use sift_testkit::scripted::WorkerScript;
 use sift_testkit::worker::{Serving as AgentElsewhere, has_ended};
 
 use crate::meaning::modelled;
-use crate::rig::{Sandbox, Tested, at, command, end_agent, json, led, sandbox, sift, text, waited};
+use crate::rig::{Sandbox, Tested, at, command, end_agent, json, led, quiet, sandbox, set_package, sift, text, waited};
 
 pub(crate) const TOKEN: &str = "tok";
 
-struct Killed(Child);
+pub(crate) struct Killed(pub(crate) Child);
 
 impl Drop for Killed {
     fn drop(&mut self) {
@@ -93,7 +93,7 @@ pub(crate) fn files() -> Disk {
 
 fn reading(kit: &Sandbox, agent: &AgentElsewhere) -> Result<Serving, Box<dyn std::error::Error>> {
     let serving = Serving::begin(kit, agent)?;
-    json(&sift(&kit.home, &["sync"])?)?;
+    let _syncing = syncing(&kit.home)?;
     waited(|| {
         let status = sift(&kit.home, &["status"]).ok().and_then(|output| json(&output).ok());
         status.is_some_and(|status| at(&status, "/collections/0/syncing") == json!("reading pages"))
@@ -132,15 +132,59 @@ fn a_stop_that_cuts_off_a_page_says_so_and_ends_serve_with_success_and_names_the
     assert_stopped_with(&kit, reading(&kit, &agent)?, note)
 }
 
+pub(crate) fn syncing(home: &Path) -> Result<Killed, std::io::Error> {
+    let mut sync = command(Some(home), &["sync"]);
+    Ok(Killed(sync.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?))
+}
+
+fn interrupted_sync(kit: &Sandbox, agent: &AgentElsewhere) -> Tested {
+    let mut syncing = syncing(&kit.home)?;
+    waited(|| !agent.asked().is_empty());
+    assert_eq!(syncing.0.try_wait()?, None, "a sync returns once all of it is done");
+    syncing.0.kill()?;
+    syncing.0.wait()?;
+    Ok(())
+}
+
+pub(crate) fn paused(kit: &Sandbox, model: &str) -> Result<AgentElsewhere, Box<dyn std::error::Error>> {
+    let recipe = Path::new(model).join("package.json");
+    let widened = format!("\"width\":{FAKE_WIDTH},");
+    fs::write(&recipe, fs::read_to_string(&recipe)?.replace("\"width\":16,", &widened))?;
+    set_package(&kit.home, "model", model)?;
+    let silent = Fake::with("silent", Manner { pausing_at: Some(0), ..Manner::default() });
+    Ok(AgentElsewhere::local(TOKEN, WorkerScript::new(silent))?)
+}
+
+#[test]
+fn a_sync_whose_command_is_interrupted_goes_on_in_the_engine_and_a_status_shows_it_until_it_is_done() -> Tested {
+    let (kit, model) = modelled()?;
+    let agent = paused(&kit, &model)?;
+    let _serving = Serving::begin(&kit, &agent)?;
+    interrupted_sync(&kit, &agent)?;
+    let seen = || -> Result<Value, Box<dyn std::error::Error>> {
+        Ok(at(&json(&sift(&kit.home, &["status"])?)?, "/collections/0"))
+    };
+    let shown = seen()?;
+    assert_eq!((at(&shown, "/syncing"), at(&shown, "/encoded")), (json!("encoding"), json!(0)), "{shown}");
+    agent.resume();
+    waited(|| seen().is_ok_and(|now| at(&now, "/syncing") == Value::Null));
+    let done = seen()?;
+    assert_eq!(
+        (at(&done, "/encoded"), at(&done, "/last_sync/state")),
+        (at(&done, "/passages"), json!("done")),
+        "{done}"
+    );
+    Ok(quiet(&kit.home)?)
+}
+
 #[test]
 fn a_stop_that_cuts_off_a_sync_says_so_and_ends_serve_with_success_and_names_the_sync_that_finishes_it() -> Tested {
     let (kit, model) = modelled()?;
-    json(&sift(&kit.home, &["model", &model])?)?;
+    set_package(&kit.home, "model", &model)?;
     let silent = Fake::with("silent", Manner { pausing_at: Some(0), ..Manner::default() });
     let agent = AgentElsewhere::local(TOKEN, WorkerScript::new(silent))?;
     let serving = Serving::begin(&kit, &agent)?;
-    json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
-    waited(|| !agent.asked().is_empty());
+    interrupted_sync(&kit, &agent)?;
     let note = |invoked: &str| format!("a sync of `notes` was still running: `{invoked} sync` finishes it");
     assert_stopped_with(&kit, serving, note)?;
     agent.resume();

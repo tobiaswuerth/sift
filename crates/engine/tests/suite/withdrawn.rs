@@ -1,12 +1,11 @@
 use sift_core::held::Asker;
 use sift_encode::ASKER_LEFT;
 use sift_engine::access::Granted;
-use sift_engine::call::Wait;
 use sift_engine::engine::{Engine, call_with};
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
 
-use crate::rig::{Rig, Tested, searching, settled, sync, syncing};
+use crate::rig::{Rig, Tested, Wait, searching, settled, sync, syncing};
 
 fn filled() -> Result<(Rig, Engine), Box<dyn std::error::Error>> {
     let rig = Rig::new()?;

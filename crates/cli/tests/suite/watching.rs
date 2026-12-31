@@ -16,7 +16,7 @@ use sift_testkit::tiny::TinyModel;
 
 use crate::rig::{Tested, at};
 use crate::routes::{SMALL, with};
-use crate::scene::{BRIEF, NO_GPU, Scene, at_step, defaults, on};
+use crate::scene::{BRIEF, Scene, at_step, defaults, on};
 
 const PATIENCE: Duration = Duration::from_secs(5);
 const LOOK: Duration = Duration::from_secs(3);
@@ -153,7 +153,7 @@ fn a_wait_that_cannot_be_shown_ends_the_setup_with_the_reason() -> Tested {
 
 fn coloured(flags: &SetupArguments) -> Result<String, Box<dyn std::error::Error>> {
     let scene = Scene::begin()?;
-    let (mut said, input, told) = (Vec::new(), &mut Cursor::new("\n"), &mut Vec::new());
+    let (mut said, input, told) = (Vec::new(), &mut Cursor::new("\n\n"), &mut Vec::new());
     let console = Console {
         input,
         said: &mut said,
@@ -173,8 +173,7 @@ fn a_terminal_with_colours_shows_the_header_and_the_titles_in_them() -> Tested {
     assert!(asked.starts_with("\n\u{1b}[36m     _  __ _\n"), "{asked}");
     let question = "\n\u{1b}[2m2 of 5\u{1b}[0m  \u{1b}[1mWhere should sift keep its data?\u{1b}[0m\n";
     assert!(asked.contains(question), "{asked}");
-    let taken = coloured(&defaults())?;
-    let reasoned = format!("\u{1b}[1mThe processor runs the models\u{1b}[0m\n  {NO_GPU}");
-    assert!(taken.contains(&reasoned), "{taken}");
+    let taken = coloured(&on(Hardware::Cpu))?;
+    assert!(taken.contains("\u{1b}[1mThe processor runs the models\u{1b}[0m\n"), "{taken}");
     Ok(())
 }

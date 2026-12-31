@@ -42,7 +42,7 @@ fn a_program_the_gate_starts_does_not_learn_which_repository_the_commit_is_in_un
     assert_eq!(program("cargo").get_program(), "cargo");
 }
 
-const SWAYING: [&str; 64] = [
+const SWAYING: [&str; 63] = [
     "CARGO_NET_OFFLINE",
     "CPATH",
     "CPLUS_INCLUDE_PATH",
@@ -99,7 +99,6 @@ const SWAYING: [&str; 64] = [
     "RUSTFLAGS",
     "RUSTFMT",
     "RUST_TEST_THREADS",
-    "SIFT4_IDLE_S",
     "SIFT_PACKAGED",
     "SIFT_SEED",
     "SIFT_TEST_MODEL",

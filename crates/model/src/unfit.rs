@@ -134,7 +134,7 @@ impl Unfit {
             Self::Unpacked(folder) => Some(write!(
                 formatter,
                 "`{}` holds no model package, as its package.json is missing: name the folder that `sift-model pack` \
-                 wrote, or a model that sift provides by its name",
+                 wrote",
                 folder.display()
             )),
             Self::Altered { named, found } => Some(write!(

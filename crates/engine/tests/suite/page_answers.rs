@@ -1,13 +1,12 @@
 use std::error::Error;
 use std::fs;
 
-use sift_engine::call::Wait;
 use sift_engine::engine::Engine;
 use sift_search::answer::VersionShown;
 use sift_testkit::reader::{PageLot, whole};
 use sift_testkit::scan::scanned;
 
-use crate::rig::{Tested, answered, read, searching};
+use crate::rig::{Tested, Wait, answered, read, searching};
 use crate::scans::{Scans, drawing_pdf, only, pdf_of, text_of};
 
 const ROOM: usize = 1 << 12;

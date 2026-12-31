@@ -71,44 +71,13 @@ fn a_folder_added_with_a_remote_collection_name_is_refused() -> Tested {
 }
 
 #[test]
-fn a_collection_added_with_dimensions_says_so_and_holds_them_in_its_section_until_it_is_removed() -> Tested {
-    let kit = sandbox()?;
-    let added = sift(&kit.home, &["add", "notes", &text(&kit.notes), "--dimensions", "512"])?;
-    assert_eq!(at(&json(&added)?, "/dimensions"), json!("512"));
-    let settings = kit.home.join("sift.toml");
-    let written = fs::read_to_string(&settings)?;
-    assert_eq!(written.lines().last(), Some("dimensions = 512"));
-    let plain = sift(&kit.home, &["add", "other", &text(&kit.notes)])?;
-    assert_eq!(at(&json(&plain)?, "/dimensions"), Value::Null);
-    json(&sift(&kit.home, &["remove", "notes"])?)?;
-    let left = fs::read_to_string(&settings)?;
-    assert_eq!(left.lines().filter(|line| line.contains("dimensions")).count(), 0);
-    Ok(())
-}
-
-#[test]
-fn dimensions_for_a_collection_another_sift_serves_are_refused_and_so_is_none_at_all() -> Tested {
-    let kit = sandbox()?;
-    let far = sift(&kit.home, &["add", "papers", "--remote", "127.0.0.1:1", "--token", "t", "--dimensions", "512"])?;
-    let elsewhere =
-        "sift: a collection another sift serves keeps the dimensions that sift keeps: leave --dimensions out";
-    assert_eq!(refused(&far), (Some(1), elsewhere.to_owned()));
-    let none = sift(&kit.home, &["add", "notes", &text(&kit.notes), "--dimensions", "0"])?;
-    let (code, said) = refused(&none);
-    let first = said.lines().next().map(str::to_owned);
-    let told = "error: invalid value '0' for '--dimensions <N>': 0 is not in 1..=65535";
-    assert_eq!((code, first.as_deref()), (Some(2), Some(told)));
-    Ok(())
-}
-
-#[test]
 fn a_refused_add_leaves_the_store_that_an_earlier_collection_of_that_name_left() -> Tested {
     let kit = sandbox()?;
     let left = kit.home.join("stores").join("papers").join("seg").join("left");
     fs::create_dir_all(left.parent().ok_or("a folder")?)?;
     fs::write(&left, "left")?;
     let far = ["add", "papers", "--remote", "127.0.0.1:1", "--token", "t"];
-    let refused = sift(&kit.home, &[far.as_slice(), &["--dimensions", "512"]].concat())?;
+    let refused = sift(&kit.home, &[far.as_slice(), &["--certificate", "no-such.pem"]].concat())?;
     assert_eq!((refused.status.code(), fs::read_to_string(&left)?.as_str()), (Some(1), "left"));
     let added = sift(&kit.home, &far)?;
     assert_eq!((added.status.code(), left.exists()), (Some(0), false));
@@ -173,7 +142,7 @@ fn an_address_that_is_no_host_and_port_is_refused_for_a_remote_and_a_door() -> T
 fn a_read_whose_pointers_all_fail_exits_with_one() -> Tested {
     let kit = sandbox()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    sift(&kit.home, &["sync", "--wait", "words"])?;
+    sift(&kit.home, &["sync"])?;
     let output = sift(&kit.home, &["read", "notes/none.md"])?;
     assert_eq!(output.status.code(), Some(1));
     assert!(sift(&kit.home, &["read", "notes/harbor.md"])?.status.success());
@@ -225,7 +194,7 @@ fn a_home_that_lost_its_configuration_keeps_its_store_and_add_takes_it_again() -
     let kit = sandbox()?;
     let notes = text(&kit.notes);
     sift(&kit.home, &["add", "notes", &notes])?;
-    sift(&kit.home, &["sync", "--wait", "words"])?;
+    sift(&kit.home, &["sync"])?;
     quiet(&kit.home)?;
     let original = fs::read(kit.home.join("sift.toml"))?;
     let cut = original.get(..original.len().saturating_sub(3)).map(<[u8]>::to_vec);
@@ -253,7 +222,7 @@ fn a_home_that_lost_its_configuration_keeps_its_store_and_add_takes_it_again() -
     let reopened = json(&sift(&kit.home, &["status"])?)?;
     assert_eq!(at(&reopened, "/held/0/name"), json!("notes"));
     json(&sift(&kit.home, &["add", "notes", &format!("{notes}{MAIN_SEPARATOR}")])?)?;
-    let synced = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    let synced = json(&sift(&kit.home, &["sync"])?)?;
     assert_eq!((at(&synced, "/synced/0/unchanged"), at(&synced, "/synced/0/added")), (json!(2), json!(0)));
     let found = json(&sift(&kit.home, &["search", "amber"])?)?;
     assert!(hits(&found).iter().any(|at| at.contains("harbor.md")), "{found}");
@@ -261,11 +230,11 @@ fn a_home_that_lost_its_configuration_keeps_its_store_and_add_takes_it_again() -
 }
 
 #[test]
-fn a_ranker_set_on_a_home_whose_configuration_is_not_sifts_says_why_and_exits_with_one() -> Tested {
+fn a_door_closed_on_a_home_whose_configuration_is_not_sifts_says_why_and_exits_with_one() -> Tested {
     let kit = sandbox()?;
     fs::create_dir_all(&kit.home)?;
     fs::write(kit.home.join("sift.toml"), "not a configuration")?;
-    let (code, said) = refused(&sift(&kit.home, &["ranker", "--none"])?);
+    let (code, said) = refused(&sift(&kit.home, &["door", "--off"])?);
     let file = kit.home.join("sift.toml");
     let expected =
         format!("sift: {}: is not a sift configuration: line 1: key with no value, expected `=`", file.display());
@@ -277,7 +246,7 @@ fn a_ranker_set_on_a_home_whose_configuration_is_not_sifts_says_why_and_exits_wi
 fn a_store_that_does_not_open_is_listed_by_status_with_its_reason() -> Tested {
     let kit = sandbox()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    sift(&kit.home, &["sync", "--wait", "words"])?;
+    sift(&kit.home, &["sync"])?;
     quiet(&kit.home)?;
     let another = Manifest { number: 99, format: FORMAT + 1, ..Manifest::default() };
     fs::write(kit.home.join("stores").join("notes").join("MANIFEST-99"), another.encode())?;
@@ -293,7 +262,7 @@ fn a_store_that_does_not_open_is_listed_by_status_with_its_reason() -> Tested {
 fn a_sync_report_and_status_name_a_store_file_left_out_and_derived_again() -> Tested {
     let kit = sandbox()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    sift(&kit.home, &["sync", "--wait", "words"])?;
+    sift(&kit.home, &["sync"])?;
     quiet(&kit.home)?;
     let file = text_of(&kit.home, "notes")?;
     let name = file.file_name().ok_or("a file name")?.to_string_lossy().into_owned();
@@ -306,7 +275,7 @@ fn a_sync_report_and_status_name_a_store_file_left_out_and_derived_again() -> Te
     let before = json(&sift(&kit.home, &["status"])?)?;
     let fault = at(&before, "/collections/0/fault").as_str().ok_or("a fault")?.to_owned();
     assert!(fault.contains(&text(&stored)), "{fault}");
-    let synced = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    let synced = json(&sift(&kit.home, &["sync"])?)?;
     assert_eq!(at(&synced, "/synced/0/losses"), json!(1));
     assert_eq!(at(&synced, "/synced/0/lost/0/path"), json!(text(&stored)));
     assert_eq!(at(&synced, "/synced/0/lost/0/reason"), json!("is damaged"));
@@ -321,7 +290,7 @@ fn a_sync_report_and_status_name_a_store_file_left_out_and_derived_again() -> Te
 fn a_store_in_a_read_only_folder_is_told_plainly_by_status_and_sync() -> Tested {
     let kit = sandbox()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    sift(&kit.home, &["sync", "--wait", "words"])?;
+    sift(&kit.home, &["sync"])?;
     quiet(&kit.home)?;
     let lock = kit.home.join("stores").join("notes").join("LOCK");
     let origin = fs::metadata(&lock)?.permissions();
@@ -330,7 +299,7 @@ fn a_store_in_a_read_only_folder_is_told_plainly_by_status_and_sync() -> Tested 
     fs::set_permissions(&lock, readonly)?;
     let shown = json(&sift(&kit.home, &["status"])?)?;
     let fault = at(&shown, "/broken/0/fault").as_str().ok_or("a fault")?.to_owned();
-    let output = sift(&kit.home, &["sync", "--wait", "words"])?;
+    let output = sift(&kit.home, &["sync"])?;
     let report: Value = serde_json::from_slice(&output.stdout)?;
     let sync_fault = at(&report, "/synced/0/fault").as_str().unwrap_or_default().to_owned();
     fs::set_permissions(&lock, origin)?;
@@ -342,7 +311,7 @@ fn a_store_in_a_read_only_folder_is_told_plainly_by_status_and_sync() -> Tested 
     assert_eq!(sync_fault, fault);
     assert_eq!(output.status.code(), Some(1));
     quiet(&kit.home)?;
-    let after = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    let after = json(&sift(&kit.home, &["sync"])?)?;
     assert_eq!(at(&after, "/synced/0/state"), json!("done"));
     Ok(())
 }

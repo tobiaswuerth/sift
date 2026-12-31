@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use sift_core::held::{Asker, locked};
 use sift_core::time::Clock;
-use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
+use sift_engine::call::{AnswerTime, Call, Reading, Searched, Syncing, View};
 use sift_engine::door::DOOR;
 use sift_engine::far::{CallWait, Far};
 use sift_engine::fault::Fault;
@@ -167,7 +167,7 @@ fn broken_off(call: &Call) -> Result<CutCall, Box<dyn std::error::Error>> {
 
 #[test]
 fn a_sync_and_a_load_that_broke_off_after_they_were_sent_are_told_and_not_made_again() -> Tested {
-    let syncing = Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Words, patience: NEVER });
+    let syncing = Call::Sync(Syncing { collections: Vec::new(), answer: Some(AnswerTime::OnceDone) });
     for call in [syncing, Call::Load(NEVER)] {
         let CutCall { answered, started, address } = broken_off(&call)?;
         let said = format!("{address} {BROKEN_OFF}: {MAYBE_TAKEN_SAID}");
