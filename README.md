@@ -46,12 +46,13 @@ A document holds up to 64 fields, each name and each value up to 200 bytes; a sy
 front matter gives no field.
 
 **Setup.** `sift setup` is the one command that downloads: the model for search by meaning (`voyage-4-nano`, 2.1 GB),
-the one that ranks what a search found (`multilingual-reranker-base`, 1.9 GB), ONNX Runtime, which runs them, and for an
-NVIDIA GPU the libraries of its route (0.2 GB from NVIDIA). It asks a person at a terminal two things, where sift keeps
-its data and whether the GPU, the processor or an agent on another machine runs the models; where nobody is at a
-terminal it takes what fits the machine, and flags decide what they name (`sift setup --data FOLDER --device gpu`). Run
-again it changes only what the answers change. What it fetches, from whom and under which licence is listed in
-[docs/interface.md](docs/interface.md) 7.
+the one that ranks what a search found (`multilingual-reranker-base`, 1.9 GB), the one that reads scans and describes
+pictures (`ocr-1`, 11.7 GB), ONNX Runtime, which runs them, and for an NVIDIA GPU the libraries of its route (0.2 GB
+from NVIDIA). It asks a person at a terminal two things, where sift keeps its data and whether the GPU, the processor or
+an agent on another machine runs the models; where nobody is at a terminal it takes what fits the machine, and flags
+decide what they name (`sift setup --data FOLDER --device gpu`). `package = "none"` under `[model]`, `[ranker]` or
+`[reader]` in `sift.toml` leaves a model out. Run again it changes only what the answers change. What it fetches, from
+whom and under which licence is listed in [docs/interface.md](docs/interface.md) 7.
 
 **Meaning.** With a model set, a sync also encodes every passage and a search fuses both legs. The models run in
 `sift-model`, a second binary beside `sift`, which sift's agent starts: one `sift agent` a user and machine, started by
@@ -78,7 +79,7 @@ answers from several engines are merged by turns. A door that other machines rea
 
 Formats today: Markdown, text, source code and data, JSON Lines (`.jsonl`, `.ndjson`, one document a record), PDF, Word,
 PowerPoint, Excel, OpenDocument, rich text, notebooks, mail (`.eml`, `.msg`), saved web pages and zip, tar and gzip
-archives; scans and pictures once `sift reader FOLDER` has set a reading model. [docs/documents.md](docs/documents.md)
+archives; scans and pictures are read by the reading model that `sift setup` brings. [docs/documents.md](docs/documents.md)
 says what becomes of each and what is not read yet.
 
 Development: `cargo xtask gate` (see [AGENTS.md](AGENTS.md)). The files of a home and a store:

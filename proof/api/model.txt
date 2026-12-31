@@ -250,6 +250,7 @@ crate::lines_recipe::LinesRecipe::listed fn listed (& self) -> [& str ; 4]
 crate::lines_recipe::LinesRecipe::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::lines_recipe::LinesRecipe::text fn text (& self) -> String
 crate::offered mod
+crate::offered use sift_proto :: worker :: ModelKind
 crate::offered::FilePin # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::offered::FilePin struct
 crate::offered::FilePin.hash field & 'static str
@@ -259,7 +260,7 @@ crate::offered::Provided # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::offered::Provided struct
 crate::offered::Provided.files field & 'static [FilePin]
 crate::offered::Provided.hash field & 'static str
-crate::offered::Provided.kind field Purpose
+crate::offered::Provided.kind field ModelKind
 crate::offered::Provided.licence field & 'static str
 crate::offered::Provided.name field & 'static str
 crate::offered::Provided.repository field & 'static str
@@ -272,7 +273,7 @@ crate::offered::Provided::words fn words (& self) -> impl Iterator < Item = & 's
 crate::offered::SCHEME const & str
 crate::offered::check fn check (entries : & [Provided]) -> Result < () , Unfit >
 crate::offered::entry fn entry (entries : & [Provided] , files : & dyn Files , folder : & Path , name : & str , deadline : Deadline ,) -> Result < String , Unfit >
-crate::offered::lookup fn lookup < 'a > (entries : & 'a [Provided] , name : & str , kind : Purpose) -> Result < & 'a Provided , Unfit >
+crate::offered::lookup fn lookup < 'a > (entries : & 'a [Provided] , name : & str , kind : ModelKind) -> Result < & 'a Provided , Unfit >
 crate::onnx impl fmt :: Display for Flaw
 crate::onnx impl std :: error :: Error for Flaw
 crate::onnx mod
@@ -557,7 +558,9 @@ crate::reading_folder::ReadingFolder # [derive (Clone , Debug , PartialEq , Eq)]
 crate::reading_folder::ReadingFolder struct
 crate::reading_folder::ReadingFolder::describer fn describer (& self) -> Option < & Path >
 crate::reading_folder::ReadingFolder::layout fn layout (& self) -> & Path
+crate::reading_folder::ReadingFolder::layout_name const fn layout_name (& self) -> ContentHash
 crate::reading_folder::ReadingFolder::lines fn lines (& self) -> Option < & Path >
+crate::reading_folder::ReadingFolder::lying fn lying (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Self , Unfit >
 crate::reading_folder::ReadingFolder::name const fn name (& self) -> ContentHash
 crate::reading_folder::ReadingFolder::open fn open (files : & dyn Files , folder : & Path , trust : Trust < '_ > , deadline : Deadline) -> Result < Self , Unfit >
 crate::reading_folder::ReadingFolder::parts fn parts (& self) -> Vec < ReadingPart < '_ > >
@@ -566,8 +569,16 @@ crate::reading_folder::ReadingFolder::weights const fn weights (& self) -> Conte
 crate::reading_folder::ReadingPart # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::reading_folder::ReadingPart struct < 'a >
 crate::reading_folder::ReadingPart.folder field & 'a Path
-crate::reading_folder::ReadingPart.kind field & 'static str
+crate::reading_folder::ReadingPart.kind field ModelKind
+crate::reading_folder::ReadingPart.name field ContentHash
 crate::reading_folder::joined_names fn joined_names (names : & [ContentHash]) -> ContentHash
+crate::reading_offer mod
+crate::reading_offer::READER_NAME const & str
+crate::reading_offer::ReadingOffer # [derive (Clone , Debug , PartialEq , Eq)]
+crate::reading_offer::ReadingOffer struct < 'a >
+crate::reading_offer::ReadingOffer::among fn among (entries : & 'a [Provided]) -> Option < Self >
+crate::reading_offer::ReadingOffer::folder fn folder (& self) -> String
+crate::reading_offer::ReadingOffer::parts fn parts (& self) -> & [& 'a Provided]
 crate::reading_package mod
 crate::reading_package::ReaderPieces # [derive (Clone , Debug , PartialEq , Eq)]
 crate::reading_package::ReaderPieces struct
@@ -676,6 +687,15 @@ crate::rung::Rung::written fn written (self) -> String
 crate::rung::roomy const fn roomy (needs : u64 , free : u64) -> Result < () , Misfit >
 crate::rung::rungs const fn rungs (kind : Purpose) -> & 'static [u32]
 crate::rung::usual const fn usual (kind : Purpose) -> u32
+crate::stored impl From < Purpose > for ModelKind
+crate::stored mod
+crate::stored::StoredPackage # [derive (Clone , Debug , PartialEq , Eq)]
+crate::stored::StoredPackage struct
+crate::stored::StoredPackage.files field Vec < String >
+crate::stored::StoredPackage.kind field ModelKind
+crate::stored::StoredPackage.name field ContentHash
+crate::stored::StoredPackage::open fn open (files : & dyn Files , folder : & Path , trust : Trust < '_ > , deadline : Deadline) -> Result < Self , Unfit >
+crate::stored::kind_word const fn kind_word (kind : ModelKind) -> & 'static str
 crate::supplied mod
 crate::supplied::CPU_SPEED const u64
 crate::supplied::HERE const System

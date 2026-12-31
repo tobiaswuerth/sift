@@ -7,7 +7,6 @@ Commands:
   add          Add a collection: a folder of documents, or a collection another sift serves
   remove       Remove a collection and its derived data
   move         Point a collection at another folder, keeping its store; a copy of the store made while no engine runs is a backup
-  reader       Set the model that reads scans, pictures and figures, and build its missing engines for a GPU
   door         Open a network door to this home for other machines, answered with its named tokens
   collections  List the collections
   sync         Bring collections in line with their sources and report the changed documents once all is done; the engine goes on when the command is interrupted

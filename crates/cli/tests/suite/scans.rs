@@ -12,7 +12,7 @@ use sift_testkit::scripted::WorkerScript;
 use sift_testkit::worker::Serving as AgentElsewhere;
 
 use crate::hanging::{Serving, TOKEN, assert_stopped_with, door_of, files, syncing};
-use crate::rig::{Sandbox, Tested, at, json, quiet, sandbox, sift, text, waited};
+use crate::rig::{Sandbox, Tested, at, json, quiet, sandbox, set_package, sift, text, waited};
 
 const TAKEN_UP: &str = "a reading that was under way was called back and goes on with this sync";
 const ONE_LEFT: &str = "1 document is held until its last page is read; the reading goes on in the engine";
@@ -52,7 +52,7 @@ impl ScanShelf {
     fn set_reader(&self) -> Tested {
         let models = self.kit.root.join("reader");
         lay_stubs(&files(), &models, "one")?;
-        self.said(&["reader", &text(&models)]).map(drop)
+        Ok(set_package(&self.kit.home, "reader", &text(&models))?)
     }
 
     fn put(&self, file: &str, picture: &str, lot: PageLot) -> Tested {
@@ -180,7 +180,7 @@ fn scans_enter_with_the_text_they_have_while_no_reading_model_is_set_and_are_rea
     shelf.put("a.bmp", "a.bmp", PageLot::Read(whole("the lighthouse")))?;
     shelf.serve()?;
     let synced = shelf.synced()?;
-    let unset = "1 page of 1 document is not read, as no reading model is set: `sift reader FOLDER` sets one";
+    let unset = "1 page of 1 document is not read, as no reading model is set: `sift setup` brings one";
     assert_eq!((at(&synced, "/added"), at(&synced, "/pages/said")), (json!(1), json!([unset])));
     assert_eq!(at(&synced, "/pages/entered_unread"), json!({ "documents": 1, "pages": 1 }));
     assert_eq!(at(&synced, "/pages/state"), json!("no reading model is set"));

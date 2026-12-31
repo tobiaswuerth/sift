@@ -1,6 +1,9 @@
 use serde_json::{Value, json};
+use sift_engine::config::{Config, ModelChoice};
 use sift_engine::reply::{AgentStatus, ModelStatus, PROCESSOR_WORD};
+use sift_testkit::reading_models::lay_stubs;
 
+use crate::hanging::files;
 use crate::named::OFFERED_NAME;
 use crate::rig::{Tested, at};
 use crate::scene::{Loading, Scene, at_step, last};
@@ -106,6 +109,21 @@ fn an_agent_that_refuses_this_engine_fails_the_start_where_no_model_runs_at_all(
         ..Scene::begin()?
     };
     assert_start_step(&scene, &json!([OFFERED_NAME]), "failed", Some(&refused_why()))
+}
+
+#[test]
+fn an_agent_that_refuses_this_engine_fails_the_start_of_a_reading_model_that_waits_for_its_first_page() -> Tested {
+    let reader = || ModelStatus::Unloaded;
+    let scene = Scene { agents: || vec![refusing_at(ADDRESS)], reader, ..Scene::begin()? };
+    let folder = scene.place("own");
+    lay_stubs(&files(), &folder, "one")?;
+    let named = Config { model: ModelChoice::Without, reader: ModelChoice::Package(folder), ..Config::default() };
+    scene.counter.home.write(&named)?;
+    let seen = scene.run(&at_agent(AGENT), None);
+    let start = at_step(&seen.told, "start")?;
+    assert_eq!((at(&start, "/state"), at(&start, "/why")), (json!("failed"), json!(refused_why())), "{}", seen.told);
+    assert_eq!(seen.ready, Ok(false));
+    Ok(())
 }
 
 #[test]

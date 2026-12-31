@@ -4,7 +4,8 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_model::offered::{FilePin, Provided};
-use sift_model::package::{Package, Trust};
+use sift_model::package::Trust;
+use sift_model::stored::StoredPackage;
 use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -35,7 +36,7 @@ pub struct Fetching<'a> {
 }
 
 fn misfit(files: &dyn Files, place: &Path, trust: Trust<'_>, deadline: Deadline) -> Result<Option<Unfit>, Unfetched> {
-    match Package::open(files, place, trust, deadline) {
+    match StoredPackage::open(files, place, trust, deadline) {
         Ok(_package) => Ok(None),
         Err(Unfit::Unreadable(failure)) if !matches!(failure, Failure::Missing(_) | Failure::Damaged(_)) => {
             Err(Unfetched::Stored(failure))

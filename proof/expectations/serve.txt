@@ -444,7 +444,7 @@ a648468c5154f176f5ec7ff7588d869a tests/suite/pages_told.rs::files_left_and_readi
 14a157494b285b033f5e59f147524ce0 tests/suite/pages_told.rs::left
 82561144c58ad37135afbeb2ff4f1d44 tests/suite/pages_told.rs::lost
 3e17298a1d522bc7e4168734c85dfa86 tests/suite/pages_told.rs::nothing_is_said_of_pages_while_none_is_held_or_read
-9d60ad850281a213ab68ffba4fa57166 tests/suite/pages_told.rs::pages_that_entered_unread_are_told_with_the_way_to_have_them_read
+122ac74fb5355423acb64cd2ef4ed433 tests/suite/pages_told.rs::pages_that_entered_unread_are_told_with_the_way_to_have_them_read
 2b58d84e18cf54bad57ba94232db04aa tests/suite/pages_told.rs::printed
 231e4c65835788189a321de119fc1633 tests/suite/pages_told.rs::report
 aa31457accad9a0155ecd6032dd0bf19 tests/suite/pages_told.rs::what_is_held_is_counted_in_the_singular_and_the_plural
@@ -672,24 +672,28 @@ c3764049b56ab5aaae2a17852b7ea884 tests/suite/shelf.rs::Bench::asks
 55f3da2f0508dd69f2b934e7bd3668be tests/suite/shelf.rs::Bench::begun
 849eee111dc12a54a9f7d520f2631da7 tests/suite/shelf.rs::Bench::coming
 d0a36d41ec0db48ddd170866865be5f7 tests/suite/shelf.rs::Bench::place
+5dd6e865e633269123075354b7092a32 tests/suite/shelf.rs::Depots::ask
 41b4c0b034044f24e95866a87091dce3 tests/suite/shelf.rs::Waiting::run
 34979f3970d72bc8eb4e35a86cc206c7 tests/suite/shelf.rs::Waiting::starter
-b26dfccb876e83db4904641a0c4dba28 tests/suite/shelf.rs::a_fetch_that_brings_nothing_tells_its_share_once_and_then_that_it_failed
+47598bb005eedad8f8f6286aa35ab79c tests/suite/shelf.rs::a_fetch_that_brings_nothing_tells_its_share_once_and_then_that_it_failed
 9401826fbf90240c2e5b5d70d4182226 tests/suite/shelf.rs::a_fetch_that_fails_or_breaks_is_told_with_its_reason_and_the_next_ask_begins_it_anew
 d26bf24a550fd871bf63c5d9900fd1b3 tests/suite/shelf.rs::a_fetch_whose_thread_cannot_be_started_is_told_and_is_no_fetch_that_runs
 b921b2f9f1db6e65fb785f26df28b0ca tests/suite/shelf.rs::a_near_engine_keeps_its_own_folder_and_a_package_laid_by_hand_is_found_by_its_hash
-ab5e8d6c6e8a67bb6a2783b455da9e14 tests/suite/shelf.rs::a_package_that_a_far_engine_lacks_is_fetched_whole_and_told_and_is_then_found_without_a_fetch
+499d672eadddd6db7d8ed65bfed4e1bb tests/suite/shelf.rs::a_package_that_a_far_engine_lacks_is_fetched_whole_and_told_and_is_then_found_without_a_fetch
 75384d776d5bd96806fdae8e1b8a3cac tests/suite/shelf.rs::a_second_ask_while_a_fetch_runs_begins_none_and_one_ask_too_many_at_once_is_not_taken
 5b2fd73276d7c4536593857375c7bbf1 tests/suite/shelf.rs::bench
 bcbd2c27488890ef1280e3dd310405ac tests/suite/shelf.rs::const ELSEWHERE
 fee5c8aeaa482ec5953faeb0b9722775 tests/suite/shelf.rs::const FETCHES_AT_ONCE
 c2f340fb994b00fc11564b0b4681227d tests/suite/shelf.rs::const NAME
-a45b87dca6825d2fc6c5d88ea5eefe43 tests/suite/shelf.rs::entry
+6de3cd1f77eb8b164b88659d057a96a8 tests/suite/shelf.rs::entry
 b785454d008473baa768e64a92aceb82 tests/suite/shelf.rs::hash_of
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/shelf.rs::impl Bench
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/shelf.rs::impl Transport for Depots
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/shelf.rs::impl Waiting
 561ca306d6fe762b47cd165f735a77aa tests/suite/shelf.rs::struct Bench
+cd43048a504aa90d028d5da357012633 tests/suite/shelf.rs::struct Depots
 6b499b5224355d9360a0c01fc295871a tests/suite/shelf.rs::struct Waiting
+bcaec6d6e4cf713e79b40c48fa21526a tests/suite/shelf.rs::the_four_packages_of_a_reading_model_are_fetched_for_a_far_engine_like_any_other
 699e85a95d82f09c4c3c1b3e16a0a539 tests/suite/shelf.rs::type Lines
 21c29d6b53c25436ca1f004226d19f09 tests/suite/shelf.rs::undialled
 c30d408b0893188e1b94e9325824abc5 tests/suite/stopped.rs::a_note_longer_than_a_thousand_letters_is_cut

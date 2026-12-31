@@ -1989,3 +1989,25 @@ core and on the pool, and for every question of the whole searches (section 31).
 
 - **A tenth of the words step** at the mean on one core and on the pool, a little more at the median, and most for
   the longest questions. Against the yardstick of section 23 the comparison is taken again with all sizes (#781).
+
+## 33. Pages read on the processor
+
+Measured on the reference machine on 2026-12-31 with a release build of the change of #283: a home set up for the
+processor, the four reading packages laid where setup brings them, no other model set. The first pages of the three
+public test files, each kind in a sync of its own, one run a kind; other work used about four of the processor's
+threads meanwhile. The loads of the models are in the times: for the maths pages the reading model stood after 28 s.
+
+| Kind | Pages | The sync | A page | Memory at most |
+|---|---|---|---|---|
+| Plain text, 25 lines | 4 | 9.0 s | 2.3 s | 0.5 GB |
+| Small print, about 290 lines | 2 | 53.7 s | 26.9 s | 4.4 GB |
+| Maths, four display formulas and a chart | 2 | 298.7 s | 149 s | 8.6 GB |
+
+- **A card reads these pages 30 to 450 times as fast** (13.9, 3.3 and 3.0 pages a second through the engine, section
+  17 and #224). So on the processor a folder of plain scans is read in minutes, and one of formulas and charts in
+  hours: a hundred such pages take about four hours.
+- **The reading runs on one thread.** The worker hands the processor's threads to the sessions that embed and rank
+  only; the layout, the lines, the reading and the describing model run on one. With every thread, in a copy of the
+  code that was not kept, the two maths pages took 152.6 s in place of 298.7, the small print the same 53 s, and the
+  plain pages 11.7 s in place of 9.0; the texts were the same. How many threads a model gets on the processor is to be
+  measured as its width is (#773).

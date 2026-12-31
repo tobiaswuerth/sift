@@ -19,6 +19,8 @@ Two things to settle, then sift gets this machine ready.
 3 of 5  Downloading 0.1 GB
 
 4 of 5  Preparing the models for this GPU
+  Building the engine of the embedding package of tiny-offered for Harbour RTX
+  built in 1 s
   tiny-offered runs on GPU 0
 
 5 of 5  sift is ready

@@ -3,6 +3,7 @@ use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::reply::Reply;
 
+use crate::engines::EngineMaker;
 use crate::named::Offering;
 use crate::setup::answers::Answers;
 use crate::setup::console::Console;
@@ -17,6 +18,7 @@ pub struct Surroundings<'a> {
     pub housing: Housing<'a>,
     pub offering: Offering<'a>,
     pub scout: &'a Scout<'a>,
+    pub maker: &'a dyn EngineMaker,
     pub console: Console<'a>,
     pub asking: Asking<'a>,
 }

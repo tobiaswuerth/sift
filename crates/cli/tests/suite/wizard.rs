@@ -171,8 +171,8 @@ fn a_person_who_runs_it_again_and_takes_every_default_changes_nothing() -> Teste
     asked(&scene, "\n\n");
     let (dials, before) = (scene.counter.dials.get(), scene.counter.home.read()?);
     let seen = asked(&scene, "\n\n");
-    let kept =
-        ["home", "libraries", "libraries", "route", "model", "ranker"].map(|step| format!("[\"{step}\",\"kept\"]"));
+    let kept = ["home", "libraries", "libraries", "route", "model", "ranker", "reader", "engines"]
+        .map(|step| format!("[\"{step}\",\"kept\"]"));
     let wanted = [kept.as_slice(), &["[\"start\",\"done\"]".to_owned(), "[\"ready\",null]".to_owned()]].concat();
     let told: Vec<String> = states(&seen.told)?.iter().map(ToString::to_string).collect();
     assert_eq!((seen.ready, told), (Ok(true), wanted));

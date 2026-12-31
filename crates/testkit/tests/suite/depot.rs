@@ -2,7 +2,7 @@ use std::io::Read;
 use std::time::Duration;
 
 use sift_fetch::transport::{Download, Served, Transport};
-use sift_model::formula::Purpose;
+use sift_model::offered::ModelKind;
 use sift_testkit::depot::Depot;
 
 type Tried<T> = Result<T, Box<dyn std::error::Error>>;
@@ -28,10 +28,10 @@ fn a_shelf_serves_the_files_of_a_folder_with_their_pins() -> Tried<()> {
     std::fs::create_dir_all(folder.join("inner"))?;
     std::fs::write(folder.join("inner").join("b"), b"bytes")?;
     std::fs::write(folder.join("a"), b"a")?;
-    let depot = Depot::stocked(&folder, "made", Purpose::Ranking)?;
+    let depot = Depot::stocked(&folder, "made", ModelKind::Ranking)?;
     let entry = *depot.entry();
     let pins: Vec<String> = entry.files.iter().map(|pin| format!("{} {}", pin.name, pin.length)).collect();
-    assert_eq!((entry.name, entry.kind, entry.hash), ("made", Purpose::Ranking, "abc"));
+    assert_eq!((entry.name, entry.kind, entry.hash), ("made", ModelKind::Ranking, "abc"));
     assert_eq!(pins, ["a 1", "inner/b 5"]);
     let address = format!("{}/inner/b", entry.address());
     let part = asked(&depot, &address, 2)?;

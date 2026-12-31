@@ -15,7 +15,7 @@ pub(crate) fn worded(kit: &Sandbox) -> Result<(), std::io::Error> {
     fs::create_dir_all(&kit.home)?;
     let own = kit.root.join("onnxruntime.dll");
     let settings = format!(
-        "[runtime]\nlibrary = '{}'\n\n[model]\npackage = \"none\"\n\n[ranker]\npackage = \"none\"\n",
+        "[runtime]\nlibrary = '{}'\n\n[model]\npackage = \"none\"\n\n[ranker]\npackage = \"none\"\n\n[reader]\npackage = \"none\"\n",
         text(&own)
     );
     fs::write(kit.home.join("sift.toml"), settings)
@@ -37,6 +37,7 @@ fn a_home_of_words_alone_is_set_up_without_a_download_and_a_second_run_changes_n
             json!({"step": "route", "route": "cpu", "state": state}),
             json!({"step": "model", "package": null, "state": "kept"}),
             json!({"step": "ranker", "package": null, "state": "kept"}),
+            json!({"step": "reader", "package": null, "state": "kept"}),
             json!({"step": "ready", "ready": true, "missing": [], "next": next}),
         ]
     };
@@ -58,7 +59,7 @@ fn a_machine_that_trusts_no_server_is_told_so_for_each_thing_to_fetch_and_no_tes
     let told = lines(&output)?;
     let failed = told.iter().filter(|line| at(line, "/state") == json!("failed"));
     let whys: Vec<Value> = failed.map(|line| at(line, "/why")).collect();
-    assert_eq!((whys.len(), output.status.code()), (3, Some(1)), "{told:?}");
+    assert_eq!((whys.len(), output.status.code()), (7, Some(1)), "{told:?}");
     let advised = |why: &Value| why.as_str().is_some_and(|why| why.contains("give this machine trusted certificates"));
     assert!(whys.iter().all(advised), "{whys:?}");
     assert!(!kit.home.join("packages").exists() && !kit.home.join("runtimes").exists());
@@ -69,7 +70,10 @@ fn a_machine_that_trusts_no_server_is_told_so_for_each_thing_to_fetch_and_no_tes
 fn a_model_of_ones_own_is_kept_and_started_and_nothing_is_brought() -> Tested {
     let (kit, model) = modelled()?;
     set_package(&kit.home, "model", &model)?;
-    fs::write(kit.home.join("sift.toml"), format!("{}\n[ranker]\npackage = \"none\"\n", settings(&kit.home)?))?;
+    fs::write(
+        kit.home.join("sift.toml"),
+        format!("{}\n[ranker]\npackage = \"none\"\n\n[reader]\npackage = \"none\"\n", settings(&kit.home)?),
+    )?;
     let output = sift(&kit.home, &["setup", "--device", "cpu"])?;
     let mut said = lines(&output)?;
     let start = said.iter_mut().find(|line| at(line, "/step") == json!("start")).and_then(Value::as_object_mut);
@@ -81,6 +85,7 @@ fn a_model_of_ones_own_is_kept_and_started_and_nothing_is_brought() -> Tested {
         json!({"step": "route", "route": "cpu", "state": "set"}),
         json!({"step": "model", "package": model, "state": "kept"}),
         json!({"step": "ranker", "package": null, "state": "kept"}),
+        json!({"step": "reader", "package": null, "state": "kept"}),
         json!({"step": "start", "package": model, "device": "the processor", "state": "done"}),
         json!({"step": "ready", "ready": true, "missing": [], "next": next}),
     ];

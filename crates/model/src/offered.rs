@@ -4,12 +4,14 @@ use std::path::Path;
 
 use sift_core::hash::ContentHash;
 use sift_core::time::Deadline;
+pub use sift_proto::worker::ModelKind;
 use sift_store::files::Files;
 
-use crate::formula::{Purpose, RECIPE_FILE, relative};
-use crate::package::{Package, Trust, listed};
+use crate::formula::{RECIPE_FILE, relative};
+use crate::package::Trust;
 use crate::published::TOKENIZER_FILE;
 use crate::reading::hashed;
+use crate::stored::{StoredPackage, kind_word};
 use crate::unfit::Unfit;
 
 const HOST: &str = "huggingface.co";
@@ -33,7 +35,7 @@ pub struct FilePin {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Provided {
     pub name: &'static str,
-    pub kind: Purpose,
+    pub kind: ModelKind,
     pub hash: &'static str,
     pub repository: &'static str,
     pub revision: &'static str,
@@ -58,7 +60,8 @@ impl Provided {
     }
 
     pub fn words(&self) -> impl Iterator<Item = &'static FilePin> {
-        self.files.iter().filter(|pin| [RECIPE_FILE, TOKENIZER_FILE].contains(&pin.name))
+        let tokenized = matches!(self.kind, ModelKind::Embedding | ModelKind::Ranking);
+        self.files.iter().filter(move |pin| pin.name == RECIPE_FILE || (tokenized && pin.name == TOKENIZER_FILE))
     }
 
     #[must_use]
@@ -67,16 +70,16 @@ impl Provided {
     }
 }
 
-pub fn lookup<'a>(entries: &'a [Provided], name: &str, kind: Purpose) -> Result<&'a Provided, Unfit> {
+pub fn lookup<'a>(entries: &'a [Provided], name: &str, kind: ModelKind) -> Result<&'a Provided, Unfit> {
     let found = entries.iter().find(|entry| entry.name == name && entry.kind == kind);
     if let Some(entry) = found {
         return Ok(entry);
     }
     let other = entries.iter().find(|entry| entry.name == name);
     let Some(wrong) = other else {
-        return Err(Unfit::Unlisted { name: name.to_owned(), kind: kind.word(), known: known(entries, kind) });
+        return Err(Unfit::Unlisted { name: name.to_owned(), kind: kind_word(kind), known: known(entries, kind) });
     };
-    Err(Unfit::WrongKind { name: name.to_owned(), wanted: kind.word(), found: wrong.kind.word() })
+    Err(Unfit::WrongKind { name: name.to_owned(), wanted: kind_word(kind), found: kind_word(wrong.kind) })
 }
 
 pub fn check(entries: &[Provided]) -> Result<(), Unfit> {
@@ -98,20 +101,20 @@ pub fn entry(
     deadline: Deadline,
 ) -> Result<String, Unfit> {
     check_name(name)?;
-    let package = Package::open(files, folder, Trust::Contents, deadline)?;
-    free(entries, name, package.formula().kind, package.name())?;
+    let package = StoredPackage::open(files, folder, Trust::Contents, deadline)?;
+    free(entries, name, &package)?;
     let pins = pinned(files, folder, &package, deadline)?;
-    let head = header(name, &package, package.name());
+    let head = header(name, &package);
     Ok(format!("{head}{pins}    ],\n}}\n"))
 }
 
-fn free(entries: &[Provided], name: &str, kind: Purpose, hash: ContentHash) -> Result<(), Unfit> {
-    let listed = lookup(entries, name, kind);
+fn free(entries: &[Provided], name: &str, package: &StoredPackage) -> Result<(), Unfit> {
+    let listed = lookup(entries, name, package.kind);
     if matches!(&listed, Err(Unfit::WrongKind { .. })) {
         return Err(fault(name, "its name is already provided for another kind"));
     }
     let absent = matches!(&listed, Err(Unfit::Unlisted { .. }));
-    let same = matches!(&listed, Ok(known) if known.hash == hash.to_string());
+    let same = matches!(&listed, Ok(known) if known.hash == package.name.to_string());
     if absent || same {
         return Ok(());
     }
@@ -202,9 +205,9 @@ fn fault(name: &str, what: &str) -> Unfit {
     Unfit::Entry { name: name.to_owned(), what: what.to_owned() }
 }
 
-fn known(entries: &[Provided], kind: Purpose) -> String {
+fn known(entries: &[Provided], kind: ModelKind) -> String {
     let names: Vec<&str> = entries.iter().filter(|entry| entry.kind == kind).map(|entry| entry.name).collect();
-    let word = kind.word();
+    let word = kind_word(kind);
     match names.as_slice() {
         [] => format!("no {word} package is provided yet"),
         [only] => format!("the {word} package is `{only}`"),
@@ -215,25 +218,18 @@ fn known(entries: &[Provided], kind: Purpose) -> String {
     }
 }
 
-const fn kind_variant(kind: Purpose) -> &'static str {
-    match kind {
-        Purpose::Embedding => "Purpose::Embedding",
-        Purpose::Ranking => "Purpose::Ranking",
-    }
-}
-
-fn header(name: &str, package: &Package, hash: ContentHash) -> String {
+fn header(name: &str, package: &StoredPackage) -> String {
+    let StoredPackage { kind, name: hash, .. } = package;
     format!(
-        "Provided {{\n    name: \"{name}\",\n    kind: {},\n    hash: \"{hash}\",\n    \
+        "Provided {{\n    name: \"{name}\",\n    kind: ModelKind::{kind:?},\n    hash: \"{hash}\",\n    \
          repository: \"{PLACEHOLDER_REPOSITORY}\",\n    revision: \"{PLACEHOLDER_REVISION}\",\n    \
-         licence: \"{PLACEHOLDER_LICENCE}\",\n    files: &[\n",
-        kind_variant(package.formula().kind)
+         licence: \"{PLACEHOLDER_LICENCE}\",\n    files: &[\n"
     )
 }
 
-fn pinned(files: &dyn Files, folder: &Path, package: &Package, deadline: Deadline) -> Result<String, Unfit> {
+fn pinned(files: &dyn Files, folder: &Path, package: &StoredPackage, deadline: Deadline) -> Result<String, Unfit> {
     let mut shown = String::new();
-    for file in once(RECIPE_FILE).chain(listed(package.formula())) {
+    for file in once(RECIPE_FILE).chain(package.files.iter().map(String::as_str)) {
         let path = folder.join(file);
         let length = files.length(&path)?;
         let hash = hashed(files, &path, deadline)?;

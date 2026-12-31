@@ -6,7 +6,7 @@ use sift_fetch::progress::Silent;
 use sift_fetch::staged::MOST_PARTS;
 use sift_fetch::transport::{Served, Transport};
 use sift_fetch::unfetched::{Marred, Unfetched};
-use sift_model::formula::Purpose;
+use sift_model::offered::ModelKind;
 use sift_store::files::Files;
 
 use crate::staging::{Seeded, seeded};
@@ -76,7 +76,7 @@ fn a_package_that_is_there_is_returned_on_a_machine_without_trusted_roots() -> T
         at_once: FILES_AT_ONCE,
     };
     let entries = [stock.entry()];
-    let wish = Wish { entries: &entries, name: NAME, kind: Purpose::Embedding, shelf: &stock.packages };
+    let wish = Wish { entries: &entries, name: NAME, kind: ModelKind::Embedding, shelf: &stock.packages };
     assert_eq!(brought(&bringing, &wish, &mut Silent), Ok(stock.place()));
     let shelving = ShelvedLoad { shelf: &stock.packages, load: &stock.entry() };
     let unasked = Unfetched::Rootless("no roots".to_owned());

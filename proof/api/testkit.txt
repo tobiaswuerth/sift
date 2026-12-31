@@ -74,7 +74,7 @@ crate::depot::Depot::asked fn asked (& self) -> Vec < String >
 crate::depot::Depot::bytes fn bytes (& self , file : & str) -> io :: Result < Vec < u8 > >
 crate::depot::Depot::entry const fn entry (& self) -> & Provided
 crate::depot::Depot::file fn file (& self , address : & str) -> Option < String >
-crate::depot::Depot::stocked fn stocked (package : & Path , name : & str , kind : Purpose) -> io :: Result < Self >
+crate::depot::Depot::stocked fn stocked (package : & Path , name : & str , kind : ModelKind) -> io :: Result < Self >
 crate::drawer mod
 crate::drawer::DrawLot # [derive (Clone , Debug , PartialEq , Eq)]
 crate::drawer::DrawLot enum {Like { file : String , number : u32 }, Narrow { file : String , number : u32 }, Blank, Large, Misshapen, Undrawn (String), Stops (ConvertFault), StopsOnce (ConvertFault)}

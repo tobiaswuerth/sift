@@ -8,9 +8,9 @@ use sift_core::held::locked;
 use sift_core::time::Clock;
 use sift_engine::home::Home;
 use sift_engine::starter::Starter;
-use sift_fetch::transport::Transport;
+use sift_fetch::transport::{Arrival, Download, Hurdle, Transport, Unreached};
 use sift_fetch::unfetched::Unfetched;
-use sift_model::formula::{Purpose, RECIPE_FILE};
+use sift_model::formula::RECIPE_FILE;
 use sift_model::offered::{FilePin, Provided};
 use sift_proto::asks::PackageAt;
 use sift_proto::worker::ModelKind;
@@ -19,6 +19,7 @@ use sift_serve::agent::shelf::{MOST_FETCHES, ShelfDial, ShelfMade, package_place
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
 use sift_testkit::depot::Depot;
+use sift_testkit::reading_models::{describer_stub, layout_stub, lines_stub, reader_stub};
 use sift_testkit::tiny::{TinyModel, packaged};
 use tempfile::TempDir;
 
@@ -114,7 +115,7 @@ fn entry(number: u64) -> Provided {
     let pins: &[FilePin] = vec![FilePin { name: RECIPE_FILE, length: 5, hash }].leak();
     Provided {
         name: format!("model-{number}").leak(),
-        kind: Purpose::Embedding,
+        kind: ModelKind::Embedding,
         hash,
         repository: "example/model",
         revision: "0000000000000000000000000000000000000000",
@@ -131,11 +132,11 @@ fn hash_of(entry: &Provided) -> Result<ContentHash, Box<dyn std::error::Error>> 
 fn a_package_that_a_far_engine_lacks_is_fetched_whole_and_told_and_is_then_found_without_a_fetch() -> Tested {
     let made = tempfile::tempdir()?;
     let package = packaged(made.path(), TinyModel::Qwen3)?;
-    let depot = Depot::stocked(&package, NAME, Purpose::Embedding)?;
+    let depot = Depot::stocked(&package, NAME, ModelKind::Embedding)?;
     let source = *depot.entry();
     let hash = hash_of(&source)?;
     let dial = move || -> Result<Box<dyn Transport>, Unfetched> {
-        let stocked = Depot::stocked(&package, NAME, Purpose::Embedding);
+        let stocked = Depot::stocked(&package, NAME, ModelKind::Embedding);
         Ok(Box::new(stocked.map_err(|error| Unfetched::Rootless(error.to_string()))?))
     };
     let waiting = Waiting::default();
@@ -155,6 +156,43 @@ fn a_package_that_a_far_engine_lacks_is_fetched_whole_and_told_and_is_then_found
         assert_eq!(bench.asks(caller, hash), Some(bench.place(hash)));
     }
     assert_eq!((waiting.run(), locked(&bench.news).len()), (0, 4));
+    Ok(())
+}
+
+struct Depots(Arc<Vec<Depot>>);
+
+impl Transport for Depots {
+    fn ask(&self, asked: &Download<'_>) -> Result<Arrival, Unreached> {
+        let own = self.0.iter().find(|depot| depot.file(asked.address).is_some());
+        let (hurdle, host) = (Hurdle::Network, asked.address.to_owned());
+        own.ok_or_else(|| Unreached { hurdle, host, cause: "nobody serves it".to_owned() })?.ask(asked)
+    }
+}
+
+#[test]
+fn the_four_packages_of_a_reading_model_are_fetched_for_a_far_engine_like_any_other() -> Tested {
+    let made = tempfile::tempdir()?;
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let files = Disk::from(clock);
+    let kinds = [ModelKind::Reading, ModelKind::Layout, ModelKind::Lines, ModelKind::Describing];
+    let mut depots = Vec::new();
+    for (kind, stub) in kinds.into_iter().zip([reader_stub, layout_stub, lines_stub, describer_stub]) {
+        depots.push(Depot::stocked(&stub(&files, made.path(), "one")?, &format!("{kind:?}"), kind)?);
+    }
+    let depots = Arc::new(depots);
+    let served = Arc::clone(&depots);
+    let dial = move || -> Result<Box<dyn Transport>, Unfetched> { Ok(Box::new(Depots(Arc::clone(&served)))) };
+    let waiting = Waiting::default();
+    let entries: Vec<Provided> = depots.iter().map(|depot| *depot.entry()).collect();
+    let bench = bench(&entries, Arc::new(dial), waiting.starter())?;
+    for entry in &entries {
+        let hash = hash_of(entry)?;
+        assert_eq!(bench.asks(Vicinity::Far, hash), Some(bench.place(hash)));
+        assert_eq!(waiting.run(), 1);
+        let news = std::mem::take(&mut *locked(&bench.news));
+        assert_eq!(news.last(), Some(&format!("brought {hash}")), "{}", entry.name);
+        assert_eq!(bench.asks(Vicinity::Near, hash), Some(bench.place(hash)));
+    }
     Ok(())
 }
 
@@ -239,13 +277,13 @@ fn a_near_engine_keeps_its_own_folder_and_a_package_laid_by_hand_is_found_by_its
 fn a_fetch_that_brings_nothing_tells_its_share_once_and_then_that_it_failed() -> Tested {
     let made = tempfile::tempdir()?;
     let package = packaged(made.path(), TinyModel::Qwen3)?;
-    let source = *Depot::stocked(&package, NAME, Purpose::Embedding)?.entry();
+    let source = *Depot::stocked(&package, NAME, ModelKind::Embedding)?.entry();
     let hash = hash_of(&source)?;
     for pin in source.files {
         std::fs::remove_file(package.join(pin.name))?;
     }
     let dial = move || -> Result<Box<dyn Transport>, Unfetched> {
-        let emptied = Depot::stocked(&package, NAME, Purpose::Embedding);
+        let emptied = Depot::stocked(&package, NAME, ModelKind::Embedding);
         Ok(Box::new(emptied.map_err(|error| Unfetched::Rootless(error.to_string()))?))
     };
     let waiting = Waiting::default();

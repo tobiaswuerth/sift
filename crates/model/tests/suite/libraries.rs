@@ -130,6 +130,42 @@ fn tensorrt_needs_its_ten_libraries_their_licences_and_the_builder_of_the_gpus_o
 }
 
 #[test]
+fn each_library_of_a_linux_route_lies_under_the_name_by_which_the_others_ask_for_it() {
+    let of = |route: ModelRoute| {
+        let table = LIBRARIES.iter().find(|table| table.route == route && table.system == System::Linux);
+        table.map(|table| names(table, "sm89"))
+    };
+    let tensorrt = vec![
+        "licences/onnxruntime.txt",
+        "libonnxruntime.so.1.32.0",
+        "libonnxruntime_providers_cuda.so",
+        "libonnxruntime_providers_shared.so",
+        "libonnxruntime_providers_tensorrt.so",
+        "libcublas.so.13",
+        "libcublasLt.so.13",
+        "licences/cublas.txt",
+        "libcudnn.so.9",
+        "libcudnn_graph.so.9",
+        "licences/cudnn.txt",
+        "libcudart.so.13",
+        "licences/cudart.txt",
+        "libnvinfer.so.10",
+        "libnvinfer_builder_resource_sm89.so.10.16.1",
+        "libnvonnxparser.so.10",
+        "licences/tensorrt.txt",
+    ];
+    let rtx = vec![
+        "libcudart.so.13",
+        "libonnxruntime_providers_nv_tensorrt_rtx.so",
+        "libtensorrt_onnxparser_rtx.so.1",
+        "libtensorrt_plugins.so",
+        "libtensorrt_rtx.so.1",
+        "libtensorrt_shim.so",
+    ];
+    assert_eq!([ModelRoute::TensorRt, ModelRoute::Rtx].map(of), [Some(tensorrt), Some(rtx)]);
+}
+
+#[test]
 fn a_file_made_for_one_generation_of_gpus_is_needed_for_that_generation_alone_and_the_folder_differs() {
     assert_eq!(names(&MADE, "sm89"), ["engine.bin", "builder_sm89.bin"]);
     assert_eq!(names(&MADE, "sm120"), ["engine.bin", "builder_sm120.bin"]);

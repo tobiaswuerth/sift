@@ -69,6 +69,10 @@ impl Console<'_> {
         writeln!(self.said, "{}", led(text, self.invoked)).map_err(unwritten)
     }
 
+    pub(crate) fn note(&mut self, text: &str) -> Result<(), Fault> {
+        if self.attended { self.say(&format!("  {text}")) } else { Ok(()) }
+    }
+
     pub(crate) fn tell(&mut self, step: &SetupStep<'_>) -> Result<(), Fault> {
         if let Some(sentence) = spoken(step).filter(|_| self.attended) {
             self.say(&format!("  {sentence}"))?;

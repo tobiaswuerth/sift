@@ -19,11 +19,12 @@ use sift_store::clock::SystemClock;
 
 use crate::agent::serve_agent;
 use crate::arguments::{Arguments, Command, Question, Service, SetupArguments};
+use crate::engines::InstalledMaker;
 use crate::graphics::{probed, probers};
 use crate::home::{PLAIN, abode, home_folder, home_ready, housed, invoked};
 use crate::named::Offering;
 use crate::outcome::{Outcome, Telling, finish};
-use crate::settle::{change, serve, tokens};
+use crate::settle::{beside, change, serve, tokens};
 use crate::setup::{Abode, Answers, Console, Premises, Scout, Surroundings, WATCHED_EVERY, setup};
 use crate::start::starter;
 use crate::stop::stop;
@@ -84,7 +85,9 @@ fn establish(abode: Abode, invoked: &str, flags: &SetupArguments) -> Result<Outc
     let mut board = Board::new(std::io::stderr(), screen);
     let offering = Offering { entries: PROVIDED, libraries: LIBRARIES, dial: &secure, onlooker: &mut board };
     let asking = &mut |call: &Call| caller.call(call);
-    let mut around = Surroundings { home, answers, housing: &housed, offering, scout, console, asking };
+    let (searched, worker) = (std::env::var_os("PATH").unwrap_or_default(), beside("sift-model")?);
+    let maker = &InstalledMaker { home, searched, worker, clock: &clock };
+    let mut around = Surroundings { home, answers, housing: &housed, offering, scout, maker, console, asking };
     let whole = setup(&mut around, flags)?;
     Ok(Outcome { whole, ..Outcome::whole(String::new()) })
 }

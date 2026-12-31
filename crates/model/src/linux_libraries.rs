@@ -225,7 +225,7 @@ pub(crate) const RTX_ON_LINUX: &[Wheel] = &[Wheel {
     length: 151_590_866,
     libraries: &[
         Library {
-            name: "libcudart.so.13.5.18",
+            name: "libcudart.so.13",
             first: 17_522,
             packed: 236_199,
             packing: Packing::Deflated,
@@ -243,7 +243,7 @@ pub(crate) const RTX_ON_LINUX: &[Wheel] = &[Wheel {
             generation: None,
         },
         Library {
-            name: "libtensorrt_onnxparser_rtx.so.1.8.1",
+            name: "libtensorrt_onnxparser_rtx.so.1",
             first: 2_190_927,
             packed: 1_528_696,
             packing: Packing::Deflated,
@@ -261,7 +261,7 @@ pub(crate) const RTX_ON_LINUX: &[Wheel] = &[Wheel {
             generation: None,
         },
         Library {
-            name: "libtensorrt_rtx.so.1.8.1",
+            name: "libtensorrt_rtx.so.1",
             first: 52_537_621,
             packed: 98_608_087,
             packing: Packing::Deflated,

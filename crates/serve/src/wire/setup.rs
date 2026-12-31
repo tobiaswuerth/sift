@@ -64,6 +64,20 @@ pub enum SetupStep<'a> {
         #[serde(skip_serializing_if = "Option::is_none")]
         why: Option<&'a str>,
     },
+    Reader {
+        package: Option<&'a str>,
+        state: SetupState,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        why: Option<&'a str>,
+    },
+    Engines {
+        package: &'a str,
+        state: SetupState,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        elapsed_ms: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        why: Option<&'a str>,
+    },
     Start {
         package: &'a str,
         #[serde(skip_serializing_if = "Option::is_none")]

@@ -23,6 +23,7 @@ mod layout_package;
 mod published_lines;
 mod lines_package;
 mod reading_folder;
+mod reading_offer;
 mod published_describer;
 mod describing_package;
 mod engines;

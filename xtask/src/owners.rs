@@ -92,7 +92,6 @@ pub const REAL_CLOCK_TESTS: &[&str] = &[
     "crates/cli/tests/suite/engines.rs",
     "crates/cli/tests/suite/graphics.rs",
     "crates/cli/tests/suite/hanging.rs",
-    "crates/cli/tests/suite/reading.rs",
     "crates/infer/tests/suite/engine.rs",
     "crates/infer/tests/suite/engine_kept.rs",
     "crates/infer/tests/suite/rig.rs",

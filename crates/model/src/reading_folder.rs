@@ -3,32 +3,36 @@ use std::path::{Path, PathBuf};
 
 use sift_core::hash::{ContentHash, Hashing};
 use sift_core::time::Deadline;
+use sift_proto::worker::ModelKind;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
-use crate::describing_package::DescribingPackage;
+use crate::checks::named;
 use crate::describing_recipe::DESCRIBING_KIND;
 use crate::formula::RECIPE_FILE;
-use crate::layout_package::LayoutPackage;
 use crate::layout_recipe::LAYOUT_KIND;
-use crate::lines_package::LinesPackage;
 use crate::lines_recipe::LINES_KIND;
 use crate::package::{Trust, kind_stated, of_file};
-use crate::reading_package::ReadingPackage;
 use crate::reading_recipe::READING_KIND;
+use crate::stored::StoredPackage;
 use crate::unfit::Unfit;
 
 const ONE_ITSELF: &str = "is one package itself";
 const GONE_OR_BARE: &str = "is gone or holds nothing (a drive that is not connected can leave it so)";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReadingFolder {
+struct PartPlaced {
     name: ContentHash,
+    folder: PathBuf,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReadingFolder {
     weights: ContentHash,
-    reader: PathBuf,
-    layout: PathBuf,
-    lines: Option<PathBuf>,
-    describer: Option<PathBuf>,
+    reader: PartPlaced,
+    layout: PartPlaced,
+    lines: Option<PartPlaced>,
+    describer: Option<PartPlaced>,
 }
 
 #[must_use]
@@ -42,7 +46,8 @@ pub fn joined_names(names: &[ContentHash]) -> ContentHash {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadingPart<'a> {
-    pub kind: &'static str,
+    pub kind: ModelKind,
+    pub name: ContentHash,
     pub folder: &'a Path,
 }
 
@@ -107,8 +112,19 @@ fn placed<T>(name: &str, read: Result<T, Unfit>) -> Result<T, Unfit> {
     })
 }
 
+impl PartPlaced {
+    fn at(folder: &Path, name: &str) -> Result<Self, Unfit> {
+        let folder = folder.join(name);
+        Ok(Self { name: placed(name, named(&folder))?, folder })
+    }
+
+    fn part(&self, kind: ModelKind) -> ReadingPart<'_> {
+        ReadingPart { kind, name: self.name, folder: &self.folder }
+    }
+}
+
 impl ReadingFolder {
-    pub fn open(files: &dyn Files, folder: &Path, trust: Trust<'_>, deadline: Deadline) -> Result<Self, Unfit> {
+    pub fn lying(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Self, Unfit> {
         let unwhole = |what: String| Unfit::Unwhole { folder: folder.to_owned(), what };
         let lying = lying(files, folder, deadline)?;
         if files.list(folder)?.is_empty() {
@@ -120,24 +136,33 @@ impl ReadingFolder {
             (Err(one), Err(other)) => return Err(unwhole(format!("{one} and {other}"))),
             (Err(amiss), Ok(_)) | (Ok(_), Err(amiss)) => return Err(unwhole(amiss.to_string())),
         };
-        let [reads, lays] = [reader, layout].map(|name| folder.join(name));
-        let name = placed(reader, ReadingPackage::open(files, &reads, trust, deadline))?.name();
-        let mut names = vec![name, placed(layout, LayoutPackage::open(files, &lays, trust, deadline))?.name()];
-        let beside = |kind| sole_if_any(&lying, kind).map_err(|amiss| unwhole(amiss.to_string()));
+        let beside = |kind| {
+            let found = sole_if_any(&lying, kind).map_err(|amiss| unwhole(amiss.to_string()))?;
+            found.map(|name| PartPlaced::at(folder, name)).transpose()
+        };
+        let (reader, layout) = (PartPlaced::at(folder, reader)?, PartPlaced::at(folder, layout)?);
         let (lines, describer) = (beside(LINES_KIND)?, beside(DESCRIBING_KIND)?);
-        if let Some(found) = lines {
-            names.push(placed(found, LinesPackage::open(files, &folder.join(found), trust, deadline))?.name());
+        let parts = [Some(&reader), Some(&layout), lines.as_ref(), describer.as_ref()];
+        let names: Vec<ContentHash> = parts.into_iter().flatten().map(|part| part.name).collect();
+        Ok(Self { weights: joined_names(&names), reader, layout, lines, describer })
+    }
+
+    pub fn open(files: &dyn Files, folder: &Path, trust: Trust<'_>, deadline: Deadline) -> Result<Self, Unfit> {
+        let found = Self::lying(files, folder, deadline)?;
+        for part in found.parts() {
+            placed(&part.name.to_string(), StoredPackage::open(files, part.folder, trust, deadline))?;
         }
-        if let Some(found) = describer {
-            names.push(placed(found, DescribingPackage::open(files, &folder.join(found), trust, deadline))?.name());
-        }
-        let [lines, describer] = [lines, describer].map(|found| found.map(|part| folder.join(part)));
-        Ok(Self { name, weights: joined_names(&names), reader: reads, layout: lays, lines, describer })
+        Ok(found)
     }
 
     #[must_use]
     pub const fn name(&self) -> ContentHash {
-        self.name
+        self.reader.name
+    }
+
+    #[must_use]
+    pub const fn layout_name(&self) -> ContentHash {
+        self.layout.name
     }
 
     #[must_use]
@@ -147,30 +172,29 @@ impl ReadingFolder {
 
     #[must_use]
     pub fn reader(&self) -> &Path {
-        &self.reader
+        &self.reader.folder
     }
 
     #[must_use]
     pub fn layout(&self) -> &Path {
-        &self.layout
+        &self.layout.folder
     }
 
     #[must_use]
     pub fn parts(&self) -> Vec<ReadingPart<'_>> {
-        let part = |kind, folder| ReadingPart { kind, folder };
-        let needed = [part(READING_KIND, self.reader()), part(LAYOUT_KIND, self.layout())];
-        let lines = self.lines().map(|folder| part(LINES_KIND, folder));
-        let describer = self.describer().map(|folder| part(DESCRIBING_KIND, folder));
+        let needed = [self.reader.part(ModelKind::Reading), self.layout.part(ModelKind::Layout)];
+        let lines = self.lines.as_ref().map(|part| part.part(ModelKind::Lines));
+        let describer = self.describer.as_ref().map(|part| part.part(ModelKind::Describing));
         needed.into_iter().chain(lines).chain(describer).collect()
     }
 
     #[must_use]
     pub fn lines(&self) -> Option<&Path> {
-        self.lines.as_deref()
+        self.lines.as_ref().map(|part| part.folder.as_path())
     }
 
     #[must_use]
     pub fn describer(&self) -> Option<&Path> {
-        self.describer.as_deref()
+        self.describer.as_ref().map(|part| part.folder.as_path())
     }
 }

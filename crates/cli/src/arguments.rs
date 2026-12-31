@@ -130,13 +130,6 @@ pub(crate) enum Change {
         #[arg(help = "The folder whose documents the collection holds now")]
         folder: PathBuf,
     },
-    #[command(about = "Set the model that reads scans, pictures and figures, and build its missing engines for a GPU")]
-    Reader {
-        #[arg(
-            help = "The folder in which the reading model's packages lie side by side: one of the kind reading and one of the kind layout"
-        )]
-        folder: PathBuf,
-    },
     #[command(about = "Open a network door to this home for other machines, answered with its named tokens")]
     Door {
         #[arg(required_unless_present = "off", help = "The address to listen on, as host:port")]

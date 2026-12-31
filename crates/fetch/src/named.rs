@@ -2,8 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_model::formula::Purpose;
-use sift_model::offered::{Provided, lookup};
+use sift_model::offered::{ModelKind, Provided, lookup};
 use sift_store::files::Files;
 
 use crate::abreast::{LoadOrder, abreast};
@@ -21,7 +20,7 @@ pub type Dial<'a> = &'a dyn Fn() -> Result<Box<dyn Transport>, Unfetched>;
 pub struct Wish<'a> {
     pub entries: &'a [Provided],
     pub name: &'a str,
-    pub kind: Purpose,
+    pub kind: ModelKind,
     pub shelf: &'a Path,
 }
 

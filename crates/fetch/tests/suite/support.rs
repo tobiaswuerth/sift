@@ -12,8 +12,7 @@ use sift_fetch::fetch::{Fetching, Load, Places, STAGING};
 use sift_fetch::progress::{Onlooker, Silent};
 use sift_fetch::transport::{Arrival, Download, Served, Transport, Unreached};
 use sift_fetch::unfetched::Unfetched;
-use sift_model::formula::Purpose;
-use sift_model::offered::{FilePin, Provided};
+use sift_model::offered::{FilePin, ModelKind, Provided};
 use sift_model::package::{Package, Trust};
 use sift_store::disk::Disk;
 use sift_store::files::Files;
@@ -88,7 +87,7 @@ pub(crate) struct Stocked {
 pub(crate) fn stocked() -> Tried<Stocked> {
     let home = tempfile::tempdir()?;
     let source = packaged(&home.path().join("made"), TinyModel::Qwen3)?;
-    let depot = Depot::stocked(&source, NAME, Purpose::Embedding)?;
+    let depot = Depot::stocked(&source, NAME, ModelKind::Embedding)?;
     let clock = Arc::new(Still::default());
     let ticking: Arc<dyn Clock> = Arc::<Still>::clone(&clock);
     let packages = home.path().join("packages");

@@ -29,9 +29,13 @@ pub(crate) fn spoken(step: &SetupStep<'_>) -> Option<String> {
     match *step {
         SetupStep::Libraries { route, state, why, .. } => unbrought(&labelled(route), state, why),
         SetupStep::Download { package, state, why, .. } => unbrought(package, state, why),
-        SetupStep::Model { package, state, why } | SetupStep::Ranker { package, state, why } => {
-            chosen(package, state, why)
+        SetupStep::Model { package, state, why }
+        | SetupStep::Ranker { package, state, why }
+        | SetupStep::Reader { package, state, why } => chosen(package, state, why),
+        SetupStep::Engines { package, state: SetupState::Failed, why, .. } => {
+            why.map(|why| format!("{package} runs on no engine of the GPU: {why}"))
         }
+        SetupStep::Engines { package, why, .. } => why.map(|why| format!("{package}: {why}")),
         SetupStep::Start { package, state: SetupState::Awaited, why, .. } => Some(waits(package, why)),
         SetupStep::Start { package, device, why, .. } => Some(started(package, device, why)),
         SetupStep::Home { .. } | SetupStep::Route { .. } | SetupStep::Ready { .. } => None,

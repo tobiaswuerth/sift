@@ -1,12 +1,11 @@
 use std::path::PathBuf;
 
 use sift_engine::fault::Fault;
-use sift_model::formula::Purpose;
 use sift_model::gpu::{Gpu, gigabytes};
 use sift_model::supplied::CPU_SPEED;
 
 use crate::arguments::Hardware;
-use crate::models::{RemoteRun, agent_at, vouched};
+use crate::models::{ModelRole, ROLES, RemoteRun, agent_at, vouched};
 use crate::setup::console::Console;
 use crate::setup::plan::Findings;
 use crate::setup::siting::Siting;
@@ -40,10 +39,11 @@ impl ModelHost {
     }
 }
 
-const fn named(kind: Purpose) -> &'static str {
-    match kind {
-        Purpose::Embedding => "the embedding model",
-        Purpose::Ranking => "the ranking model",
+const fn named(role: ModelRole) -> &'static str {
+    match role {
+        ModelRole::Encoder => "the embedding model",
+        ModelRole::Ranker => "the ranking model",
+        ModelRole::Reader => "the reading model",
     }
 }
 
@@ -74,7 +74,7 @@ fn offers(findings: &Findings<'_>) -> Result<Vec<HostOffer>, Fault> {
     }
     let demand = findings.plan(&Siting::Here(Hardware::Cpu))?.demand();
     offers.push(HostOffer { host: ModelHost::Processor, shown: format!("the processor  {demand}{slower}") });
-    if [Purpose::Embedding, Purpose::Ranking].into_iter().any(|kind| findings.wants(kind)) {
+    if ROLES.into_iter().any(|role| findings.wants(role)) {
         let shown = "an agent       on another machine, which holds the models; this one gets none".to_owned();
         offers.push(HostOffer { host: ModelHost::Agent, shown });
     }
@@ -83,8 +83,7 @@ fn offers(findings: &Findings<'_>) -> Result<Vec<HostOffer>, Fault> {
 
 fn as_it_is(findings: &Findings<'_>) -> Option<String> {
     let run = Siting::as_set(&findings.config).remote().cloned()?;
-    let kinds = [Purpose::Embedding, Purpose::Ranking].into_iter().filter(|kind| findings.wants(*kind));
-    let models: Vec<&str> = kinds.map(named).collect();
+    let models: Vec<&str> = ROLES.into_iter().filter(|role| findings.wants(*role)).map(named).collect();
     (!models.is_empty())
         .then(|| format!("  {KEEP}  as it is set: {} on the agent at {}", models.join(", "), run.agent.address))
 }

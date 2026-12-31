@@ -1,212 +1,278 @@
-use std::cell::RefCell;
 use std::error::Error;
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde_json::{Value, from_str, json};
-use sift_cli::engines::{EngineAsked, EngineMaker, found_builder, run_builder};
-use sift_cli::models::choose_reader;
-use sift_cli::watching::Look;
+use serde_json::{Value, json};
+use sift_cli::arguments::Hardware;
+use sift_cli::engines::{EngineAsked, EngineMaker as _, InstalledMaker};
 use sift_core::time::{Clock, Deadline};
-use sift_engine::changes::change;
-use sift_engine::config::{AgentNamed, ModelChoice};
+use sift_engine::config::{Config, ModelChoice};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
-use sift_model::gpu::Gpu;
+use sift_engine::reply::{ModelStatus, PROCESSOR_WORD};
 use sift_model::libraries::ModelRoute;
+use sift_model::offered::ModelKind;
 use sift_model::package::Trust;
 use sift_model::reading_folder::ReadingFolder;
 use sift_model::supplied::folders;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
-use sift_store::files::Files;
-use sift_testkit::clock::Still;
-use sift_testkit::memory::Memory;
 use sift_testkit::programs::standing_in;
-use sift_testkit::reading_models::{describer_stub, lay_stubs, lines_stub};
-use tempfile::TempDir;
+use sift_testkit::reading_models::lay_stubs;
+use sift_testkit::tiny::{TinyModel, packaged};
 
-use crate::rig::{Tested, at, command, json, refused, sandbox, sift, text, worker};
-use crate::wizard::Broken;
+use crate::rig::{Tested, at, worker};
+use crate::scene::{HERE, Installed, Loading, Scene, Seen, at_step, beside_a_reader, defaults, engine_in, last, on};
+use crate::stationed::{AGENT, at_agent, away};
+use crate::wheels::gpu;
 
-const DEVICE: &str = "NVIDIA GeForce RTX 4090";
-const HERE: &str = "nvidia-geforce-rtx-4090-10.16.1";
-const ELSEWHERE: &str = "nvidia-geforce-rtx-3060-10.16.1";
+const ELSEWHERE: &str = "harbour-rtx-3060-10.16.1";
 const PATIENCE: std::time::Duration = std::time::Duration::from_secs(30);
 
-struct Bench {
-    _place: TempDir,
-    home: Home,
-    files: Arc<Memory>,
-    folder: PathBuf,
-    asked: RefCell<Vec<PathBuf>>,
-    said: Vec<u8>,
+fn on_a_card() -> Result<Scene, Box<dyn Error>> {
+    Ok(Scene { gpu: Ok(gpu(24, "sm89")), ..beside_a_reader()? })
 }
 
-struct Lacking {
-    gpu: bool,
-    builder: bool,
-    broken: Option<usize>,
+fn parts(scene: &Scene) -> Result<Vec<PathBuf>, Box<dyn Error>> {
+    let ModelChoice::Package(folder) = scene.counter.home.read()?.reader else { return Err("a reader".into()) };
+    Ok(scene.counter.parts.iter().map(|depot| folder.join(depot.entry().hash)).collect())
 }
 
-const WHOLE: Lacking = Lacking { gpu: false, builder: false, broken: None };
-
-fn gpu() -> Gpu {
-    let (name, driver, generation) = (DEVICE.to_owned(), "580.88".to_owned(), "sm89".to_owned());
-    Gpu { name, driver, memory: 24 << 30, generation, hosted: false }
+fn engines(seen: &Seen) -> Result<Vec<Value>, serde_json::Error> {
+    let lines = seen.told.lines().filter(|line| line.contains("\"step\":\"engines\""));
+    lines.map(serde_json::from_str).collect()
 }
 
-fn record(package: &Path, built: &str) -> PathBuf {
-    package.join("engines").join(built).join("8x4096").join("engine.json")
-}
-
-impl Bench {
-    fn on(route: ModelRoute) -> Result<Self, Box<dyn Error>> {
-        let clock: Arc<dyn Clock> = Arc::new(Still::default());
-        let files = Arc::new(Memory::from(Arc::clone(&clock)));
-        let (place, held) = (tempfile::tempdir()?, Arc::<Memory>::clone(&files));
-        let folder = place.path().join("reading");
-        lay_stubs(files.as_ref(), &folder, "one")?;
-        lines_stub(files.as_ref(), &folder, "one")?;
-        let home = Home::new(&place.path().join("home"), held, clock);
-        change(&home, |config| {
-            config.route = Some(route);
-            Ok(())
-        })?;
-        Ok(Self { _place: place, home, files, folder, asked: RefCell::default(), said: Vec::new() })
-    }
-
-    fn model(&self) -> Result<ReadingFolder, Box<dyn Error>> {
-        let deadline = Deadline::within(self.home.clock.as_ref(), PATIENCE);
-        Ok(ReadingFolder::open(self.files.as_ref(), &self.folder, Trust::Name, deadline)?)
-    }
-
-    fn set(&mut self, lacking: &Lacking) -> Result<Value, Fault> {
-        let Self { home, files, folder, asked, said, .. } = self;
-        let build = |engine: &EngineAsked<'_>| {
-            assert_eq!(engine.builder, Path::new("trtexec"));
-            asked.borrow_mut().push(engine.package.to_owned());
-            if lacking.broken == Some(asked.borrow().len()) {
-                return Err(Fault::Failed("the builder `trtexec` failed with exit code 7".to_owned()));
-            }
-            Ok(files.write(&record(engine.package, HERE), b"{}")?)
-        };
-        let absent = |what: &str| Fault::Refused(format!("there is no {what}"));
-        let mut maker = EngineMaker {
-            probe: &|| if lacking.gpu { Err(absent("GPU")) } else { Ok(gpu()) },
-            builder: &|| if lacking.builder { Err(absent("builder")) } else { Ok(PathBuf::from("trtexec")) },
-            build: &build,
-            look: Look { said, every: None },
-        };
-        let told = choose_reader(home, folder.clone(), &mut maker)?;
-        from_str(&told).map_err(Fault::failed)
-    }
-
-    fn shown(&self) -> String {
-        String::from_utf8_lossy(&self.said).into_owned()
-    }
+fn told(package: &str, state: &str) -> Value {
+    json!({"step": "engines", "package": package, "state": state})
 }
 
 #[test]
-fn a_reading_folder_gets_the_engines_it_lacks_for_this_gpu_one_after_the_other_and_in_view() -> Tested {
-    let mut bench = Bench::on(ModelRoute::TensorRt)?;
-    let model = bench.model()?;
-    bench.files.write(&record(model.layout(), HERE), b"{}")?;
-    bench.files.write(&record(model.reader(), ELSEWHERE), b"{}")?;
-    bench.files.write(&record(model.reader(), HERE).with_file_name("engine.plan"), b"half")?;
-    let told = bench.set(&WHOLE)?;
-    let lines = model.lines().ok_or("a line model")?;
-    assert_eq!(*bench.asked.borrow(), [model.reader(), lines]);
-    let steps = ["reading", "lines"].map(|kind| {
-        format!("Building the engine of the {kind} package for the NVIDIA GeForce RTX 4090\n  built in 1 s\n")
-    });
-    let shown = steps.concat();
-    assert_eq!(bench.shown(), shown);
-    let folder = bench.folder.to_string_lossy().into_owned();
-    assert_eq!(told, json!({ "reader": folder, "engines": "2 built, 1 there before" }));
-    assert_eq!(bench.home.read()?.reader, ModelChoice::Package(bench.folder.clone()));
-    let idle = Lacking { builder: true, ..WHOLE };
-    assert_eq!(at(&bench.set(&idle)?, "/engines"), json!("0 built, 3 there before"));
-    assert_eq!((bench.asked.borrow().len(), bench.shown()), (2, shown));
-    Ok(())
-}
-
-#[test]
-fn a_model_that_describes_pictures_gets_its_engine_like_the_others() -> Tested {
-    let mut bench = Bench::on(ModelRoute::TensorRt)?;
-    describer_stub(bench.files.as_ref(), &bench.folder, "one")?;
-    let model = bench.model()?;
-    for package in [model.reader(), model.layout()] {
-        bench.files.write(&record(package, HERE), b"{}")?;
-    }
-    let told = bench.set(&WHOLE)?;
-    let [lines, describer] = [model.lines(), model.describer()].map(|package| package.map(Path::to_owned));
-    let expected = [lines.ok_or("a line model")?, describer.ok_or("a describing model")?];
-    assert_eq!((*bench.asked.borrow()).as_slice(), expected);
-    assert!(bench.shown().contains("Building the engine of the describing package for the NVIDIA GeForce RTX 4090"));
-    assert_eq!(at(&told, "/engines"), json!("2 built, 2 there before"));
-    Ok(())
-}
-
-#[test]
-fn a_build_that_fails_names_its_package_and_what_was_said_and_sets_nothing() -> Tested {
-    let mut bench = Bench::on(ModelRoute::TensorRt)?;
-    let model = bench.model()?;
-    let fault = bench.set(&Lacking { broken: Some(2), ..WHOLE });
-    let layout = model.layout().display();
-    let said = format!(
-        "the engine of the layout package {layout} was not built, and nothing was set: the builder `trtexec` failed with exit code 7"
-    );
-    assert_eq!(fault, Err(Fault::Failed(said)));
-    assert_eq!((bench.asked.borrow().len(), bench.home.read()?.reader), (2, ModelChoice::Open));
-    let told = bench.set(&WHOLE)?;
-    assert_eq!(at(&told, "/engines"), json!("2 built, 1 there before"));
-    Ok(())
-}
-
-#[test]
-fn a_reading_folder_is_not_set_where_what_is_built_cannot_be_said() -> Tested {
-    let bench = Bench::on(ModelRoute::TensorRt)?;
-    let mut maker = EngineMaker {
-        probe: &|| Ok(gpu()),
-        builder: &|| Ok(PathBuf::from("trtexec")),
-        build: &|_| Err(Fault::Failed("nothing is built that was not said".to_owned())),
-        look: Look { said: &mut Broken, every: None },
+fn every_model_that_is_set_gets_the_engines_it_lacks_for_this_gpu_one_after_the_other_and_in_view() -> Tested {
+    let scene = on_a_card()?;
+    let seen = scene.run(&defaults(), Some("\n\n"));
+    let parts = parts(&scene)?;
+    let wanted: Vec<PathBuf> = std::iter::once(scene.counter.resting_place()).chain(parts).collect();
+    assert_eq!((seen.ready.clone(), scene.built.take()), (Ok(true), wanted), "{}", seen.said);
+    let done = |package| json!({"step": "engines", "package": package, "state": "done", "elapsed_ms": 0});
+    assert_eq!(engines(&seen)?, [done("tiny-offered"), done("ocr-1")]);
+    let built = |kind: &str, of: &str| {
+        format!("  Building the engine of the {kind} package of {of} for Harbour RTX\n  built in 1 s\n")
     };
-    let ended = choose_reader(&bench.home, bench.folder.clone(), &mut maker);
-    let why = "what sift has to say could not be written: ";
-    assert!(matches!(&ended, Err(Fault::Failed(reason)) if reason.starts_with(why)), "{ended:?}");
-    assert_eq!(bench.home.read()?.reader, ModelChoice::Open);
+    let shown = [
+        "4 of 5  Preparing the models for this GPU\n".to_owned(),
+        built("embedding", "tiny-offered"),
+        built("reading", "ocr-1"),
+        built("layout", "ocr-1"),
+        built("lines", "ocr-1"),
+        built("describing", "ocr-1"),
+    ];
+    assert!(seen.said.contains(&shown.concat()), "{}", seen.said);
+    let again = scene.run(&defaults(), None);
+    assert_eq!(
+        (again.ready.clone(), engines(&again)?),
+        (Ok(true), vec![told("tiny-offered", "kept"), told("ocr-1", "kept")])
+    );
+    assert_eq!((scene.built.take(), again.said), (Vec::new(), String::new()));
     Ok(())
 }
 
 #[test]
-fn a_reading_folder_is_not_set_on_tensorrt_without_a_gpu_or_a_builder() -> Tested {
-    let mut bench = Bench::on(ModelRoute::TensorRt)?;
-    for (lacking, what) in [(Lacking { gpu: true, ..WHOLE }, "GPU"), (Lacking { builder: true, ..WHOLE }, "builder")] {
-        assert_eq!(bench.set(&lacking), Err(Fault::Refused(format!("there is no {what}"))));
+fn an_engine_of_another_gpu_or_one_left_half_built_does_not_count_and_one_that_is_there_is_not_built_anew() -> Tested {
+    let scene = Scene { builder: || Err(Fault::Refused("no builder".to_owned())), ..on_a_card()? };
+    scene.run(&defaults(), None);
+    let parts = parts(&scene)?;
+    let [reading, layout, lines, describing] = parts.as_slice() else { return Err("four parts".into()) };
+    engine_in(&scene.counter.resting_place(), HERE)?;
+    engine_in(layout, HERE)?;
+    engine_in(describing, HERE)?;
+    engine_in(reading, ELSEWHERE)?;
+    let half = lines.join("engines").join(HERE).join("8x4096");
+    fs::create_dir_all(&half)?;
+    fs::write(half.join("engine.plan"), "half")?;
+    let scene = Scene { builder: || Ok(PathBuf::from("trtexec")), ..scene };
+    let seen = scene.run(&defaults(), None);
+    assert_eq!((seen.ready.clone(), scene.built.take()), (Ok(true), vec![reading.clone(), lines.clone()]));
+    assert_eq!(engines(&seen)?.first(), Some(&told("tiny-offered", "kept")));
+    Ok(())
+}
+
+fn no_layout(asked: &EngineAsked<'_>) -> Result<(), Fault> {
+    let layout = asked.package.join("cpu").join("layout.onnx").is_file();
+    if layout {
+        return Err(Fault::Failed("the builder `trtexec` failed with exit code 7".to_owned()));
     }
-    assert_eq!((bench.asked.borrow().len(), bench.home.read()?.reader), (0, ModelChoice::Open));
+    engine_in(asked.package, HERE).map_err(Fault::failed)
+}
+
+#[test]
+fn a_build_that_fails_names_its_package_and_what_was_said_and_the_next_setup_goes_on_from_there() -> Tested {
+    let mut scene = Scene { building: no_layout, ..on_a_card()? };
+    let seen = scene.run(&defaults(), Some("\n\n"));
+    let parts = parts(&scene)?;
+    let failed = engines(&seen)?.pop().ok_or("the reader's engines")?;
+    let layout = parts.get(1).ok_or("the layout")?;
+    let said = format!("the engine of the layout package {} was not built: ", layout.display());
+    let why =
+        at(&failed, "/why").as_str().unwrap_or_default().replace("USUAL", &scene.counter.home.folder.to_string_lossy());
+    assert_eq!(
+        (at(&failed, "/state"), why),
+        (json!("failed"), format!("{said}the builder `trtexec` failed with exit code 7"))
+    );
+    let ended = json!({"step": "ready", "ready": false, "missing": ["the engines of ocr-1"], "next": null});
+    assert_eq!((seen.ready.clone(), last(&seen.told)?), (Ok(false), ended));
+    let advice = "  The GPU lacks the engines of ocr-1, as the lines above say why, and until they are built the processor \
+                  runs what needs them. Mend that and run `sift setup` again, or stay with the processor: `sift setup \
+                  --device cpu`\n";
+    assert!(seen.said.ends_with(advice), "{}", seen.said);
+    assert!(seen.said.contains("\n  ocr-1 runs on no engine of the GPU: the engine of the layout"), "{}", seen.said);
+    assert_eq!(scene.built.take().len(), 3);
+    scene.building = |asked| engine_in(asked.package, HERE).map_err(Fault::failed);
+    let again = scene.run(&defaults(), None);
+    assert_eq!((again.ready, scene.built.take().first()), (Ok(true), Some(layout)));
     Ok(())
 }
 
 #[test]
-fn no_engine_is_built_on_another_route_nor_for_a_worker_on_another_machine() -> Tested {
-    let far = Some("tok@models.example.org:7000");
-    let nothing = Lacking { gpu: true, builder: true, broken: Some(1) };
-    for (route, machine) in [(ModelRoute::Cpu, None), (ModelRoute::Rtx, None), (ModelRoute::TensorRt, far)] {
-        let mut bench = Bench::on(route)?;
-        let agent = machine.map(AgentNamed::parse).transpose()?;
-        change(&bench.home, |config| {
-            config.agent.clone_from(&agent);
-            Ok(())
-        })?;
-        let told = bench.set(&nothing)?;
-        assert_eq!(told.get("engines"), None);
-        assert_eq!((bench.asked.borrow().len(), bench.shown()), (0, String::new()));
-        assert_eq!(bench.home.read()?.reader, ModelChoice::Package(bench.folder.clone()));
+fn without_a_builder_each_model_that_lacks_an_engine_is_told_with_the_reason_and_stays_set() -> Tested {
+    let scene = Scene { builder: || Err(Fault::Refused("there is no builder".to_owned())), ..on_a_card()? };
+    let seen = scene.run(&defaults(), None);
+    let set = scene.counter.home.read()?;
+    assert_eq!(set.route, Some(ModelRoute::TensorRt));
+    let failed = |why: &str| {
+        ["tiny-offered", "ocr-1"]
+            .map(|package| json!({"step": "engines", "package": package, "state": "failed", "why": why}))
+    };
+    assert_eq!((engines(&seen)?, scene.built.take()), (failed("there is no builder").to_vec(), Vec::new()));
+    let missing = json!(["the engines of tiny-offered", "the engines of ocr-1"]);
+    assert_eq!((seen.ready, at(&last(&seen.told)?, "/missing")), (Ok(false), missing));
+    Ok(())
+}
+
+#[test]
+fn a_model_that_runs_on_the_processor_for_want_of_an_engine_is_not_to_be_read_whole_again() -> Tested {
+    let on_the_processor: Loading = |_patience| {
+        Ok(away(ModelStatus::Ready { device: PROCESSOR_WORD.to_owned(), note: Some("no engine fits".to_owned()) }))
+    };
+    let builder = || Err(Fault::Refused("there is no builder".to_owned()));
+    let seen = Scene { builder, loading: on_the_processor, ..on_a_card()? }.run(&defaults(), Some("\n\n"));
+    let missing = json!(["the engines of tiny-offered", "the engines of ocr-1", "tensorrt"]);
+    assert_eq!((seen.ready, at(&last(&seen.told)?, "/missing")), (Ok(false), missing));
+    let advice = "Mend that and run `sift setup` again, or stay with the processor: `sift setup --device cpu`\n";
+    assert!(seen.said.ends_with(advice), "{}", seen.said);
+    Ok(())
+}
+
+#[test]
+fn while_the_gpu_does_not_answer_no_engine_is_built_and_the_line_says_why_it_is_not_known_whether_one_lacks() -> Tested
+{
+    let scene = on_a_card()?;
+    scene.run(&defaults(), None);
+    scene.built.take();
+    let scene = Scene { gpu: Err(Fault::Failed("the driver is silent".to_owned())), ..scene };
+    let seen = scene.run(&defaults(), Some("\n\n"));
+    let why = "whether an engine for the GPU is lacking could not be looked up: the driver is silent";
+    let kept = |package| json!({"step": "engines", "package": package, "state": "kept", "why": why});
+    assert_eq!((seen.ready.clone(), engines(&seen)?), (Ok(true), vec![kept("tiny-offered"), kept("ocr-1")]));
+    assert!(seen.said.contains(&format!("\n  ocr-1: {why}\n")), "{}", seen.said);
+    assert_eq!(scene.built.take(), Vec::<PathBuf>::new());
+    Ok(())
+}
+
+#[test]
+fn no_engine_is_built_on_another_route_nor_for_an_agent_on_another_machine() -> Tested {
+    let scene = Scene { builder: || Err(Fault::Refused("no builder".to_owned())), ..on_a_card()? };
+    for flags in [on(Hardware::Cpu), at_agent(AGENT)] {
+        let seen = scene.run(&flags, None);
+        assert_eq!((seen.ready.clone(), engines(&seen)?), (Ok(true), Vec::new()), "{}", seen.told);
     }
+    let small = Scene { gpu: Ok(gpu(8, "sm89")), ..beside_a_reader()? };
+    let seen = small.run(&defaults(), None);
+    assert_eq!(at(&at_step(&seen.told, "route")?, "/route"), json!("rtx"));
+    assert_eq!((engines(&seen)?, scene.built.take(), small.built.take()), (Vec::new(), Vec::new(), Vec::new()));
+    Ok(())
+}
+
+#[test]
+fn a_model_that_ranks_gets_the_engine_it_lacks_and_is_named_as_what_it_is() -> Tested {
+    let scene = Scene { gpu: Ok(gpu(24, "sm89")), ..Scene::offering(TinyModel::Ranker, ModelKind::Ranking)? };
+    let seen = scene.run(&defaults(), Some("\n\n"));
+    assert_eq!((seen.ready.clone(), scene.built.take()), (Ok(true), vec![scene.counter.resting_place()]));
+    let done = json!({"step": "engines", "package": "tiny-offered", "state": "done", "elapsed_ms": 0});
+    assert_eq!(engines(&seen)?, [done]);
+    let shown = "\n  Building the engine of the ranking package of tiny-offered for Harbour RTX\n  built in 1 s\n";
+    assert!(seen.said.contains(shown), "{}", seen.said);
+    Ok(())
+}
+
+fn with_its_own_model(worker: PathBuf) -> Result<Scene, Box<dyn Error>> {
+    let mut scene = Scene { gpu: Ok(gpu(24, "sm89")), ..Scene::begin()? };
+    let own = packaged(&scene.place("own"), TinyModel::Qwen3)?;
+    let searched = scene.place("searched");
+    fs::create_dir_all(&searched)?;
+    scene.installed = Some(Installed { searched, worker, clock: Arc::new(SystemClock::default()) });
+    let (ranker, reader) = (ModelChoice::Without, ModelChoice::Without);
+    scene.counter.home.write(&Config { model: ModelChoice::Package(own), ranker, reader, ..Config::default() })?;
+    Ok(scene)
+}
+
+fn put_on_the_search_path(scene: &Scene) -> Result<(), Box<dyn Error>> {
+    fs::copy(worker()?, scene.place("searched").join(format!("trtexec{}", std::env::consts::EXE_SUFFIX)))?;
+    Ok(())
+}
+
+#[test]
+fn setup_finds_the_builder_on_the_search_path_and_has_the_worker_program_build_the_engine() -> Tested {
+    let place = tempfile::tempdir()?;
+    let scene = with_its_own_model(standing_in(place.path(), "worker", "the folder of the engine", 0)?)?;
+    put_on_the_search_path(&scene)?;
+    let seen = scene.run(&defaults(), None);
+    let told = at_step(&seen.told, "engines")?;
+    assert_eq!((seen.ready, at(&told, "/state"), at(&told, "/why")), (Ok(true), json!("done"), Value::Null));
+    Ok(())
+}
+
+#[test]
+fn what_the_worker_program_says_of_a_build_that_failed_reaches_the_line_of_setup() -> Tested {
+    let scene = with_its_own_model(worker()?)?;
+    put_on_the_search_path(&scene)?;
+    let seen = scene.run(&defaults(), None);
+    let told = at_step(&seen.told, "engines")?;
+    let ModelChoice::Package(own) = scene.counter.home.read()?.model else { return Err("a model".into()) };
+    let package = Path::new("PLACE").join("own").join(own.file_name().ok_or("a package")?);
+    let builder = Path::new("PLACE").join("searched").join(format!("trtexec{}", std::env::consts::EXE_SUFFIX));
+    let why = format!(
+        "the engine of the embedding package {} was not built: the builder `{}` failed with exit code 2",
+        package.display(),
+        builder.display()
+    );
+    assert_eq!((at(&told, "/state"), at(&told, "/why")), (json!("failed"), json!(why)));
+    assert_eq!(seen.ready, Ok(false));
+    Ok(())
+}
+
+#[test]
+fn without_a_builder_on_the_search_path_setup_says_where_to_put_it() -> Tested {
+    let scene = with_its_own_model(worker()?)?;
+    let seen = scene.run(&defaults(), None);
+    let told = at_step(&seen.told, "engines")?;
+    let why = "a GPU runs a model by TensorRT on engines that its own builder makes from it, and none is here: put the \
+               folder that holds the program `trtexec` of TensorRT on the search path";
+    assert_eq!((at(&told, "/state"), at(&told, "/why")), (json!("failed"), json!(why)));
+    assert_eq!(seen.ready, Ok(false));
+    Ok(())
+}
+
+#[test]
+fn a_model_that_is_forgone_or_cannot_be_used_gets_no_engine() -> Tested {
+    let scene = on_a_card()?;
+    let gone = ModelChoice::Package(scene.place("gone"));
+    let set = Config { model: ModelChoice::Without, reader: gone, ..Config::default() };
+    scene.counter.home.write(&set)?;
+    let seen = scene.run(&defaults(), None);
+    assert_eq!((engines(&seen)?, scene.built.take()), (Vec::new(), Vec::new()));
     Ok(())
 }
 
@@ -217,7 +283,9 @@ fn the_builder_is_the_one_beside_the_libraries_or_the_first_on_the_search_path()
     let home = Home::new(place.path(), Arc::new(Disk::from(Arc::clone(&clock))), clock);
     let program = format!("trtexec{}", std::env::consts::EXE_SUFFIX);
     let searched = ["one", "two"].map(|name| place.path().join(name));
-    let none = found_builder(&home, &searched).err().ok_or("a refusal")?.to_string();
+    let named = std::env::join_paths(&searched)?;
+    let maker = InstalledMaker { home: &home, searched: named, worker: PathBuf::new(), clock: home.clock.as_ref() };
+    let none = maker.builder().err().ok_or("a refusal")?.to_string();
     assert!(none.ends_with("put the folder that holds the program `trtexec` of TensorRT on the search path"), "{none}");
     let lay = |folder: &Path| {
         fs::create_dir_all(folder)?;
@@ -225,11 +293,11 @@ fn the_builder_is_the_one_beside_the_libraries_or_the_first_on_the_search_path()
     };
     let [_, second] = &searched;
     lay(second)?;
-    assert_eq!(found_builder(&home, &searched), Ok(second.join(&program)));
+    assert_eq!(maker.builder(), Ok(second.join(&program)));
     let supplied = folders(ModelRoute::TensorRt).into_iter().next().ok_or("a folder of libraries")?;
     let beside = place.path().join("runtimes").join(supplied);
     lay(&beside)?;
-    assert_eq!(found_builder(&home, &searched), Ok(beside.join(&program)));
+    assert_eq!(maker.builder(), Ok(beside.join(&program)));
     Ok(())
 }
 
@@ -237,34 +305,19 @@ fn the_builder_is_the_one_beside_the_libraries_or_the_first_on_the_search_path()
 fn what_the_builder_says_reaches_the_caller_through_the_worker_program() -> Tested {
     let place = tempfile::tempdir()?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
-    let files = Disk::from(Arc::clone(&clock));
-    lay_stubs(&files, place.path(), "one")?;
+    let files = Arc::new(Disk::from(Arc::clone(&clock)));
+    lay_stubs(files.as_ref(), place.path(), "one")?;
     let deadline = Deadline::within(clock.as_ref(), PATIENCE);
-    let model = ReadingFolder::open(&files, place.path(), Trust::Name, deadline)?;
+    let model = ReadingFolder::open(files.as_ref(), place.path(), Trust::Name, deadline)?;
     let builder = standing_in(place.path(), "builder", "no memory is left", 7)?;
     let asked = EngineAsked { package: model.layout(), builder: &builder };
-    let failed = run_builder(&worker()?, &asked, clock.as_ref()).err().ok_or("a failure")?.to_string();
+    let home = Home::new(place.path(), files, Arc::clone(&clock));
+    let run_by = |worker| InstalledMaker { home: &home, searched: OsString::new(), worker, clock: clock.as_ref() };
+    let failed = run_by(worker()?).build(&asked).err().ok_or("a failure")?.to_string();
     assert!(failed.contains("failed with exit code 7") && failed.contains("no memory is left"), "{failed}");
     let built = standing_in(place.path(), "worker", "the folder of the engine", 0)?;
-    assert_eq!(run_builder(&built, &asked, clock.as_ref()), Ok(()));
-    let absent = run_builder(&place.path().join("no-program"), &asked, clock.as_ref());
+    assert_eq!(run_by(built).build(&asked), Ok(()));
+    let absent = run_by(place.path().join("no-program")).build(&asked);
     assert!(matches!(absent, Err(Fault::Failed(_))), "{absent:?}");
-    Ok(())
-}
-
-#[test]
-fn the_command_sets_no_reader_on_tensorrt_that_could_not_be_made_ready() -> Tested {
-    let kit = sandbox()?;
-    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
-    let folder = kit.root.join("reader");
-    lay_stubs(&Disk::from(clock), &folder, "one")?;
-    fs::create_dir_all(&kit.home)?;
-    fs::write(kit.home.join("sift.toml"), "[runtime]\ndevice = \"tensorrt\"\n")?;
-    let searched = kit.root.join("searched");
-    fs::create_dir_all(&searched)?;
-    fs::copy(worker()?, searched.join(format!("trtexec{}", std::env::consts::EXE_SUFFIX)))?;
-    let mut reader = command(Some(&kit.home), &["reader", &text(&folder)]);
-    assert_eq!(refused(&reader.env("PATH", &searched).output()?).0, Some(1));
-    assert_eq!(at(&json(&sift(&kit.home, &["status"])?)?, "/reader"), json!("none"));
     Ok(())
 }

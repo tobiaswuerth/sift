@@ -7,10 +7,9 @@ use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::{far, wide};
 use sift_fetch::transport::{Arrival, Download, Served, Transport, Unreached};
-use sift_model::formula::Purpose;
-use sift_model::offered::{FilePin, Provided};
+use sift_model::offered::{FilePin, ModelKind, Provided};
 
-const REPOSITORY: &str = "example-org/tiny";
+const OWNER: &str = "example-org";
 const REVISION: &str = "0123456789abcdef0123456789abcdef01234567";
 const LICENCE: &str = "MIT";
 const NOT_FOUND: u16 = 404;
@@ -40,7 +39,7 @@ fn gather(folder: &Path, under: &str, found: &mut Vec<String>) -> io::Result<()>
 }
 
 impl Depot {
-    pub fn stocked(package: &Path, name: &str, kind: Purpose) -> io::Result<Self> {
+    pub fn stocked(package: &Path, name: &str, kind: ModelKind) -> io::Result<Self> {
         let mut names = Vec::new();
         gather(package, "", &mut names)?;
         let mut pins = Vec::new();
@@ -54,7 +53,7 @@ impl Depot {
             name: kept(name.to_owned()),
             kind,
             hash: kept(hash),
-            repository: REPOSITORY,
+            repository: kept(format!("{OWNER}/{name}")),
             revision: REVISION,
             licence: LICENCE,
             files: pins.leak(),

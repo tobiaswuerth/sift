@@ -15,11 +15,8 @@ fn assert_refused_and_nothing_changed(kit: &Sandbox, arguments: &[&str]) -> Test
 #[test]
 fn a_command_that_would_clear_a_setting_wants_to_be_told_so() -> Tested {
     let kit = sandbox()?;
-    let given = "secret@127.0.0.1:7777";
     for arguments in [
-        ["reader"].as_slice(),
-        &["reader", "--worker", given],
-        &["door"],
+        ["door"].as_slice(),
         &["door", "127.0.0.1:7461", "--off"],
         &["add", "notes", "notes", "--as", "other"],
         &["add", "notes", "notes", "--token", "t"],
@@ -159,8 +156,8 @@ fn a_command_or_a_flag_that_sift_no_longer_has_is_refused_by_its_name_and_nothin
         (&["ranker", "--none"], "subcommand 'ranker'"),
         (&["config"], "subcommand 'config'"),
         (&["token", "remove", "reader"], "subcommand 'remove'"),
-        (&["reader", "--none"], "argument '--none'"),
-        (&["reader", "folder", "--builder", "trtexec"], "argument '--builder'"),
+        (&["reader", "folder"], "subcommand 'reader'"),
+        (&["reader", "--none"], "subcommand 'reader'"),
         (&["sync", "--wait", "words"], "argument '--wait'"),
         (&["search", "amber", "--timed"], "argument '--timed'"),
         (&["add", "notes", "folder", "--dimensions", "512"], "argument '--dimensions'"),

@@ -24,6 +24,7 @@ mod mending;
 mod dwellings;
 mod racing;
 mod engines;
+mod readers;
 mod answering;
 mod output;
 mod pdf;

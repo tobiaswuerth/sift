@@ -1,6 +1,6 @@
 Provided {
     name: "tiny-package-4",
-    kind: Purpose::Embedding,
+    kind: ModelKind::Embedding,
     hash: "7f3786e04df8393bb9f791a2718725f71933a4ef3d2be32fd85c43024be70e39",
     repository: "ORGANISATION/NAME",
     revision: "REVISION",

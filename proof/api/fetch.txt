@@ -81,7 +81,7 @@ crate::named::ShelvedLoad.shelf field & 'a Path
 crate::named::Wish # [derive (Clone , Copy)]
 crate::named::Wish struct < 'a >
 crate::named::Wish.entries field & 'a [Provided]
-crate::named::Wish.kind field Purpose
+crate::named::Wish.kind field ModelKind
 crate::named::Wish.name field & 'a str
 crate::named::Wish.shelf field & 'a Path
 crate::named::brought fn brought (bringing : & Bringing < '_ > , wish : & Wish < '_ > , onlooker : & mut dyn Onlooker) -> Result < PathBuf , Unfetched >
