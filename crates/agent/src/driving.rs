@@ -2,7 +2,7 @@ use sift_core::time::Moment;
 use sift_plan::lodgings::Supply;
 use sift_proto::worker::WorkerOrder;
 
-use crate::folders::Brought;
+use crate::folders::{Brought, PackageOpened};
 use crate::machine::{AgentEffect, AgentEvent, Machine, Stale};
 use crate::news::{WorkerEnd, WorkerLost};
 use crate::watching::WorkerSampled;
@@ -23,6 +23,9 @@ fn follow(machine: &mut Machine, now: Moment, files: AgentEvent) {
     if let AgentEvent::Arriving { package, arrived } = files {
         return machine.coming.arrive(package, arrived);
     }
+    if let AgentEvent::Opened { model, package, pricer } = files {
+        return folders::take_pricer(machine, now, PackageOpened { model, package, pricer });
+    }
     let AgentEvent::Fetched { package, failed } = files else { return };
     folders::take_files(machine, now, Brought { package, failed });
 }
@@ -38,9 +41,10 @@ fn hear(machine: &mut Machine, now: Moment, event: AgentEvent, out: &mut Vec<Age
         }
         process @ (AgentEvent::ProcessEnded { .. } | AgentEvent::Worked { .. }) => look(machine, now, &process, out),
         AgentEvent::Read(sampled) => reading::read(machine, now, sampled, out),
-        files @ (AgentEvent::Fetching { .. } | AgentEvent::Arriving { .. } | AgentEvent::Fetched { .. }) => {
-            follow(machine, now, files);
-        }
+        files @ (AgentEvent::Fetching { .. }
+        | AgentEvent::Arriving { .. }
+        | AgentEvent::Fetched { .. }
+        | AgentEvent::Opened { .. }) => follow(machine, now, files),
         AgentEvent::Altered { folder, why } => machine.registry.altered.note(folder, why),
         AgentEvent::Tick => tick(machine, now, out),
     }
@@ -50,6 +54,7 @@ pub fn take(machine: &mut Machine, now: Moment, event: AgentEvent) -> Vec<AgentE
     let mut out = Vec::new();
     let ticked = matches!(event, AgentEvent::Tick);
     hear(machine, now, event, &mut out);
+    folders::open(machine, &mut out);
     asks::settle(machine, now, &mut out);
     machine.displaced &= !ticked;
     if machine.stale == Stale::Now || (ticked && machine.stale == Stale::Soon) {

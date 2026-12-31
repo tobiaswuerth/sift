@@ -16,6 +16,7 @@ mod held_drawing;
 mod hostile;
 mod lasting;
 mod layering;
+mod lending;
 mod packer;
 mod page_layers;
 mod page_rows;

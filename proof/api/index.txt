@@ -394,6 +394,7 @@ crate::survey::Surveyed # [derive (Clone , Copy , Debug , Default , PartialEq , 
 crate::survey::Surveyed struct
 crate::survey::Surveyed.bytes field u64
 crate::survey::Surveyed.centres field u64
+crate::survey::Surveyed.copied field u64
 crate::survey::Surveyed.pointers field u64
 crate::survey::Surveyed.postings field u64
 crate::survey::Surveyed.ranges field u64

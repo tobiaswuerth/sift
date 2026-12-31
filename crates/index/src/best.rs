@@ -1,10 +1,9 @@
-use std::borrow::Cow;
 use std::cmp::{Ordering, Reverse};
-use std::ops::Range;
 
 use sift_core::num::{at, thin, wide};
 use sift_core::rows::{RowSet, complement, occupied};
 use sift_core::score::weighed;
+use sift_store::container::Loan;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
@@ -16,8 +15,6 @@ use crate::words::{List, RangeHead, Survey};
 
 const SEEDED: usize = 64;
 const WINDOW_RANGES: usize = 32;
-const STRETCH: usize = 64 << 10;
-const GAP: usize = 4 << 10;
 const UNREACHED: f64 = -0.0;
 const SHUT: f64 = f64::NEG_INFINITY;
 
@@ -57,13 +54,13 @@ struct Followed<'a> {
     list: &'a List,
     rarity: f64,
     next: usize,
-    held: Cow<'a, [u8]>,
-    from: usize,
+    loan: Option<Loan>,
+    read: u64,
 }
 
 impl<'a> Followed<'a> {
-    fn of(term: &'a Wanted) -> Self {
-        Followed { list: &term.list, rarity: term.rarity, next: 0, held: Cow::Borrowed(&term.list.bytes), from: 0 }
+    const fn of(term: &'a Wanted) -> Self {
+        Followed { list: &term.list, rarity: term.rarity, next: 0, loan: None, read: 0 }
     }
 
     fn enter(&mut self, first: u32) {
@@ -73,36 +70,15 @@ impl<'a> Followed<'a> {
         self.next = self.next.saturating_add(near.partition_point(|head| head.range < first));
     }
 
-    fn read(&mut self, head: &RangeHead, ranking: &Ranking<'_>, most: usize) -> Result<Hits<'_>, Failure> {
+    fn read(&mut self, head: &RangeHead, seeking: &Seeking<'_>) -> Result<Hits<'_>, Failure> {
         let span = head.span();
-        if self.within(&span).is_none() {
-            let stretch = self.stretch(most, &|range| ranking.open(range).is_some());
-            let read = self.list.stretch(ranking.seeking.io, &stretch, ranking.seeking.survey)?;
-            (self.held, self.from) = (Cow::Owned(read.unwrap_or_default()), stretch.start);
+        if self.list.within(self.loan.as_ref(), &span).is_none() {
+            self.loan = self.list.lend(seeking.io, &span, seeking.survey)?;
         }
-        Ok(self.within(&span).unwrap_or_default().as_chunks::<2>().0)
-    }
-
-    fn within(&self, span: &Range<usize>) -> Option<&[u8]> {
-        let start = span.start.checked_sub(self.from)?;
-        let end = span.end.checked_sub(self.from)?;
-        self.held.get(start..end)
-    }
-
-    fn stretch(&self, most: usize, wanted: &dyn Fn(u32) -> bool) -> Range<usize> {
-        let mut spans = self.list.heads.iter().skip(self.next).map(|head| (head.range, head.span()));
-        let Some((_, first)) = spans.next() else { return 0..0 };
-        let mut end = first.end;
-        for (range, span) in spans {
-            let far = span.end.saturating_sub(first.start) > most;
-            if far || span.start.saturating_sub(end) > GAP {
-                break;
-            }
-            if wanted(range) {
-                end = span.end;
-            }
+        if self.loan.is_some() {
+            self.read = self.read.saturating_add(wide(span.len()));
         }
-        first.start..end
+        Ok(self.list.within(self.loan.as_ref(), &span).unwrap_or_default().as_chunks::<2>().0)
     }
 }
 
@@ -133,9 +109,13 @@ pub fn best_above(seeking: &Seeking<'_>, wanted: &[Wanted], barred: &RowSet, bar
     }
     let mut window: Vec<RangeSums> = std::iter::repeat_with(RangeSums::closed).take(WINDOW_RANGES).collect();
     let mut ranking = Ranking { seeking, barred, bar, bounds, leaders: Leaders::of(bar.most()), fresh: Vec::new() };
-    ranking.seed(&rarest_first, &mut window)?;
-    ranking.sweep(&rarest_first, &mut window)?;
+    let mut followed: Vec<Followed<'_>> = rarest_first.iter().map(|term| Followed::of(term)).collect();
+    ranking.seed(&mut followed, &mut window)?;
+    ranking.sweep(&mut followed, &mut window)?;
     seeking.survey.note_score(window.iter().map(RangeSums::added).sum());
+    let read = followed.iter().map(|term| term.read).sum();
+    seeking.survey.add_bytes(read);
+    seeking.survey.add_postings(read / 2);
     let ranked = ranking.leaders.in_order().into_iter();
     Ok(ranked.map(|kept| Found { row: kept.row, score: f64::from_bits(kept.score.0) }).collect())
 }
@@ -182,32 +162,27 @@ impl Ranking<'_> {
         order
     }
 
-    fn seed(&mut self, rarest_first: &[&Wanted], window: &mut [RangeSums]) -> Result<(), Failure> {
+    fn seed(&mut self, followed: &mut [Followed<'_>], window: &mut [RangeSums]) -> Result<(), Failure> {
         let Some(alone) = window.get_mut(..1) else { return Ok(()) };
         for Reach { range, .. } in self.seeded() {
-            let mut followed: Vec<Followed<'_>> = rarest_first.iter().map(|term| Followed::of(term)).collect();
-            self.rank(&mut followed, alone, range, 0)?;
+            self.rank(followed, alone, range)?;
+            for term in followed.iter_mut() {
+                term.next = 0;
+            }
             let Some(bound) = self.bounds.get_mut(at(range)) else { continue };
             *bound = SHUT;
         }
         Ok(())
     }
 
-    fn sweep(&mut self, rarest_first: &[&Wanted], window: &mut [RangeSums]) -> Result<(), Failure> {
-        let mut followed: Vec<Followed<'_>> = rarest_first.iter().map(|term| Followed::of(term)).collect();
+    fn sweep(&mut self, followed: &mut [Followed<'_>], window: &mut [RangeSums]) -> Result<(), Failure> {
         for first in (0..thin(self.bounds.len())).step_by(WINDOW_RANGES) {
-            self.rank(&mut followed, window, first, STRETCH)?;
+            self.rank(followed, window, first)?;
         }
         Ok(())
     }
 
-    fn rank(
-        &mut self,
-        followed: &mut [Followed<'_>],
-        window: &mut [RangeSums],
-        first: u32,
-        ahead: usize,
-    ) -> Result<(), Failure> {
+    fn rank(&mut self, followed: &mut [Followed<'_>], window: &mut [RangeSums], first: u32) -> Result<(), Failure> {
         for (range, sums) in (first..).zip(&mut *window) {
             if let Some(bound) = self.open(range) {
                 sums.begin(bound);
@@ -217,7 +192,7 @@ impl Ranking<'_> {
             return Ok(());
         }
         for term in followed {
-            self.add(term, window, first, ahead)?;
+            self.add(term, window, first)?;
         }
         for (range, sums) in (first..).zip(window).filter(|(_, sums)| sums.is_open()) {
             self.settle(range, sums);
@@ -225,13 +200,13 @@ impl Ranking<'_> {
         Ok(())
     }
 
-    fn add(&self, term: &mut Followed<'_>, window: &mut [RangeSums], first: u32, ahead: usize) -> Result<(), Failure> {
+    fn add(&self, term: &mut Followed<'_>, window: &mut [RangeSums], first: u32) -> Result<(), Failure> {
         let (list, rarity) = (term.list, term.rarity);
         term.enter(first);
         while let Some(head) = list.heads.get(term.next) {
             let Some(sums) = window.get_mut(at(head.range.saturating_sub(first))) else { break };
             if sums.is_open() && sums.reaches(self.bar.height(), head.entries()) {
-                let hits = term.read(head, self, ahead)?;
+                let hits = term.read(head, self.seeking)?;
                 list.rising(hits)?;
                 let shown = sums.add(hits, TermWeight { rarity, most: head.most }, self.bar.height());
                 list.sound(head, shown)?;

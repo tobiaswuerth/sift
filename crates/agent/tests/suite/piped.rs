@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use sift_agent::devices::DeviceReader;
 use sift_agent::greeting::{EngineArriving, EngineDoor, EngineWires, FilesNews, PackageLocator, Spawning, Vicinity};
-use sift_agent::known::WorkerKey;
+use sift_agent::known::{Pricer, WorkerKey};
 use sift_agent::rechecking::ChecksKept;
 use sift_agent::serving::{AgentMeans, AgentStay, serve};
 use sift_agent::workers::{WorkerLeave, WorkerStarter, WorkerWires};
@@ -249,7 +249,7 @@ pub(crate) fn lying() -> PackageLocator {
 
 pub(crate) struct Setting {
     pub(crate) program: Program,
-    pub(crate) pricer: FakePricer,
+    pub(crate) pricer: Box<dyn Pricer>,
     pub(crate) gate: Arc<Latch>,
     pub(crate) stays: AgentStay,
     pub(crate) lying: PackageLocator,
@@ -263,7 +263,7 @@ pub(crate) fn usual() -> Setting {
     gate.release();
     Setting {
         program: Program::There,
-        pricer: FakePricer::default(),
+        pricer: Box::new(FakePricer::default()),
         gate,
         stays: AgentStay::WhileNeeded,
         lying: lying(),
@@ -278,7 +278,7 @@ pub(crate) fn served(program: Program) -> Served {
 }
 
 pub(crate) fn served_priced(program: Program, pricer: FakePricer) -> Served {
-    served_as(Setting { program, pricer, ..usual() })
+    served_as(Setting { program, pricer: Box::new(pricer), ..usual() })
 }
 
 pub(crate) fn served_staying(stays: AgentStay) -> Served {
@@ -287,7 +287,7 @@ pub(crate) fn served_staying(stays: AgentStay) -> Served {
 
 pub(crate) fn served_gated(pricer: FakePricer) -> (Served, Arc<Latch>) {
     let gate = Arc::new(Latch::default());
-    (served_as(Setting { pricer, gate: Arc::clone(&gate), ..usual() }), gate)
+    (served_as(Setting { pricer: Box::new(pricer), gate: Arc::clone(&gate), ..usual() }), gate)
 }
 
 pub(crate) fn served_as(setting: Setting) -> Served {
@@ -304,7 +304,7 @@ pub(crate) fn served_as(setting: Setting) -> Served {
         clock: Arc::new(clock),
         starter: Box::new(PipedStarter { peers: peers_out, program, departures: Arc::clone(&departures), gate }),
         reader: reader.unwrap_or_else(|| Box::new(devices.clone())),
-        pricer: Box::new(pricer),
+        pricer,
         token: TOKEN.to_owned(),
         lying,
         stays,

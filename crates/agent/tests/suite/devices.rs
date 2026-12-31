@@ -90,7 +90,7 @@ fn pricer(files: Memory) -> PackagePricer {
     PackagePricer { files: Arc::new(files), clock: Arc::new(Still::default()), threads: 2, prepared: false }
 }
 
-fn memory() -> Memory {
+pub(crate) fn memory() -> Memory {
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
     Memory::from(clock)
 }
@@ -118,7 +118,7 @@ fn a_worker_program_that_is_not_there_cannot_be_started() {
     assert_eq!(starter.start(at).err().map(|error| error.kind()), Some(ErrorKind::Other));
 }
 
-const RECIPE: &str = "{\"kind\":\"embedding\",\"width\":4,\"most_tokens\":512,\"vocabulary\":4096,\"query\":\"\",\
+pub(crate) const RECIPE: &str = "{\"kind\":\"embedding\",\"width\":4,\"most_tokens\":512,\"vocabulary\":4096,\"query\":\"\",\
     \"passage\":\"\",\"inputs\":[\"input_ids\",\"attention_mask\"],\"output\":\"embedding\",\
     \"files\":{\"tokenizer\":\"tokenizer.json\",\"reference\":\"reference.bin\",\
     \"gpu\":{\"graph\":\"graphs.gpu/model.onnx\",\"weights\":\"graphs.gpu/weights.safetensors\"},\

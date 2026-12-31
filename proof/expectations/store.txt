@@ -389,6 +389,20 @@ ed39eae69032346bc36bf782c9801d3b tests/suite/layering.rs::sorted
 9f72c5e106ae6a9d085b298b0ca22206 tests/suite/layering.rs::struct Sorted
 3a219f4bf4471d7eba6bdd07266cc1ab tests/suite/layering.rs::tried
 b793cad056e03067c285c7c2a9d314a9 tests/suite/layering.rs::type Tested
+30a7b9c83d76701cdb86cc8fe6979525 tests/suite/lending.rs::a_block_that_leaves_the_cache_while_it_is_lent_stays_whole_for_its_borrower
+2bb9e66b6a31756836ae6583e2cfddab tests/suite/lending.rs::a_damaged_block_is_lent_to_nobody_and_harms_no_other
+8c87a0d5e3cccd6aed7f8701306cc86d tests/suite/lending.rs::a_range_across_the_edge_of_a_block_is_joined_in_a_copy_of_its_own_length
+6722dcdea0902dd45193d8f2092c214a tests/suite/lending.rs::a_range_inside_one_block_is_lent_as_the_block_the_cache_holds_and_copies_nothing
+44bb78f5c317c44c8be775ba2bdb8074 tests/suite/lending.rs::a_range_outside_its_section_is_lent_to_nobody_and_reads_nothing
+04d1e0dda907e124558271847b193fd7 tests/suite/lending.rs::a_scattered_section_lends_a_copy_and_never_enters_the_cache
+c9e71aad3f01eca008da97eca179e219 tests/suite/lending.rs::any_range_is_lent_as_the_bytes_that_lie_there_whatever_the_grain_of_its_section
+936caab5f86f441c39faaf5e4ac15ab7 tests/suite/lending.rs::const COARSE_START
+2f01983ac61dada18deadbd01c95f153 tests/suite/lending.rs::const KEPT_START
+d58f781301a078d57e1b8ab580ed14d8 tests/suite/lending.rs::const MAGIC_BYTES
+0a09e64c8dd4388b72a915af3efb95db tests/suite/lending.rs::key
+0b32f44eab50e462f079e3ef02db8c99 tests/suite/lending.rs::lying
+22f09aa6489a4fb2f2ca3f9d883d51e9 tests/suite/lending.rs::shown
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/lending.rs::type Tested
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod catalog
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod catalog_lookups
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod container
@@ -407,6 +421,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod held_stack
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod hostile
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod lasting
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod layering
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod lending
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod packer
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod page_layers
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod page_rows
@@ -579,24 +594,24 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/recovery.rs::impl Space for Short <
 f5c8e8bdeb1829cc4d8556956b3a8778 tests/suite/recovery.rs::struct Short
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/recovery.rs::type Tested
 8a586f1d176ffaf84ed9ce87b1908df0 tests/suite/recovery.rs::while_an_older_manifest_cannot_be_removed_a_sweep_leaves_the_files_it_may_name_to_the_next_one
-be08e367faebce713be27d44556f8cbd tests/suite/scattered.rs::Scene::at
-87cad3f6b40304a3687208ee359b1b2a tests/suite/scattered.rs::Scene::container
-6b6364635900f319f089ff0fe5425038 tests/suite/scattered.rs::Scene::io
-03dfb48dcde5ceaf2dfef130d9008216 tests/suite/scattered.rs::Scene::set
+074aa41e30ec251d1d379fc48e2bcf8f tests/suite/scattered.rs::Scene::at
+1b7e5f5f4fcc4acaa34c3dc1218218e7 tests/suite/scattered.rs::Scene::container
+ef7d77a1994f86a233409d145488b10b tests/suite/scattered.rs::Scene::io
+189bdfe8f6d78aa6731a126f5fe704af tests/suite/scattered.rs::Scene::set
 088ebba80f29d1ba2f27137dd58c78bf tests/suite/scattered.rs::a_damaged_block_is_refused_where_it_is_asked_for_and_harms_nothing_where_it_is_read_along
 58b0997e8aeaf201926603c39eeef1bd tests/suite/scattered.rs::a_gap_of_16_kibibytes_is_read_along_and_one_byte_beyond_a_block_more_is_not
 4397b6aa3d50e14f3d4225b03e1f9a42 tests/suite/scattered.rs::a_long_range_is_read_in_steps_of_8_mebibytes
 90d90eedde615c85f3d055095e5fd3a3 tests/suite/scattered.rs::a_range_outside_its_section_is_refused_before_anything_is_read
 d0bc49d837c58c7d5bdce9531088aa7b tests/suite/scattered.rs::a_scattered_section_never_enters_the_cache_and_one_of_large_blocks_does
-aecec7baa28e9e3a6c9a08faa6da9934 tests/suite/scattered.rs::const LENGTH
-8894075db32e2c6a906a71b47a6fa883 tests/suite/scattered.rs::const NAMED
+fe6387bf80f34c8d743c10c38370aa9e tests/suite/scattered.rs::const LENGTH
+c4b72bb57257366d524fdf9811aec000 tests/suite/scattered.rs::const NAMED
 1370d2707aa55f5b6a072f732daa2b33 tests/suite/scattered.rs::drawn
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/scattered.rs::impl Scene
 2319788e79a46a74fdaa2007a91ebad6 tests/suite/scattered.rs::joinable
 ebf109eb0b9cc2c09ee0f2fdaa8d75df tests/suite/scattered.rs::ranges_that_lie_near_each_other_are_read_at_once
 dbc9dc11513169499219f28b37807e7d tests/suite/scattered.rs::runs
 367562e4c9a2a2d7831d99af4a40cb55 tests/suite/scattered.rs::scattered_ranges_of_a_section_read_as_the_bytes_that_lie_there
-e99f149496e5ab3345a5db3b82c35034 tests/suite/scattered.rs::struct Scene
+4d9c9c991cc69f547f59c20f4dad1a86 tests/suite/scattered.rs::struct Scene
 bf7b665ccdc4179c222b825e752bdda3 tests/suite/scattered.rs::swaths_hold_every_asked_byte_in_order_and_are_as_few_as_their_bounds_allow
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/scattered.rs::type Tested
 6cf3ca22d8f9567ef1f49ba9593dde61 tests/suite/sharing.rs::a_block_that_is_asked_for_again_and_again_outlives_the_ones_read_once

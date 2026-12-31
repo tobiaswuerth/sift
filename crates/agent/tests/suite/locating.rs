@@ -69,7 +69,7 @@ fn a_fetch_that_ends_before_its_model_is_named_is_told_with_why_it_failed() -> i
         Some(told)
     });
     let nothing_there = FakePricer { refused: Some("no graph".to_owned()), ..FakePricer::default() };
-    let (served, mut engine) = located_in(Setting { lying, pricer: nothing_there, ..usual() })?;
+    let (served, mut engine) = located_in(Setting { lying, pricer: Box::new(nothing_there), ..usual() })?;
     let reason = format!("{UNABLE}: {UNFETCHED}");
     assert_eq!(engine.told(), Some(AgentTold::Unable { call: 0, model: 7, reason }));
     served.close(engine, None);

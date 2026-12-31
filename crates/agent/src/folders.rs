@@ -1,31 +1,50 @@
 use sift_core::hash::ContentHash;
 use sift_core::time::Moment;
 use sift_model::priced::ModelPriced;
+use sift_model::unfit::Unfit;
 use sift_plan::hosting::{DeviceId, Hosting, ModelId};
 use sift_plan::lodgings::Supply;
 use sift_proto::asks::PackageAt;
 use sift_proto::worker::ModelKind;
 
-use crate::known::{DeviceRead, FolderTaken, ModelKnown, Unpriced, built_on};
-use crate::machine::{Machine, Stale};
+use crate::known::{DeviceRead, FolderTaken, ModelKnown, Pricer, Unpriced, built_on, known_in};
+use crate::machine::{AgentEffect, Machine, Stale};
 
-fn priced(machine: &Machine, package: &PackageAt, device: &DeviceRead) -> Result<ModelPriced, Unpriced> {
+#[derive(Clone, Copy)]
+struct PackageOn<'a> {
+    package: &'a PackageAt,
+    device: &'a DeviceRead,
+}
+
+fn priced(machine: &Machine, known: &ModelKnown, at: PackageOn<'_>) -> Result<ModelPriced, Unpriced> {
+    let PackageOn { package, device } = at;
     if package.folder.is_empty() {
         return Err(Unpriced::NoPackage);
     }
     let unfetched = || machine.coming.failure(package).map(|reason| Unpriced::Unfetched(reason.to_owned()));
-    match machine.pricer.priced(package, device) {
+    let listed = match &known.pricer {
+        Some(Ok(opened)) => opened.priced(package, device),
+        Some(Err(unfit)) => Err(unfit.clone()),
+        None => machine.pricer.priced(package, device),
+    };
+    match listed {
         Ok(list) if list.forms.is_empty() => unfetched().map_or(Ok(list), Err),
         Ok(list) => Ok(list),
         Err(unfit) => Err(unfetched().unwrap_or(Unpriced::Unfit(unfit))),
     }
 }
 
+fn opens(machine: &Machine, package: &PackageAt) -> bool {
+    let there = !package.folder.is_empty() && !machine.coming.awaited(package);
+    there && machine.pricer.opening(package).is_some()
+}
+
 pub(crate) fn price(machine: &mut Machine, now: Moment, hosting: Hosting) {
     let listed = machine.registry.model(hosting.model).zip(machine.devices.get(&hosting.device));
-    let due = listed.filter(|(known, _)| !machine.coming.awaited(&known.package));
+    let unread = |known: &ModelKnown| known.pricer.is_none() && opens(machine, &known.package);
+    let due = listed.filter(|(known, _)| !machine.coming.awaited(&known.package) && !unread(known));
     let Some((known, device)) = due else { return };
-    let list = priced(machine, &known.package, device);
+    let list = priced(machine, known, PackageOn { package: &known.package, device });
     list_anew(machine, now, FolderPriced { hosting, list });
 }
 
@@ -55,9 +74,10 @@ fn folder_priced(machine: &Machine, model: ModelId, package: &PackageAt) -> Vec<
     if machine.coming.awaited(package) {
         return Vec::new();
     }
+    let Some(known) = machine.registry.model(model) else { return Vec::new() };
     let on = |(id, device): (&DeviceId, &DeviceRead)| FolderPriced {
         hosting: Hosting { model, device: *id },
-        list: priced(machine, package, device),
+        list: priced(machine, known, PackageOn { package, device }),
     };
     machine.devices.iter().map(on).collect()
 }
@@ -66,7 +86,8 @@ fn stands_elsewhere(machine: &Machine, model: ModelId, package: &PackageAt) -> b
     let Some(known) = machine.registry.model(model).filter(|known| known.package.folder != package.folder) else {
         return false;
     };
-    let whole = |device| priced(machine, &known.package, device).is_ok_and(|list| !list.forms.is_empty());
+    let at = |device| PackageOn { package: &known.package, device };
+    let whole = |device| priced(machine, known, at(device)).is_ok_and(|list| !list.forms.is_empty());
     machine.coming.awaited(&known.package) || (known.listed() && machine.devices.values().any(whole))
 }
 
@@ -95,7 +116,41 @@ fn follow(machine: &mut Machine, now: Moment, lines: ModelId, taken: FolderTaken
     }
 }
 
+pub(crate) fn open(machine: &mut Machine, out: &mut Vec<AgentEffect>) {
+    let models: Vec<ModelId> = machine.registry.models().collect();
+    for model in models {
+        let begun = known_in(&mut machine.registry, model).and_then(|known| known.opening.begin());
+        out.extend(begun.map(|package| AgentEffect::Open { model, package }));
+    }
+}
+
+pub(crate) struct PackageOpened {
+    pub(crate) model: ModelId,
+    pub(crate) package: PackageAt,
+    pub(crate) pricer: Result<Box<dyn Pricer>, Unfit>,
+}
+
+pub(crate) fn take_pricer(machine: &mut Machine, now: Moment, opened: PackageOpened) {
+    let PackageOpened { model, package, pricer } = opened;
+    let Some(known) = known_in(&mut machine.registry, model) else { return };
+    known.pricer = Some(pricer);
+    let next = known.opening.end();
+    price_at(machine, now, model, &package);
+    if let Some(told_since) = next {
+        place(machine, now, model, &told_since);
+    }
+    machine.mark(Stale::Now);
+}
+
 pub(crate) fn place(machine: &mut Machine, now: Moment, model: ModelId, package: &PackageAt) {
+    let unread = opens(machine, package);
+    match known_in(&mut machine.registry, model) {
+        Some(known) if unread && !matches!(known.pricer, Some(Ok(_))) => known.open_anew(package),
+        _ => price_at(machine, now, model, package),
+    }
+}
+
+fn price_at(machine: &mut Machine, now: Moment, model: ModelId, package: &PackageAt) {
     let guarded = stands_elsewhere(machine, model, package);
     let lists = if guarded { folder_priced(machine, model, package) } else { Vec::new() };
     let loads = serves_as_much(machine, model, &lists);
@@ -131,10 +186,13 @@ pub(crate) fn take_files(machine: &mut Machine, now: Moment, brought: Brought) {
     let Some(folder) = machine.coming.end(&package, failed) else { return };
     let models: Vec<ModelId> = machine.registry.models().collect();
     let lies = |known: &ModelKnown| known.package.hash == package && known.package.folder == folder;
-    let held = |model: &ModelId| machine.registry.model(*model).is_some_and(lies);
-    let own: Vec<ModelId> = models.iter().copied().filter(held).collect();
-    for hosting in everywhere(machine, &own) {
-        price(machine, now, hosting);
+    let held = |model: &ModelId| {
+        let known = machine.registry.model(*model).filter(|known| lies(known))?;
+        Some((*model, known.package.clone()))
+    };
+    let own: Vec<_> = models.iter().filter_map(held).collect();
+    for (model, at) in own {
+        place(machine, now, model, &at);
     }
     for hosting in everywhere(machine, &models) {
         supply(machine, now, hosting);

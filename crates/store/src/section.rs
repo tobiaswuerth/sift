@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use sift_core::hash::checksum;
-use sift_core::num::far;
+use sift_core::num::{far, wide};
 use sift_core::wire::Damaged;
 
 use crate::cache::BlockKey;
@@ -86,6 +86,38 @@ pub(crate) struct Held {
     pub(crate) sums: Range<usize>,
 }
 
+impl Held {
+    fn holds(&self, range: &Range<u64>) -> bool {
+        (range.start..=self.length).contains(&range.end)
+    }
+
+    fn block_around(&self, range: &Range<u64>) -> Option<Range<u64>> {
+        let blocks = self.grain.before(range.start)..self.grain.holding(range.end);
+        let one = blocks.end.checked_sub(blocks.start) == Some(1);
+        (one && self.holds(range) && self.grain != Grain::Scattered).then_some(blocks)
+    }
+}
+
+pub struct Loan {
+    bytes: Arc<[u8]>,
+    start: u64,
+    copied: u64,
+}
+
+impl Loan {
+    #[must_use]
+    pub fn get(&self, range: &Range<u64>) -> Option<&[u8]> {
+        let from = range.start.checked_sub(self.start)?;
+        let to = range.end.checked_sub(self.start)?;
+        self.bytes.get(far(from)..far(to))
+    }
+
+    #[must_use]
+    pub const fn copied(&self) -> u64 {
+        self.copied
+    }
+}
+
 pub(crate) struct SectionReader<'a> {
     pub(crate) io: Io<'a>,
     pub(crate) path: &'a Path,
@@ -100,7 +132,7 @@ impl SectionReader<'_> {
     }
 
     pub(crate) fn gathered(&self, ranges: &[Range<u64>]) -> Result<Vec<u8>, Failure> {
-        if ranges.iter().any(|range| range.start > range.end || range.end > self.section.length) {
+        if !ranges.iter().all(|range| self.section.holds(range)) {
             return Err(self.damaged());
         }
         let length = ranges.iter().fold(0, |sum, range| range.end.saturating_sub(range.start).saturating_add(sum));
@@ -200,6 +232,17 @@ impl SectionReader<'_> {
         let block = within.and_then(|within| self.section.offset.checked_add(within)).ok_or_else(|| self.damaged())?;
         Ok(BlockKey { file: self.file, block })
     }
+}
+
+pub(crate) fn loan(reader: &SectionReader<'_>, range: Range<u64>) -> Result<Loan, Failure> {
+    if let Some(blocks) = reader.section.block_around(&range) {
+        let start = blocks.start.checked_mul(reader.section.grain.block()).ok_or_else(|| reader.damaged())?;
+        let block = reader.cached(blocks)?.pop().ok_or_else(|| reader.damaged())?;
+        return Ok(Loan { bytes: block, start, copied: 0 });
+    }
+    let start = range.start;
+    let joined = reader.gathered(&[range])?;
+    Ok(Loan { copied: wide(joined.len()), bytes: joined.into(), start })
 }
 
 pub(crate) fn in_runs(reader: &SectionReader<'_>, take: &mut dyn FnMut(&[u8])) -> Result<(), Failure> {

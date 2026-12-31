@@ -24,6 +24,7 @@ mod links;
 mod locating;
 mod memory;
 mod nowhere;
+mod opening;
 mod outgrown;
 mod parting;
 mod piped;

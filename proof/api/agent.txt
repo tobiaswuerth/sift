@@ -76,7 +76,10 @@ crate::known::DevicesSampled.read field DevicesRead
 crate::known::MACHINE const u32
 crate::known::MOST_DEVICES_KNOWN const usize
 crate::known::MOST_MODELS const usize
+crate::known::PackageOpening type = Box < dyn FnOnce () -> Result < Box < dyn Pricer > , Unfit > + Send >
 crate::known::Pricer trait : Send
+crate::known::Pricer::opening default
+crate::known::Pricer::opening fn opening (& self , _package : & PackageAt) -> Option < PackageOpening >
 crate::known::Pricer::priced fn priced (& self , package : & PackageAt , device : & DeviceRead) -> Result < ModelPriced , Unfit >
 crate::known::SEATS_AHEAD const u32
 crate::known::SampleTaken # [derive (Clone , Copy , Debug , PartialEq , Eq)]
@@ -100,9 +103,8 @@ crate::listening::TrustedDoor.listener field TcpListener
 crate::listening::TrustedDoor.presented field Presented
 crate::machine mod
 crate::machine::AgentEffect # [derive (Debug , PartialEq)]
-crate::machine::AgentEffect enum {Start { worker : WorkerKey }, Order { worker : WorkerKey , order : WorkerOrder }, End { worker : WorkerKey }, Tell { engine : u32 , told : AgentTold }, Part { engine : u32 }, Close}
-crate::machine::AgentEvent # [derive (Debug)]
-crate::machine::AgentEvent enum {Joined { engine : u32 }, Asked { engine : u32 , ask : EngineAsk }, Left { engine : u32 }, News { worker : WorkerKey , news : WorkerNews }, Ended { worker : WorkerKey , why : String }, ProcessEnded { worker : WorkerKey }, Worked { worker : WorkerKey , used : Option < u64 > }, Read (DevicesSampled), Fetching { package : ContentHash , folder : String }, Arriving { package : ContentHash , arrived : FilesArrived }, Fetched { package : ContentHash , failed : Option < String > }, Altered { folder : String , why : String }, Tick}
+crate::machine::AgentEffect enum {Open { model : ModelId , package : PackageAt }, Start { worker : WorkerKey }, Order { worker : WorkerKey , order : WorkerOrder }, End { worker : WorkerKey }, Tell { engine : u32 , told : AgentTold }, Part { engine : u32 }, Close}
+crate::machine::AgentEvent enum {Joined { engine : u32 }, Asked { engine : u32 , ask : EngineAsk }, Left { engine : u32 }, News { worker : WorkerKey , news : WorkerNews }, Ended { worker : WorkerKey , why : String }, ProcessEnded { worker : WorkerKey }, Worked { worker : WorkerKey , used : Option < u64 > }, Read (DevicesSampled), Fetching { package : ContentHash , folder : String }, Arriving { package : ContentHash , arrived : FilesArrived }, Fetched { package : ContentHash , failed : Option < String > }, Opened { model : ModelId , package : PackageAt , pricer : Result < Box < dyn Pricer > , Unfit > }, Altered { folder : String , why : String }, Tick}
 crate::machine::FilesArrived # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::machine::FilesArrived struct
 crate::machine::FilesArrived.held field u64
@@ -114,8 +116,10 @@ crate::machine::Machine struct
 crate::machine::Machine::idle fn idle (& self) -> bool
 crate::machine::Machine::new fn new (pricer : Box < dyn Pricer >) -> Self
 crate::news mod
+crate::opening mod
 crate::pricing impl Pricer for PackagePricer
 crate::pricing mod
+crate::pricing::PackagePricer # [derive (Clone)]
 crate::pricing::PackagePricer struct
 crate::pricing::PackagePricer.clock field Arc < dyn Clock >
 crate::pricing::PackagePricer.files field Arc < dyn Files >

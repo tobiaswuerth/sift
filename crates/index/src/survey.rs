@@ -5,6 +5,7 @@ pub struct Survey {
     postings: AtomicU64,
     scored: AtomicU64,
     bytes: AtomicU64,
+    copied: AtomicU64,
     ranges: AtomicU64,
     pointers: AtomicU64,
     reads: AtomicU64,
@@ -16,6 +17,7 @@ pub struct Surveyed {
     pub postings: u64,
     pub scored: u64,
     pub bytes: u64,
+    pub copied: u64,
     pub ranges: u64,
     pub pointers: u64,
     pub reads: u64,
@@ -33,6 +35,10 @@ impl Survey {
 
     pub fn add_bytes(&self, count: u64) {
         self.bytes.fetch_add(count, Ordering::SeqCst);
+    }
+
+    pub(crate) fn note_copy(&self, count: u64) {
+        self.copied.fetch_add(count, Ordering::SeqCst);
     }
 
     pub fn add_ranges(&self, count: u64) {
@@ -57,6 +63,7 @@ impl Survey {
             postings: self.postings.load(Ordering::SeqCst),
             scored: self.scored.load(Ordering::SeqCst),
             bytes: self.bytes.load(Ordering::SeqCst),
+            copied: self.copied.load(Ordering::SeqCst),
             ranges: self.ranges.load(Ordering::SeqCst),
             pointers: self.pointers.load(Ordering::SeqCst),
             reads: self.reads.load(Ordering::SeqCst),

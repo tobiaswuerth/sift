@@ -7,8 +7,8 @@ use sift_core::wire::{Damaged, Reader, Writer};
 
 use crate::failure::Failure;
 use crate::files::{Draft, Io};
-pub use crate::section::{BLOCK, FINE, Grain};
-use crate::section::{Held, SectionReader, in_runs};
+pub use crate::section::{BLOCK, FINE, Grain, Loan};
+use crate::section::{Held, SectionReader, in_runs, loan};
 
 const MAGIC: &[u8; 8] = b"SIFT4\0\0\x04";
 const TAIL: u64 = 24;
@@ -191,11 +191,7 @@ impl Container {
     pub fn sound(io: Io<'_>, path: &Path, named: Imprint) -> Result<(), Failure> {
         let container = Self::open(io, path)?;
         named.admit(container.imprint, path)?;
-        container.check(io)
-    }
-
-    fn check(&self, io: Io<'_>) -> Result<(), Failure> {
-        self.sections.iter().try_for_each(|section| in_runs(&self.reading(io, section)?, &mut |_run| ()))
+        container.sections.iter().try_for_each(|section| in_runs(&container.reading(io, section)?, &mut |_run| ()))
     }
 
     fn reading<'a>(&'a self, io: Io<'a>, section: &'a Held) -> Result<SectionReader<'a>, Failure> {
@@ -222,6 +218,10 @@ impl Container {
 
     pub fn read(&self, io: Io<'_>, tag: &str, range: Range<u64>) -> Result<Vec<u8>, Failure> {
         self.gathered(io, tag, &[range])
+    }
+
+    pub fn lend(&self, io: Io<'_>, tag: &str, range: Range<u64>) -> Result<Loan, Failure> {
+        loan(&self.reading(io, tagged(self, tag)?)?, range)
     }
 
     pub fn gathered(&self, io: Io<'_>, tag: &str, ranges: &[Range<u64>]) -> Result<Vec<u8>, Failure> {

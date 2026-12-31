@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sift_core::hash::ContentHash;
 use sift_core::time::Moment;
+use sift_model::unfit::Unfit;
 use sift_plan::backlog::Backlog;
 use sift_plan::hosting::{DeviceId, Hosting, ModelId};
 use sift_plan::hung::LoadNews;
@@ -21,7 +22,6 @@ use crate::known::{
 pub const MOST_ENGINES: usize = 64;
 pub const MOST_WORKERS: usize = 1 << 8;
 
-#[derive(Debug)]
 pub enum AgentEvent {
     Joined { engine: u32 },
     Asked { engine: u32, ask: EngineAsk },
@@ -34,12 +34,14 @@ pub enum AgentEvent {
     Fetching { package: ContentHash, folder: String },
     Arriving { package: ContentHash, arrived: FilesArrived },
     Fetched { package: ContentHash, failed: Option<String> },
+    Opened { model: ModelId, package: PackageAt, pricer: Result<Box<dyn Pricer>, Unfit> },
     Altered { folder: String, why: String },
     Tick,
 }
 
 #[derive(Debug, PartialEq)]
 pub enum AgentEffect {
+    Open { model: ModelId, package: PackageAt },
     Start { worker: WorkerKey },
     Order { worker: WorkerKey, order: WorkerOrder },
     End { worker: WorkerKey },

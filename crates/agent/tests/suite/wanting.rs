@@ -121,7 +121,10 @@ impl Script {
                     self.lying.retain(|held| held.worker != worker);
                 }
                 AgentEffect::Tell { told, .. } => self.hear(told),
-                AgentEffect::Start { .. } | AgentEffect::Part { .. } | AgentEffect::Close => {}
+                AgentEffect::Open { .. }
+                | AgentEffect::Start { .. }
+                | AgentEffect::Part { .. }
+                | AgentEffect::Close => {}
             }
         }
     }
