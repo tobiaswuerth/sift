@@ -52,8 +52,14 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/vectors.rs Centred",
         kind: "centres",
-        hash: "250e4589a0f5c63c6815e8519e0586e8",
+        hash: "1bebd9cf8ec416382faee0bcb212c36c",
         reason: "one 8-bit centre per cluster of a clustered vector file, about 29 bytes a row of its segment, loaded at the first search and held while the file is open: the layout the owner chose on 2026-12-22 (#205)",
+    },
+    Allowed {
+        place: "crates/index/src/sketch.rs Sketches",
+        kind: "runs",
+        hash: "c7ba3e04be5b0b6d8018cce75131afce",
+        reason: "one sketch of two bits a dimension per cluster of a clustered vector file, a quarter of its centre, made from the centres at the first search and held as long as they are: the owner accepted that memory on 2026-12-30 (#783)",
     },
     Allowed {
         place: "crates/index/src/segment.rs Derived",

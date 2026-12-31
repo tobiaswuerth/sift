@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::ops::Range;
 use std::sync::Arc;
 
-use sift_core::num::{thin, wide};
+use sift_core::num::{at, thin, wide};
 use sift_core::rows::{RowSet, occupied};
 use sift_core::wire::{Damaged, Reader};
 use sift_store::container::Container;
@@ -16,9 +16,25 @@ use crate::terms::{BlockHead, HeadRef, Term, first_text, heads, walk as term_wal
 
 pub struct RangeHead {
     pub range: u32,
+    pub first: u32,
+    pub last: u8,
     pub most: u8,
-    pub span: Range<usize>,
 }
+
+impl RangeHead {
+    #[must_use]
+    pub fn entries(&self) -> usize {
+        usize::from(self.last).saturating_add(1)
+    }
+
+    #[must_use]
+    pub fn span(&self) -> Range<usize> {
+        let start = at(self.first).saturating_mul(PAIR);
+        start..start.saturating_add(self.entries().saturating_mul(PAIR))
+    }
+}
+
+const PAIR: usize = 2;
 
 pub struct HitsAt {
     container: Arc<Container>,
@@ -42,7 +58,7 @@ impl HitsAt {
     }
 
     fn range(&self, io: Io<'_>, head: &RangeHead, survey: &Survey) -> Result<Vec<InRange>, Failure> {
-        let bytes = self.stretch(io, &head.span, survey)?;
+        let bytes = self.stretch(io, &head.span(), survey)?;
         let pairs = bytes.as_chunks::<2>().0;
         self.sound(head, pairs.iter().map(|&[_, impact]| impact).max())?;
         Ok(pairs.iter().map(|&[offset, impact]| InRange { offset, impact }).collect())
@@ -76,7 +92,7 @@ pub struct Posting {
 
 impl List {
     pub fn hits(&self, head: &RangeHead) -> impl Iterator<Item = InRange> + '_ {
-        let bytes = self.bytes.get(head.span.clone()).unwrap_or_default();
+        let bytes = self.bytes.get(head.span()).unwrap_or_default();
         bytes.as_chunks::<2>().0.iter().map(|&[offset, impact]| InRange { offset, impact })
     }
 
@@ -90,6 +106,11 @@ impl List {
 
     pub(crate) fn sound(&self, head: &RangeHead, shown: Option<u8>) -> Result<(), Failure> {
         self.origin.as_ref().map_or(Ok(()), |origin| origin.sound(head, shown))
+    }
+
+    pub(crate) fn rising(&self, entries: &[[u8; 2]]) -> Result<(), Failure> {
+        let rising = entries.is_sorted_by(|[one, _], [next, _]| one < next);
+        if rising { Ok(()) } else { Err(self.entries.container.damaged()) }
     }
 
     pub fn live(&self, io: Io<'_>, dead: &RowSet, survey: &Survey) -> Result<u32, Failure> {
@@ -298,7 +319,7 @@ fn decoded(heads: &[u8], hits: Vec<u8>, term: &Term, container: &Arc<Container>)
     }
     let sound = range_heads.iter().all(|head| {
         let shown =
-            hits.get(head.span.clone()).unwrap_or_default().as_chunks::<2>().0.iter().map(|&[_, impact]| impact).max();
+            hits.get(head.span()).unwrap_or_default().as_chunks::<2>().0.iter().map(|&[_, impact]| impact).max();
         shown == Some(head.most)
     });
     if !sound {
@@ -313,26 +334,21 @@ struct ParsedHeads {
 }
 
 const MOST_RANGE: u32 = u32::MAX / RANGE;
+const LEAST_RANGE_HEAD: usize = 3;
 
 fn decoded_heads(heads: &[u8]) -> Result<ParsedHeads, Damaged> {
     let mut reader = Reader::new(heads);
-    let mut found: Vec<RangeHead> = Vec::new();
-    let (mut range, mut start) = (0_u32, 0_usize);
+    let mut found: Vec<RangeHead> = Vec::with_capacity(heads.len() / LEAST_RANGE_HEAD);
+    let (mut range, mut first) = (0_u32, 0_u32);
     while !reader.is_empty() {
         let step = reader.small()?;
         if step == 0 && !found.is_empty() {
             return Err(Damaged);
         }
-        range = range.checked_add(step).ok_or(Damaged)?;
-        if range > MOST_RANGE {
-            return Err(Damaged);
-        }
-        let length =
-            usize::from(reader.byte()?).checked_add(1).and_then(|count| count.checked_mul(2)).ok_or(Damaged)?;
-        let end = start.checked_add(length).ok_or(Damaged)?;
-        let most = reader.byte()?;
-        found.push(RangeHead { range, most, span: start..end });
-        start = end;
+        range = range.checked_add(step).filter(|range| *range <= MOST_RANGE).ok_or(Damaged)?;
+        let head = RangeHead { range, first, last: reader.byte()?, most: reader.byte()? };
+        first = first.checked_add(thin(head.entries())).ok_or(Damaged)?;
+        found.push(head);
     }
-    Ok(ParsedHeads { heads: found, length: start })
+    Ok(ParsedHeads { heads: found, length: at(first).saturating_mul(PAIR) })
 }

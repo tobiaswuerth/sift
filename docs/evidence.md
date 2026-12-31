@@ -1490,3 +1490,62 @@ against the one that reads less, each asked twice in turn on a quiet machine:
   17.5 ms at p95 before, 3.3 and 17.5 ms since.
 - **Against the bar and the yardstick:** the bar of 30 ms at p95 holds (1,762 ms before the places, 23 ms now).
   Lucene takes 0.3 and 13.5 ms on one thread, and reads no text.
+
+## 25. Cluster centres ranked by a sketch, and a common word looked up only for the rows still in reach
+
+Measured on the reference machine on 2026-12-31, quiet, with release builds of v4 at `5a1300b9` and of the changes of
+#783 and #764. The stores are those of section 24 at 12,577,699 passages: the one synced without a model (words and
+text alone, ten segments) for the words step, and one synced whole with its vectors (13 segments, 39.5 GB; that
+first sync took 7,166 s) for whole searches. Every run was taken twice, the two builds in turn; both runs are
+given where they differ.
+
+**The word ranking (#764).** A question of many words used to add every entry of every word in a range of 128 rows,
+though after the rare words only a few rows of the range can still reach the answer. The ranking now keeps what the
+words still to come can add at most, lists the rows that can still reach the threshold once no untouched row can,
+and looks a common word up for those rows alone where they are at most an eighth of its entries; a range in which
+none can is left. The 1,000 public questions of section 23, each asked four times, the best of the last three
+counted; the words step alone, in milliseconds as median / p95 / mean.
+
+| | Before | With #764 |
+|---|---|---|
+| One core, all questions | 11.6 / 86.1 / 25.1 | 9.9 / 59.9 / 19.6 |
+| One core, 1 to 8 words (433) | 6.5 / 21.9 / 8.4 | 5.6 / 18.7 / 7.3 |
+| One core, 9 to 15 words (366) | 17.0 / 57.8 / 24.1 | 14.1 / 43.0 / 19.1 |
+| One core, 16 to 31 words (145) | 70.7 / 119.2 / 70.5 | 50.4 / 83.8 / 50.8 |
+| One core, 32 words and more (56) | 38.7 / 139.1 / 44.0 | 33.9 / 86.0 / 35.9 |
+| The pool, all questions | 2.9 / 17.2 / 5.4 | 2.6 / 12.0 / 4.2 |
+| The pool, 16 to 31 words | 14.0 / 23.9 / 14.1 | 10.0 / 16.9 / 10.2 |
+
+- **The same answers:** the same passages in the same order for all 1,000 questions, on one core and on the pool;
+  the tests hold the ranking to the exhaustive scorer to the bit.
+- **Where it helps:** the long questions, whose common words fill most ranges: a fifth to a third less time. The
+  count that locks it: 9,281 entries scored where there were 33,792, on a fixed store.
+- **What still bounds the step** is that every segment is ranked from a threshold of nothing; carrying the
+  threshold from segment to segment is the second part of #764.
+- **A list that is damaged is refused:** since a lookup finds a row by the order of a range's entries, a range
+  whose entries do not rise is told as damage, where the ranking before would have added them in any order.
+
+**The centre sketch (#783).** Every clustered file's centres are held in memory to be compared with each question,
+about 90 thousand of them on this store, and that comparison was a quarter of the vector step. Each centre now
+has a sketch of two bits a dimension beside it, 264 bytes; a question ranks every centre by its sketch and
+compares in full only the centres whose clusters, best first over all segments, hold four times the entries the
+search will read. The 908 questions with judged answers, each build with a model worker of its own; a step's
+time in milliseconds as median / p95.
+
+| | Before | With #783 and #764 |
+|---|---|---|
+| The vector step, without the ranking model | 28.1 / 37.5 and 26.7 / 38.7 | 23.8 / 30.0 and 23.8 / 30.7 |
+| The vector step, with the ranking model | 30.1 / 39.4 and 29.8 / 39.1 | 25.4 / 30.8 and 25.3 / 31.1 |
+| The words step of these questions | 5.6 / 22.9 and 5.5 / 22.5 | 4.9 / 19.4 and 4.7 / 18.1 |
+| All steps of a search, the medians summed, without and with the ranking model | 54.7 and 77.4 | 50.2 and 71.7 |
+| nDCG@10, without and with the ranking model | .6523 and .6706 | .6523 and .6706 |
+
+- **The answers:** with every passage of an answer named (176 at the median), 907 of 909 questions get the same
+  list; the other two differ by one passage, at places 26 and 99 of about 190. Relevant passages in the best ten
+  and in the whole answer are the same. With three times the entries in place of four, 8 questions differed
+  by one passage each, for no time that shows (taken beside other work); so it is four.
+- **Between two runs of one build** the answer is the same for all 909 questions, in the same order, also with
+  the ranking model: here each build had its model worker to itself. Where engines share one, a question's rows
+  ride in calls beside those of others, and the order of close answers can differ between runs (#775).
+- **The memory** it takes is 264 bytes a centre beside the centre's own values, which the owner accepted for the
+  time (2026-12-30); what the engine holds in all is the matter of #765.

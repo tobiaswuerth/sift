@@ -8,6 +8,7 @@ pub const LEAF_ROWS: usize = 64;
 const FAN_OUT: usize = 64;
 const SAMPLE_A_CENTRE: usize = 256;
 const TRAINING_ROUNDS: usize = 8;
+const BLOCK_VALUES: usize = 32;
 
 #[derive(Clone, Copy)]
 pub struct Coded<'a> {
@@ -34,11 +35,20 @@ pub struct Widths {
     pub short: usize,
 }
 
+fn product(one: &[u8], other: &[u8]) -> i32 {
+    one.iter().zip(other).fold(0_i32, |sum, (left, right)| {
+        let short = i16::from(left.cast_signed()).wrapping_mul(i16::from(right.cast_signed()));
+        sum.wrapping_add(i32::from(short))
+    })
+}
+
 #[must_use]
 pub fn dot(one: &[u8], other: &[u8]) -> i32 {
-    one.iter().zip(other).fold(0_i32, |sum, (left, right)| {
-        sum.wrapping_add(i32::from(left.cast_signed()).wrapping_mul(i32::from(right.cast_signed())))
-    })
+    let shared = one.len().min(other.len());
+    let (blocks, last) = one.get(..shared).unwrap_or(one).as_chunks::<BLOCK_VALUES>();
+    let (others, rest) = other.get(..shared).unwrap_or(other).as_chunks::<BLOCK_VALUES>();
+    let whole = blocks.iter().zip(others).fold(0_i32, |sum, (left, right)| sum.wrapping_add(product(left, right)));
+    whole.wrapping_add(product(last, rest))
 }
 
 #[must_use]

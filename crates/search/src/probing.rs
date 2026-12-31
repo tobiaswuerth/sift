@@ -8,7 +8,8 @@ use sift_core::rows::RowSet;
 use sift_index::best::Found;
 use sift_index::collection::Collection;
 use sift_index::probe::{
-    ESTIMATED_LOT, Guess, Nearby, RANKED_LOT, RESCORED, RESCORED_LOT, chosen, even, guessed, leading, ranked, reach,
+    ESTIMATED_LOT, Guess, Nearby, RANKED_LOT, RESCORED, RESCORED_LOT, Skimmed, chosen, compared, even, guessed,
+    leading, least, likely, ranked, reach, skimmed,
 };
 use sift_index::scan::{Near, Sought, admitted, rescored, scanned};
 use sift_index::snapshot::Part;
@@ -63,6 +64,13 @@ impl Shelf {
 enum Outset {
     Scanned(Vec<Found>),
     Ranked(Vec<Nearby>),
+    Skimmed(Skimmed),
+}
+
+#[derive(Clone, Copy)]
+struct Quota {
+    entries: u64,
+    likely: Option<u64>,
 }
 
 type Chore<T> = Job<Result<T, Failure>>;
@@ -116,13 +124,31 @@ fn levelled(score: i32, width: u32) -> i32 {
     i32::try_from(level).unwrap_or(if level < 0 { i32::MIN } else { i32::MAX })
 }
 
-fn rank(shelf: &Shelf, clusters: Range<usize>, reach: u64) -> Chore<Outset> {
+fn scaled(shelf: &Shelf, mut near: Vec<Nearby>) -> Vec<Nearby> {
+    for cluster in &mut near {
+        cluster.score = levelled(cluster.score, shelf.vectors.width());
+    }
+    near
+}
+
+fn rank(shelf: &Shelf, clusters: Range<usize>, quota: Quota, survey: &Arc<Survey>) -> Chore<Outset> {
+    if quota.likely.is_some() {
+        return work(shelf, move |shelf, io| skimmed(io, &shelf.vectors, &shelf.query, &clusters).map(Outset::Skimmed));
+    }
+    let survey = Arc::clone(survey);
     work(shelf, move |shelf, io| {
-        let mut near = ranked(io, &shelf.vectors, &shelf.query, &clusters, reach)?;
-        for cluster in &mut near {
-            cluster.score = levelled(cluster.score, shelf.vectors.width());
-        }
-        Ok(Outset::Ranked(near))
+        survey.add_centres(wide(clusters.len()));
+        let near = ranked(io, &shelf.vectors, &shelf.query, &clusters, quota.entries)?;
+        Ok(Outset::Ranked(scaled(shelf, near)))
+    })
+}
+
+fn compare(shelf: &Shelf, lot: Skimmed, least: u16, entries: u64, survey: &Arc<Survey>) -> Chore<Vec<Nearby>> {
+    let survey = Arc::clone(survey);
+    work(shelf, move |shelf, io| {
+        let clusters = lot.likeliest(least);
+        survey.add_centres(wide(clusters.len()));
+        compared(io, &shelf.vectors, &shelf.query, &clusters, entries).map(|near| scaled(shelf, near))
     })
 }
 
@@ -167,13 +193,14 @@ fn following(
     turns.iter().enumerate().map(|(phrasing, turn)| turn.end..turn.end.saturating_add(vacant(phrasing))).collect()
 }
 
-fn reaches(shelves: &[Shelf], phrasings: usize) -> Vec<Option<u64>> {
+fn quotas(shelves: &[Shelf], phrasings: usize) -> Vec<Option<Quota>> {
     let budget = |phrasing: usize| {
         let own = shelves.iter().filter(|shelf| shelf.site.phrasing == phrasing && shelf.clustered());
         let (rows, passing) = own.fold((0_u64, 0_u64), |sum, shelf| {
             (sum.0.saturating_add(u64::from(shelf.vectors.rows())), sum.1.saturating_add(shelf.passing()))
         });
-        (passing > wide(RESCORED)).then(|| reach(rows, passing))
+        let entries = reach(rows, passing);
+        (passing > wide(RESCORED)).then(|| Quota { entries, likely: likely(rows, entries) })
     };
     (0..phrasings).map(budget).collect()
 }
@@ -198,7 +225,7 @@ fn lots<T>(shelf: usize, numbers: &[u32], most: usize, chore: impl Fn(Vec<u32>) 
 struct Sweep<'a, 'b> {
     asked: &'a Asked<'b>,
     shelves: &'a [Shelf],
-    reaches: Vec<Option<u64>>,
+    quotas: Vec<Option<Quota>>,
     found: Vec<Gathered>,
 }
 
@@ -230,37 +257,61 @@ impl Sweep<'_, '_> {
         gathered.candidates.extend(rows.map(|row| Candidate { score: row.score, scope, part, row: row.row }));
     }
 
-    fn reach(&self, site: Site) -> Option<u64> {
-        self.reaches.get(site.phrasing).copied().flatten()
+    fn quota(&self, site: Site) -> Option<Quota> {
+        self.quotas.get(site.phrasing).copied().flatten()
     }
 
     fn open(&mut self) -> Vec<Shelved<Vec<Nearby>>> {
         let mut queued = Vec::new();
         for (place, shelf) in self.shelves.iter().enumerate() {
-            match (shelf.clustered(), self.reach(shelf.site)) {
+            match (shelf.clustered(), self.quota(shelf.site)) {
                 (false, _) => queued.push(Shelved { shelf: place, held: scan(shelf, &self.asked.survey) }),
-                (true, Some(reach)) => {
+                (true, Some(quota)) => {
                     let cut = even(at(shelf.vectors.clustering().clusters), RANKED_LOT).into_iter();
-                    queued.extend(cut.map(|lot| Shelved { shelf: place, held: rank(shelf, lot, reach) }));
+                    let chore = |lot| rank(shelf, lot, quota, &self.asked.survey);
+                    queued.extend(cut.map(|lot| Shelved { shelf: place, held: chore(lot) }));
                 }
                 (true, None) => {}
             }
         }
-        let mut rankings = Vec::new();
+        let (mut rankings, mut lots) = (Vec::new(), Vec::new());
         for Shelved { shelf, held } in self.run(queued) {
             match held {
                 Outset::Ranked(ranking) => rankings.push(Shelved { shelf, held: ranking }),
+                Outset::Skimmed(lot) => lots.push(Shelved { shelf, held: lot }),
                 Outset::Scanned(checked) => self.keep(shelf, &checked),
             }
         }
+        rankings.extend(self.likeliest(lots));
         rankings
+    }
+
+    fn bars(&self, lots: &[Shelved<Skimmed>]) -> Vec<u16> {
+        let shelves = self.shelves;
+        let bar = |phrasing: usize, quota: Option<Quota>| {
+            let ours = |shelf: &Shelf| shelf.site.phrasing == phrasing;
+            let own = lots.iter().filter(|lot| shelves.get(lot.shelf).is_some_and(ours));
+            least(own.map(|lot| &lot.held), quota.and_then(|quota| quota.likely).unwrap_or(0))
+        };
+        self.quotas.iter().enumerate().map(|(phrasing, quota)| bar(phrasing, *quota)).collect()
+    }
+
+    fn likeliest(&self, lots: Vec<Shelved<Skimmed>>) -> Vec<Shelved<Vec<Nearby>>> {
+        let bars = self.bars(&lots);
+        let queued = lots.into_iter().filter_map(|Shelved { shelf: place, held }| {
+            let own = self.shelves.get(place)?;
+            let (quota, bar) = (self.quota(own.site)?, *bars.get(own.site.phrasing)?);
+            Some(Shelved { shelf: place, held: compare(own, held, bar, quota.entries, &self.asked.survey) })
+        });
+        self.run(queued.collect())
     }
 
     fn estimate(&self, rankings: &[Shelved<Vec<Nearby>>]) -> Vec<Shelved<Vec<Guess>>> {
         let shelves = self.shelves;
         let mut picked: Vec<Vec<u32>> = shelves.iter().map(|_| Vec::new()).collect();
-        for (phrasing, reach) in self.reaches.iter().enumerate() {
-            join(&mut picked, rankings, chosen(&own(shelves, phrasing, rankings), reach.unwrap_or(0)));
+        for (phrasing, quota) in self.quotas.iter().enumerate() {
+            let entries = quota.map_or(0, |quota| quota.entries);
+            join(&mut picked, rankings, chosen(&own(shelves, phrasing, rankings), entries));
         }
         let mut queued = Vec::new();
         for (place, (shelf, clusters)) in shelves.iter().zip(&mut picked).enumerate() {
@@ -279,11 +330,11 @@ impl Sweep<'_, '_> {
     fn close(&mut self, guesses: &[Shelved<Vec<Guess>>], words: &[Gathered]) {
         let shelves = self.shelves;
         let direct = shelves.iter().map(|shelf| {
-            let few = shelf.clustered() && self.reach(shelf.site).is_none();
+            let few = shelf.clustered() && self.quota(shelf.site).is_none();
             if few { admitted(&shelf.vectors, &shelf.excluded) } else { Vec::new() }
         });
         let mut rows: Vec<Vec<u32>> = direct.collect();
-        for phrasing in 0..self.reaches.len() {
+        for phrasing in 0..self.quotas.len() {
             join(&mut rows, guesses, leading(&own(shelves, phrasing, guesses), RESCORED));
         }
         let mut turns: Vec<Range<usize>> = words.iter().map(|_| 0..RESCUED).collect();
@@ -316,8 +367,8 @@ impl Sweep<'_, '_> {
 
 pub(crate) fn swept(asked: &Asked<'_>, shelves: &[Shelf], words: &[Gathered]) -> Vec<Gathered> {
     let found: Vec<Gathered> = words.iter().map(|_| Gathered::EMPTY).collect();
-    let reaches = reaches(shelves, found.len());
-    let mut sweep = Sweep { asked, shelves, reaches, found };
+    let quotas = quotas(shelves, found.len());
+    let mut sweep = Sweep { asked, shelves, quotas, found };
     let rankings = sweep.open();
     let guesses = sweep.estimate(&rankings);
     sweep.close(&guesses, words);

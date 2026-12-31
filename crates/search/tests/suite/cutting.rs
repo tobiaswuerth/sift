@@ -41,7 +41,7 @@ const SIZE: usize = 100_000;
 const ENTRIES: u64 = 600_000;
 const TWINS: [[&str; 2]; 3] = [["automobile", "a2x7"], ["vessel", "a16x64"], ["feline", "a30x99"]];
 
-fn a_cluster_for_each_row(plain: &Plain<'_>) -> Result<Imprint, Failure> {
+pub(crate) fn a_cluster_for_each_row(plain: &Plain<'_>) -> Result<Imprint, Failure> {
     clustered_by_row(plain, &plain.codes)
 }
 

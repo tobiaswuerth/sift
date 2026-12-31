@@ -214,12 +214,18 @@ crate::probe::PASSING const u64
 crate::probe::RANKED_LOT const usize
 crate::probe::RESCORED const usize
 crate::probe::RESCORED_LOT const usize
+crate::probe::Skimmed struct
+crate::probe::Skimmed::likeliest fn likeliest (& self , least : u16) -> Vec < u32 >
 crate::probe::chosen fn chosen (rankings : & [& [Nearby]] , entries : u64) -> Vec < Vec < u32 > >
+crate::probe::compared fn compared (io : Io < '_ > , vectors : & Vectors , query : & [f32] , clusters : & [u32] , reach : u64 ,) -> Result < Vec < Nearby > , Failure >
 crate::probe::even fn even (count : usize , most : usize) -> Vec < Range < usize > >
 crate::probe::guessed fn guessed (io : Io < '_ > , vectors : & Vectors , sought : & Sought < '_ > , clusters : & [u32]) -> Result < Vec < Guess > , Failure >
 crate::probe::leading fn leading (guessed : & [& [Guess]] , most : usize) -> Vec < Vec < u32 > >
+crate::probe::least fn least < 'a > (lots : impl Iterator < Item = & 'a Skimmed > , wanted : u64) -> u16
+crate::probe::likely fn likely (rows : u64 , entries : u64) -> Option < u64 >
 crate::probe::ranked fn ranked (io : Io < '_ > , vectors : & Vectors , query : & [f32] , clusters : & Range < usize > , reach : u64 ,) -> Result < Vec < Nearby > , Failure >
 crate::probe::reach fn reach (rows : u64 , passing : u64) -> u64
+crate::probe::skimmed fn skimmed (io : Io < '_ > , vectors : & Vectors , query : & [f32] , clusters : & Range < usize >) -> Result < Skimmed , Failure >
 crate::residue mod
 crate::residue::Aim struct
 crate::residue::Aim::along fn along (& self , signs : & [u8]) -> f32
@@ -289,6 +295,18 @@ crate::segment::Derived.fields field Vec < FieldValue >
 crate::segment::Derived.hash field ContentHash
 crate::segment::Derived::held fn held (& self) -> u64
 crate::segment::built fn built (collection : & Collection , id : u64 , drafts : Vec < Derived >) -> Result < Segment , Failure >
+crate::sketch mod
+crate::sketch::Hint # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::sketch::Hint struct
+crate::sketch::Hint.cluster field u32
+crate::sketch::Hint.likeness field u16
+crate::sketch::MOST_LIKENESS const u16
+crate::sketch::SketchAim struct
+crate::sketch::Sketches # [derive (Default)]
+crate::sketch::Sketches struct
+crate::sketch::Sketches::aim fn aim (& self , code : & [i8]) -> SketchAim
+crate::sketch::Sketches::hints fn hints (& self , clusters : & Range < usize > , aim : & SketchAim) -> Vec < Hint >
+crate::sketch::Sketches::of fn of (centres : & [u8] , width : usize) -> Self
 crate::snapshot mod
 crate::snapshot::Opened struct
 crate::snapshot::Opened.id field u64
@@ -362,6 +380,7 @@ crate::stream::write fn write (pouring : & Pouring < '_ > , pour : & Pour < '_ >
 crate::survey::Survey # [derive (Default)]
 crate::survey::Survey struct
 crate::survey::Survey::add_bytes fn add_bytes (& self , count : u64)
+crate::survey::Survey::add_centres fn add_centres (& self , count : u64)
 crate::survey::Survey::add_postings fn add_postings (& self , count : u64)
 crate::survey::Survey::add_ranges fn add_ranges (& self , count : u64)
 crate::survey::Survey::note_pointer fn note_pointer (& self)
@@ -370,6 +389,7 @@ crate::survey::Survey::surveyed fn surveyed (& self) -> Surveyed
 crate::survey::Surveyed # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::survey::Surveyed struct
 crate::survey::Surveyed.bytes field u64
+crate::survey::Surveyed.centres field u64
 crate::survey::Surveyed.pointers field u64
 crate::survey::Surveyed.postings field u64
 crate::survey::Surveyed.ranges field u64
@@ -415,6 +435,7 @@ crate::vectors mod
 crate::vectors::Centred # [derive (Default)]
 crate::vectors::Centred struct
 crate::vectors::Centred.centres field Vec < u8 >
+crate::vectors::Centred.sketches field Sketches
 crate::vectors::Centred.starts field Vec < u32 >
 crate::vectors::Clustering # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::vectors::Clustering struct
@@ -488,9 +509,12 @@ crate::words::Posting struct
 crate::words::Posting.impact field u8
 crate::words::Posting.row field u32
 crate::words::RangeHead struct
+crate::words::RangeHead.first field u32
+crate::words::RangeHead.last field u8
 crate::words::RangeHead.most field u8
 crate::words::RangeHead.range field u32
-crate::words::RangeHead.span field Range < usize >
+crate::words::RangeHead::entries fn entries (& self) -> usize
+crate::words::RangeHead::span fn span (& self) -> Range < usize >
 crate::words::Terms struct < 'a >
 crate::words::Terms::peek fn peek (& mut self , io : Io < '_ >) -> Result < Option < & Term > , Failure >
 crate::words::Terms::take fn take (& mut self , text : & str) -> Option < Term >

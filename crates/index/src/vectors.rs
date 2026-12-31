@@ -10,6 +10,7 @@ use sift_store::failure::Failure;
 use sift_store::files::Io;
 
 use crate::blanks::{BLANKS, listed, note};
+use crate::sketch::Sketches;
 
 const SPREAD: f32 = 4.0;
 
@@ -63,6 +64,7 @@ pub const MEMBER_BYTES: usize = 12;
 pub struct Centred {
     pub centres: Vec<u8>,
     pub starts: Vec<u32>,
+    pub sketches: Sketches,
 }
 
 #[must_use]

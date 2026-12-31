@@ -108,7 +108,7 @@ edb2e36cb2c72bce6aa3f6226fbe71e4 tests/suite/clustering.rs::a_passage_of_a_segme
 37aff4ae5c867b6daeb22134ea3d8478 tests/suite/clustering.rs::const SMALL_CELLS
 eac7a88deca4403ccaae008340b69ad5 tests/suite/clustering.rs::const TWINS
 54c78da58cdd254e9a567d25d684d171 tests/suite/clustering.rs::every_meaning_is_found_in_a_file_whose_clusters_fill_several_lots
-12a2fde09f22b813e19cf4796be679b0 tests/suite/clustering.rs::file_by_cluster
+fb1dbb9fb326df75cb87e387dc6efb8a tests/suite/clustering.rs::file_by_cluster
 110d05746577637bc6494d5f6af1d2a3 tests/suite/clustering.rs::kept
 51aec2d1de4a69718384354d9c777904 tests/suite/clustering.rs::merge_but
 235023c293f3b40173d8357cddf6967d tests/suite/clustering.rs::planted
@@ -153,7 +153,7 @@ bfbdc3bebfd4e968b1efa05d41233759 tests/suite/cutting.rs::Garbling::read
 79733d529f67e86138345b7afa5812fa tests/suite/cutting.rs::Garbling::remove
 ab6270d530de2721df60e23fd89def36 tests/suite/cutting.rs::Garbling::rename
 5ae4ab70d7b9e90c8c4dc683055ee3c5 tests/suite/cutting.rs::Garbling::settle
-ed81147f342f3648b3ac42d54ef350cf tests/suite/cutting.rs::a_cluster_for_each_row
+ba236cda02ac828a91fb7e39143034f9 tests/suite/cutting.rs::a_cluster_for_each_row
 91ad55a7913ca284a08873e2e469f930 tests/suite/cutting.rs::a_file_that_many_lots_of_one_question_read_wrong_is_proven_once
 9ce26c3229fb77cce15106c5a5dd9850 tests/suite/cutting.rs::a_search_cut_into_lots_finds_what_one_job_a_step_finds_on_one_thread_and_on_eight
 38e5c10d1b308b2a4357c0a0364b0622 tests/suite/cutting.rs::clustered_by_row
@@ -452,6 +452,8 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod scenarios
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod scopes
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod second_tries
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod sequence
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod sketched
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod skimming
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod speed
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod textless
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod unheld
@@ -854,6 +856,35 @@ fb0b2e5840f2439e9c2268155537c555 tests/suite/sequence.rs::edit
 f41df9fae5a927195d66df621e1a295c tests/suite/sequence.rs::same_answers
 622a8f8c63b465f7cccc3e8d1048954a tests/suite/sequence.rs::type Model
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/sequence.rs::type Tested
+48d5d388912636196450922d7ef80546 tests/suite/sketched.rs::const SCOPES
+6ba17cf8f424de4eaa0da1f4529c7172 tests/suite/sketched.rs::const SHEETS
+32529d6ebff6f511133a8009f8cf6938 tests/suite/sketched.rs::const SHEET_ROWS
+1b8f8245117c34f2b8a701155bddf763 tests/suite/sketched.rs::of_the_centres_of_a_large_store_only_the_likeliest_by_sketch_are_compared_in_full
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/sketched.rs::type Tested
+c647c1b67a1053c94467e353aeb3210a tests/suite/skimming.rs::a_filter_that_lets_few_rows_pass_has_every_centre_compared
+7353eae09e2c659798efa6ac3ed987c0 tests/suite/skimming.rs::a_segment_scanned_whole_and_a_file_of_one_cluster_answer_beside_a_skimmed_store
+f4defa3b3c879a5dbc2c2fd0328f30f9 tests/suite/skimming.rs::a_store_skimmed_by_sketch_answers_as_one_whose_rows_are_all_compared
+47d7fb46147ccad2fd3918a06cad5f64 tests/suite/skimming.rs::asked
+0e45cb67969311b2073e9de6147053f0 tests/suite/skimming.rs::centres_that_cannot_be_read_are_told_and_add_no_passage
+e148f87d16797d9377bb335f724a2959 tests/suite/skimming.rs::const COPIES
+640165d9b3601959571760253158e533 tests/suite/skimming.rs::const FEWEST_COMPARED
+56b95eb985c93b766b1ba1f36048c0db tests/suite/skimming.rs::const NOTES
+32529d6ebff6f511133a8009f8cf6938 tests/suite/skimming.rs::const SHEET_ROWS
+b012bde4433506b5a9edb14301510530 tests/suite/skimming.rs::const SIZE
+6d8afb94b5b3e08b2c1dc9761a5cfc64 tests/suite/skimming.rs::const TWINS
+8db8f1ac0da293b474e25a2f415cb398 tests/suite/skimming.rs::each_phrasing_of_a_search_is_compared_at_a_bar_of_its_own
+e666d41a74ce44fcaa1b7658177d25bc tests/suite/skimming.rs::encoder
+5b0bb5ab75c10973ce27d5c4fbd30927 tests/suite/skimming.rs::enum Filed
+14d8ad40aff0fc68579347e5738c96ca tests/suite/skimming.rs::located
+70af90fe58a5918db9686a9bb6beffde tests/suite/skimming.rs::named
+8e8ac6e7c9d29c264ce1adf4b97e54b3 tests/suite/skimming.rs::noted
+a696aec2b55972796e0c9cc4d798f777 tests/suite/skimming.rs::places
+9de72132917fc0c05f7b65dc1b7bfee8 tests/suite/skimming.rs::rows_no_more_than_four_times_the_entries_have_every_centre_compared
+afc7a18476b91f0106eb800e8a2be059 tests/suite/skimming.rs::segments_whose_centres_lie_elsewhere_are_compared_at_one_bar
+d0d362ef340e92920834f450fa3f6501 tests/suite/skimming.rs::sheets
+1f741b3d5f96debe6d68eb4c4d828d84 tests/suite/skimming.rs::struct Yard
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/skimming.rs::type Tested
+7af2f0d2260c837c191a0ae8d4f56fc1 tests/suite/skimming.rs::yard
 fedf44efaad2a225fb7f9f8da2f1c944 tests/suite/speed.rs::a_first_search_does_not_load_paths_for_results_it_does_not_place
 e9ca20e7cd7c780a918987773ebeaa0b tests/suite/speed.rs::the_fields_of_a_store_read_no_file_whatever_its_size
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/speed.rs::type Tested

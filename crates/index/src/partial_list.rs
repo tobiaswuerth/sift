@@ -1,12 +1,11 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
-use sift_core::num::wide;
 use sift_core::rows::{RowSet, counted, occupied};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::packed_places::{POSTING_BYTES, lot_of};
+use crate::packed_places::lot_of;
 use crate::place_lots::PlaceReader;
 use crate::placed_rows::{AskedEntry, RowPlaces};
 use crate::rows::RANGE;
@@ -43,13 +42,14 @@ impl PartialList {
         let owed: Vec<&RangeHead> = list.heads.iter().filter(owed).collect();
         for run in owed.chunks(HEADS_TOGETHER).flat_map(|some| some.chunk_by(|one, next| beside(one, next))) {
             let Some((first, last)) = run.first().zip(run.last()) else { continue };
-            let stretch = first.span.start..last.span.end;
+            let stretch = first.span().start..last.span().end;
             let read = list.stretch(io, &stretch, survey)?;
             let kept = || Cow::Borrowed(list.bytes.get(stretch.clone()).unwrap_or_default());
             let hits = read.map_or_else(kept, Cow::Owned);
             for head in run {
                 let within = |place: usize| place.saturating_sub(stretch.start);
-                let own = hits.get(within(head.span.start)..within(head.span.end)).unwrap_or_default();
+                let span = head.span();
+                let own = hits.get(within(span.start)..within(span.end)).unwrap_or_default();
                 enter(list, head, own, rows)?;
                 ranges.insert(head.range);
             }
@@ -64,7 +64,7 @@ impl PartialList {
             let numbered = (passed..).zip(near);
             passed = passed.saturating_add(near.len());
             let Some(head) = near.first().and_then(|row| self.head_of(row / RANGE)) else { continue };
-            let first = self.list.entries.first.checked_add(wide(head.span.start) / POSTING_BYTES);
+            let first = self.list.entries.first.checked_add(u64::from(head.first));
             let first = first.ok_or_else(|| self.list.entries.container.damaged())?;
             let (start, lot) = (rows_of(head.range).start, lot_of(first));
             let entry = |row: u32| first.saturating_add(u64::from(counted(&self.rows, start..row)));
@@ -86,16 +86,14 @@ const fn rows_of(range: u32) -> Range<u32> {
     start..start.saturating_add(RANGE)
 }
 
-const fn beside(one: &RangeHead, next: &RangeHead) -> bool {
-    next.span.start.saturating_sub(one.span.end) <= MOST_SKIPPED
+fn beside(one: &RangeHead, next: &RangeHead) -> bool {
+    next.span().start.saturating_sub(one.span().end) <= MOST_SKIPPED
 }
 
 fn enter(list: &List, head: &RangeHead, hits: &[u8], rows: &mut RowSet) -> Result<(), Failure> {
     let pairs = hits.as_chunks::<2>().0;
     list.sound(head, pairs.iter().map(|&[_, impact]| impact).max())?;
-    if !pairs.is_sorted_by(|[one, _], [next, _]| one < next) {
-        return Err(list.entries.container.damaged());
-    }
+    list.rising(pairs)?;
     let start = rows_of(head.range).start;
     for &[offset, _] in pairs {
         rows.insert(start.saturating_add(u32::from(offset)));
