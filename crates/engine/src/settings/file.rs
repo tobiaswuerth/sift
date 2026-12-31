@@ -12,7 +12,6 @@ pub(crate) const COLLECTIONS: &str = "collections";
 pub(crate) const ORIGIN_KEYS: [&str; 5] = ["folder", "remote", "token", "collection", "certificate"];
 pub(crate) const DIMENSIONS: &str = "dimensions";
 const MOST_KEPT: u32 = 65_535;
-const ADVICE: &str = "`sift config` lists the settings";
 const ROUTES: &str = "give tensorrt, rtx or cpu, or take the line out and run `sift setup`, which finds what this \
                       machine runs";
 
@@ -24,6 +23,12 @@ fn line(text: &str, error: &toml::de::Error) -> usize {
 
 fn refused(place: &str, reason: &str) -> Fault {
     Fault::Refused(format!("`{place}` {reason}"))
+}
+
+fn sections() -> String {
+    let mut names: Vec<&str> = TUNABLES.iter().map(|tunable| tunable.table).collect();
+    names.dedup();
+    format!("the sections are {} and {COLLECTIONS}", names.join(", "))
 }
 
 struct Mistake {
@@ -101,7 +106,7 @@ fn tune(config: &mut Config, tunable: &Tunable, value: Value) -> Result<(), Faul
 fn section(config: &mut Config, name: &str, table: Table) -> Result<(), Fault> {
     let known: Vec<&str> = TUNABLES.iter().filter(|tunable| tunable.table == name).map(|tunable| tunable.key).collect();
     if known.is_empty() {
-        return Err(refused(name, &format!("is no section of the settings: {ADVICE}")));
+        return Err(refused(name, &format!("is no section of the settings: {}", sections())));
     }
     for (key, value) in table {
         let found = TUNABLES.iter().find(|tunable| tunable.table == name && tunable.key == key);
@@ -216,7 +221,7 @@ pub(crate) fn parsed(text: &str) -> Result<Config, Fault> {
     let mut config = Config::default();
     for (name, value) in root {
         let Value::Table(table) = value else {
-            return Err(refused(&name, &format!("stands outside a section: {ADVICE}")));
+            return Err(refused(&name, &format!("stands outside a section: {}", sections())));
         };
         if name == COLLECTIONS {
             collections(&mut config, table)?;

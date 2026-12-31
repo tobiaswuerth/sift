@@ -4,7 +4,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 use sift_engine::config::ModelChoice;
 use sift_engine::engine::{Engine, Options};
 use sift_engine::reply::{ModelStatus, Models, Reply, SyncPhase};
@@ -17,7 +17,8 @@ use sift_testkit::worker::Serving;
 
 use crate::meaning::{Meant, meant};
 use crate::rig::{
-    Gate, Tested, Unplugged, answered, host, options, refusing, searching, served_by, settled, status, sync, syncing,
+    Gate, Tested, Unplugged, Wait, answered, host, options, refusing, searching, served_by, settled, status, sync,
+    syncing,
 };
 use crate::toldagent::ToldAgent;
 
@@ -205,7 +206,7 @@ fn a_rest_beside_a_sync_never_tells_the_agents_that_the_engine_rests_while_its_j
             engine.rest();
         });
         started.wait();
-        let synced = engine.call(&syncing(&[], Wait::Words));
+        let synced = engine.call(&syncing(&[], Wait::Nothing));
         (synced.map(drop), resting.join().ok())
     });
     assert_eq!(synced, (Ok(()), Some(())));

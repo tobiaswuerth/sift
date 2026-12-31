@@ -71,10 +71,10 @@ pub(crate) fn serve(home: &Path) -> Result<Serving, Box<dyn std::error::Error>> 
 fn served() -> Result<Served, Box<dyn std::error::Error>> {
     let kit = sandbox()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    sift(&kit.home, &["sync", "--wait", "words"])?;
+    sift(&kit.home, &["sync"])?;
     quiet(&kit.home)?;
     json(&sift(&kit.home, &["door", ANY_PORT])?)?;
-    let granted = json(&sift(&kit.home, &["token", "add", "reader", "--collection", "notes"])?)?;
+    let granted = json(&sift(&kit.home, &["token", "add", "reader", "notes"])?)?;
     let token = at(&granted, "/token").as_str().ok_or("token")?.to_owned();
     Ok(Served { serving: serve(&kit.home)?, token, kit })
 }
@@ -196,7 +196,7 @@ fn stop_ends_a_running_serve_which_removes_its_door_and_frees_the_home() -> Test
     let ended = serving.stopped()?;
     assert!(ended.is_some_and(|status| status.success()), "{ended:?}");
     assert!(!kit.home.join("door.json").exists());
-    let after = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    let after = json(&sift(&kit.home, &["sync"])?)?;
     assert_eq!(at(&after, "/synced/0/state"), json!("done"));
     Ok(())
 }
@@ -231,7 +231,7 @@ fn a_door_file_whose_port_another_homes_engine_has_by_now_leads_to_an_engine_of_
     let (kit, other) = (sandbox()?, sandbox()?);
     for (Sandbox { home, notes, .. }, name) in [(&kit, "notes"), (&other, "papers")] {
         sift(home, &["add", name, &text(notes)])?;
-        json(&sift(home, &["sync", "--wait", "words"])?)?;
+        json(&sift(home, &["sync"])?)?;
     }
     quiet(&kit.home)?;
     let killed = serve(&kit.home)?;
@@ -255,7 +255,7 @@ fn a_door_file_whose_port_another_homes_engine_has_by_now_leads_to_an_engine_of_
 fn a_name_removed_while_serve_runs_is_taken_again_only_with_a_fresh_store() -> Tested {
     let kit = sandbox()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    sift(&kit.home, &["sync", "--wait", "words"])?;
+    sift(&kit.home, &["sync"])?;
     let other = kit.root.join("other");
     std::fs::create_dir_all(&other)?;
     std::fs::write(other.join("moor.md"), "# Moor\n\nheather peat bog.\n")?;
@@ -276,7 +276,7 @@ fn a_name_removed_while_serve_runs_is_taken_again_only_with_a_fresh_store() -> T
     assert_eq!(serving.stopped()?.map(|status| status.code()), Some(Some(0)));
     sift(&kit.home, &["add", "notes", &text(&other)])?;
     assert_eq!(hits(&json(&sift(&kit.home, &["search", "amber"])?)?), Vec::<String>::new());
-    sift(&kit.home, &["sync", "--wait", "words"])?;
+    sift(&kit.home, &["sync"])?;
     assert_eq!(hits(&json(&sift(&kit.home, &["search", "heather"])?)?), ["notes/moor.md:1-3"]);
     Ok(())
 }

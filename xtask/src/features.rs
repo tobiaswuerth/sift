@@ -38,21 +38,6 @@ pub const ACCEPTED: &[Accepted] = &[
         reason: "a name for `std` alone, which the program has; no line of the crate asks for `default`",
     },
     Accepted {
-        package: "flate2",
-        feature: "default",
-        reason: "a name for `rust_backend` and `runtime_detection`: the first is listed here, the second every build has",
-    },
-    Accepted {
-        package: "flate2",
-        feature: "miniz_oxide",
-        reason: "the crate compiles its miniz_oxide side only where no zlib is chosen, and every build of sift chooses `zlib-rs`: the code that inflates is the same",
-    },
-    Accepted {
-        package: "flate2",
-        feature: "rust_backend",
-        reason: "turns on `miniz_oxide`, which is listed here with the reason why it changes nothing",
-    },
-    Accepted {
         package: "indexmap",
         feature: "default",
         reason: "a name for `std`, which is listed here with the reason why it changes nothing",
@@ -63,6 +48,16 @@ pub const ACCEPTED: &[Accepted] = &[
         reason: "adds a default hasher and the constructors that use it; serde_json, its one user, names its own hasher, and code that compiles without them cannot call them",
     },
     Accepted {
+        package: "libc",
+        feature: "default",
+        reason: "a name for `std`, which is listed here with the reason why it changes nothing",
+    },
+    Accepted {
+        package: "libc",
+        feature: "std",
+        reason: "makes the crate link the standard library, which the program links anyway; no declaration is there or differs because of it",
+    },
+    Accepted {
         package: "memchr",
         feature: "default",
         reason: "a name for `std` alone, which the program has; no line of the crate asks for `default`",
@@ -70,12 +65,22 @@ pub const ACCEPTED: &[Accepted] = &[
     Accepted {
         package: "once_cell",
         feature: "default",
-        reason: "a name for `std` alone, which the program has; no line of the crate asks for `default`",
+        reason: "a name for `std`, which is listed here with the reason why it changes nothing",
+    },
+    Accepted {
+        package: "once_cell",
+        feature: "std",
+        reason: "adds the cells of `sync` and `unsync`; ahash, its one user in the model worker, takes the box of `race`, whose code is the same with and without it",
     },
     Accepted {
         package: "serde",
         feature: "alloc",
         reason: "with `std`, which the program has, every item that `alloc` could choose is chosen already",
+    },
+    Accepted {
+        package: "smallvec",
+        feature: "const_new",
+        reason: "adds constructors that may be called where a constant is built; code that compiles without them calls none of them",
     },
     Accepted {
         package: "thiserror",
@@ -91,16 +96,6 @@ pub const ACCEPTED: &[Accepted] = &[
         package: "windows-sys",
         feature: EVERY_FEATURE,
         reason: "each feature adds one module of declarations; nothing that is there without a feature is defined otherwise with it",
-    },
-    Accepted {
-        package: "zeroize",
-        feature: "derive",
-        reason: "hands on two derive macros; a program that compiles without them uses neither",
-    },
-    Accepted {
-        package: "zeroize",
-        feature: "zeroize_derive",
-        reason: "the crate of the two derive macros that `derive` hands on, listed here",
     },
 ];
 

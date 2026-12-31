@@ -32,7 +32,6 @@ pub(crate) fn spoken(step: &SetupStep<'_>) -> Option<String> {
         SetupStep::Model { package, state, why } | SetupStep::Ranker { package, state, why } => {
             chosen(package, state, why)
         }
-        SetupStep::Start { package, state: SetupState::Wanted, .. } => Some(format!("{package} would be started once")),
         SetupStep::Start { package, state: SetupState::Awaited, why, .. } => Some(waits(package, why)),
         SetupStep::Start { package, device, why, .. } => Some(started(package, device, why)),
         SetupStep::Home { .. } | SetupStep::Route { .. } | SetupStep::Ready { .. } => None,

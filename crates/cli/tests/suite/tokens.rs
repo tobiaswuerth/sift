@@ -11,7 +11,7 @@ fn keys(value: &Value) -> Vec<String> {
 }
 
 fn added(home: &std::path::Path, name: &str) -> Result<(String, Value), Box<dyn std::error::Error>> {
-    let output = sift(home, &["token", "add", name, "--collection", "notes", "--sync"])?;
+    let output = sift(home, &["token", "add", name, "notes", "--sync"])?;
     let value = json(&output)?;
     let secret = at(&value, "/token").as_str().ok_or("a token")?.to_owned();
     Ok((secret, value))
@@ -21,7 +21,7 @@ fn added(home: &std::path::Path, name: &str) -> Result<(String, Value), Box<dyn 
 fn a_token_is_listed_with_its_name_collections_and_rights_and_never_its_text() -> Tested {
     let kit = sandbox()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    sift(&kit.home, &["sync", "--wait", "words"])?;
+    sift(&kit.home, &["sync"])?;
     quiet(&kit.home)?;
     let (secret, granted) = added(&kit.home, "reader")?;
     assert_eq!(secret.len(), 48);
@@ -64,15 +64,15 @@ fn withdrawing_a_token_removes_it_from_the_listing_and_refuses_it_again() -> Tes
 fn a_token_for_a_collection_that_does_not_exist_or_with_a_bad_name_is_refused() -> Tested {
     let kit = sandbox()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    let unknown = refused(&sift(&kit.home, &["token", "add", "reader", "--collection", "ghost"])?);
+    let unknown = refused(&sift(&kit.home, &["token", "add", "reader", "ghost"])?);
     assert_eq!(unknown.0, Some(1));
     assert_eq!(unknown.1, "sift: there is no collection `ghost`: the collections are notes");
-    let bad = refused(&sift(&kit.home, &["token", "add", "Bad Name", "--collection", "notes"])?);
+    let bad = refused(&sift(&kit.home, &["token", "add", "Bad Name", "notes"])?);
     assert_eq!(bad.0, Some(1));
     assert!(bad.1.contains("cannot name a token"), "{bad:?}");
     let taken = json(&sift(&kit.home, &["token", "add", "reader", "notes"])?)?;
     assert_eq!(at(&taken, "/collections"), json!(["notes"]));
-    let twice = refused(&sift(&kit.home, &["token", "add", "reader", "--in", "notes"])?);
+    let twice = refused(&sift(&kit.home, &["token", "add", "reader", "notes"])?);
     assert_eq!(twice.0, Some(1));
     assert!(twice.1.contains("exists already"), "{twice:?}");
     quiet(&kit.home)?;
@@ -84,7 +84,7 @@ fn a_collection_given_twice_is_kept_once_and_a_removed_collection_takes_its_toke
     let kit = sandbox()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
     sift(&kit.home, &["add", "other", &text(&kit.notes)])?;
-    let twice = json(&sift(&kit.home, &["token", "add", "reader", "notes", "--collection", "notes"])?)?;
+    let twice = json(&sift(&kit.home, &["token", "add", "reader", "notes", "notes"])?)?;
     assert_eq!(at(&twice, "/collections"), json!(["notes"]));
     let both = json(&sift(&kit.home, &["token", "add", "wide", "other", "notes"])?)?;
     assert_eq!(at(&both, "/collections"), json!(["notes", "other"]));

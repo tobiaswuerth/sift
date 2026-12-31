@@ -9,33 +9,14 @@ use sift_serve::client::EngineStart;
 
 pub type Launcher = Arc<dyn Fn(&Path, &[OsString]) -> Result<(), Fault> + Send + Sync>;
 
-struct Variable {
-    name: &'static str,
-    example: &'static str,
-}
-
-const IDLE: Variable = Variable { name: "SIFT4_IDLE_S", example: "whole seconds, as 3600" };
-
-fn configured(variable: &Variable) -> Result<Option<u64>, Box<dyn Error>> {
-    let Some(set) = std::env::var_os(variable.name).filter(|value| !value.is_empty()) else { return Ok(None) };
-    let text = set.to_string_lossy();
-    let (name, example) = (variable.name, variable.example);
-    let count = text.parse().map_err(|error| format!("{name} is `{text}`: give {example} ({error})"))?;
-    Ok(Some(count))
-}
-
 pub(crate) fn starter() -> Result<EngineStart, Box<dyn Error>> {
-    let program = std::env::current_exe()?;
-    Ok(engine_start(program, configured(&IDLE)?, Arc::new(start)))
+    Ok(engine_start(std::env::current_exe()?, Arc::new(start)))
 }
 
 #[must_use]
-pub fn engine_start(program: PathBuf, idle: Option<u64>, launch: Launcher) -> EngineStart {
+pub fn engine_start(program: PathBuf, launch: Launcher) -> EngineStart {
     Arc::new(move |home: &Home| {
-        let idle = match idle {
-            Some(seconds) => seconds,
-            None => standing(home)?.config.tuning.engine_idle.as_secs(),
-        };
+        let idle = standing(home)?.config.tuning.engine_idle.as_secs();
         let arguments = ["--home".into(), home.folder.clone().into_os_string(), "serve".into(), "--idle".into()];
         let told = std::iter::once(OsString::from(idle.to_string()));
         launch(&program, &arguments.into_iter().chain(told).collect::<Vec<_>>())

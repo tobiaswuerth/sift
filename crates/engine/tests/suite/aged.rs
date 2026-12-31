@@ -2,13 +2,13 @@ use std::fs;
 
 use sift_core::held::Asker;
 use sift_engine::access::Rights;
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 use sift_engine::config::{Origin, Remote, Secret};
 use sift_engine::engine::call_with;
 use sift_engine::reply::{Described, Reply};
 
 use crate::fakes::Scripted;
-use crate::rig::{Rig, Tested, listed, sync};
+use crate::rig::{Rig, Tested, Wait, listed, sync};
 use crate::tokens::granted;
 
 const TOLD: &str = "values of documents removed since the last merge may still be counted";

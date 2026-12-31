@@ -19,7 +19,8 @@ use crate::agent::{
 };
 use crate::meaning::modelled;
 use crate::rig::{
-    NO_LISTENER, Sandbox, Tested, agent_of, at, command, end_agent, json as json_of, refused, sandbox, sift, text,
+    NO_LISTENER, Sandbox, Tested, agent_of, at, command, end_agent, json as json_of, refused, sandbox, set_package,
+    sift, text,
 };
 
 fn own_fault(kit: &Sandbox) -> Result<String, Box<dyn std::error::Error>> {
@@ -108,8 +109,9 @@ fn a_door_that_a_killed_agent_left_behind_does_not_hide_why_a_new_one_cannot_lis
     Ok(())
 }
 
-const UNREAD: &str = "sift: where this machine's home keeps the runtime could not be read, so the model workers look \
-                      beside the program: name the folders with --runtime and --libraries: ";
+const UNREAD: &str = "sift: the settings of this machine's home could not be read, so the model workers look for ONNX \
+                      Runtime beside the program, and the models' files go into the agent's own folder: mend them and \
+                      start the agent again: ";
 
 fn broken_settings(kit: &Sandbox) -> std::io::Result<()> {
     fs::create_dir_all(&kit.home)?;
@@ -141,11 +143,13 @@ fn supplied_in(kit: &Sandbox, route: ModelRoute) -> Result<PathBuf, Box<dyn std:
 }
 
 #[test]
-fn an_agent_that_was_given_a_runtime_and_libraries_does_not_look_into_the_users_home() -> Tested {
+fn an_agent_that_was_given_a_runtime_and_libraries_still_says_that_the_users_settings_cannot_be_read() -> Tested {
     let kit = sandbox()?;
     broken_settings(&kit)?;
     let (runtime, libraries) = (folder_in(&kit, "a-runtime")?, folder_in(&kit, "some-libraries")?);
     let mut agent = listening_with(&kit, "127.0.0.1:0", &["--runtime", &runtime, "--libraries", &libraries])?;
+    let said = agent.said.next().ok_or("a line")??;
+    assert!(said.starts_with(UNREAD), "{said}");
     assert_listens(&kit, &mut agent)?;
     Ok(())
 }
@@ -204,8 +208,8 @@ fn an_agent_started_by_hand_takes_the_runtime_from_the_users_home() -> Tested {
     homes::without_runtime(&mut by_hand).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     let _running = Running(by_hand.spawn()?, agent_of(&kit.home));
     until(|| agent_of(&kit.home).join("agent.door").is_file());
-    json_of(&sift(&kit.home, &["model", &model])?)?;
-    json_of(&sift(&kit.home, &["sync", "--wait", "meaning"])?)?;
+    set_package(&kit.home, "model", &model)?;
+    json_of(&sift(&kit.home, &["sync"])?)?;
     json_of(&sift(&kit.home, &["search", "amber"])?)?;
     let status = json_of(&sift(&kit.home, &["status"])?)?;
     let devices = at(&status, "/agents/0/devices").as_array().cloned().unwrap_or_default();

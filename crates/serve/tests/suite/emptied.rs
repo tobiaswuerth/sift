@@ -2,11 +2,11 @@ use std::fs;
 use std::sync::Arc;
 
 use sift_engine::access::Rights;
-use sift_engine::call::{Call, Searched, Wait};
+use sift_engine::call::{Call, Searched};
 use sift_engine::config::{Config, Origin, Remote};
 use sift_engine::reply::Reply;
 
-use crate::far::{remote, searched, syncing};
+use crate::far::{remote, searched, sync_call};
 use crate::rig::{Given, Hosted, Rig, Tested, far, granted};
 
 #[test]
@@ -23,7 +23,7 @@ fn a_collection_of_another_sift_keeps_its_documents_where_its_folder_was_emptied
     let asked = Call::Search(Searched { collections: vec!["team".to_owned()], ..searched() });
     let untold = "this did not work where the collection is served: whoever runs that sift can see why";
     let kept = || -> Tested {
-        let Reply::Synced(synced) = engine.call(&syncing(Wait::Words))? else { return Err("no report".into()) };
+        let Reply::Synced(synced) = engine.call(&sync_call())? else { return Err("no report".into()) };
         let told: Vec<_> = synced.into_iter().map(|one| (one.name, one.removed, one.fault)).collect();
         assert_eq!(told, [("team".to_owned(), 0, Some(untold.to_owned()))]);
         let Reply::Answer(answer) = engine.call(&asked)? else { return Err("no answer".into()) };

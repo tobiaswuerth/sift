@@ -4,7 +4,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use sift_core::time::{Clock, Deadline};
-use sift_engine::call::Wait;
 use sift_engine::home::Home;
 use sift_engine::reply::SyncPhase;
 use sift_store::disk::Disk;
@@ -12,7 +11,7 @@ use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 use sift_testkit::clock::Still;
 
-use crate::rig::{Tested, settled, status, sync};
+use crate::rig::{Tested, Wait, settled, status, sync};
 use crate::scans::{Scans, only};
 
 const FELL: &str = "the disk took its thread along";

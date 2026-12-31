@@ -13,7 +13,7 @@ use sift_testkit::homes;
 
 use crate::rig::{Sandbox, Tested, at, command, json as shown, quiet, refused, sandbox, text};
 use crate::scene::published;
-use crate::scene::{Scene, at_step, checking, defaults, last, on};
+use crate::scene::{Scene, at_step, defaults, on};
 use crate::wheels::gpu;
 
 const NOTE: &str = "home.txt";
@@ -85,9 +85,7 @@ fn collections_that_stay_in_the_folder_used_before_are_told_with_the_way_back() 
     holding(&scene, &scene.counter.home.folder, &["notes"])?;
     let one =
         "1 collection stays in USUAL, and sift looks there no more: `sift setup --data \"USUAL\"` goes back to it";
-    for flags in [checking(placed(&place)), placed(&place)] {
-        assert_eq!(left(&scene, &flags)?, json!(one));
-    }
+    assert_eq!(left(&scene, &placed(&place))?, json!(one));
     scene.noted = Ok(Some(place.clone()));
     assert_eq!(left(&scene, &defaults())?, Value::Null);
     holding(&scene, &place, &["notes", "papers"])?;
@@ -115,7 +113,7 @@ fn a_folder_used_before_whose_settings_are_broken_or_lost_beside_a_store_is_told
             Some(written) => fs::write(place.join("sift.toml"), written)?,
             None => fs::remove_file(place.join("sift.toml"))?,
         }
-        let told = left(&scene, &checking(placed(&other)))?.as_str().unwrap_or_default().to_owned();
+        let told = left(&scene, &placed(&other))?.as_str().unwrap_or_default().to_owned();
         assert!(told.starts_with(&begun) && told.contains(reason), "{told}");
     }
     Ok(())
@@ -207,13 +205,11 @@ fn a_folder_that_cannot_hold_the_data_is_refused_before_anything_changes() -> Te
     let unexpanded = "`~` stands for your own folder in a shell alone: write the folder out";
     assert_eq!(scene.run(&placed(Path::new("~/sift")), None).ready, Err(Fault::Refused(unexpanded.to_owned())));
     let place = scene.place("data");
-    let planned = scene.run(&checking(placed(&place)), None).told;
+    let planned = Scene::begin()?.run(&defaults(), None).told;
     let steps = planned.lines().map(serde_json::from_str).collect::<Result<Vec<Value>, _>>()?;
     let sized = |step: &Value| ["/bytes", "/disk"].map(|size| step.pointer(size).and_then(Value::as_u64));
     let needed: u64 = steps.iter().flat_map(sized).flatten().sum();
     scene.free = needed.saturating_sub(1);
-    let looked = scene.run(&checking(placed(&place)), None);
-    assert!(looked.said.contains("Setup would stop here: nothing was changed: the disk of PLACE"), "{}", looked.said);
     let full = scene.run(&placed(&place), None);
     let said = format!(
         "nothing was changed: the disk of {} is 0.1 GB short of the 0.1 GB that are still to come: {ROOMIER}",
@@ -232,7 +228,7 @@ fn what_an_earlier_setup_left_half_brought_needs_its_room_only_once() -> Tested 
     let mut scene = Scene::begin()?;
     let home = scene.counter.home.folder.clone();
     scene.named = Some(home.clone());
-    let planned = scene.run(&checking(defaults()), None).told;
+    let planned = Scene::begin()?.run(&defaults(), None).told;
     let entry = scene.counter.depot.entry();
     let largest = entry.files.iter().max_by_key(|pin| pin.length).ok_or("a package without files")?;
     let staged = home.join("packages").join(".staging").join(entry.hash).join(largest.name);
@@ -258,17 +254,6 @@ fn a_noted_folder_holds_its_settings_also_where_nothing_could_be_brought() -> Te
     let seen = scene.run(&placed(&place), None);
     assert_eq!((seen.ready, noted(&scene)), (Ok(false), Some(place.clone())), "{}", seen.told);
     assert!(place.join("sift.toml").is_file());
-    Ok(())
-}
-
-#[test]
-fn a_check_of_another_folder_says_so_and_notes_nothing() -> Tested {
-    let scene = Scene::begin()?;
-    let place = scene.place("data");
-    let seen = scene.run(&checking(placed(&place)), None);
-    assert_eq!(at(&at_step(&seen.told, "home")?, "/state"), json!("wanted"));
-    assert_eq!((seen.ready, at(&last(&seen.told)?, "/ready")), (Ok(false), json!(false)));
-    assert!(!place.exists() && !scene.counter.home.folder.exists());
     Ok(())
 }
 
@@ -317,7 +302,7 @@ fn a_note_that_names_no_folder_is_told_with_what_to_do_and_never_replaced_by_the
     );
     for (written, said) in [("", &whole), ("data/sift", &whole), (text(&gone).as_str(), &lost)] {
         fs::write(&place, written)?;
-        for words in [["status"].as_slice(), &["setup", "--defaults"]] {
+        for words in [["status"].as_slice(), &["setup"]] {
             assert_eq!(refused(&called(&kit, words).output()?), (Some(1), said.clone()), "{written:?} {words:?}");
         }
     }

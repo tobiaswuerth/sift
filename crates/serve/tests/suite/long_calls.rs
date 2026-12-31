@@ -184,25 +184,10 @@ fn a_sync_under_way_says_what_it_waits_for_to_a_number_as_token() -> Tested {
     let server = answering_late(&door.hold)?;
     door.rig.home.put(DOOR, door_text(&server.address, "t").as_bytes())?;
     let messages = door.fed(&[tokened(1, "sync", &json!(7))], || {})?;
-    let waiting = "waiting for the sync to index the words";
+    let waiting = "waiting for the sync to end";
     assert_eq!(told(&messages), [json!({ "progressToken": 7, "progress": 1, "message": waiting })]);
     assert!(!tool_text(&messages, 1)?.0);
     door.settled();
-    Ok(())
-}
-
-#[test]
-fn a_sync_says_whether_it_waits_for_its_start_or_for_its_pages() -> Tested {
-    let said = [("nothing", "waiting for the sync to start"), ("pages", "waiting for the sync to read the pages")];
-    for (wait, waiting) in said {
-        let door = Door::beating(1)?;
-        let server = answering_late(&door.hold)?;
-        door.rig.home.put(DOOR, door_text(&server.address, "t").as_bytes())?;
-        let params = json!({ "name": "sync", "arguments": { "wait": wait }, "_meta": { "progressToken": 7 } });
-        let messages = door.fed(&[message(1, "tools/call", &params)], || {})?;
-        assert_eq!(told(&messages), [json!({ "progressToken": 7, "progress": 1, "message": waiting })], "{wait}");
-        door.settled();
-    }
     Ok(())
 }
 

@@ -20,15 +20,3 @@ pub struct Surroundings<'a> {
     pub console: Console<'a>,
     pub asking: Asking<'a>,
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Gait {
-    Checking,
-    Changing,
-}
-
-impl Gait {
-    pub(crate) const fn checking(self) -> bool {
-        matches!(self, Self::Checking)
-    }
-}

@@ -2,6 +2,7 @@ mod texts;
 mod skips;
 mod pages_said;
 mod paging;
+mod settings;
 mod bodies;
 mod certificates;
 mod phases;

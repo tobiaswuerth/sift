@@ -13,14 +13,11 @@ use crate::rig::{Sandbox, Tested, agent_of, command, refused, sandbox, text};
 const REPLACED: &str =
     "sift: this agent takes the place of one that did not listen for other machines, and that one ended";
 
-fn runs(named: &str) -> String {
-    format!("sift: an agent already runs for this folder: end it with `sift agent{named} --end`, then start this one")
-}
+const RUNS: &str = "sift: an agent already runs for this folder: end it with `sift agent --end`, then start this one";
 
 fn assert_refused_beside(kit: &Sandbox, more: &[&str]) -> Tested {
     let said = refused(&run_agent(kit, more).output()?);
-    let named = format!(" --folder \"{}\"", agent_in(kit).display());
-    assert_eq!(said, (Some(1), runs(&named)), "{more:?}");
+    assert_eq!(said, (Some(1), RUNS.to_owned()), "{more:?}");
     Ok(())
 }
 
@@ -118,7 +115,7 @@ fn an_agent_for_the_folder_of_sifts_own_is_refused_without_naming_a_folder() -> 
     let _first = Running(first.spawn()?, folder.clone());
     until(|| folder.join("agent.door").is_file());
     let said = refused(&command(Some(&kit.home), &["agent"]).output()?);
-    assert_eq!(said, (Some(1), runs("")));
+    assert_eq!(said, (Some(1), RUNS.to_owned()));
     Ok(())
 }
 

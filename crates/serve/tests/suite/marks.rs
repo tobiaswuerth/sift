@@ -51,7 +51,7 @@ fn a_door_that_another_homes_engine_holds_by_now_is_replaced_and_never_sees_the_
     let engines = Engines::new();
     assert_eq!(counted(&caller(&rig.home, &engines).call(&Call::Collections)?), 2);
     assert_eq!(engines.started(), 1);
-    let asked = Seen { path: "/v1/mark".to_owned(), bearer: String::new(), body: String::new() };
+    let asked = Seen { path: "/v1/mark".to_owned(), bearer: String::new(), answer: None, body: String::new() };
     assert_eq!(other.seen(), [asked]);
     let hosted = Hosted::filed(&[("a.md", "amber")])?;
     let beside = Rig::seeded()?;

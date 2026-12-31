@@ -42,9 +42,9 @@ fn a_door_given_a_certificate_and_its_key_keeps_both_and_says_that_it_speaks_tls
     let told = json(&opened(&kit.home, "0.0.0.0:7461", &laid)?)?;
     assert_eq!(at(&told, "/listen"), json!("0.0.0.0:7461"));
     assert_eq!(at(&told, "/speaks"), json!("TLS"));
-    let listed = json(&sift(&kit.home, &["config"])?)?;
+    let status = json(&sift(&kit.home, &["status"])?)?;
     let held = |key: &str| {
-        let all = listed.get("settings").and_then(serde_json::Value::as_array).cloned().unwrap_or_default();
+        let all = at(&status, "/settings/changed").as_array().cloned().unwrap_or_default();
         all.iter().find(|one| at(one, "/key") == json!(key)).map(|one| at(one, "/value"))
     };
     assert_eq!(held("door.certificate"), Some(json!(text(&laid.certificate))));
@@ -123,10 +123,10 @@ fn a_second_home_searches_through_a_tls_door_whose_certificate_it_names() -> Tes
     let kit = sandbox()?;
     let laid = laid(&kit, "door", &papers(1))?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    sift(&kit.home, &["sync", "--wait", "words"])?;
+    sift(&kit.home, &["sync"])?;
     quiet(&kit.home)?;
     json(&opened(&kit.home, ANY_PORT, &laid)?)?;
-    let granted = json(&sift(&kit.home, &["token", "add", "reader", "--collection", "notes"])?)?;
+    let granted = json(&sift(&kit.home, &["token", "add", "reader", "notes"])?)?;
     let token = at(&granted, "/token").as_str().ok_or("token")?.to_owned();
     let serving = serve(&kit.home)?;
     let other = tempfile::tempdir()?;

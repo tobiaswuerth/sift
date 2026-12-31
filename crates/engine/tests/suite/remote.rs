@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_engine::call::{Call, Reading, Syncing, View, Wait};
+use sift_engine::call::{AnswerTime, Call, Reading, Syncing, View};
 use sift_engine::config::{Config, Origin, Remote, Secret};
 use sift_engine::engine::Engine;
 use sift_engine::far::CallWait;
@@ -13,7 +13,7 @@ use sift_testkit::clock::until;
 use sift_testkit::kit::VPN;
 
 use crate::fakes::{Asked, Scripted};
-use crate::rig::{Rig, Tested, answered, listed, places, read, searching, settled, status, sync};
+use crate::rig::{Rig, Tested, Wait, answered, listed, places, read, searching, settled, status, sync};
 
 const ADDRESS: &str = "127.0.0.1:9";
 
@@ -213,16 +213,16 @@ fn a_sync_asks_the_remote_for_its_collection_and_reports_it_under_the_local_name
         Ok(Reply::Synced(vec![Synced { name: "other".to_owned(), ..Synced::default() }, reported.clone()]))
     });
     let (_rig, engine) = teamed(Arc::clone(&far))?;
-    let synced = sync(&engine, &["team"], Wait::Words)?;
+    let synced = sync(&engine, &["team"], Wait::Pages)?;
     let wanted = Synced { name: "team".to_owned(), phase: SyncPhase::Done, added: 4, ..Synced::default() };
     assert_eq!(synced, [wanted]);
     let asked = far.seen();
-    let sent = Call::Sync(Syncing {
-        collections: pointers(&["shared"]),
-        wait: Wait::Words,
-        patience: Duration::from_secs(30),
-    });
+    let sent = Call::Sync(Syncing { collections: pointers(&["shared"]), answer: Some(AnswerTime::OnceDone) });
     assert_eq!(asked.last().map(|each| (each.call.clone(), each.wait)), Some((sent, CallWait::WhileAlive)));
+    engine.call(&Call::Sync(Syncing { collections: pointers(&["team"]), answer: None }))?;
+    let usual = AnswerTime::Within(Duration::from_secs(50));
+    let passed_on = Call::Sync(Syncing { collections: pointers(&["shared"]), answer: Some(usual) });
+    assert_eq!(far.seen().last().map(|each| each.call.clone()), Some(passed_on), "the far engine answers in time too");
     Ok(())
 }
 

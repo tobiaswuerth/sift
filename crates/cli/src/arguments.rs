@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use sift_engine::call::{Call, MOST_PATIENCE, Reading, Searched, Syncing, View, Wait};
+use sift_engine::call::{AnswerTime, Call, Reading, Searched, Syncing, View};
 
 #[derive(Parser)]
 #[command(
@@ -20,23 +20,6 @@ pub struct Arguments {
     pub(crate) command: Command,
 }
 
-#[derive(Clone, Copy, ValueEnum)]
-pub(crate) enum Until {
-    Words,
-    Meaning,
-    Pages,
-}
-
-impl Until {
-    pub(crate) const fn waited(self) -> Wait {
-        match self {
-            Self::Words => Wait::Words,
-            Self::Meaning => Wait::Meaning,
-            Self::Pages => Wait::Pages,
-        }
-    }
-}
-
 #[derive(Subcommand)]
 pub(crate) enum Command {
     #[command(about = "Set sift up: where it keeps its data and what runs the models; the one command that downloads")]
@@ -53,8 +36,6 @@ pub(crate) enum Command {
     Agent(AgentArguments),
     #[command(subcommand, about = "Name tokens, show their collections and rights, and withdraw them")]
     Token(TokenCommand),
-    #[command(about = "Show every setting of the home's sift.toml: its value in force and whether that is the default")]
-    Config,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -76,10 +57,8 @@ pub struct SetupArguments {
     pub device: Option<Hardware>,
     #[command(flatten)]
     pub away: Away,
-    #[arg(long, help = "Ask nothing and take what fits this machine for every answer not given")]
-    pub defaults: bool,
-    #[command(flatten)]
-    pub caution: Caution,
+    #[arg(long, help = "Read the packages that are here whole, and bring one anew whose contents were altered")]
+    pub verify: bool,
 }
 
 #[derive(Args, Clone, Debug, Default)]
@@ -98,36 +77,21 @@ pub struct Away {
     pub certificate: Option<PathBuf>,
 }
 
-#[derive(Args, Clone, Copy, Debug, Default)]
-pub struct Caution {
-    #[arg(long, help = "Show what setup would do and download, and change nothing")]
-    pub check: bool,
-    #[arg(long, help = "Read the packages that are here whole, and bring one anew whose contents were altered")]
-    pub verify: bool,
-}
-
 #[derive(Subcommand)]
 pub(crate) enum TokenCommand {
     #[command(about = "Give a new token a name, collections and rights; its text is shown once and never stored")]
     Add(TokenAdding),
     #[command(about = "List the tokens: their names, collections and rights only")]
     List,
-    #[command(about = "Withdraw a token so that its next call is refused", alias = "remove")]
+    #[command(about = "Withdraw a token so that its next call is refused")]
     Withdraw { name: String },
 }
 
 #[derive(Args)]
 pub(crate) struct TokenAdding {
     pub(crate) name: String,
-    #[arg(value_name = "COLLECTION", help = "A collection the token may search and read")]
-    pub(crate) given: Vec<String>,
-    #[arg(
-        long = "collection",
-        visible_aliases = ["in", "collections"],
-        value_delimiter = ',',
-        help = "A collection the token may search and read; repeat or separate with commas"
-    )]
-    pub(crate) flagged: Vec<String>,
+    #[arg(value_name = "COLLECTION", help = "The collections the token may search and read")]
+    pub(crate) collections: Vec<String>,
     #[arg(long, help = "Also let the token sync its collections")]
     pub(crate) sync: bool,
 }
@@ -150,13 +114,6 @@ pub struct Adding {
         help = "The certificate that vouches for that door, in place of this machine's store: its authority's, or its own"
     )]
     pub certificate: Option<PathBuf>,
-    #[arg(
-        long,
-        value_name = "N",
-        value_parser = clap::value_parser!(u32).range(1..=65_535),
-        help = "How many dimensions of each vector the collection keeps (default: all the model gives)"
-    )]
-    pub dimensions: Option<u32>,
 }
 
 #[derive(Subcommand)]
@@ -173,48 +130,12 @@ pub(crate) enum Change {
         #[arg(help = "The folder whose documents the collection holds now")]
         folder: PathBuf,
     },
-    #[command(about = "Set the embedding model that encodes passages for search by meaning")]
-    Model {
-        #[arg(
-            value_name = "PACKAGE",
-            required_unless_present = "none",
-            help = "The model package: the name of one that sift setup brought, or a folder holding package.json and its files"
-        )]
-        folder: Option<PathBuf>,
-        #[arg(long, conflicts_with = "folder", help = "Search by words only")]
-        none: bool,
-    },
-    #[command(about = "Set the model that ranks what a search found, or none")]
-    Ranker {
-        #[arg(
-            value_name = "PACKAGE",
-            required_unless_present = "none",
-            help = "The ranking package: the name of one that sift setup brought, or a folder holding package.json and its files"
-        )]
-        folder: Option<PathBuf>,
-        #[arg(long, conflicts_with = "folder", help = "Leave ranking out")]
-        none: bool,
-    },
-    #[command(about = "Set the model that reads scans, pictures and figures, or none")]
+    #[command(about = "Set the model that reads scans, pictures and figures, and build its missing engines for a GPU")]
     Reader {
         #[arg(
-            required_unless_present = "none",
             help = "The folder in which the reading model's packages lie side by side: one of the kind reading and one of the kind layout"
         )]
-        folder: Option<PathBuf>,
-        #[arg(
-            long,
-            value_name = "FILE",
-            requires = "folder",
-            help = "TensorRT's own engine builder, the program trtexec, with which a GPU's engines are built where they are missing (default: the one beside the route's libraries or on the search path)"
-        )]
-        builder: Option<PathBuf>,
-        #[arg(
-            long,
-            conflicts_with = "folder",
-            help = "Read no scan or picture: such files are found by the text they have, and their pages are counted"
-        )]
-        none: bool,
+        folder: PathBuf,
     },
     #[command(about = "Open a network door to this home for other machines, answered with its named tokens")]
     Door {
@@ -238,17 +159,12 @@ pub(crate) enum Change {
 pub(crate) enum Question {
     #[command(about = "List the collections")]
     Collections,
-    #[command(about = "Bring collections in line with their sources and report changes counted in documents")]
+    #[command(
+        about = "Bring collections in line with their sources and report the changed documents once all is done; the engine goes on when the command is interrupted"
+    )]
     Sync {
         #[arg(help = "The collections to sync (default: all)")]
         names: Vec<String>,
-        #[arg(
-            long,
-            value_enum,
-            default_value = "meaning",
-            help = "Return once found by words, by meaning too, or once pages without text are read"
-        )]
-        wait: Until,
     },
     #[command(about = "Find the spans that match a query")]
     Search {
@@ -269,8 +185,6 @@ pub(crate) enum Question {
         compact: bool,
         #[arg(long, value_delimiter = ',', help = "Fields of each hit's document to show, as NAME,NAME")]
         fields: Vec<String>,
-        #[arg(long, help = "Also say how long each step of the search took, in milliseconds")]
-        timed: bool,
     },
     #[command(about = "Read lines of documents")]
     Read {
@@ -285,32 +199,22 @@ pub(crate) enum Question {
         #[arg(long, value_delimiter = ',', help = "Fields of each document to show, as NAME,NAME")]
         fields: Vec<String>,
     },
-    #[command(about = "Show the home's collections, model and doors in detail")]
+    #[command(about = "Show the home's collections, models, doors and changed settings in detail")]
     Status,
 }
 
 #[derive(Args)]
 pub(crate) struct AgentArguments {
-    #[arg(
-        long,
-        value_name = "FOLDER",
-        help = "The folder of the agent's door and lock (default: a folder of the user)"
-    )]
+    #[arg(long, hide = true, value_name = "FOLDER", help = "The folder of the agent's door and lock")]
     pub(crate) folder: Option<PathBuf>,
-    #[arg(long, value_name = "FOLDER", help = "The folder holding ONNX Runtime for the model workers")]
+    #[arg(long, hide = true, value_name = "FOLDER", help = "The folder holding ONNX Runtime for the model workers")]
     pub(crate) runtime: Option<PathBuf>,
-    #[arg(long, value_name = "FOLDER", help = "The folder of the libraries the models run on")]
+    #[arg(long, hide = true, value_name = "FOLDER", help = "The folder of the libraries the models run on")]
     pub(crate) libraries: Option<PathBuf>,
     #[arg(
         long,
-        value_name = "FOLDER",
-        help = "The folder for the models' files, each model under its hash; without it `packages` in the agent's own folder. The agent fetches into it what it lacks"
-    )]
-    pub(crate) packages: Option<PathBuf>,
-    #[arg(
-        long,
-        conflicts_with_all = ["runtime", "libraries", "packages", "listen"],
-        help = "End the agent that runs for this folder, with every model it holds"
+        conflicts_with_all = ["runtime", "libraries", "listen"],
+        help = "End the agent that runs for this user, with every model it holds"
     )]
     pub(crate) end: bool,
     #[arg(long, value_name = "ADDRESS", requires_all = ["certificate", "key"], help = "Answer the engines of other machines on this address (host:port), over TLS")]
@@ -344,12 +248,10 @@ impl From<Question> for Call {
         match question {
             Question::Collections => Self::Collections,
             Question::Status => Self::Status,
-            Question::Sync { names, wait } => {
-                Self::Sync(Syncing { collections: names, wait: wait.waited(), patience: MOST_PATIENCE })
-            }
-            Question::Search { query, also, collections, filter, size, compact, fields, timed } => {
+            Question::Sync { names } => Self::Sync(Syncing { collections: names, answer: Some(AnswerTime::OnceDone) }),
+            Question::Search { query, also, collections, filter, size, compact, fields } => {
                 let queries = std::iter::once(query.join(" ")).chain(also).collect();
-                Self::Search(Searched { queries, filter, collections, size, compact, fields, timed })
+                Self::Search(Searched { queries, filter, collections, size, compact, fields, timed: false })
             }
             Question::Read { pointers, outline, find, size, fields } => {
                 let shape = find.map(View::Find).or_else(|| outline.then_some(View::Outline)).unwrap_or(View::Lines);

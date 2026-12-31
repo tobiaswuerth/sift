@@ -3,7 +3,9 @@ use std::fs;
 use serde_json::json;
 use sift_testkit::tiny::{TinyModel, packaged};
 
-use crate::rig::{Sandbox, Tested, at, configure_runtime, hinted, hits, json, refused, sandbox, sift, text, worker};
+use crate::rig::{
+    Sandbox, Tested, at, configure_runtime, hits, json, led, refused, sandbox, set_package, sift, text, worker,
+};
 
 pub(crate) fn modelled() -> Result<(Sandbox, String), Box<dyn std::error::Error>> {
     worker()?;
@@ -14,82 +16,62 @@ pub(crate) fn modelled() -> Result<(Sandbox, String), Box<dyn std::error::Error>
     Ok((kit, text(&model)))
 }
 
-#[test]
-fn a_model_is_accepted_with_its_width_and_cleared_again() -> Tested {
-    let (kit, model) = modelled()?;
-    let set = json(&sift(&kit.home, &["model", &model])?)?;
-    assert_eq!(at(&set, "/model"), json!(model));
-    assert!(
-        at(&set, "/width").as_str().is_some_and(|width| width.parse::<u32>().is_ok_and(|width| width > 0)),
-        "{set}"
-    );
-    assert_eq!(at(&set, "/worker"), json!(null));
-    let status = json(&sift(&kit.home, &["status"])?)?;
-    assert_eq!(at(&status, "/model"), json!("not loaded"));
-    let cleared = json(&sift(&kit.home, &["model", "--none"])?)?;
-    assert_eq!(at(&cleared, "/model"), json!(null));
-    assert_eq!(at(&json(&sift(&kit.home, &["status"])?)?, "/model"), json!("none"));
-    Ok(())
+fn status_of(kit: &Sandbox, key: &str) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    Ok(at(&json(&sift(&kit.home, &["status"])?)?, key))
 }
 
 #[test]
-fn a_folder_that_is_no_model_is_refused_with_the_packages_reason_and_changes_nothing() -> Tested {
+fn a_model_named_in_the_settings_is_held_from_the_next_call_on_and_none_leaves_it_out() -> Tested {
     let (kit, model) = modelled()?;
+    assert_eq!(status_of(&kit, "/model")?, json!("none"));
+    set_package(&kit.home, "model", &model)?;
+    assert_eq!(status_of(&kit, "/model")?, json!("not loaded"));
+    set_package(&kit.home, "model", "none")?;
+    assert_eq!(status_of(&kit, "/model")?, json!("none"));
+    Ok(())
+}
+
+fn misnamed(kit: &Sandbox, section: &str, why: &str) -> String {
+    let file = text(&kit.home.join("sift.toml"));
+    let advice = format!("write another folder there, or take the line out and run `{} setup`", led(&kit.home));
+    format!("the line `package` under `[{section}]` in {file}: {why}; {advice}")
+}
+
+#[test]
+fn a_folder_that_is_no_model_is_told_at_the_next_call_with_the_line_to_mend_and_words_are_still_found() -> Tested {
+    let (kit, _) = modelled()?;
     let empty = kit.root.join("empty");
     fs::create_dir_all(&empty)?;
-    let (code, said) = refused(&sift(&kit.home, &["model", &text(&empty)])?);
-    assert_eq!(code, Some(1));
-    let wanted = "holds no model package, as its package.json is missing: name the folder that `sift-model pack` wrote, \
-                  or a model that sift provides by its name";
-    assert!(said.starts_with("sift: ") && said.ends_with(wanted), "{said}");
-    assert_eq!(at(&json(&sift(&kit.home, &["status"])?)?, "/model"), json!("none"));
-    let (_, absent) = refused(&sift(&kit.home, &["model", &text(&kit.root.join("absent"))])?);
-    assert!(absent.starts_with("sift: "), "{absent}");
-    sift(&kit.home, &["model", &model])?;
-    let again = refused(&sift(&kit.home, &["model", &text(&empty)])?);
-    assert_eq!(again.0, Some(1));
-    assert_eq!(at(&json(&sift(&kit.home, &["status"])?)?, "/model"), json!("not loaded"));
-    Ok(())
-}
-
-#[test]
-fn a_sync_that_waits_for_words_only_still_finds_by_words() -> Tested {
-    let (kit, model) = modelled()?;
-    sift(&kit.home, &["model", &model])?;
-    let synced = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
-    assert_eq!(at(&synced, "/synced/0/added"), json!(2));
+    set_package(&kit.home, "model", &text(&empty))?;
+    let why = format!(
+        "`{}` holds no model package, as its package.json is missing: name the folder that `sift-model pack` wrote",
+        text(&empty)
+    );
+    let said = misnamed(&kit, "model", &why).replace(&led(&kit.home), "sift");
+    let synced = sift(&kit.home, &["sync"])?;
+    let report: serde_json::Value = serde_json::from_slice(&synced.stdout)?;
+    assert_eq!(synced.status.code(), Some(1), "{report}");
+    assert_eq!(at(&report, "/synced/0/fault"), json!(format!("meaning: {said}")));
+    assert_eq!(status_of(&kit, "/model")?, json!(said));
     let found = json(&sift(&kit.home, &["search", "willow"])?)?;
     assert!(hits(&found).iter().any(|at| at.starts_with("notes/valley.md")), "{found}");
     Ok(())
 }
 
-fn ranking(kit: &Sandbox) -> Result<String, Box<dyn std::error::Error>> {
-    worker()?;
-    let folder = packaged(&kit.root, TinyModel::Ranker)?;
-    Ok(text(&folder))
-}
-
 #[test]
-fn a_ranking_model_is_set_with_ranker_and_cleared_again() -> Tested {
-    let (kit, _) = modelled()?;
-    let folder = ranking(&kit)?;
-    let set = json(&sift(&kit.home, &["ranker", &folder])?)?;
-    assert_eq!(at(&set, "/ranker"), json!(folder));
-    let cleared = json(&sift(&kit.home, &["ranker", "--none"])?)?;
-    assert_eq!(at(&cleared, "/ranker"), json!(null));
-    Ok(())
-}
-
-#[test]
-fn a_model_of_the_other_kind_is_refused_with_the_command_that_takes_it() -> Tested {
+fn a_model_of_the_other_kind_is_told_with_the_line_that_names_it_and_the_section_it_belongs_to() -> Tested {
     let (kit, model) = modelled()?;
-    let folder = ranking(&kit)?;
-    let (code, said) = refused(&sift(&kit.home, &["model", &folder])?);
-    assert_eq!(code, Some(1));
-    assert_eq!(said, hinted("sift: this model ranks and does not encode: set it with `sift ranker FOLDER`", &kit.home));
-    let (again, told) = refused(&sift(&kit.home, &["ranker", &model])?);
-    assert_eq!(again, Some(1));
-    assert_eq!(told, hinted("sift: this model encodes and does not rank: set it with `sift model FOLDER`", &kit.home));
+    worker()?;
+    let ranker = text(&packaged(&kit.root, TinyModel::Ranker)?);
+    let cases = [
+        ("model", ranker, "this model ranks and does not encode: it belongs under `[ranker]`"),
+        ("ranker", model, "this model encodes and does not rank: it belongs under `[model]`"),
+    ];
+    for (section, folder, why) in cases {
+        set_package(&kit.home, section, &folder)?;
+        let said = misnamed(&kit, section, why).replace(&led(&kit.home), "sift");
+        assert_eq!(status_of(&kit, &format!("/{section}"))?, json!(said));
+    }
     Ok(())
 }
 

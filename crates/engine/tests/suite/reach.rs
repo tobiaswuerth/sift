@@ -2,12 +2,12 @@ use std::time::Duration;
 
 use sift_core::held::Asker;
 use sift_engine::access::{Granted, Rights};
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 use sift_engine::engine::call_with;
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
 
-use crate::rig::{Rig, Tested, listed, places, reading, searching, settled, sync};
+use crate::rig::{Rig, Tested, Wait, listed, places, reading, searching, settled, sync, syncing};
 use crate::tokens::{granted, scoped};
 
 #[test]
@@ -36,11 +36,7 @@ fn a_scoped_reach_searches_reads_lists_and_syncs_only_its_collections() -> Teste
     };
     assert_eq!(documents.read.iter().map(|document| document.at.as_str()).collect::<Vec<_>>(), ["alpha/a.md:1-1"]);
     assert_eq!(documents.failed.len(), 1);
-    let scoped = sift_engine::call::Call::Sync(sift_engine::call::Syncing {
-        collections: vec!["beta".to_owned()],
-        wait: Wait::Words,
-        patience: crate::rig::PATIENCE,
-    });
+    let scoped = syncing(&["beta"], Wait::Pages);
     let syncing = granted(&rig, "syncer", &["alpha"], Rights { sync: true })?;
     assert_eq!(
         call_with(&engine, &scoped, &syncing, &Asker::default()),
@@ -102,31 +98,12 @@ fn a_token_with_the_sync_right_syncs_only_the_collections_it_names() -> Tested {
     settled(&engine);
     let reach = granted(&rig, "syncer", &["beta"], Rights { sync: true })?;
     assert_eq!(reach, scoped(&["beta"], Rights { sync: true }));
-    let Reply::Synced(synced) = call_with(
-        &engine,
-        &Call::Sync(sift_engine::call::Syncing {
-            collections: Vec::new(),
-            wait: Wait::Words,
-            patience: crate::rig::PATIENCE,
-        }),
-        &reach,
-        &Asker::default(),
-    )?
-    else {
+    let Reply::Synced(synced) = call_with(&engine, &syncing(&[], Wait::Pages), &reach, &Asker::default())? else {
         return Err("no sync".into());
     };
     assert_eq!(synced.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["beta"]);
     let no_right = granted(&rig, "searcher", &["beta"], Rights::default())?;
-    let refused = call_with(
-        &engine,
-        &Call::Sync(sift_engine::call::Syncing {
-            collections: Vec::new(),
-            wait: Wait::Words,
-            patience: crate::rig::PATIENCE,
-        }),
-        &no_right,
-        &Asker::default(),
-    );
+    let refused = call_with(&engine, &syncing(&[], Wait::Pages), &no_right, &Asker::default());
     assert_eq!(
         refused,
         Err(Fault::Misasked("this token may search and read its collections but may not sync".to_owned()))

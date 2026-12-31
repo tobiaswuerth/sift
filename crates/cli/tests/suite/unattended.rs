@@ -13,24 +13,22 @@ use sift_testkit::tiny::{TinyModel, packaged};
 
 use crate::named::OFFERED_NAME;
 use crate::rig::{Tested, at, text};
-use crate::scene::{Scene, at_step, checking, defaults, kept, last, on, published, states};
+use crate::scene::{Scene, at_step, defaults, kept, last, on, published, states};
 use crate::wheels::{gpu, libraries_alone, served};
 
 const AGENT: &str = "tok@models.example.org:7000";
 
 #[test]
-fn an_agent_is_refused_until_it_says_what_runs_the_models_and_nothing_is_changed() -> Tested {
+fn where_nobody_is_at_a_terminal_what_fits_is_taken_nothing_is_asked_and_a_flag_still_decides_what_it_names() -> Tested
+{
     let scene = Scene { gpu: Ok(gpu(24, "sm89")), ..Scene::begin()? };
-    let refused = scene.run(&SetupArguments::default(), None);
-    let said = "nobody is here to ask, and nothing was changed: say what runs the models with --device gpu, \
-                --device cpu or --agent TOKEN@HOST:PORT, or take what fits this machine with --defaults";
-    assert_eq!((refused.ready, refused.told), (Err(Fault::Refused(said.to_owned())), String::new()));
-    assert_eq!((scene.counter.dials.get(), scene.counter.home.folder.try_exists()?), (0, false));
-    let seen = scene.run(&on(Hardware::Gpu), None);
+    let seen = scene.run(&SetupArguments::default(), None);
     assert_eq!((seen.ready, scene.counter.home.read()?.route), (Ok(true), Some(ModelRoute::TensorRt)));
     assert_eq!(seen.said, String::new());
-    let again = scene.run(&SetupArguments::default(), None);
-    assert_eq!((again.ready, scene.counter.home.read()?.route), (Ok(true), Some(ModelRoute::TensorRt)));
+    for flags in [on(Hardware::Cpu), SetupArguments::default()] {
+        let again = scene.run(&flags, None);
+        assert_eq!((again.ready, scene.counter.home.read()?.route), (Ok(true), Some(ModelRoute::Cpu)), "{flags:?}");
+    }
     Ok(())
 }
 
@@ -56,29 +54,6 @@ fn a_ranking_model_is_brought_and_set_like_the_other() -> Tested {
     let ranker = ModelChoice::Package(scene.counter.resting_place());
     assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(true), Config { ranker, ..kept() }));
     assert_eq!(at_step(&seen.told, "ranker")?, json!({"step": "ranker", "package": OFFERED_NAME, "state": "set"}));
-    Ok(())
-}
-
-#[test]
-fn a_check_names_what_would_be_downloaded_and_changes_nothing() -> Tested {
-    let scene = Scene::begin()?;
-    let wanted = ["libraries", "route", "download", "model"].map(|step| json!([step, "wanted"]));
-    let ended = [json!(["ranker", "kept"]), json!(["start", "wanted"]), json!(["ready", null])];
-    let whole = [[json!(["home", "kept"])].as_slice(), &wanted, &ended].concat();
-    for answers in [None, Some("\n")] {
-        let seen = scene.run(&checking(on(Hardware::Cpu)), answers);
-        assert_eq!((seen.ready, states(&seen.told)?), (Ok(false), whole.clone()));
-        let missing = json!(["ONNX Runtime", OFFERED_NAME]);
-        assert_eq!(last(&seen.told)?, json!({"step": "ready", "ready": false, "missing": missing, "next": null}));
-        let told = answers.map_or_default(|_| {
-            "\n3 of 5  What is still to come: 0.1 GB to download, 0.1 GB on the disk\n  ONNX Runtime, tiny-offered\n\n\
-             4 of 5  Starting the models\n  tiny-offered would be started once\n\n5 of 5  Nothing was changed\n  That \
-             is what setup would do.\n"
-        });
-        assert!(seen.said.ends_with(told), "{}", seen.said);
-        assert!(!scene.counter.home.folder.try_exists()?);
-    }
-    assert_eq!(scene.counter.dials.get(), 0);
     Ok(())
 }
 
@@ -190,7 +165,7 @@ fn a_model_folder_that_is_gone_is_told_and_the_rest_is_set_up() -> Tested {
     let wanted: Vec<Value> = steps.into_iter().map(|step| json!(step)).collect();
     assert_eq!((seen.ready, states(&seen.told)?.get(1..5)), (Ok(false), Some(wanted.as_slice())));
     let model = at_step(&seen.told, "model")?;
-    let advice = ": set another with `sift model FOLDER`, or take `package` out of `[model]`";
+    let advice = ": write another folder as `package` under `[model]` in sift.toml, or take that line out";
     assert!(at(&model, "/why").as_str().is_some_and(|why| why.ends_with(advice)), "{model}");
     let ended = "\n5 of 5  sift is not whole yet\n  A model it is set to use cannot be used, as its line above says. \
                  Words are found without it.\n";
@@ -233,5 +208,21 @@ fn an_address_that_refuses_leaves_what_came_and_the_same_call_ends_the_setup() -
         (scene.run(&SetupArguments::default(), None).ready, scene.counter.home.read()?),
         (Ok(true), scene.whole())
     );
+    Ok(())
+}
+
+#[test]
+fn the_end_of_a_setup_names_a_place_once_where_both_models_run_there() -> Tested {
+    let scene = Scene::begin()?;
+    let folder = scene.place("ranking");
+    fs::create_dir_all(&folder)?;
+    let ranker = ModelChoice::Package(packaged(&folder, TinyModel::Ranker)?);
+    change(&scene.counter.home, |config| {
+        config.ranker.clone_from(&ranker);
+        Ok(())
+    })?;
+    let seen = scene.run(&on(Hardware::Cpu), Some("\n"));
+    assert!(seen.said.contains("\n  Runs on    the processor\n"), "{}", seen.said);
+    assert_eq!(seen.ready, Ok(true));
     Ok(())
 }

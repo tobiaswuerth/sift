@@ -1082,7 +1082,7 @@ ten pages a second is measured apart (#221).
   for other cards, are owed (#566).
 - **Pages through the engine since the models moved to the agent (2026-12-30, v4 at `4ec9eb36`, release
   builds, the card at its clock, the reading folder alone in the home, every model loaded by the same pages
-  before; sixteen pages a kind, `sift sync --wait pages`).** Plain text 13.9 pages a second, small print 3.3,
+  before; sixteen pages a kind, a sync that waited for its pages).** Plain text 13.9 pages a second, small print 3.3,
   maths 2.2, where the worker of 2026-12-26 gave 20.2, 4.6 and 3.6. The first time a run needs a model it also
   waits for its load: the same small print took 10.8 s instead of 4.9 s, the maths pages 6.6 s to 7.1 s. Time
   marks along a page's path (a copy that was never committed) say where it goes. *Plain:* a page is looked at

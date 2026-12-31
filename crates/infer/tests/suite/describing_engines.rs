@@ -25,12 +25,12 @@ fn the_engine_command_builds_a_describing_package_s_six_engines_for_its_pictures
     let folder = decoder.parent().and_then(Path::parent).ok_or("the describer's package has no folder")?;
     let tools = tempfile::tempdir()?;
     let builder = crate::engine::compile(tools.path(), "ok")?;
-    let built = |rows: Option<&str>| {
+    let built = || {
         let mut command = Command::new(env!("CARGO_BIN_EXE_sift-model"));
         command.arg("engine").arg("--package").arg(folder).arg("--builder").arg(&builder);
-        command.args(rows.map(|rows| ["--rows", rows]).into_iter().flatten()).output()
+        command.output()
     };
-    let ran = built(None)?;
+    let ran = built()?;
     assert_eq!(ran.status.code(), Some(0), "{}", String::from_utf8_lossy(&ran.stderr));
     let rung = folder.join("engines").join("nvidia-geforce-rtx-4090-10.16.1").join("2x106");
     assert_eq!(String::from_utf8_lossy(&ran.stdout), format!("{}\n", rung.display()));
@@ -46,10 +46,10 @@ fn the_engine_command_builds_a_describing_package_s_six_engines_for_its_pictures
     for shapes in [SIGHT_LEAST, SIGHT_MOST, STEP_HELD, SEATED_FRESH] {
         assert!(calls.contains(shapes), "{shapes} is not among {calls}");
     }
-    let refused = built(Some("4"))?;
-    let none = "sift-model: an engine of 4 rows is no size sift builds for this model: choose one of 1, 2\n";
-    assert_eq!((refused.status.code(), String::from_utf8_lossy(&refused.stderr).as_ref()), (Some(1), none));
-    assert_eq!(built(Some("1"))?.status.code(), Some(0));
+    let refused = sift_infer::pack::engine_at(folder, &builder, 4).err().map(|fault| fault.to_string());
+    let none = "an engine of 4 rows is no size sift builds for this model: choose one of 1, 2";
+    assert_eq!(refused.as_deref(), Some(none));
+    assert!(sift_infer::pack::engine_at(folder, &builder, 1)?.folder.is_dir());
     Ok(())
 }
 

@@ -19,8 +19,6 @@ use crate::setup::siting::Siting;
 const ON_THE_GPU: &str = "The GPU runs the models";
 const ON_THE_PROCESSOR: &str = "The processor runs the models";
 const ELSEWHERE: &str = "Another machine runs the models";
-const UNATTENDED: &str = "nobody is here to ask, and nothing was changed: say what runs the models with --device gpu, \
-                          --device cpu or --agent TOKEN@HOST:PORT, or take what fits this machine with --defaults";
 const AGENT_UNNAMED: &str = "--certificate vouches for an agent, and none is named: give --agent TOKEN@HOST:PORT too";
 
 #[derive(Clone, Copy)]
@@ -59,12 +57,8 @@ fn mark(console: &mut Console<'_>, findings: &Findings<'_>, siting: &Siting) -> 
 
 fn sited(console: &mut Console<'_>, findings: &Findings<'_>, flags: &SetupArguments) -> Result<Siting, Fault> {
     let flagged = flags.away.siting(findings.packages.home)?.or_else(|| flags.device.map(Siting::Here));
-    let as_set = || Siting::as_set(&findings.config);
-    let Some(chosen) = flagged.or_else(|| flags.defaults.then(as_set)) else {
-        if console.attended {
-            return siting(console, findings);
-        }
-        return if findings.settled() { Ok(as_set()) } else { Err(Fault::refused(UNATTENDED)) };
+    let Some(chosen) = flagged else {
+        return if console.attended { siting(console, findings) } else { Ok(Siting::as_set(&findings.config)) };
     };
     mark(console, findings, &chosen)?;
     Ok(chosen)

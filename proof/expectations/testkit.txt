@@ -1123,7 +1123,7 @@ cfb0e0e833fe4e2b902db75e147a12ae src/wire.rs::answer_with_mark
 9a9029da7023997a605e6de2126183ee src/wire.rs::const HEAD_END
 f92c597cf31a1b040e9ad7f704bfa114 src/wire.rs::const WIRE_PATIENCE
 7f5eea5221ce03e38b4437d161f4d646 src/wire.rs::exchange
-ca999af5ca633a42a580b6458806b2a9 src/wire.rs::heard
+ffe8a1921247f470bf3bccf54592afe3 src/wire.rs::heard
 af1349b9f5f9a1a6a0404dea36dcc949 src/wire.rs::impl Canned
 e91e969181f6e8d4189ffd08fb689d82 src/wire.rs::impl Deref for Canned
 af1349b9f5f9a1a6a0404dea36dcc949 src/wire.rs::impl Fixed
@@ -1138,7 +1138,7 @@ ddda534568098d9a3df026b6f273e26b src/wire.rs::struct Fixed
 138cf3e0c110f2d52e0cd79a31a659cf src/wire.rs::struct Log
 49b50d0fe6ac776bb71b70f0c351457d src/wire.rs::struct Response
 40b16c3043018faf6148198906d08c6a src/wire.rs::struct Route
-2294b2ebd913e343a1fb7853a2b41605 src/wire.rs::struct Seen
+fe2fc22a004bd4624bcc312470bb5ebe src/wire.rs::struct Seen
 6261e5546ef87fef7442e133abd172b7 src/wire.rs::struct Shared
 cbbdc3a998e52b69a46f0d8aa0a748b9 src/withheld.rs::Withheld::changed
 43292e797391de0391477e6dd4ec6e14 src/withheld.rs::Withheld::create

@@ -9,14 +9,13 @@ use sift_core::num::{far, wide};
 use sift_engine::call::Call;
 use sift_engine::config::{Config, ModelChoice};
 use sift_engine::fault::Fault;
-use sift_fetch::libraries::labelled;
 use sift_fetch::screen::Screen;
 use sift_model::libraries::ModelRoute;
 use sift_testkit::golden::assert_golden;
 use sift_testkit::seeded::Seeded;
 
 use crate::rig::{Tested, text};
-use crate::scene::{BRIEF, Scene, at_step, checking, defaults, kept, last, on, states};
+use crate::scene::{BRIEF, Scene, answered, at_step, kept, on, states};
 use crate::wheels::gpu;
 
 fn equipped() -> Result<Scene, Box<dyn std::error::Error>> {
@@ -156,7 +155,6 @@ fn only_what_no_flag_answers_is_asked() -> Tested {
         (on(Hardware::Cpu), "\n", [true, false]),
         (placed.clone(), "\n", [false, true]),
         (SetupArguments { device: Some(Hardware::Gpu), ..placed }, "", [false, false]),
-        (SetupArguments { defaults: true, ..SetupArguments::default() }, "", [false, false]),
     ] {
         let seen = scene.run(&flags, Some(answers));
         let [folder, choice, told] = ["  The folder [", "  Your choice [", "\n2 of 5  sift keeps its data in "]
@@ -191,17 +189,6 @@ fn a_person_who_wants_words_alone_is_told_that_no_model_starts() -> Tested {
     assert_eq!((seen.ready, seen.loads.len()), (Ok(true), 0), "{}", seen.said);
     assert!(seen.said.contains("\n4 of 5  No model to start\n\n5 of 5  sift is ready\n"), "{}", seen.said);
     assert!(seen.said.contains("\n  Models     none\n"), "{}", seen.said);
-    Ok(())
-}
-
-#[test]
-fn a_check_that_would_only_bring_the_libraries_names_them_and_no_next_call() -> Tested {
-    let scene = Scene::begin()?;
-    scene.counter.home.write(&Config { model: ModelChoice::Without, ..kept() })?;
-    let seen = scene.run(&checking(defaults()), None);
-    let libraries = labelled(ModelRoute::Cpu.word());
-    assert_eq!(last(&seen.told)?, json!({"step": "ready", "ready": false, "missing": [libraries], "next": null}));
-    assert_eq!((seen.ready, scene.brought(ModelRoute::Cpu)?), (Ok(false), Vec::new()));
     Ok(())
 }
 
@@ -280,7 +267,7 @@ fn an_output_that_closes_after_any_line_ends_the_setup_with_the_reason() -> Test
 }
 
 #[test]
-fn answers_drawn_at_random_are_taken_or_refused_and_a_check_never_changes_anything() -> Tested {
+fn answers_drawn_at_random_are_taken_or_refused_and_answering_never_changes_anything() -> Tested {
     let scene = equipped()?;
     let mut seeded = Seeded::new(500);
     let place = text(&scene.place("data"));
@@ -309,8 +296,8 @@ fn answers_drawn_at_random_are_taken_or_refused_and_a_check_never_changes_anythi
             answers.push_str(words.get(far(seeded.below(wide(words.len())))).copied().unwrap_or_default());
             answers.push('\n');
         }
-        let ready = scene.run(&checking(SetupArguments::default()), Some(&answers)).ready;
-        assert!(matches!(ready, Ok(false) | Err(Fault::Refused(_))), "{round}: {ready:?} to {answers:?}");
+        let settled = answered(&scene, &answers);
+        assert!(matches!(settled, Ok(()) | Err(Fault::Refused(_))), "{round}: {settled:?} to {answers:?}");
         assert!(!scene.counter.home.folder.try_exists()?, "{round}: {answers:?}");
         assert!(!scene.place("data").try_exists()?, "{round}: {answers:?}");
     }

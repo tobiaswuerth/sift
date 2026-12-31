@@ -1,9 +1,8 @@
 use std::error::Error;
 
-use sift_engine::call::Wait;
 use sift_engine::reply::{Detail, UnreadDocument, UnreadPages};
 
-use crate::rig::{Rig, Tested, status, sync};
+use crate::rig::{Rig, Tested, Wait, status, sync};
 
 const TORN: &str = "---\npages: 5\npages_unread: 2\nunread_cause: the page is torn\n---\n\nSome text.\n";
 const SCANNED_AND_TORN: &str =

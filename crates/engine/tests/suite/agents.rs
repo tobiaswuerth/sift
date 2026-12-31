@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_encode::WorkerFault;
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 use sift_engine::engine::{Engine, Options};
 use sift_engine::fault::Fault;
 use sift_engine::reply::{
@@ -18,8 +18,8 @@ use sift_testkit::encoder::Fake;
 use sift_testkit::worker::Serving;
 
 use crate::rig::{
-    Gate, NO_OWN_AGENT, Rig, Tested, Unplugged, answered, host, options, searching, served_by, settled, status, sync,
-    unhost,
+    Gate, NO_OWN_AGENT, Rig, Tested, Unplugged, Wait, answered, host, options, searching, served_by, settled, status,
+    sync, unhost,
 };
 use crate::scans::{Scans, only, waits};
 use crate::toldagent::ToldAgent;

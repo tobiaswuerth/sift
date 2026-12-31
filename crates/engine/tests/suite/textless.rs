@@ -1,11 +1,10 @@
 use std::error::Error;
 use std::fs;
 
-use sift_engine::call::Wait;
 use sift_engine::engine::Engine;
 use sift_engine::reply::{MOST_DOCUMENTS_NAMED, Textless, TextlessDocument};
 
-use crate::rig::{Rig, Tested, status, sync};
+use crate::rig::{Rig, Tested, Wait, status, sync};
 
 const PARTLY: &str = "---\npages: 5\npages_without_text: 2\n---\n\nSome text.\n";
 const BARE: &str = "---\npages: 3\npages_without_text: 3\n---\n";

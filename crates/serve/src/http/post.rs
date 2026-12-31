@@ -20,7 +20,7 @@ use crate::http::exchange::{
 };
 use crate::wire::marks::PULSE_PATH;
 use crate::wire::replies::settled;
-use crate::wire::requests::encoded;
+use crate::wire::requests::{ANSWER_HEADER, answer_said, encoded};
 
 const MOST_ANSWER: usize = 64 << 20;
 const CONNECT_REACH: Duration = Duration::from_secs(2);
@@ -69,11 +69,13 @@ impl Waited<'_> {
         let address = self.address;
         let (path, bearer) = (format!("{CALL_PATH}{}", request.call.name()), format!("Bearer {}", request.token));
         let id = fresh().map_err(Posted::Settled)?;
-        let headers = [
+        let answer = answer_said(request.call);
+        let mut headers = vec![
             Header { name: "authorization", value: &bearer },
             Header { name: "content-type", value: JSON },
             Header { name: CALL_HEADER, value: &id },
         ];
+        headers.extend(answer.as_deref().map(|value| Header { name: ANSWER_HEADER, value }));
         let asked = Outgoing { address, host: address, path: &path, headers: &headers, posted: Some(body) };
         let patience = Patience { reach: CONNECT_REACH.min(self.most), greeting: self.greeting, answer: self.most };
         let vouching = |peer: IpAddr| vouched(request.trust, peer);

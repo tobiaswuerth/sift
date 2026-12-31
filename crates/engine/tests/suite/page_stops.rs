@@ -6,7 +6,7 @@ use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::thread::scope;
 use std::time::Duration;
 
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 use sift_engine::engine::{Engine, Options};
 use sift_engine::home::Home;
 use sift_engine::page_reply::{PagesReading, PagesTold};
@@ -19,7 +19,7 @@ use sift_testkit::reader::{PageLot, answer_at_most, whole};
 use sift_testkit::scan::scanned;
 use sift_testkit::stall::Stall;
 
-use crate::rig::Tested;
+use crate::rig::{Tested, Wait};
 use crate::scans::{A_SECOND, Remembered, Scans, detail, drawing_pdf, only, pdf_of, read_out, remembered};
 
 const LAYERS_OF_A_HOLD_DRAWN_WHOLE: usize = 3;

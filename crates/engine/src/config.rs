@@ -128,6 +128,7 @@ pub struct Config {
     pub reader: ModelChoice,
     pub agent: Option<AgentNamed>,
     pub agent_certificate: Option<PathBuf>,
+    pub agent_packages: Option<PathBuf>,
     pub listen: Option<String>,
     pub certificate: Option<PathBuf>,
     pub key: Option<PathBuf>,

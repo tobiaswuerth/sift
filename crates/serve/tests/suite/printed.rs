@@ -3,9 +3,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use sift_engine::call::Call;
 use sift_engine::reply::{ModelStatus, Models, Reply, Status};
-use sift_engine::settings::table::InForce;
 use sift_search::answer::{Answer, Hit, STEPS, Timed};
-use sift_serve::wire::printed::{settings, shown};
+use sift_serve::wire::printed::shown;
 use sift_serve::wire::setup::{SetupState, SetupStep, led};
 
 use crate::far::{searching, through};
@@ -40,16 +39,6 @@ fn a_call_of_the_agent_is_written_as_it_stands_and_a_call_beside_it_gets_the_hom
     let told = "start `sift agent --listen HOST:7000`, then `sift sync`";
     let led_told = "start `sift agent --listen HOST:7000`, then `sift --home D sync`";
     assert_eq!(led(told, "sift --home D"), led_told);
-}
-
-#[test]
-fn the_settings_are_shown_with_their_file_and_what_each_is_about() -> Tested {
-    let held =
-        [InForce { key: "door.listen".to_owned(), value: "none".to_owned(), default: true, about: "the network door" }];
-    let told: Value = serde_json::from_str(&settings("home/sift.toml", &held))?;
-    let listed = json!([{ "key": "door.listen", "value": "none", "default": true, "about": "the network door" }]);
-    assert_eq!(told, json!({ "file": "home/sift.toml", "settings": listed }));
-    Ok(())
 }
 
 #[test]

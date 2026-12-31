@@ -36,7 +36,7 @@ use sift_tls::pem::pem;
 
 use crate::arguments::AgentArguments;
 use crate::graphics::probers;
-use crate::home::{data_folder, home_folder, housed, quoted};
+use crate::home::{data_folder, home_folder, housed};
 use crate::outcome::Outcome;
 use crate::words::say;
 
@@ -45,12 +45,14 @@ const MODELS_FOLDER: &str = "packages";
 const CHECKS_FOLDER: &str = "checks";
 const CHECK_TROUBLE: &str = "the records of checked packages could not be kept in order at";
 const PARTIAL_AGENT_FOLDER: &str = "name the agent's folder by its whole path, from the root";
+const PARTIAL_MODELS_FOLDER: &str = "name the folder of the models' files by its whole path, from the root";
+const ALREADY_RUNS: &str = "an agent already runs for this folder: end it with `sift agent --end`, then start this one";
 const NO_AGENT_FOLDER: &str = "no folder for sift's agent is known: set SIFT4_AGENT";
-const FOLDERS_UNKNOWN: &str = "where this machine's home keeps the runtime could not be read, so the model workers look beside the \
-     program: name the folders with --runtime and --libraries";
+const HOME_UNREAD: &str = "the settings of this machine's home could not be read, so the model workers look for ONNX Runtime beside \
+     the program, and the models' files go into the agent's own folder: mend them and start the agent again";
 const NO_RUNTIME: &str = "no folder of ONNX Runtime is known on this machine: the model workers look for it beside the program, and \
      where it is not there no model loads; `sift setup` on this machine fetches it: end this agent with `sift agent --end` after it and \
-     start it again, or name the folder with --runtime";
+     start it again";
 const AGENT_REPLACED: &str =
     "this agent takes the place of one that did not listen for other machines, and that one ended";
 
@@ -67,7 +69,10 @@ pub(crate) fn agent_folder() -> Result<PathBuf, Fault> {
 fn start(home: &Home, folder: &Path) -> Result<(), WorkerFault> {
     let unstarted = |why: String| WorkerFault::Unreachable(format!("sift's agent could not be started: {why}"));
     let program = std::env::current_exe().map_err(|error| unstarted(error.to_string()))?;
-    let WorkerFolders { runtime, libraries } = worker_folders(home).map_err(|fault| unstarted(fault.to_string()))?;
+    let refused = |fault: Fault| unstarted(fault.to_string());
+    let SettledHome { folders: WorkerFolders { runtime, libraries }, packages } =
+        read_settled(home).map_err(refused)?;
+    packages_folder(packages, folder).map_err(refused)?;
     let mut arguments: Vec<OsString> =
         ["--home".into(), home.folder.clone().into(), "agent".into(), "--folder".into()].into();
     arguments.push(folder.as_os_str().to_owned());
@@ -106,7 +111,7 @@ fn listening_door(arguments: &AgentArguments, home: &Home, folder: &Path) -> Res
         Ok(listener) => listener,
         Err(error) => {
             let unbound = Fault::failed(format!("the agent cannot listen at {address}: {error}"));
-            return Err(if agent_listens(home, folder)? { runs(arguments) } else { unbound });
+            return Err(if agent_listens(home, folder)? { Fault::refused(ALREADY_RUNS) } else { unbound });
         }
     };
     let bound = listener.local_addr().map_err(Fault::failed)?.to_string();
@@ -114,18 +119,11 @@ fn listening_door(arguments: &AgentArguments, home: &Home, folder: &Path) -> Res
     Ok(Some(ListeningDoor { door, address: bound }))
 }
 
-fn runs(arguments: &AgentArguments) -> Fault {
-    let named = arguments.folder.as_ref().map_or_else(String::new, |folder| format!(" --folder {}", quoted(folder)));
-    Fault::refused(format!(
-        "an agent already runs for this folder: end it with `sift agent{named} --end`, then start this one"
-    ))
-}
-
 fn folder_lock(arguments: &AgentArguments, home: &Home, folder: &Path) -> Result<Lock, Fault> {
     let replaced = |parting: &Parting| say(&parting.told_after(AGENT_REPLACED));
     let claim =
         if arguments.listen.is_some() { FolderClaim::Listening { replaced: &replaced } } else { FolderClaim::Quiet };
-    claimed(home, folder, &claim)?.ok_or_else(|| runs(arguments))
+    claimed(home, folder, &claim)?.ok_or_else(|| Fault::refused(ALREADY_RUNS))
 }
 
 fn shelf(home: &Home, folder: PathBuf) -> PackageLocator {
@@ -139,21 +137,37 @@ fn shelf(home: &Home, folder: PathBuf) -> PackageLocator {
     })
 }
 
-fn worker_places(arguments: &AgentArguments, given: Option<PathBuf>) -> WorkerFolders {
-    let (runtime, libraries) = (arguments.runtime.clone(), arguments.libraries.clone());
-    if runtime.is_some() && libraries.is_some() {
-        return WorkerFolders { runtime, libraries };
-    }
-    let known = home_folder(given).and_then(|folder| worker_folders(&housed(&folder)));
-    let kept = known.unwrap_or_else(|fault| {
-        say(&format!("{FOLDERS_UNKNOWN}: {fault}"));
-        WorkerFolders { runtime: None, libraries: None }
+#[derive(Default)]
+struct SettledHome {
+    folders: WorkerFolders,
+    packages: Option<PathBuf>,
+}
+
+fn read_settled(home: &Home) -> Result<SettledHome, Fault> {
+    Ok(SettledHome { folders: worker_folders(home)?, packages: home.read()?.agent_packages })
+}
+
+fn settled(arguments: &AgentArguments, given: Option<PathBuf>) -> SettledHome {
+    let read = home_folder(given).and_then(|folder| read_settled(&housed(&folder)));
+    let kept = read.unwrap_or_else(|fault| {
+        say(&format!("{HOME_UNREAD}: {fault}"));
+        SettledHome::default()
     });
-    let places = WorkerFolders { runtime: runtime.or(kept.runtime), libraries: libraries.or(kept.libraries) };
-    if places.runtime.is_none() {
+    let (runtime, libraries) = (arguments.runtime.clone(), arguments.libraries.clone());
+    let WorkerFolders { runtime: known, libraries: lying } = kept.folders;
+    let folders = WorkerFolders { runtime: runtime.or(known), libraries: libraries.or(lying) };
+    if folders.runtime.is_none() {
         say(NO_RUNTIME);
     }
-    places
+    SettledHome { folders, ..kept }
+}
+
+fn packages_folder(named: Option<PathBuf>, folder: &Path) -> Result<PathBuf, Fault> {
+    let place = named.unwrap_or_else(|| folder.join(MODELS_FOLDER));
+    if place.is_absolute() {
+        return Ok(place);
+    }
+    Err(Fault::refused(format!("`agent.packages` in sift.toml is `{}`: {PARTIAL_MODELS_FOLDER}", place.display())))
 }
 
 fn checks_kept(home: &Home, folder: &Path) -> ChecksKept {
@@ -173,7 +187,8 @@ struct AgentMade<'a> {
 fn agent_means(made: &AgentMade<'_>, given: Option<PathBuf>) -> Result<AgentMeans, Fault> {
     let AgentMade { home, folder, arguments, token } = *made;
     let program = std::env::current_exe().map_err(Fault::failed)?;
-    let WorkerFolders { runtime, libraries } = worker_places(arguments, given);
+    let SettledHome { folders: WorkerFolders { runtime, libraries }, packages } = settled(arguments, given);
+    let packages = packages_folder(packages, folder)?;
     let lying = libraries.as_deref().map(|kept| home.files.list(kept)).transpose()?.unwrap_or_default();
     let prepared = lying.iter().any(|name| name == RTX_PROVIDER_FILE);
     Ok(AgentMeans {
@@ -194,7 +209,7 @@ fn agent_means(made: &AgentMade<'_>, given: Option<PathBuf>) -> Result<AgentMean
             prepared,
         }),
         token: token.to_owned(),
-        lying: shelf(home, arguments.packages.clone().unwrap_or_else(|| folder.join(MODELS_FOLDER))),
+        lying: shelf(home, packages),
         stays: if arguments.listen.is_some() { AgentStay::Always } else { AgentStay::WhileNeeded },
         spawn: threaded(),
         stop: Arc::new(AtomicBool::new(false)),

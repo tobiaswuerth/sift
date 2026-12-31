@@ -13,20 +13,19 @@ use sift_model::package::Trust;
 use sift_serve::wire::setup::{SetupState, SetupStep};
 
 use crate::arguments::Hardware;
-use crate::models::{RemoteRun, called, exchange, fitting, held, run_elsewhere};
+use crate::models::{RemoteRun, exchange, held, require_model, require_words, run_elsewhere};
 use crate::named::{Deliveries, Parcel, tidy};
 use crate::setup::conclusion::{Conclusion, Hauled, Onward, SetupSummary, Slowed};
 use crate::setup::console::Console;
 use crate::setup::directions::{Course, Supplies};
-use crate::setup::moving::{Move, runs_on, started_there};
+use crate::setup::moving::{moved, runs_on, started_there};
 use crate::setup::plan::{Agenda, Findings, ModelPlan, Provision, arriving, load, unsynced};
-use crate::setup::proving::{ModelTrial, Proof, Startable, plan, prove};
-use crate::setup::surroundings::{Gait, Surroundings};
+use crate::setup::proving::{ModelTrial, Proof, Startable, prove};
+use crate::setup::surroundings::Surroundings;
 
 pub(crate) struct Walk<'a, 'b> {
     around: &'a mut Surroundings<'b>,
     findings: &'a Findings<'a>,
-    gait: Gait,
     haul: Deliveries,
     encoding: bool,
     fresh: bool,
@@ -45,15 +44,11 @@ fn note(usual: &Home, folder: &Path) -> Result<(), Fault> {
     if usual.folder == folder { usual.remove(NOTE) } else { usual.put(NOTE, folder.to_string_lossy().as_bytes()) }
 }
 
-fn announce(console: &mut Console<'_>, agenda: &Agenda<'_>, gait: Gait) -> Result<(), Fault> {
-    let (awaited, demand) = (agenda.awaited(), agenda.demand());
-    if awaited.is_empty() {
+fn announce(console: &mut Console<'_>, agenda: &Agenda<'_>) -> Result<(), Fault> {
+    if agenda.whole() {
         return console.mark(3, "Nothing to download");
     }
-    if gait.checking() {
-        return console.mark(3, &format!("What is still to come: {demand}\n  {}", awaited.join(", ")));
-    }
-    console.mark(3, &format!("Downloading {}", gigabytes(demand.bytes)))
+    console.mark(3, &format!("Downloading {}", gigabytes(agenda.demand().bytes)))
 }
 
 fn routed(home: &Home, was: Option<ModelRoute>, route: ModelRoute) -> Result<Option<ModelRoute>, Fault> {
@@ -72,10 +67,9 @@ fn turn(console: &mut Console<'_>, route: ModelRoute, state: SetupState, why: Op
     console.tell(&SetupStep::Route { route: route.word(), state, why })
 }
 
-fn settle(around: &mut Surroundings<'_>, gait: Gait, conclusion: &mut Conclusion) -> Result<(), Fault> {
+fn settle(around: &mut Surroundings<'_>) -> Result<(), Fault> {
     let state = match &around.answers.dwelling().noted_in {
         None => SetupState::Kept,
-        Some(_) if gait.checking() => conclusion.done(gait, SetupState::Wanted),
         Some(usual) => {
             changes::change(around.home, |_config| Ok(()))?;
             note(&(around.housing)(usual), &around.home.folder)?;
@@ -87,22 +81,15 @@ fn settle(around: &mut Surroundings<'_>, gait: Gait, conclusion: &mut Conclusion
 }
 
 impl<'a, 'b> Walk<'a, 'b> {
-    pub(crate) fn begin(
-        around: &'a mut Surroundings<'b>,
-        findings: &'a Findings<'a>,
-        gait: Gait,
-        conclusion: Conclusion,
-    ) -> Self {
+    pub(crate) fn begin(around: &'a mut Surroundings<'b>, findings: &'a Findings<'a>, conclusion: Conclusion) -> Self {
         let (haul, startable) = (Deliveries::new(), Vec::new());
-        Self { around, findings, gait, haul, encoding: false, fresh: false, startable, conclusion }
+        Self { around, findings, haul, encoding: false, fresh: false, startable, conclusion }
     }
 
     pub(crate) fn walk(mut self, agenda: Agenda<'a>) -> Result<bool, Fault> {
-        settle(self.around, self.gait, &mut self.conclusion)?;
-        announce(&mut self.around.console, &agenda, self.gait)?;
-        if !self.gait.checking() {
-            self.haul = agenda.hauled(self.around.home, &mut self.around.offering);
-        }
+        settle(self.around)?;
+        announce(&mut self.around.console, &agenda)?;
+        self.haul = agenda.hauled(self.around.home, &mut self.around.offering);
         self.fresh = !self.haul.is_empty();
         if let Some(runtime) = &agenda.runtime {
             self.supply(runtime)?;
@@ -113,7 +100,7 @@ impl<'a, 'b> Walk<'a, 'b> {
         self.equip(Purpose::Embedding, agenda.model)?;
         self.equip(Purpose::Ranking, agenda.ranker)?;
         self.start()?;
-        let config = if self.gait.checking() { self.findings.config.clone() } else { self.around.home.read()? };
+        let config = self.around.home.read()?;
         self.conclusion.onward = if config.collections.is_empty() {
             Onward::Adding
         } else if self.encoding || unsynced(self.around.home, &config) {
@@ -133,7 +120,7 @@ impl<'a, 'b> Walk<'a, 'b> {
         let kept = Hauled { state: SetupState::Kept, folder: None, took: None, why: None };
         let Hauled { state, folder, took, mut why } =
             if supplies.here { kept } else { self.conclusion.hauled(&supplies.named(), &mut self.haul) };
-        if matches!(state, SetupState::Kept | SetupState::Brought) && !self.gait.checking() {
+        if state != SetupState::Failed {
             let tables = self.around.offering.libraries;
             let left = tidy(self.around.home, supplies.route(), folder.as_deref(), tables).err();
             why = left.map(|fault| format!("an older folder of libraries could not be erased: {fault}"));
@@ -148,23 +135,14 @@ impl<'a, 'b> Walk<'a, 'b> {
         let Course { route, supplies, why } = course;
         let brought = supplies.as_ref().map_or(Ok(true), |supplies| self.supply(supplies))?;
         let set = self.findings.config.route;
-        let now = if self.gait.checking() {
-            set
-        } else if brought {
-            routed(self.around.home, set, *route)?
-        } else {
-            self.around.home.read()?.route
-        };
+        let now = if brought { routed(self.around.home, set, *route)? } else { self.around.home.read()?.route };
         if !brought {
             self.conclusion.ungiven = now.is_none_or(|now| now != *route).then_some(Hardware::Gpu);
         }
-        if !brought || (now != Some(*route) && !self.gait.checking()) {
+        if !brought || now != Some(*route) {
             return turn(&mut self.around.console, now.unwrap_or_default(), SetupState::Kept, None);
         }
-        if set == Some(*route) {
-            return turn(&mut self.around.console, *route, SetupState::Kept, why.as_deref());
-        }
-        let state = self.conclusion.done(self.gait, SetupState::Set);
+        let state = if set == Some(*route) { SetupState::Kept } else { SetupState::Set };
         turn(&mut self.around.console, *route, state, why.as_deref())
     }
 
@@ -174,8 +152,7 @@ impl<'a, 'b> Walk<'a, 'b> {
         match provision {
             Provision::Kept(None) => self.present(kind, None, SetupState::Kept),
             Provision::Kept(Some(folder)) => {
-                let state = Move { home: self.around.home, was: &self.findings.config, gait: self.gait }
-                    .to(remote, &mut self.conclusion)?;
+                let state = moved(self.around.home, &self.findings.config, remote)?;
                 self.present(kind, Some(&folder), state)
             }
             Provision::Unfit { folder, why } => {
@@ -190,12 +167,8 @@ impl<'a, 'b> Walk<'a, 'b> {
 
     fn furnish(&mut self, kind: Purpose, parcel: Parcel<'a>, remote: Option<&RemoteRun>) -> Result<(), Fault> {
         let Parcel { entry, place, here } = parcel;
-        let sent = if remote.is_some() {
-            Move { home: self.around.home, was: &self.findings.config, gait: self.gait }
-                .to(remote, &mut self.conclusion)?
-        } else {
-            SetupState::Kept
-        };
+        let sent =
+            if remote.is_some() { moved(self.around.home, &self.findings.config, remote)? } else { SetupState::Kept };
         if !here && !self.bring(entry, remote)? {
             if remote.is_none() && run_elsewhere(&self.findings.config).is_some() {
                 self.conclusion.ungiven = self.around.answers.siting().hardware();
@@ -203,12 +176,7 @@ impl<'a, 'b> Walk<'a, 'b> {
             let kept = held(&self.findings.config, kind).map(PathBuf::as_path);
             return self.present(kind, kept, SetupState::Kept);
         }
-        let state = if remote.is_some() {
-            sent
-        } else {
-            Move { home: self.around.home, was: &self.findings.config, gait: self.gait }
-                .to(None, &mut self.conclusion)?
-        };
+        let state = if remote.is_some() { sent } else { moved(self.around.home, &self.findings.config, None)? };
         if self.findings.set(&place, kind) {
             self.present(kind, Some(&place), state)
         } else {
@@ -217,28 +185,23 @@ impl<'a, 'b> Walk<'a, 'b> {
     }
 
     fn exchange(&mut self, kind: Purpose, folder: &Path, remote: Option<&RemoteRun>) -> Result<(), Fault> {
-        if !self.gait.checking() {
-            let (home, place) = (self.around.home, folder.to_path_buf());
-            let fitting =
-                if remote.is_some() { called(home, place, kind)? } else { fitting(home, place, kind, Trust::Name)? };
-            if !exchange(home, &self.findings.config, kind, fitting)? {
-                let now = home.read()?;
-                return self.present(kind, held(&now, kind).map(PathBuf::as_path), SetupState::Kept);
-            }
+        let home = self.around.home;
+        if remote.is_some() {
+            require_words(home, folder, kind)?;
+        } else {
+            require_model(home, folder, kind, Trust::Name)?;
+        }
+        if !exchange(home, &self.findings.config, kind, folder)? {
+            let now = home.read()?;
+            return self.present(kind, held(&now, kind).map(PathBuf::as_path), SetupState::Kept);
         }
         self.encoding |= kind == Purpose::Embedding;
-        let state = self.conclusion.done(self.gait, SetupState::Set);
-        self.present(kind, Some(folder), state)
+        self.present(kind, Some(folder), SetupState::Set)
     }
 
     fn present(&mut self, kind: Purpose, folder: Option<&Path>, state: SetupState) -> Result<(), Fault> {
         let shown = folder.map(|folder| self.findings.shown(folder));
-        let remote = if self.gait.checking() {
-            self.around.answers.siting().remote().cloned()
-        } else {
-            run_elsewhere(&self.around.home.read()?)
-        };
-        let worker = remote.map(|run| run.agent.address);
+        let worker = run_elsewhere(&self.around.home.read()?).map(|run| run.agent.address);
         let why = shown
             .as_ref()
             .zip(worker.as_ref())
@@ -259,10 +222,6 @@ impl<'a, 'b> Walk<'a, 'b> {
 
     fn start(&mut self) -> Result<(), Fault> {
         let console = &mut self.around.console;
-        if self.gait.checking() {
-            self.conclusion.planned |= !self.startable.is_empty();
-            return plan(&self.startable, console);
-        }
         let lacking = &self.conclusion.lacking;
         self.startable.retain(|one| !lacking.contains(&one.package));
         let local = self.startable.iter().any(|one| one.worker.is_none());

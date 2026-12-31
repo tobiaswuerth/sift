@@ -5,7 +5,6 @@ mod marking;
 mod filled;
 
 use std::collections::{BTreeMap, HashMap};
-use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
 
@@ -73,9 +72,9 @@ impl PdfLibrary {
     }
 
     #[must_use]
-    pub fn beside(program: io::Result<PathBuf>, named: Option<OsString>, file: &str) -> Self {
+    pub fn beside(program: io::Result<PathBuf>, file: &str) -> Self {
         let beside = |started: PathBuf| started.parent().map(|folder| folder.join(file));
-        Self::at(named.map(PathBuf::from).or_else(|| program.map_or(None, beside)))
+        Self::at(program.map_or(None, beside))
     }
 
     fn open(&mut self) -> Result<&Pdfium, ConvertFault> {

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_engine::call::{Call, Reading, Wait};
+use sift_engine::call::{Call, Reading};
 use sift_engine::config::{Origin, Remote, Secret};
 use sift_engine::far::CallWait;
 use sift_engine::fault::Fault;
@@ -12,7 +12,7 @@ use sift_store::failure::Failure;
 use sift_testkit::kit::{MFA, VPN};
 
 use crate::fakes::Scripted;
-use crate::rig::{Rig, Tested, read, reading, sync};
+use crate::rig::{Rig, Tested, Wait, read, reading, sync};
 
 fn synced(rig: &Rig) -> Result<sift_engine::engine::Engine, Box<dyn std::error::Error>> {
     let folder = rig.folder("notes", &[("vpn.md", VPN), ("mfa.txt", MFA)])?;

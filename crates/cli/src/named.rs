@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf, absolute};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline, Moment};
@@ -12,12 +12,10 @@ use sift_fetch::libraries::{RouteLibraries, sweep};
 use sift_fetch::named::{Bringing, CHECK_PATIENCE, Dial, STALL_PATIENCE, ShelvedLoad, shelved};
 use sift_fetch::progress::{Arrived, Headway, Onlooker};
 use sift_fetch::unfetched::Unfetched;
-use sift_model::formula::Purpose;
 use sift_model::libraries::{Libraries, ModelRoute, folder};
-use sift_model::offered::{Provided, lookup, plain};
+use sift_model::offered::Provided;
 use sift_model::package::Trust;
 use sift_model::supplied::HERE;
-use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
 use sift_store::lock::Lock;
 use sift_sync::folder::Folder;
@@ -28,8 +26,6 @@ pub struct Delivery {
     pub placed: Result<PathBuf, Unfetched>,
     pub took: Option<Duration>,
 }
-
-const NO_FOLDER: &str = "and no folder of that name is here";
 
 pub struct Offering<'a> {
     pub entries: &'a [Provided],
@@ -58,22 +54,11 @@ pub struct Packages<'a> {
     pub trust: Trust<'a>,
 }
 
-fn unlisted(unfit: &Unfit) -> Fault {
-    let unknown = matches!(unfit, Unfit::Unlisted { .. });
-    if unknown { Fault::Refused(format!("{unfit}, {NO_FOLDER}")) } else { Fault::failed(unfit) }
-}
-
 pub(crate) fn place(home: &Home, entry: &Provided) -> PathBuf {
     home.folder.join(PACKAGES).join(entry.hash)
 }
 
 impl<'a> Packages<'a> {
-    pub fn whereabouts(&self, written: &Path, kind: Purpose) -> Result<Whereabouts<'a>, Fault> {
-        let named = written.to_str().filter(|text| plain(text) && !written.is_dir());
-        let Some(name) = named else { return Ok(Whereabouts::Folder(absolute(written).map_err(Fault::refused)?)) };
-        self.offered(lookup(self.entries, name, kind).map_err(|unfit| unlisted(&unfit))?)
-    }
-
     pub(crate) fn held(&self, folder: &Path) -> Result<Whereabouts<'a>, Fault> {
         let moved = |entry: &Provided| !folder.exists() && folder.ends_with(Path::new(PACKAGES).join(entry.hash));
         let entry = self.entries.iter().find(|entry| Folder::same(&place(self.home, entry), folder) || moved(entry));

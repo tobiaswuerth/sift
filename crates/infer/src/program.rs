@@ -6,11 +6,6 @@ use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand};
 use sift_core::time::{Clock, Deadline};
-use sift_fetch::abreast::FILES_AT_ONCE;
-use sift_fetch::board::Board;
-use sift_fetch::https::secure;
-use sift_fetch::named::{Bringing, CHECK_PATIENCE, STALL_PATIENCE, Wish, announce};
-use sift_fetch::screen::Screen;
 use sift_infer::session::Runtime;
 use sift_infer::tether::{CutOff, Vigil, WayOut, tethered};
 use sift_infer::work::serving::{NewsOut, WorkerMeans, serve};
@@ -61,16 +56,6 @@ pub(crate) enum PackCommand {
     Entry(EntryArguments),
     #[command(about = "Build a TensorRT engine for a package on this machine's GPU")]
     Engine(EngineArguments),
-    #[command(about = "Fetch a provided package by its name")]
-    Fetch(FetchArguments),
-}
-
-#[derive(Args)]
-pub(crate) struct FetchArguments {
-    #[arg(help = "The name of the package")]
-    pub(crate) name: String,
-    #[arg(long, help = "The folder to put the package into, under its hash")]
-    pub(crate) to: PathBuf,
 }
 
 #[derive(Args)]
@@ -96,7 +81,6 @@ pub(crate) fn run(arguments: &WorkerArguments, located: &RuntimePlace, ending: W
         Some(PackCommand::Entry(entry)) => print_entry(entry),
         Some(PackCommand::Pack(pack)) => pack_model(pack, located, ending),
         Some(PackCommand::Engine(engine)) => run_engine(engine, &mut io::stdout().lock()),
-        Some(PackCommand::Fetch(fetch)) => fetch_package(fetch),
         None => worker(located, arguments.checks.clone(), ending),
     }
 }
@@ -129,7 +113,7 @@ fn worker(located: &RuntimePlace, checks: Option<PathBuf>, ending: WayOut) -> Re
 pub(crate) fn tell(arguments: &WorkerArguments, error: &dyn Error, to: &mut dyn Write) -> io::Result<()> {
     match arguments.command {
         Some(PackCommand::Engine(_)) => writeln!(to, "{error}"),
-        Some(PackCommand::Entry(_) | PackCommand::Pack(_) | PackCommand::Fetch(_)) => Ok(()),
+        Some(PackCommand::Entry(_) | PackCommand::Pack(_)) => Ok(()),
         None => send(to, &WorkerNews::Failed { call: 0, model: 0, reason: error.to_string() }),
     }
 }
@@ -157,20 +141,4 @@ fn pack_model(pack: &PackArguments, located: &RuntimePlace, ending: WayOut) -> R
     writeln!(shown, "{}", packed.path.display())?;
     writeln!(shown, "reference check: {}", packed.verdict)?;
     Ok(())
-}
-
-fn fetch_package(fetch: &FetchArguments) -> Result<(), Box<dyn Error>> {
-    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
-    let files = Disk::from(Arc::clone(&clock));
-    let mut board = Board::new(io::stderr(), Screen::Lines);
-    let bringing = Bringing {
-        files: &files,
-        clock: clock.as_ref(),
-        dial: &secure,
-        patience: STALL_PATIENCE,
-        checking: CHECK_PATIENCE,
-        at_once: FILES_AT_ONCE,
-    };
-    let wish = Wish { entries: PROVIDED, name: &fetch.name, kind: None, shelf: &fetch.to };
-    Ok(announce(&bringing, &wish, &mut board, &mut io::stdout().lock())?)
 }

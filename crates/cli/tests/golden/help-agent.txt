@@ -3,12 +3,8 @@ Run the agent of this machine, which loads the models and orders their calls for
 Usage: sift agent [OPTIONS]
 
 Options:
-      --folder <FOLDER>     The folder of the agent's door and lock (default: a folder of the user)
       --home <HOME>         The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)
-      --runtime <FOLDER>    The folder holding ONNX Runtime for the model workers
-      --libraries <FOLDER>  The folder of the libraries the models run on
-      --packages <FOLDER>   The folder for the models' files, each model under its hash; without it `packages` in the agent's own folder. The agent fetches into it what it lacks
-      --end                 End the agent that runs for this folder, with every model it holds
+      --end                 End the agent that runs for this user, with every model it holds
       --listen <ADDRESS>    Answer the engines of other machines on this address (host:port), over TLS
       --certificate <FILE>  The certificate the agent shows, with its chain, in PEM
       --key <FILE>          That certificate's private key, in PEM

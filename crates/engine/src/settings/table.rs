@@ -6,15 +6,17 @@ use std::time::Duration;
 use sift_core::time::SECONDS_IN_MINUTE;
 use sift_model::libraries::ModelRoute;
 
-use crate::config::{AgentNamed, Config, ModelChoice, NONE, Origin};
+use crate::config::{AgentNamed, Config, ModelChoice, NONE};
+use crate::reply::SettingChanged;
 use crate::tuning::Readable;
 
 const MIB: u64 = 1 << 20;
 const MOST_IDLE_MINUTES: u64 = 24 * 60;
-const MOST_FILE_SECONDS: u64 = 60 * 60;
+const MOST_SECONDS: u64 = 60 * 60;
 const LEAST_MEMORY_MIB: u64 = 64;
 const MOST_MEMORY_MIB: u64 = 64 << 10;
 const MASK: &str = "redacted";
+const EVERY_DIMENSION: &str = "all";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stated {
@@ -54,7 +56,7 @@ impl NumberSlot {
     pub const fn range(&self) -> RangeInclusive<u64> {
         match self {
             Self::Minutes(_) => 1..=MOST_IDLE_MINUTES,
-            Self::Seconds(_) => 1..=MOST_FILE_SECONDS,
+            Self::Seconds(_) => 1..=MOST_SECONDS,
             Self::Mebibytes(_) => LEAST_MEMORY_MIB..=MOST_MEMORY_MIB,
         }
     }
@@ -89,17 +91,20 @@ pub type Read = fn(&Config) -> Option<Stated>;
 pub struct Tunable {
     pub table: &'static str,
     pub key: &'static str,
-    pub about: &'static str,
     pub stated: Read,
     pub put: Put,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct InForce {
-    pub key: String,
-    pub value: String,
-    pub default: bool,
-    pub about: &'static str,
+impl Tunable {
+    #[must_use]
+    pub fn shown(&self, config: &Config) -> String {
+        let Some(stated) = (self.stated)(config) else { return self.put.absent().to_owned() };
+        let written = stated.to_string();
+        match written.rsplit_once('@') {
+            Some((_, address)) if self.put.secret() => format!("{MASK}@{address}"),
+            _ => written,
+        }
+    }
 }
 
 fn folder(path: &Path) -> Stated {
@@ -118,185 +123,153 @@ const fn read(config: &Config, readable: Readable) -> Stated {
     Stated::Switch(!config.tuning.unread.holds(readable))
 }
 
-const HELPS: &str = "Another machine's `sift agent --listen` whose devices run the models too, as token@host:port";
-const VOUCHES: &str = "The certificate that vouches for that agent, a PEM file, in place of this machine's store";
-
 pub const TUNABLES: &[Tunable] = &[
     Tunable {
         table: "model",
         key: "package",
-        about: "The embedding model's package folder, or none; without it sift searches by words only",
         stated: |config| config.model.written().map(folder),
         put: Put::Text(TextSlot::Package(|config| &mut config.model)),
     },
     Tunable {
         table: "ranker",
         key: "package",
-        about: "The ranking model's package folder, or none; without it no model ranks what was found",
         stated: |config| config.ranker.written().map(folder),
         put: Put::Text(TextSlot::Package(|config| &mut config.ranker)),
     },
     Tunable {
         table: "reader",
         key: "package",
-        about: "The folder that holds the reading model's packages side by side, or none; without it a document with pages to read enters with the text it has, and those pages are counted",
         stated: |config| config.reader.written().map(folder),
         put: Put::Text(TextSlot::Package(|config| &mut config.reader)),
     },
     Tunable {
         table: "agent",
         key: "address",
-        about: HELPS,
         stated: |config| config.agent.as_ref().map(agent),
         put: Put::Text(TextSlot::Agent),
     },
     Tunable {
         table: "agent",
         key: "certificate",
-        about: VOUCHES,
         stated: |config| config.agent_certificate.as_deref().map(folder),
         put: Put::Text(TextSlot::Folder(|config| &mut config.agent_certificate)),
     },
     Tunable {
+        table: "agent",
+        key: "packages",
+        stated: |config| config.agent_packages.as_deref().map(folder),
+        put: Put::Text(TextSlot::Folder(|config| &mut config.agent_packages)),
+    },
+    Tunable {
         table: "runtime",
         key: "library",
-        about: "The folder that holds ONNX Runtime, in place of the one `sift setup` brings",
         stated: |config| config.runtime.as_deref().map(folder),
         put: Put::Text(TextSlot::Folder(|config| &mut config.runtime)),
     },
     Tunable {
         table: "runtime",
         key: "device",
-        about: "The route the models take on this machine: tensorrt or rtx on an NVIDIA GPU, or cpu; `sift setup` sets it",
         stated: |config| config.route.map(|route| Stated::Text(route.word().to_owned())),
         put: Put::Text(TextSlot::Route),
     },
     Tunable {
         table: "door",
         key: "listen",
-        about: "The network door's address, as host:port; without it only this machine calls",
         stated: |config| config.listen.clone().map(Stated::Text),
         put: Put::Text(TextSlot::Address),
     },
     Tunable {
         table: "door",
         key: "certificate",
-        about: "The certificate the network door shows, a PEM file with its chain; a door other machines reach needs one",
         stated: |config| config.certificate.as_deref().map(folder),
         put: Put::Text(TextSlot::Folder(|config| &mut config.certificate)),
     },
     Tunable {
         table: "door",
         key: "key",
-        about: "The private key of the door's certificate, a PEM file",
         stated: |config| config.key.as_deref().map(folder),
         put: Put::Text(TextSlot::Folder(|config| &mut config.key)),
     },
     Tunable {
+        table: "door",
+        key: "answer_seconds",
+        stated: |config| Some(Stated::Number(config.tuning.door_answer.as_secs())),
+        put: Put::Number(NumberSlot::Seconds(|config| &mut config.tuning.door_answer)),
+    },
+    Tunable {
         table: "engine",
         key: "idle_minutes",
-        about: "Minutes without a call after which an engine that a command started ends",
         stated: |config| Some(minutes(config.tuning.engine_idle)),
         put: Put::Number(NumberSlot::Minutes(|config| &mut config.tuning.engine_idle)),
     },
     Tunable {
         table: "reading",
         key: "pdf",
-        about: "Whether PDF files are read",
         stated: |config| Some(read(config, Readable::Pdf)),
         put: Put::Reads(Readable::Pdf),
     },
     Tunable {
         table: "reading",
         key: "word",
-        about: "Whether Word files, rich text and OpenDocument texts are read",
         stated: |config| Some(read(config, Readable::Word)),
         put: Put::Reads(Readable::Word),
     },
     Tunable {
         table: "reading",
         key: "powerpoint",
-        about: "Whether PowerPoint files and OpenDocument presentations are read",
         stated: |config| Some(read(config, Readable::Powerpoint)),
         put: Put::Reads(Readable::Powerpoint),
     },
     Tunable {
         table: "reading",
         key: "excel",
-        about: "Whether Excel files and OpenDocument spreadsheets are read",
         stated: |config| Some(read(config, Readable::Excel)),
         put: Put::Reads(Readable::Excel),
     },
     Tunable {
         table: "reading",
         key: "web",
-        about: "Whether web pages saved as files are read",
         stated: |config| Some(read(config, Readable::Web)),
         put: Put::Reads(Readable::Web),
     },
     Tunable {
         table: "reading",
         key: "mail",
-        about: "Whether mail files are read, each attachment a document of its own",
         stated: |config| Some(read(config, Readable::Mail)),
         put: Put::Reads(Readable::Mail),
     },
     Tunable {
         table: "reading",
         key: "archives",
-        about: "Whether archives are read, each file inside a document of its own",
         stated: |config| Some(read(config, Readable::Archives)),
         put: Put::Reads(Readable::Archives),
     },
     Tunable {
         table: "reading",
         key: "seconds_a_file",
-        about: "Seconds the convert worker may take to read one file",
         stated: |config| Some(Stated::Number(config.tuning.file_patience.as_secs())),
         put: Put::Number(NumberSlot::Seconds(|config| &mut config.tuning.file_patience)),
     },
     Tunable {
         table: "reading",
         key: "memory_mib",
-        about: "Mebibytes of memory the convert worker may use",
         stated: |config| Some(Stated::Number(config.tuning.convert_memory.div_euclid(MIB))),
         put: Put::Number(NumberSlot::Mebibytes(|config| &mut config.tuning.convert_memory)),
     },
 ];
 
-fn masked(tunable: &Tunable, stated: &Stated) -> String {
-    let written = stated.to_string();
-    match written.rsplit_once('@') {
-        Some((_, address)) if tunable.put.secret() => format!("{MASK}@{address}"),
-        _ => written,
-    }
-}
-
-fn collection(name: &str, origin: &Origin) -> InForce {
-    let value = match origin {
-        Origin::Folder(folder) => folder.to_string_lossy().into_owned(),
-        Origin::Remote(remote) => format!("{}/{}", remote.address, remote.collection),
-    };
-    InForce { key: format!("collections.{name}"), value, default: false, about: "A collection and its source" }
-}
-
 #[must_use]
-pub fn listed(config: &Config) -> Vec<InForce> {
+pub fn changed(config: &Config) -> Vec<SettingChanged> {
     let plain = Config::default();
-    let tuned = TUNABLES.iter().map(|tunable| {
-        let stated = (tunable.stated)(config);
-        InForce {
-            key: format!("{}.{}", tunable.table, tunable.key),
-            value: stated.as_ref().map_or_else(|| tunable.put.absent().to_owned(), |stated| masked(tunable, stated)),
-            default: stated == (tunable.stated)(&plain),
-            about: tunable.about,
-        }
+    let tuned = TUNABLES.iter().filter_map(|tunable| {
+        let key = format!("{}.{}", tunable.table, tunable.key);
+        let (value, default) = (tunable.shown(config), tunable.shown(&plain));
+        (value != default).then_some(SettingChanged { key, value, default })
     });
-    let kept = config.dimensions.iter().map(|(name, kept)| InForce {
+    let kept = config.dimensions.iter().map(|(name, kept)| SettingChanged {
         key: format!("collections.{name}.dimensions"),
         value: kept.to_string(),
-        default: false,
-        about: "How many dimensions of each vector the collection keeps",
+        default: EVERY_DIMENSION.to_owned(),
     });
-    tuned.chain(config.collections.iter().map(|(name, origin)| collection(name, origin))).chain(kept).collect()
+    tuned.chain(kept).collect()
 }

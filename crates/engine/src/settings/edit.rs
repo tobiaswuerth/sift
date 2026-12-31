@@ -8,7 +8,7 @@ use crate::settings::table::{Stated, TUNABLES, Tunable};
 const UNWRITABLE: &str = "nothing was changed: the settings file, as it is written now, cannot take this change: write it \
                           into the file by hand";
 const WINDOWS_END: &str = "\r\n";
-const OPENING: &str = "# sift's settings. A key that is absent has its default: `sift config` lists every key.\n\n";
+const OPENING: &str = "# sift's settings. A key that is absent has its default: `sift status` shows what differs.\n\n";
 
 fn value(stated: Stated) -> Value {
     match stated {

@@ -15,7 +15,7 @@ use sift_sync::report::{Dropped, LongFile, Loss, Skipped};
 
 use crate::far::{path_of, read_call, searching, sync_call, through};
 use crate::pages_told::{held, known_pages};
-use crate::rig::{Hosted, Tested};
+use crate::rig::{Hosted, Tested, one_changed};
 
 fn field(name: &str, value: &str) -> FieldValue {
     FieldValue { name: name.to_owned(), value: value.to_owned() }
@@ -146,6 +146,7 @@ pub(crate) fn status() -> Status {
     };
     Status {
         home: "home".to_owned(),
+        settings: one_changed(),
         model: ModelStatus::Ready {
             device: "the processor".to_owned(),
             note: Some("an invented card could not load it: the library is damaged".to_owned()),

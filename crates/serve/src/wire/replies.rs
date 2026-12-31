@@ -20,6 +20,7 @@ use crate::wire::documents::{documents, newer, read, version};
 use crate::wire::paging::{pages, pages_body};
 use crate::wire::phases::{phase, said};
 use crate::wire::reports::{reported, stage, staged, synced, tenths};
+use crate::wire::settings::{settings_body, settings_told};
 use crate::wire::skips::{skipped_bodies, skipped_entries};
 
 const MOST_REASON: usize = 1_000;
@@ -239,6 +240,7 @@ fn model(said: &str, note: Option<String>, unanswered: Option<String>) -> ModelS
 fn stated(status: &Status) -> StatusBody {
     StatusBody {
         home: status.home.clone(),
+        settings: settings_body(&status.settings),
         model: loaded(&status.model),
         model_note: status.model.note().map(str::to_owned),
         model_unanswered: unanswered(&status.model),
@@ -267,6 +269,7 @@ fn status(body: StatusBody) -> Status {
         reader: model(&body.reader, body.reader_note, body.reader_unanswered),
         agents: body.agents.into_iter().map(agent).collect(),
         home: body.home,
+        settings: settings_told(body.settings),
         door: body.door,
         certificate: body.certificate.map(vouched),
         config: body.config,

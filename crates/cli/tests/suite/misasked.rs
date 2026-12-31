@@ -17,13 +17,8 @@ fn a_command_that_would_clear_a_setting_wants_to_be_told_so() -> Tested {
     let kit = sandbox()?;
     let given = "secret@127.0.0.1:7777";
     for arguments in [
-        ["model"].as_slice(),
-        &["model", "--worker", given],
-        &["model", "--none", "--worker", given],
-        &["model", "voyage-4-nano", "--none"],
-        &["ranker"],
-        &["ranker", "--worker", given],
-        &["ranker", "voyage-4-nano", "--none"],
+        ["reader"].as_slice(),
+        &["reader", "--worker", given],
         &["door"],
         &["door", "127.0.0.1:7461", "--off"],
         &["add", "notes", "notes", "--as", "other"],
@@ -82,7 +77,7 @@ fn a_word_to_leave_out_is_written_as_the_help_says() -> Tested {
     let kit = sandbox()?;
     fs::write(kit.notes.join("island.md"), "# Island\n\namber reef -- a shoal\n")?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    sift(&kit.home, &["sync", "--wait", "words"])?;
+    sift(&kit.home, &["sync"])?;
     let found = |arguments: &[&str]| -> Result<Vec<String>, Box<dyn std::error::Error>> {
         let found = hits(&json(&sift(&kit.home, &[["search"].as_slice(), arguments].concat())?)?);
         Ok(found.iter().map(|at| at.split(':').next().unwrap_or_default().to_owned()).collect())
@@ -151,5 +146,35 @@ fn a_reason_shows_no_sign_that_could_steer_the_terminal() -> Tested {
     let (code, said) = refused(&sift(&kit.home, &["add", "far", "--remote", steering, "--token", "t"])?);
     assert_eq!(code, Some(1));
     assert!(said.starts_with("sift: `clear\u{fffd}[2J\u{fffd}me\u{fffd}2J\nnext\tpart` is no address: "), "{said:?}");
+    Ok(())
+}
+
+#[test]
+fn a_command_or_a_flag_that_sift_no_longer_has_is_refused_by_its_name_and_nothing_changes() -> Tested {
+    let kit = sandbox()?;
+    for (arguments, gone) in [
+        (["model", "folder"].as_slice(), "subcommand 'model'"),
+        (&["model", "--none"], "subcommand 'model'"),
+        (&["ranker", "folder"], "subcommand 'ranker'"),
+        (&["ranker", "--none"], "subcommand 'ranker'"),
+        (&["config"], "subcommand 'config'"),
+        (&["token", "remove", "reader"], "subcommand 'remove'"),
+        (&["reader", "--none"], "argument '--none'"),
+        (&["reader", "folder", "--builder", "trtexec"], "argument '--builder'"),
+        (&["sync", "--wait", "words"], "argument '--wait'"),
+        (&["search", "amber", "--timed"], "argument '--timed'"),
+        (&["add", "notes", "folder", "--dimensions", "512"], "argument '--dimensions'"),
+        (&["setup", "--defaults"], "argument '--defaults'"),
+        (&["setup", "--check"], "argument '--check'"),
+        (&["agent", "--packages", "folder"], "argument '--packages'"),
+        (&["token", "add", "reader", "--collection", "notes"], "argument '--collection'"),
+        (&["token", "add", "reader", "--in", "notes"], "argument '--in'"),
+        (&["token", "add", "reader", "--collections", "notes"], "argument '--collections'"),
+    ] {
+        assert_refused_and_nothing_changed(&kit, arguments)?;
+        let (_, said) = refused(&sift(&kit.home, arguments)?);
+        let kind = if gone.starts_with("subcommand") { "unrecognized" } else { "unexpected" };
+        assert!(said.contains(&format!("{kind} {gone}")), "{arguments:?}: {said}");
+    }
     Ok(())
 }

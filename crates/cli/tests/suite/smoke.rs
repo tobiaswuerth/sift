@@ -6,7 +6,7 @@ use serde_json::json;
 
 use crate::meaning::modelled;
 use crate::pdf::pdf;
-use crate::rig::{Tested, at, command, hits, json, led, pdf_library, quiet, refused, sandbox, sift, text};
+use crate::rig::{Tested, at, command, hits, json, led, pdf_library, quiet, refused, sandbox, set_package, sift, text};
 use crate::setup::{lines, worded};
 
 pub(crate) const ONE_DOT: &[u8] = b"BM\x3a\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0\x01\0\0\0\x01\0\0\0\x01\0\x18\0\
@@ -28,7 +28,7 @@ fn a_folder_is_added_synced_searched_read_counted_and_removed() -> Tested {
     let added = json(&sift(&kit.home, &["add", "notes", &text(&kit.notes)])?)?;
     let next = json!(format!("{} sync notes", led(&kit.home)));
     assert_eq!((at(&added, "/added"), at(&added, "/next")), (json!("notes"), next));
-    let synced = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    let synced = json(&sift(&kit.home, &["sync"])?)?;
     assert_eq!(at(&synced, "/synced/0/added"), json!(2));
     assert_eq!(at(&synced, "/synced/0/failed"), json!(null));
     let listed = json(&sift(&kit.home, &["collections"])?)?;
@@ -59,14 +59,14 @@ fn a_pdf_is_read_searched_by_page_and_its_pages_without_text_are_shown() -> Test
     fs::create_dir_all(&papers)?;
     fs::write(papers.join("tide.pdf"), pdf(&[Some("the lighthouse keeper logs the tide")]))?;
     json(&sift(&kit.home, &["add", "papers", &text(&papers)])?)?;
-    let synced = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    let synced = json(&sift(&kit.home, &["sync"])?)?;
     assert_eq!((at(&synced, "/synced/0/added"), at(&synced, "/synced/0/failed")), (json!(1), json!(null)));
     let found = json(&sift(&kit.home, &["search", "lighthouse"])?)?;
     assert_eq!((hits(&found), at(&found, "/hits/0/under")), (vec!["papers/tide.pdf:1-1".to_owned()], json!("p1")));
     let status = json(&sift(&kit.home, &["status"])?)?;
     assert_eq!(at(&status, "/collections/0/pages_without_text/documents"), json!(0));
     fs::write(papers.join("scan.pdf"), pdf(&[Some("a page with words"), None]))?;
-    json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    json(&sift(&kit.home, &["sync"])?)?;
     let scanned = json(&sift(&kit.home, &["status"])?)?;
     let wanted = json!({
         "documents": 1, "pages": 1, "counted_whole": true,
@@ -87,7 +87,7 @@ fn a_pdf_with_a_page_that_cannot_be_loaded_is_named_by_status_with_the_number_an
     let torn = String::from_utf8(pdf(&pages))?.replace("6 0 R] /Count", "9 0 R] /Count");
     fs::write(papers.join("torn.pdf"), torn)?;
     json(&sift(&kit.home, &["add", "papers", &text(&papers)])?)?;
-    json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    json(&sift(&kit.home, &["sync"])?)?;
     let status = json(&sift(&kit.home, &["status"])?)?;
     let cause = "the PDF library gives no reason";
     let wanted = json!({
@@ -112,7 +112,7 @@ fn a_folder_of_pictures_is_counted_as_pages_without_text_and_a_broken_one_is_nam
     fs::write(pictures.join("harbor.PNG"), ONE_DOT)?;
     fs::write(pictures.join("torn.jpg"), "no picture")?;
     json(&sift(&kit.home, &["add", "pictures", &text(&pictures)])?)?;
-    let output = sift(&kit.home, &["sync", "--wait", "words"])?;
+    let output = sift(&kit.home, &["sync"])?;
     assert_eq!(output.status.code(), Some(1), "a sync with a failed file exits with one");
     let synced: serde_json::Value = serde_json::from_slice(&output.stdout)?;
     let unread = "is no picture of a format sift reads: PNG, JPEG, GIF, WebP, TIFF or BMP";
@@ -129,13 +129,13 @@ fn a_folder_of_pictures_is_counted_as_pages_without_text_and_a_broken_one_is_nam
 }
 
 #[test]
-fn a_sync_that_waits_for_pages_says_that_no_reading_model_is_set_and_fails_where_one_cannot_start() -> Tested {
+fn a_sync_says_that_no_reading_model_is_set_and_fails_where_one_cannot_start() -> Tested {
     let kit = sandbox()?;
     let pictures = kit.root.join("pictures");
     fs::create_dir_all(&pictures)?;
     fs::write(pictures.join("quay.bmp"), ONE_DOT)?;
     json(&sift(&kit.home, &["add", "pictures", &text(&pictures)])?)?;
-    let synced = json(&sift(&kit.home, &["sync", "--wait", "pages"])?)?;
+    let synced = json(&sift(&kit.home, &["sync"])?)?;
     assert_eq!(at(&synced, "/synced/0/pages/entered_unread"), json!({ "documents": 1, "pages": 1 }));
     assert_eq!(at(&synced, "/synced/0/pages/state"), json!("no reading model is set"));
     let status = json(&sift(&kit.home, &["status"])?)?;
@@ -151,14 +151,19 @@ package = '{}'
         text(&kit.notes)
     );
     fs::write(&settings, named)?;
-    let output = sift(&kit.home, &["sync", "--wait", "pages"])?;
+    let output = sift(&kit.home, &["sync"])?;
     assert_eq!(output.status.code(), Some(1), "pages that were waited for and not read are a failure");
     let ended: serde_json::Value = serde_json::from_slice(&output.stdout)?;
     let (state, fault) = (at(&ended, "/synced/0/pages/why"), at(&ended, "/synced/0/fault"));
     assert_eq!(fault, json!(format!("pages: {}", state.as_str().unwrap_or_default())));
     assert_eq!(at(&ended, "/synced/0/pages/entered_unread/pages"), json!(1));
-    let kept = json(&sift(&kit.home, &["sync", "--wait", "meaning"])?)?;
-    assert_eq!(at(&kept, "/synced/0/fault"), json!(null));
+    let again = sift(&kit.home, &["sync"])?;
+    let told: serde_json::Value = serde_json::from_slice(&again.stdout)?;
+    assert_eq!(
+        (again.status.code(), at(&told, "/synced/0/fault")),
+        (Some(1), fault),
+        "each sync says it until it is mended"
+    );
     Ok(())
 }
 
@@ -169,7 +174,7 @@ fn a_search_of_a_collection_not_yet_synced_says_it_holds_nothing_yet() -> Tested
     let before = json(&sift(&kit.home, &["search", "amber"])?)?;
     assert_eq!(hits(&before), Vec::<String>::new());
     assert_eq!(at(&before, "/partial"), json!("notes holds nothing yet: sync fills it"));
-    json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    json(&sift(&kit.home, &["sync"])?)?;
     let after = json(&sift(&kit.home, &["search", "amber"])?)?;
     assert_eq!(at(&after, "/partial"), json!(null));
     assert!(hits(&after).iter().any(|at| at.contains("harbor.md")), "{after}");
@@ -227,7 +232,7 @@ fn a_sync_with_a_document_that_failed_prints_the_report_and_exits_with_one() -> 
     let kit = sandbox()?;
     fs::write(kit.notes.join("items.jsonl"), "{\"id\": \"R-1\", \"text\": \"quartz\"}\nbroken\n")?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    let output = sift(&kit.home, &["sync", "--wait", "words"])?;
+    let output = sift(&kit.home, &["sync"])?;
     assert_eq!(output.status.code(), Some(1));
     let report: serde_json::Value = serde_json::from_slice(&output.stdout)?;
     assert_eq!(at(&report, "/synced/0/failed/0/path"), json!("items.jsonl"));
@@ -247,7 +252,7 @@ fn a_home_is_set_up_given_a_first_folder_and_answers_a_search_by_the_calls_that_
     json(&sift(&kit.home, &["add", "notes", &text(&kit.notes)])?)?;
     let second = sift(&kit.home, &["setup"])?;
     assert_eq!((next(&second)?, second.status.code()), (Some(json!(format!("{begin} sync"))), Some(0)));
-    json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    json(&sift(&kit.home, &["sync"])?)?;
     assert_eq!(next(&sift(&kit.home, &["setup"])?)?, Some(json!(null)));
     assert_eq!(hits(&json(&sift(&kit.home, &["search", "basalt"])?)?), ["notes/harbor.md:1-3"]);
     Ok(())
@@ -256,7 +261,7 @@ fn a_home_is_set_up_given_a_first_folder_and_answers_a_search_by_the_calls_that_
 #[test]
 fn a_sync_with_a_model_encodes_every_passage_and_a_search_answers_by_meaning() -> Tested {
     let (kit, model) = modelled()?;
-    sift(&kit.home, &["model", &model])?;
+    set_package(&kit.home, "model", &model)?;
     let synced = json(&sift(&kit.home, &["sync"])?)?;
     let passages = at(&synced, "/synced/0/passages");
     assert!(passages.as_u64().is_some_and(|count| count >= 2), "{synced}");

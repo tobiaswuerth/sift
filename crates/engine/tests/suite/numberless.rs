@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use sift_core::held::Asker;
 use sift_engine::access::Rights;
-use sift_engine::call::{Call, Syncing, Wait};
+use sift_engine::call::Call;
 use sift_engine::engine::{Engine, call_with};
 use sift_engine::reply::{Detail, MOST_WITHOUT_VECTOR_NAMED, Reply, Synced, WithoutVector};
 use sift_sync::numberless::MOST_NUMBERLESS;
@@ -12,7 +12,7 @@ use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::scripted::WorkerScript;
 use sift_testkit::worker::Serving;
 
-use crate::rig::{PATIENCE, Rig, Tested, answered, listed, searching, served_by, settled, status};
+use crate::rig::{Rig, Tested, Wait, answered, listed, searching, served_by, settled, status, syncing};
 use crate::tokens::granted;
 
 const NOTES: [(&str, &str); 2] = [("a.md", "amber cedar delta"), ("b.md", "fjord garnet harbor")];
@@ -27,7 +27,7 @@ fn a_network_caller_gets_the_count_of_passages_without_a_vector_and_the_local_ca
     let served = Serving::with("tok", WorkerScript::new(failing()))?;
     served_by(&rig, &served)?;
     let engine = Arc::new(rig.engine()?);
-    let call = Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Meaning, patience: PATIENCE });
+    let call = syncing(&[], Wait::Pages);
     let Reply::Synced(told) = call_with(&engine, &call, &reach, &Asker::default())? else {
         return Err("a sync".into());
     };
@@ -50,7 +50,7 @@ fn synced_with(rig: &Rig, model: Fake) -> Result<Synced, Box<dyn std::error::Err
 fn synced_on(rig: &Rig, served: &Serving) -> Result<Synced, Box<dyn std::error::Error>> {
     served_by(rig, served)?;
     let engine = Arc::new(rig.engine()?);
-    let call = Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Meaning, patience: PATIENCE });
+    let call = syncing(&[], Wait::Pages);
     let Reply::Synced(told) = engine.call(&call)? else { return Err("a sync".into()) };
     settled(&engine);
     Ok(told.into_iter().next().ok_or("a report")?)

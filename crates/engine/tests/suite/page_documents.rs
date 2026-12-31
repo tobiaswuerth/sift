@@ -1,11 +1,10 @@
 use std::fs;
 
 use sift_core::page::{FOOTER_BEGIN, HEADER_END};
-use sift_engine::call::Wait;
 use sift_testkit::reader::{PageLot, whole};
 
 use crate::page_places::found;
-use crate::rig::{Tested, read};
+use crate::rig::{Tested, Wait, read};
 use crate::scans::{Scans, drawing_pdf, only, pdf_of, whole_pages};
 
 const ROOM: usize = 1 << 12;

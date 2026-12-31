@@ -3,7 +3,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Moment};
-use sift_engine::call::Wait;
 use sift_engine::changes::change;
 use sift_engine::config::{AgentNamed, Config, ModelChoice, Origin, Remote, Secret};
 use sift_engine::door::confide;
@@ -17,7 +16,7 @@ use sift_testkit::kit::VPN;
 use sift_testkit::memory::{Memory, fail_a_read};
 
 use crate::mistakes::assert_refused;
-use crate::rig::{Rig, Tested, status, sync};
+use crate::rig::{Rig, Tested, Wait, status, sync};
 use crate::settings::placed;
 
 fn full() -> Result<Config, Fault> {
@@ -164,7 +163,10 @@ fn a_configuration_that_is_not_toml_fails_naming_the_file() -> Tested {
 #[test]
 fn a_configuration_with_an_unknown_key_an_empty_value_or_a_mixed_collection_says_what_is_wrong() -> Tested {
     assert_refused(&[
-        (b"[colour]\n", "`colour` is no section of the settings: `sift config` lists the settings"),
+        (
+            b"[colour]\n",
+            "`colour` is no section of the settings: the sections are model, ranker, reader, agent, runtime, door, engine, reading and collections",
+        ),
         (b"[model]\npackage = \"\"\n", "`model.package` must not be empty"),
         (
             b"[collections.a]\nfolder = \"x\"\ntoken = \"t\"\n",

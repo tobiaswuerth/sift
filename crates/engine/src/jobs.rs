@@ -6,7 +6,7 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::held::{awaited, locked};
 use sift_core::passages::Policy;
-use sift_core::time::Clock;
+use sift_core::time::{Clock, Deadline};
 use sift_encode::Encoder;
 use sift_index::collection::Collection;
 use sift_sched::pool::unbroken;
@@ -16,7 +16,6 @@ use sift_sync::merge::merges;
 use sift_sync::report::RecallCause;
 use sift_sync::{Plan, ROOMS, ReaderGiven, ReadingModels, SEGMENT_BYTES, watched};
 
-use crate::call::Syncing;
 use crate::fault::Fault;
 use crate::job::{
     Follower, Order, Progress, Started, SyncJob, answer, cuts_a_sync, cuts_pages, end, go_on, hear, losses, phase,
@@ -32,6 +31,7 @@ use crate::starter::Starter;
 const SEGMENT_ROWS: usize = 1 << 15;
 const EVERY: Duration = Duration::from_secs(2);
 const THREADS_END: Duration = Duration::from_millis(500);
+const FOLLOW_LOOK: Duration = Duration::from_millis(50);
 
 pub(crate) type Hindered<'a> = &'a dyn Fn() -> Option<PagesHindered>;
 
@@ -75,17 +75,9 @@ impl Jobs {
         Ok(Started { name, round, begun: true })
     }
 
-    pub(crate) fn synced(&self, started: &[Started], syncing: &Syncing, hindered: Hindered<'_>) -> Vec<Synced> {
-        let mut followed: Vec<Follower<'_>> = started.iter().map(|one| Follower::of(one, syncing.wait)).collect();
-        let pending = |held: &mut BTreeMap<String, SyncJob>| {
-            let mut behind = false;
-            for one in &mut followed {
-                behind |= held.get(&one.started.name).is_some_and(|job| one.behind(job));
-            }
-            behind && !self.stopped()
-        };
-        let ended = awaited(&self.changed, locked(&self.held), syncing.patience, pending);
-        drop(ended);
+    pub(crate) fn synced(&self, started: &[Started], until: Option<Deadline>, hindered: Hindered<'_>) -> Vec<Synced> {
+        let mut followed: Vec<Follower<'_>> = started.iter().map(Follower::of).collect();
+        follow(self, &mut followed, until);
         let hindrance = hindered();
         let (held, now) = (locked(&self.held), self.clock.now());
         let told = |mut one: Follower<'_>| {
@@ -126,6 +118,22 @@ impl Jobs {
         locked(&self.held).get_mut(name).map_or_default(change);
         self.changed.notify_all();
     }
+}
+
+fn follow(jobs: &Jobs, followed: &mut [Follower<'_>], until: Option<Deadline>) {
+    let mut pending = |held: &mut BTreeMap<String, SyncJob>| {
+        let mut behind = false;
+        for one in followed.iter_mut() {
+            behind |= held.get(&one.started.name).is_some_and(|job| one.behind(job));
+        }
+        behind && !jobs.stopped()
+    };
+    let mut held = locked(&jobs.held);
+    let late = || until.is_some_and(|until| until.passed(jobs.clock.as_ref()));
+    while pending(&mut held) && !late() {
+        held = awaited(&jobs.changed, held, FOLLOW_LOOK, &mut pending);
+    }
+    drop(held);
 }
 
 pub(crate) fn losses_now(jobs: &Jobs, name: &str) -> LossesHeld {

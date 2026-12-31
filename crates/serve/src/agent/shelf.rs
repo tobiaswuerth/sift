@@ -94,7 +94,7 @@ impl AgentShelf {
             checking: CHECK_PATIENCE,
             at_once: FILES_AT_ONCE,
         };
-        let wish = Wish { entries, name: entry.name, kind: Some(entry.kind), shelf: folder };
+        let wish = Wish { entries, name: entry.name, kind: entry.kind, shelf: folder };
         brought(&bringing, &wish, watch).err().map(|unfetched| unfetched.to_string())
     }
 

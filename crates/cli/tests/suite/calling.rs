@@ -21,7 +21,7 @@ fn run_as_printed(kit: &Sandbox, call: &str) -> Result<Output, Box<dyn std::erro
     let known = std::env::var_os("PATH").unwrap_or_default();
     let path = std::env::join_paths(once(beside).chain(std::env::split_paths(&known)))?;
     let mut command = Command::new(shell);
-    homes::sealed(&mut command).env("SIFT4_IDLE_S", "20").env("SIFT4_AGENT", agent_of(&kit.home)).env("PATH", path);
+    homes::sealed(&mut command).env("SIFT4_AGENT", agent_of(&kit.home)).env("PATH", path);
     Ok(command.args(flags).arg(script).current_dir(elsewhere).output()?)
 }
 
@@ -84,9 +84,6 @@ fn an_error_that_advises_a_call_says_how_calls_for_this_home_begin() -> Tested {
     quiet(&kit.home)?;
     let unknown = sift(&kit.home, &["remove", "notes"])?;
     assert_eq!(refused(&unknown), (Some(1), "sift: there is no collection `notes`".to_owned()));
-    let absent = refused(&sift(&kit.home, &["model", "voyage-4-nano"])?).1;
-    assert!(absent.contains("only `sift setup` downloads: it brings the "), "{absent}");
-    assert!(absent.ends_with(&hinted("", &kit.home)), "{absent}");
     Ok(())
 }
 
@@ -95,7 +92,7 @@ fn an_answer_that_advises_a_call_is_followed_by_the_same_line_and_one_that_quote
     let kit = sandbox()?;
     fs::write(kit.notes.join("howto.md"), "# How to\n\nRun `sift sync` after a change of the lantern list.\n")?;
     json(&sift(&kit.home, &["add", "notes", &text(&kit.notes)])?)?;
-    json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    json(&sift(&kit.home, &["sync"])?)?;
     let found = sift(&kit.home, &["search", "lantern"])?;
     assert!(String::from_utf8_lossy(&found.stdout).contains("`sift sync`"), "{found:?}");
     assert_eq!(refused(&found), (Some(0), String::new()));

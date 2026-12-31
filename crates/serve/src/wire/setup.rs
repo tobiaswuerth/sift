@@ -9,7 +9,6 @@ pub const HOMELESS: &str = "agent ";
 #[serde(rename_all = "lowercase")]
 pub enum SetupState {
     Kept,
-    Wanted,
     Set,
     Brought,
     Failed,

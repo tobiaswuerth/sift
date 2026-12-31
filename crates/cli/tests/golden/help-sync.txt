@@ -1,4 +1,4 @@
-Bring collections in line with their sources and report changes counted in documents
+Bring collections in line with their sources and report the changed documents once all is done; the engine goes on when the command is interrupted
 
 Usage: sift sync [OPTIONS] [NAMES]...
 
@@ -7,5 +7,4 @@ Arguments:
 
 Options:
       --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)
-      --wait <WAIT>  Return once found by words, by meaning too, or once pages without text are read [default: meaning] [possible values: words, meaning, pages]
   -h, --help         Print help

@@ -9,7 +9,6 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
-use sift_engine::call::Wait;
 use sift_engine::config::ModelChoice;
 use sift_engine::engine::{Engine, Options};
 use sift_engine::home::Home;
@@ -29,7 +28,7 @@ use sift_testkit::scan::{copy_folder, one_by_one, scanned};
 use sift_testkit::scripted::WorkerScript;
 use sift_testkit::worker::Serving;
 
-use crate::rig::{PATIENCE, Rig, Unplugged, converter_program, counting, host, listed, options, status, sync};
+use crate::rig::{PATIENCE, Rig, Unplugged, Wait, converter_program, counting, host, listed, options, status, sync};
 use sift_sync::{HeldBack, PagesEntered};
 
 pub(crate) struct Scans {

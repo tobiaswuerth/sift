@@ -10,7 +10,6 @@ use sift_store::failure::Failure;
 use sift_sync::report::RecallCause;
 use sift_sync::{Heard, ReadingEnd, ReadingsSoFar, Report};
 
-use crate::call::Wait;
 use crate::handover::{RoundEnd, RoundEnds, RoundTold, completed, further};
 use crate::lending::Lender;
 use crate::local::Local;
@@ -116,18 +115,8 @@ impl SyncJob {
         self.heard.synced.phase != SyncPhase::Done
     }
 
-    pub(crate) fn behind(&self, round: u64, wait: Wait) -> bool {
-        (self.round < round && wait != Wait::Nothing)
-            || (self.round == round
-                && match wait {
-                    Wait::Nothing => false,
-                    Wait::Words => {
-                        self.heard.synced.phase != SyncPhase::Done
-                            && (!self.heard.words || self.heard.synced.phase < SyncPhase::Meaning)
-                    }
-                    Wait::Meaning => self.heard.synced.phase < SyncPhase::Pages,
-                    Wait::Pages => self.heard.synced.phase < SyncPhase::Merging,
-                })
+    pub(crate) fn behind(&self, round: u64) -> bool {
+        self.round < round || (self.round == round && self.heard.synced.phase < SyncPhase::Merging)
     }
 }
 
@@ -227,31 +216,30 @@ pub(crate) struct Started {
 
 pub(crate) struct Follower<'a> {
     pub(crate) started: &'a Started,
-    wait: Wait,
     round: u64,
     done: Option<Synced>,
     ended: Option<RoundTold>,
 }
 
 impl<'a> Follower<'a> {
-    pub(crate) const fn of(started: &'a Started, wait: Wait) -> Self {
-        Self { started, wait, round: started.round, done: None, ended: None }
+    pub(crate) const fn of(started: &'a Started) -> Self {
+        Self { started, round: started.round, done: None, ended: None }
     }
 
     pub(crate) fn behind(&mut self, job: &SyncJob) -> bool {
         while let Some(ending) = job.endings.of(self.round) {
-            match (ending, self.wait) {
-                (RoundEnd::PassedOn(given), Wait::Meaning | Wait::Pages) => {
+            match ending {
+                RoundEnd::PassedOn(given) => {
                     self.done = Some(completed(self.done.take(), given));
                     self.round = self.round.saturating_add(1);
                 }
-                (RoundEnd::PassedOn(own) | RoundEnd::Settled(own), _) => {
+                RoundEnd::Settled(own) => {
                     self.ended = Some(own);
                     break;
                 }
             }
         }
-        job.behind(self.round, self.wait)
+        job.behind(self.round)
     }
 
     pub(crate) fn told(self, job: &SyncJob, now: Moment, hindrance: Option<PagesHindered>) -> Synced {

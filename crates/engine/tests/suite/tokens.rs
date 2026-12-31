@@ -2,14 +2,13 @@ use std::error::Error;
 
 use serde_json::Value;
 use sift_engine::access::{Grant, Granted, Rights};
-use sift_engine::call::Wait;
 use sift_engine::changes::{self, change};
 use sift_engine::config::{Origin, Remote, Secret};
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, TOKENS};
 use sift_engine::tokens;
 
-use crate::rig::{Rig, Tested, status, syncing};
+use crate::rig::{Rig, Tested, Wait, status, syncing};
 
 const UNSCOPED: &str = "a token must name at least one collection";
 

@@ -90,21 +90,20 @@ crate::wire::printed::Notice struct
 crate::wire::printed::Notice::new fn new () -> Self
 crate::wire::printed::Notice::shown fn shown (& self) -> String
 crate::wire::printed::Notice::with fn with (mut self , key : & 'static str , value : Option < & str >) -> Self
-crate::wire::printed::settings fn settings (file : & str , held : & [InForce]) -> String
 crate::wire::printed::shown fn shown (reply : & Reply) -> String
 crate::wire::printed::token_added fn token_added (name : & str , minted : & Minted) -> String
 crate::wire::printed::token_list fn token_list (tokens : & BTreeMap < String , Credential >) -> String
 crate::wire::printed::token_withdrawn fn token_withdrawn (name : & str) -> String
+crate::wire::requests impl From < SyncBody > for Call
 crate::wire::requests impl TryFrom < ReadBody > for Call type Error = Fault ;
 crate::wire::requests impl TryFrom < SearchBody > for Call type Error = Fault ;
-crate::wire::requests impl TryFrom < SyncBody > for Call type Error = Fault ;
 crate::wire::setup mod
 crate::wire::setup::ADVISED const & str
 crate::wire::setup::HOMED const & str
 crate::wire::setup::HOMELESS const & str
 crate::wire::setup::SetupState # [derive (Clone , Copy , Debug , PartialEq , Eq , Serialize)]
 crate::wire::setup::SetupState # [serde (rename_all = "lowercase")]
-crate::wire::setup::SetupState enum {Kept, Wanted, Set, Brought, Failed, Awaited, Done}
+crate::wire::setup::SetupState enum {Kept, Set, Brought, Failed, Awaited, Done}
 crate::wire::setup::SetupStep # [derive (Clone , Copy , Debug , PartialEq , Eq , Serialize)]
 crate::wire::setup::SetupStep # [serde (tag = "step" , rename_all = "lowercase")]
 crate::wire::setup::SetupStep enum < 'a > {Home { folder : & 'a str , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Libraries { route : & 'a str , bytes : u64 , disk : u64 , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] elapsed_ms : Option < u64 > , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Route { route : & 'a str , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Download { package : & 'a str , publisher : & 'a str , page : & 'a str , bytes : u64 , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] elapsed_ms : Option < u64 > , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Model { package : Option < & 'a str > , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Ranker { package : Option < & 'a str > , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Start { package : & 'a str , # [serde (skip_serializing_if = "Option::is_none")] device : Option < & 'a str > , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] elapsed_ms : Option < u64 > , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Ready { ready : bool , missing : & 'a [String] , next : Option < & 'a str > , }}

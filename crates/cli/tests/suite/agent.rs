@@ -9,13 +9,14 @@ use sift_testkit::clock::until;
 use sift_testkit::vouched::papers_in;
 
 use crate::meaning::modelled;
-use crate::rig::{NO_LISTENER, Sandbox, Tested, agent_of, at, command, end_agent, json, refused, sandbox, sift, text};
+use crate::rig::{
+    NO_LISTENER, Sandbox, Tested, agent_of, at, command, end_agent, json, refused, sandbox, set_package, sift, text,
+};
 use crate::setup::lines;
 
 const NO_RUNTIME: &str = "sift: no folder of ONNX Runtime is known on this machine: the model workers look for it \
                           beside the program, and where it is not there no model loads; `sift setup` on this machine \
-                          fetches it: end this agent with `sift agent --end` after it and start it again, or name the \
-                          folder with --runtime";
+                          fetches it: end this agent with `sift agent --end` after it and start it again";
 const NO_FOLDER: &str = "sift: no folder for sift's agent is known: set SIFT4_AGENT";
 
 pub(crate) struct Running(pub(crate) Child, pub(crate) PathBuf);
@@ -266,12 +267,7 @@ fn an_agent_that_runs_is_ended_with_its_door_and_then_none_runs() -> Tested {
 #[test]
 fn ending_takes_no_flag_of_an_agent_that_is_to_run() -> Tested {
     let kit = sandbox()?;
-    for more in [
-        ["--end", "--runtime", "r"],
-        ["--end", "--libraries", "l"],
-        ["--end", "--packages", "p"],
-        ["--end", "--listen", "127.0.0.1:0"],
-    ] {
+    for more in [["--end", "--runtime", "r"], ["--end", "--libraries", "l"], ["--end", "--listen", "127.0.0.1:0"]] {
         assert_eq!(run_agent(&kit, &more).output()?.status.code(), Some(2), "{more:?}");
     }
     assert!(!agent_in(&kit).exists());
@@ -288,8 +284,8 @@ fn an_agent_that_holds_a_model_is_ended_together_with_its_worker() -> Tested {
     by_hand.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     let mut running = Running(by_hand.spawn()?, agent_of(&kit.home));
     until(|| agent_of(&kit.home).join("agent.door").is_file());
-    json(&sift(&kit.home, &["model", &model])?)?;
-    json(&sift(&kit.home, &["sync", "--wait", "meaning"])?)?;
+    set_package(&kit.home, "model", &model)?;
+    json(&sift(&kit.home, &["sync"])?)?;
     json(&sift(&kit.home, &["search", "amber"])?)?;
     let status = json(&sift(&kit.home, &["status"])?)?;
     let devices = at(&status, "/agents/0/devices").as_array().cloned().unwrap_or_default();
@@ -317,7 +313,7 @@ fn an_agent_that_refuses_the_token_fails_the_setup_with_its_reason_and_the_statu
     let address = assert_listens(&kit, &mut far)?;
     until(|| agent_in(&kit).join("agent.door").is_file());
     let [certificate, _] = papers(&kit)?;
-    json(&sift(&kit.home, &["model", &model])?)?;
+    set_package(&kit.home, "model", &model)?;
     let settings = fs::read_to_string(kit.home.join("sift.toml"))?;
     fs::write(kit.home.join("sift.toml"), format!("{settings}\n[ranker]\npackage = \"none\"\n"))?;
     let wrong = format!("wrong@{address}");

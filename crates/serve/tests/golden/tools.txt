@@ -135,7 +135,7 @@
     {
       "name": "sync",
       "title": "Sync collections",
-      "description": "Bring collections in line with sources after changes: new/changed found by words at once, by meaning once encoded. Waits for words by default (wait: words/meaning/pages/nothing); reports changes in documents. Answer: {\"synced\":[{\"name\":\"notes\",\"state\":\"encoding\",\"added\":2,\"changed\":1,\"removed\":0}]}",
+      "description": "Bring collections in line with sources after changes: new/changed found by words at once, by meaning once encoded. Answers when all is done, or in time with what is done so far (state): the sync then goes on by itself. Reports changes in documents. Answer: {\"synced\":[{\"name\":\"notes\",\"state\":\"encoding\",\"added\":2,\"changed\":1,\"removed\":0}]}",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -145,20 +145,6 @@
               "type": "string"
             },
             "description": "default: all"
-          },
-          "wait": {
-            "enum": [
-              "words",
-              "meaning",
-              "pages",
-              "nothing"
-            ]
-          },
-          "patience_s": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 86400,
-            "description": "longest seconds (default 50)"
           }
         },
         "additionalProperties": false

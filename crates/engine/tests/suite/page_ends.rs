@@ -7,7 +7,7 @@ use std::time::Duration;
 use sift_core::held::Asker;
 use sift_core::time::Clock;
 use sift_engine::access::Granted;
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 use sift_engine::config::{ModelChoice, Origin};
 use sift_engine::engine::{Engine, call_with};
 use sift_engine::home::Home;
@@ -22,7 +22,7 @@ use sift_testkit::reader::{PageLot, STRANGER, being_written, whole};
 use sift_testkit::withheld::Withheld;
 
 use crate::remote::remote;
-use crate::rig::{Gate, Tested, Unplugged, gated, options, settled, status, sync, syncing, unhost};
+use crate::rig::{Gate, Tested, Unplugged, Wait, gated, options, settled, status, syncing, unhost};
 use crate::scans::{
     A_SECOND, Remembered, Scans, detail, held_scans, only, read_out, readers_loaded, reading_alone, remembered, waits,
     whole_pages,
@@ -228,7 +228,8 @@ fn a_page_still_at_the_model_at_a_stop_is_let_go_and_counts_as_left() -> Tested 
     scans.hold("a.bmp")?;
     scans.reader()?;
     let engine = scans.engine()?;
-    sync(&engine, &[], Wait::Meaning)?;
+    only(&engine, "texts", Wait::Pages)?;
+    only(&engine, "scans", Wait::Meaning)?;
     assert_eq!(scans.fake.asked(1), ["a.bmp page 1"]);
     assert_eq!(detail(&engine, "texts")?.pages.told, PagesTold::default());
     assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping { note: Some(PAGES_CUT.to_owned()) });

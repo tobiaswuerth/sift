@@ -1,13 +1,12 @@
 use std::error::Error;
 use std::fs;
 
-use sift_engine::call::Wait;
 use sift_engine::engine::Engine;
 use sift_engine::page_reply::PagesTold;
 use sift_testkit::clock::until;
 use sift_testkit::reader::{PageLot, whole};
 
-use crate::rig::{Tested, answered, read, searching};
+use crate::rig::{Tested, Wait, answered, read, searching};
 use crate::scans::{A_SECOND, Scans, detail, drawing_pdf, only, pdf_of, waits, whole_pages};
 use sift_sync::HeldBack;
 

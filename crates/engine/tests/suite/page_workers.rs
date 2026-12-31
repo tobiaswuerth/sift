@@ -4,14 +4,12 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::held::Asker;
 use sift_core::time::Clock;
 use sift_engine::access::Granted;
-use sift_engine::call::{Call, Syncing, Wait};
 use sift_engine::config::{AgentNamed, Config};
-use sift_engine::engine::{Engine, Options, call_with};
+use sift_engine::engine::{Engine, Options};
 use sift_engine::page_reply::{PagesReading, PagesTold};
-use sift_engine::reply::{ModelStatus, Reply, SyncPhase, Synced};
+use sift_engine::reply::{ModelStatus, SyncPhase, Synced};
 use sift_proto::worker::ModelKind;
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
@@ -22,9 +20,10 @@ use sift_testkit::scripted::WorkerScript;
 use sift_testkit::vouched::papers_in;
 use sift_testkit::worker::{Serving, serving_all_but};
 
+use crate::asking::taking_up;
 use crate::page_places::found;
 use crate::relay::Relay;
-use crate::rig::{NO_OWN_AGENT, Tested, follow, listed, status, sync, syncing, unhost};
+use crate::rig::{NO_OWN_AGENT, Tested, Wait, follow, listed, status, sync, unhost};
 use crate::scans::{Scans, detail, only, readers_loaded, scans_on, text_of, waits, whole_pages};
 use crate::toldagent::{ToldAgent, unable_for};
 use crate::twin::OWN_WHY;
@@ -173,8 +172,7 @@ fn a_page_whose_agent_elsewhere_is_lost_again_and_again_is_counted_from_the_firs
         until(|| served.asked().len() == LAYOUT + losses + 1);
         until(|| detail(&engine, "scans").is_ok_and(|seen| seen.described.note == *note));
     }
-    let asked_meanwhile = Syncing { collections: Vec::new(), wait: Wait::Pages, patience: Duration::ZERO };
-    let Reply::Synced(meanwhile) = engine.call(&Call::Sync(asked_meanwhile))? else { return Err("a sync".into()) };
+    let meanwhile = sync(&engine, &[], Wait::Nothing)?;
     assert_eq!(meanwhile.into_iter().map(|one| one.note).collect::<Vec<_>>(), [said[1].clone()]);
     scans.answer_all(&["a.bmp"])?;
     let read = waiting.join().map_err(|_broke| "the caller broke off")??;
@@ -216,13 +214,10 @@ fn pages_that_wait_for_any_model_of_the_reading_say_which_agent_elsewhere_they_w
         let begins = format!("the agent at {} does not answer and is tried again 10 s after each try: ", relay.address);
         assert!(note.starts_with(&begins) && note.ends_with(&format!("this machine: {OWN_WHY}")), "{kind:?}: {note}");
         let reach = Granted::Scoped { collections: ["scans".to_owned()].into(), sync: true };
-        let Reply::Synced(afar) = call_with(&engine, &syncing(&["scans"], Wait::Words), &reach, &Asker::default())?
-        else {
-            return Err("a sync is answered with its report".into());
-        };
+        let afar = taking_up(&engine, "scans", reach)?;
         let shown = format!("{afar:?}");
         assert!(!shown.contains(&relay.address) && !shown.contains(OWN_WHY), "{kind:?}: {shown}");
-        assert_eq!(waited_for(kind, afar.first().ok_or("one collection")?)?, UNTOLD, "{kind:?}");
+        assert_eq!(waited_for(kind, &afar)?, UNTOLD, "{kind:?}");
         drop(served);
     }
     Ok(())

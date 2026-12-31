@@ -1,6 +1,6 @@
 use sift_core::held::Asker;
 use sift_engine::access::Granted;
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 use sift_engine::engine::{Engine, call_with};
 use sift_engine::fault::Fault;
 use sift_engine::reply::{Described, Documents, Missed, Reply, SyncPhase, Synced};
@@ -8,7 +8,7 @@ use sift_search::answer::Answer;
 
 use crate::fakes::Scripted;
 use crate::remote::{answering, hit, teamed};
-use crate::rig::{Tested, answered, listed, places, read, searching, sync, syncing};
+use crate::rig::{Tested, Wait, answered, listed, places, read, searching, sync, syncing};
 
 #[test]
 fn a_remote_collection_that_may_not_be_synced_from_here_fails_only_a_sync_that_names_it() -> Tested {

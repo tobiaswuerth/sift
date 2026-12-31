@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::error::Error;
 use std::fs;
-use std::path::{Path, PathBuf, absolute};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{Value, from_str, json};
@@ -27,7 +27,7 @@ use sift_testkit::programs::standing_in;
 use sift_testkit::reading_models::{describer_stub, lay_stubs, lines_stub};
 use tempfile::TempDir;
 
-use crate::rig::{Tested, at, json, refused, sandbox, sift, text, worker};
+use crate::rig::{Tested, at, command, json, refused, sandbox, sift, text, worker};
 use crate::wizard::Broken;
 
 const DEVICE: &str = "NVIDIA GeForce RTX 4090";
@@ -99,7 +99,7 @@ impl Bench {
             build: &build,
             look: Look { said, every: None },
         };
-        let told = choose_reader(home, Some(folder.clone()), &mut maker)?;
+        let told = choose_reader(home, folder.clone(), &mut maker)?;
         from_str(&told).map_err(Fault::failed)
     }
 
@@ -174,7 +174,7 @@ fn a_reading_folder_is_not_set_where_what_is_built_cannot_be_said() -> Tested {
         build: &|_| Err(Fault::Failed("nothing is built that was not said".to_owned())),
         look: Look { said: &mut Broken, every: None },
     };
-    let ended = choose_reader(&bench.home, Some(bench.folder.clone()), &mut maker);
+    let ended = choose_reader(&bench.home, bench.folder.clone(), &mut maker);
     let why = "what sift has to say could not be written: ";
     assert!(matches!(&ended, Err(Fault::Failed(reason)) if reason.starts_with(why)), "{ended:?}");
     assert_eq!(bench.home.read()?.reader, ModelChoice::Open);
@@ -211,26 +211,25 @@ fn no_engine_is_built_on_another_route_nor_for_a_worker_on_another_machine() -> 
 }
 
 #[test]
-fn the_builder_is_the_one_named_or_the_one_beside_the_libraries_or_the_first_on_the_search_path() -> Tested {
+fn the_builder_is_the_one_beside_the_libraries_or_the_first_on_the_search_path() -> Tested {
     let place = tempfile::tempdir()?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let home = Home::new(place.path(), Arc::new(Disk::from(Arc::clone(&clock))), clock);
     let program = format!("trtexec{}", std::env::consts::EXE_SUFFIX);
     let searched = ["one", "two"].map(|name| place.path().join(name));
-    let none = found_builder(&home, None, &searched).err().ok_or("a refusal")?.to_string();
-    assert!(none.ends_with("name the program `trtexec` of TensorRT with `--builder FILE`"), "{none}");
+    let none = found_builder(&home, &searched).err().ok_or("a refusal")?.to_string();
+    assert!(none.ends_with("put the folder that holds the program `trtexec` of TensorRT on the search path"), "{none}");
     let lay = |folder: &Path| {
         fs::create_dir_all(folder)?;
         fs::write(folder.join(&program), "a program")
     };
     let [_, second] = &searched;
     lay(second)?;
-    assert_eq!(found_builder(&home, None, &searched), Ok(second.join(&program)));
+    assert_eq!(found_builder(&home, &searched), Ok(second.join(&program)));
     let supplied = folders(ModelRoute::TensorRt).into_iter().next().ok_or("a folder of libraries")?;
     let beside = place.path().join("runtimes").join(supplied);
     lay(&beside)?;
-    assert_eq!(found_builder(&home, None, &searched), Ok(beside.join(&program)));
-    assert_eq!(found_builder(&home, Some(Path::new("mine")), &searched), Ok(absolute("mine")?));
+    assert_eq!(found_builder(&home, &searched), Ok(beside.join(&program)));
     Ok(())
 }
 
@@ -261,9 +260,11 @@ fn the_command_sets_no_reader_on_tensorrt_that_could_not_be_made_ready() -> Test
     lay_stubs(&Disk::from(clock), &folder, "one")?;
     fs::create_dir_all(&kit.home)?;
     fs::write(kit.home.join("sift.toml"), "[runtime]\ndevice = \"tensorrt\"\n")?;
-    let absent = text(&kit.root.join("no-builder"));
-    let given = ["reader", &text(&folder), "--builder", &absent];
-    assert_eq!(refused(&sift(&kit.home, &given)?).0, Some(1));
+    let searched = kit.root.join("searched");
+    fs::create_dir_all(&searched)?;
+    fs::copy(worker()?, searched.join(format!("trtexec{}", std::env::consts::EXE_SUFFIX)))?;
+    let mut reader = command(Some(&kit.home), &["reader", &text(&folder)]);
+    assert_eq!(refused(&reader.env("PATH", &searched).output()?).0, Some(1));
     assert_eq!(at(&json(&sift(&kit.home, &["status"])?)?, "/reader"), json!("none"));
     Ok(())
 }

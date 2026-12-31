@@ -26,12 +26,14 @@ use sift_tls::trust::Trusted;
 use crate::certificate::{PemFile, vouching};
 use crate::config::{AgentNamed, Config, ModelChoice};
 use crate::fault::Fault;
-use crate::home::Home;
+use crate::home::{CONFIG, Home};
 use crate::hosting::{OWN_AGENT, agent_shown, told_status, unloaded_beside};
 use crate::reply::{AgentStatus, ModelStatus};
 use crate::starter::Starter;
 
 pub const MODEL_LOADING: std::time::Duration = std::time::Duration::from_mins(12);
+const REWRITTEN: &str = "write another folder there, or take the line out";
+const BROUGHT_ANEW: &str = "write another folder there, or take the line out and run `sift setup`";
 const UNTOLD_MODEL: &str = "the agent was not told of the model: this is a fault of sift";
 
 pub type OwnAgent = Arc<dyn Fn() -> Result<Reached, WorkerFault> + Send + Sync>;
@@ -41,8 +43,8 @@ pub fn require_kind(formula: &sift_model::formula::Formula, kind: Purpose) -> Re
         return Ok(());
     }
     Err(Fault::Refused(match kind {
-        Purpose::Embedding => "this model ranks and does not encode: set it with `sift ranker FOLDER`".to_owned(),
-        Purpose::Ranking => "this model encodes and does not rank: set it with `sift model FOLDER`".to_owned(),
+        Purpose::Embedding => "this model ranks and does not encode: it belongs under `[ranker]`".to_owned(),
+        Purpose::Ranking => "this model encodes and does not rank: it belongs under `[model]`".to_owned(),
     }))
 }
 
@@ -99,6 +101,10 @@ struct PagesUsed {
 
 fn at(hash: ContentHash, kind: ModelKind, folder: &Path) -> PackageAt {
     PackageAt { hash, kind, folder: folder.to_string_lossy().into_owned() }
+}
+
+fn misnamed(home: &Home, section: &str, fault: Fault) -> Fault {
+    fault.at(format!("the line `package` under `[{section}]` in {}", home.folder.join(CONFIG).display()))
 }
 
 fn rows(home: &Home, folder: &Path, kind: Purpose) -> Result<RowsUsed, Fault> {
@@ -196,9 +202,14 @@ impl ModelsHeld {
         if let Some(kept) = before.filter(|earlier| earlier.site == site) {
             return kept.clone();
         }
-        let encoding = config.model.package().map(|folder| rows(home, folder, Purpose::Embedding));
-        let ranking = config.ranker.package().map(|folder| rows(home, folder, Purpose::Ranking));
-        let reading = config.reader.package().map(|folder| pages(home, folder));
+        let opened = |choice: &ModelChoice, kind, section| {
+            let anew = |fault| misnamed(home, section, fault).advised(BROUGHT_ANEW);
+            choice.package().map(|folder| rows(home, folder, kind).map_err(anew))
+        };
+        let encoding = opened(&config.model, Purpose::Embedding, "model");
+        let ranking = opened(&config.ranker, Purpose::Ranking, "ranker");
+        let unread = |fault| misnamed(home, "reader", fault).advised(REWRITTEN);
+        let reading = config.reader.package().map(|folder| pages(home, folder).map_err(unread));
         let rowed: Vec<&Result<RowsUsed, Fault>> = encoding.iter().chain(&ranking).collect();
         let package = |used: Option<&Result<RowsUsed, Fault>>| Some(used?.as_ref().ok()?.package.clone());
         let paged = reading.as_ref().and_then(|used| used.as_ref().ok());

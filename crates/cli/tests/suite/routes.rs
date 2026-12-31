@@ -17,7 +17,7 @@ use sift_store::lock::Lock;
 use sift_testkit::depot::Depot;
 
 use crate::rig::{Tested, at};
-use crate::scene::{NO_GPU, Scene, at_step, checking, defaults, last, on, states, verifying};
+use crate::scene::{NO_GPU, Scene, at_step, defaults, last, on, states, verifying};
 use crate::wheels::{gpu, served};
 
 const LARGE: u64 = 24;
@@ -74,19 +74,6 @@ fn a_route_that_was_set_and_is_not_offered_here_gives_way_to_one_that_is_and_set
     assert_eq!(scene.counter.home.read()?.route, Some(ModelRoute::Rtx));
     let again = at_step(&scene.run(&defaults(), None).told, "route")?;
     assert_eq!(again, json!({"step": "route", "route": "rtx", "state": "kept"}));
-    Ok(())
-}
-
-#[test]
-fn a_check_names_the_libraries_and_the_route_and_brings_nothing() -> Tested {
-    let scene = with(LARGE)?;
-    let seen = scene.run(&checking(on(Hardware::Gpu)), None);
-    let wanted = [json!(["libraries", "wanted"]), json!(["libraries", "wanted"]), json!(["route", "wanted"])];
-    assert_eq!(states(&seen.told)?.get(1..4), Some(wanted.as_slice()));
-    let libraries = json!({"step": "libraries", "route": "cpu", "bytes": 11, "disk": 11, "state": "wanted"});
-    assert_eq!(at_step(&seen.told, "libraries")?, libraries);
-    assert_eq!((seen.ready, scene.counter.dials.get()), (Ok(false), 0));
-    assert!(!scene.counter.home.folder.try_exists()?);
     Ok(())
 }
 
@@ -199,8 +186,6 @@ fn a_folder_of_an_older_sift_that_an_engine_held_is_swept_by_a_later_setup_that_
     let held = Lock::hold(&scene.counter.home.folder)?;
     assert_eq!((scene.run(&on(Hardware::Gpu), None).ready, lies()?), (Ok(true), [true, true]));
     drop(held);
-    scene.run(&checking(on(Hardware::Gpu)), None);
-    assert_eq!(lies()?, [true, true]);
     let dials = scene.counter.dials.get();
     let seen = scene.run(&on(Hardware::Gpu), None);
     assert_eq!((seen.ready, scene.counter.dials.get(), lies()?), (Ok(true), dials, [false, true]));

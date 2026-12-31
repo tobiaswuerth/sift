@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_core::held::Asker;
 use sift_engine::access::Granted;
-use sift_engine::call::{Call, Searched, Wait};
+use sift_engine::call::{Call, Searched};
 use sift_engine::engine::call_with;
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
@@ -15,7 +15,7 @@ use sift_store::publish::publish;
 use sift_sync::report::Loss;
 use sift_testkit::kit::{MFA, VPN};
 
-use crate::rig::{Rig, Tested, answered, listed, read, reading, searched, searching, settled, status, sync};
+use crate::rig::{Rig, Tested, Wait, answered, listed, read, reading, searched, searching, settled, status, sync};
 
 const UNOPENED: &str = "its store could not be opened: `sift status` says why and what to do";
 

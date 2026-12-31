@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use sift_engine::config::{Origin, Remote, Secret};
-use sift_engine::settings::table::listed;
+use sift_engine::settings::table::changed;
 
 use crate::mistakes::assert_refused;
 use crate::rig::{Rig, Tested};
@@ -26,24 +26,16 @@ fn the_doors_certificate_and_key_are_written_beside_its_address_and_read_back() 
 }
 
 #[test]
-fn the_doors_certificate_and_key_are_listed_with_the_settings_in_force() -> Tested {
+fn the_doors_certificate_and_key_are_shown_with_the_settings_that_differ() -> Tested {
     let rig = Rig::new()?;
     rig.configure(|config| {
         config.certificate = Some(PathBuf::from("tls/door.pem"));
         config.key = Some(PathBuf::from("tls/door.key"));
     })?;
-    let held = listed(&rig.home.read()?);
-    let door: Vec<(&str, &str, bool)> = held
-        .iter()
-        .filter(|one| one.key.starts_with("door."))
-        .map(|one| (one.key.as_str(), one.value.as_str(), one.default))
-        .collect();
-    let wanted = [
-        ("door.listen", "none", true),
-        ("door.certificate", "tls/door.pem", false),
-        ("door.key", "tls/door.key", false),
-    ];
-    assert_eq!(door, wanted);
+    let shown: Vec<[String; 3]> =
+        changed(&rig.home.read()?).into_iter().map(|one| [one.key, one.value, one.default]).collect();
+    let wanted = [["door.certificate", "tls/door.pem", "none"], ["door.key", "tls/door.key", "none"]];
+    assert_eq!(shown, wanted.map(|row| row.map(str::to_owned)));
     Ok(())
 }
 

@@ -5,7 +5,6 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use sift_core::time::Deadline;
-use sift_engine::call::Wait;
 use sift_engine::engine::Engine;
 use sift_engine::home::Home;
 use sift_store::disk::Disk;
@@ -13,7 +12,7 @@ use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 use sift_testkit::clock::{Still, Ticking};
 
-use crate::rig::{Rig, Tested, Unplugged, options, settled, sync};
+use crate::rig::{Rig, Tested, Unplugged, Wait, options, settled, sync};
 use crate::scans::{Scans, detail, only, whole_pages};
 use sift_sync::HeldBack;
 

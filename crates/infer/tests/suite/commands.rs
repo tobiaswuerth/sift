@@ -95,6 +95,8 @@ fn the_program_reports_its_version_and_refuses_what_it_does_not_know() -> Tested
         (&["--package", "package"], "--package"),
         (&["trial"], "trial"),
         (&["engine", "--package", "p", "--builder", "b", "--fit"], "--fit"),
+        (&["engine", "--package", "p", "--builder", "b", "--rows", "8"], "--rows"),
+        (&["fetch", "voyage-4-nano", "--to", "folder"], "fetch"),
     ] {
         let refused = ran(arguments)?;
         let said = String::from_utf8_lossy(&refused.stderr);

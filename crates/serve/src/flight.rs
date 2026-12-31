@@ -3,24 +3,18 @@ use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
 use sift_core::held::{Asker, awaited, locked};
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::Call;
 
 use crate::wire::rpc::{Id, ProgressToken, progressed};
 
 const MOST_FLIGHT: usize = 16;
 const MOST_RUNNING: usize = 64;
 pub(crate) const ENGINE_STARTS: &str = "waiting for the engine to start";
-
 pub(crate) const AT_WORK: &str = "at work";
+const SYNC_RUNS: &str = "waiting for the sync to end";
 
 pub(crate) const fn work(call: &Call) -> &'static str {
-    let Call::Sync(syncing) = call else { return AT_WORK };
-    match syncing.wait {
-        Wait::Nothing => "waiting for the sync to start",
-        Wait::Words => "waiting for the sync to index the words",
-        Wait::Meaning => "waiting for the sync to encode the passages",
-        Wait::Pages => "waiting for the sync to read the pages",
-    }
+    if matches!(call, Call::Sync(_)) { SYNC_RUNS } else { AT_WORK }
 }
 
 pub(crate) struct CallCard {

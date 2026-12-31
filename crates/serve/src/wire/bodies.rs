@@ -3,6 +3,7 @@ use serde_json::{Map, Value};
 use sift_core::fields::FieldValue;
 
 use crate::wire::paging::{PagesBody, PagesToldBody};
+use crate::wire::settings::SettingsBody;
 use crate::wire::skips::{SkippedBody, empty};
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -254,6 +255,8 @@ pub(crate) struct DetailBody {
 #[derive(Debug, Default, Deserialize, Serialize)]
 pub(crate) struct StatusBody {
     pub(crate) home: String,
+    #[serde(default)]
+    pub(crate) settings: SettingsBody,
     #[serde(default)]
     pub(crate) model: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

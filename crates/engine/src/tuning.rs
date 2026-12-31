@@ -4,6 +4,7 @@ use std::time::Duration;
 use sift_convert::{CONVERT_DEADLINE, MEMORY_CAP};
 
 pub const ENGINE_IDLE: Duration = Duration::from_mins(5);
+const DOOR_ANSWER: Duration = Duration::from_secs(50);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Readable {
@@ -69,6 +70,7 @@ impl LeftOut {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tuning {
     pub engine_idle: Duration,
+    pub door_answer: Duration,
     pub file_patience: Duration,
     pub convert_memory: u64,
     pub unread: LeftOut,
@@ -78,6 +80,7 @@ impl Default for Tuning {
     fn default() -> Self {
         Self {
             engine_idle: ENGINE_IDLE,
+            door_answer: DOOR_ANSWER,
             file_patience: CONVERT_DEADLINE,
             convert_memory: MEMORY_CAP,
             unread: LeftOut::default(),

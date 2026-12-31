@@ -12,7 +12,7 @@ fn filled() -> Result<crate::rig::Sandbox, Box<dyn std::error::Error>> {
     }
     fs::write(kit.notes.join("c.md"), "the gull has no fields\n")?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    json(&sift(&kit.home, &["sync"])?)?;
     Ok(kit)
 }
 
@@ -29,27 +29,13 @@ fn status_shows_the_documents_of_a_synced_folder_that_hold_pages_without_text() 
     let note = "---\npages: 5\npages_without_text: 2\n---\n\nthe heron waits\n";
     fs::write(kit.notes.join("scan.md"), note)?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    json(&sift(&kit.home, &["sync"])?)?;
     let status = json(&sift(&kit.home, &["status"])?)?;
     let wanted = json!({
         "documents": 1, "pages": 2, "counted_whole": true,
         "listed": [{ "path": "scan.md", "pages": 5, "without_text": 2 }]
     });
     assert_eq!(at(&status, "/collections/0/pages_without_text"), wanted);
-    Ok(())
-}
-
-#[test]
-fn search_with_timed_says_how_long_each_step_took_and_says_nothing_without() -> Tested {
-    let kit = filled()?;
-    let timed = json(&sift(&kit.home, &["search", "gull", "--timed"])?)?;
-    let took = timed.get("took_ms").and_then(Value::as_object).ok_or("no times were told")?;
-    let steps: Vec<&str> = took.keys().map(String::as_str).collect();
-    assert_eq!(steps, ["parse", "words", "encode", "vectors", "rank", "assemble"]);
-    assert_eq!(took.values().filter(|spent| spent.is_f64()).count(), 6);
-    assert_eq!(paths(&timed), ["notes/a.md", "notes/b.md", "notes/c.md"]);
-    let plain = json(&sift(&kit.home, &["search", "gull"])?)?;
-    assert_eq!(plain.get("took_ms"), None);
     Ok(())
 }
 
@@ -121,7 +107,7 @@ fn a_sync_counts_every_failure_and_lists_the_first_hundred_by_path() -> Tested {
         fs::write(kit.notes.join(format!("bad/b{number:03}.jsonl")), "{\n")?;
     }
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    let output = sift(&kit.home, &["sync", "--wait", "words"])?;
+    let output = sift(&kit.home, &["sync"])?;
     assert_eq!(output.status.code(), Some(1), "a sync with failures exits with one");
     let synced: Value = serde_json::from_slice(&output.stdout)?;
     assert_eq!(at(&synced, "/synced/0/failures"), json!(120));
@@ -142,7 +128,7 @@ fn a_sync_counts_every_skipped_file_and_lists_the_first_hundred_with_reasons() -
         fs::write(kit.notes.join(format!("skip/s{number:03}.bin")), "not read")?;
     }
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    let synced = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    let synced = json(&sift(&kit.home, &["sync"])?)?;
     assert_eq!(at(&synced, "/synced/0/skipped"), json!(120));
     let skipped = at(&synced, "/synced/0/skipped_files");
     let listed = skipped.as_array().ok_or("a list of skipped files")?;

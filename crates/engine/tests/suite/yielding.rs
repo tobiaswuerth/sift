@@ -2,7 +2,6 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use sift_engine::call::Wait;
 use sift_engine::config::{Config, ModelChoice};
 use sift_engine::engine::Engine;
 use sift_engine::reply::{ModelStatus, SyncPhase, Synced};
@@ -12,8 +11,9 @@ use sift_testkit::scripted::WorkerScript;
 use sift_testkit::tiny::{TinyModel, packaged};
 use sift_testkit::worker::Serving;
 
+use crate::asking::taking_over;
 use crate::loading::UNSET;
-use crate::rig::{Rig, Tested, answered, listed, places, searching, served_by, settled, status, sync};
+use crate::rig::{Rig, Tested, Wait, answered, listed, places, searching, served_by, settled, status, sync};
 
 pub(crate) const NOTES: [(&str, &str); 3] = [
     ("a.md", "amber cedar delta ember"),
@@ -56,8 +56,8 @@ pub(crate) fn finished(engine: &Engine) -> Result<Synced, Box<dyn std::error::Er
 fn a_sync_asked_while_a_round_encodes_ends_that_round_and_indexes_what_changed_first() -> Tested {
     let Held { rig: _rig, engine, served, folder } = held()?;
     fs::write(folder.join("d.md"), "nectar orchid pebble quartz")?;
-    let again = sync(&engine, &[], Wait::Words)?;
-    assert_eq!(again.first().map(|one| (one.added, one.unchanged)), Some((1, 3)));
+    let again = taking_over(&engine, "notes", 4)?;
+    assert_eq!((again.added, again.unchanged), (1, 3));
     let found = answered(&engine, &searching(&["nectar orchid"], &[], 4_000))?;
     assert_eq!(places(&found), ["notes/d.md:1-1"]);
     served.resume();

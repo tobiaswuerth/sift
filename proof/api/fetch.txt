@@ -81,10 +81,9 @@ crate::named::ShelvedLoad.shelf field & 'a Path
 crate::named::Wish # [derive (Clone , Copy)]
 crate::named::Wish struct < 'a >
 crate::named::Wish.entries field & 'a [Provided]
-crate::named::Wish.kind field Option < Purpose >
+crate::named::Wish.kind field Purpose
 crate::named::Wish.name field & 'a str
 crate::named::Wish.shelf field & 'a Path
-crate::named::announce fn announce (bringing : & Bringing < '_ > , wish : & Wish < '_ > , onlooker : & mut dyn Onlooker , out : & mut dyn Write ,) -> Result < () , Unfetched >
 crate::named::brought fn brought (bringing : & Bringing < '_ > , wish : & Wish < '_ > , onlooker : & mut dyn Onlooker) -> Result < PathBuf , Unfetched >
 crate::named::shelved fn shelved (bringing : & Bringing < '_ > , shelvings : & [ShelvedLoad < '_ >] , onlooker : & mut dyn Onlooker ,) -> Vec < Result < PathBuf , Unfetched > >
 crate::progress impl Onlooker for Silent

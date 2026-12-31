@@ -4,13 +4,15 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sift_core::num::{far, wide};
-use sift_engine::call::{Call, DEFAULT_SIZE, MOST_PATIENCE, Reading, Searched, Syncing, View, Wait};
+use sift_engine::call::{AnswerTime, Call, DEFAULT_SIZE, MOST_PATIENCE, Reading, Searched, Syncing, View};
 use sift_engine::fault::Fault;
 use sift_search::answer::MOST_SIZE;
 
 use crate::wire::texts::{listed, switch, texts};
 
-pub(crate) const SYNC_PATIENCE: Duration = Duration::from_secs(50);
+const LOAD_PATIENCE: Duration = Duration::from_secs(50);
+const ONCE_DONE: &str = "done";
+pub(crate) const ANSWER_HEADER: &str = "sift-answer";
 const CALLS: &str = "search, read, collections, sync, load, status and stop";
 const EMPTY: &[u8] = b"{}";
 
@@ -45,15 +47,6 @@ pub(crate) struct ReadBody {
     fields: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-enum WaitWord {
-    Words,
-    Meaning,
-    Pages,
-    Nothing,
-}
-
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub(crate) struct LoadBody {
@@ -65,8 +58,6 @@ pub(crate) struct LoadBody {
 pub(crate) struct SyncBody {
     #[serde(deserialize_with = "texts", serialize_with = "listed")]
     collections: Vec<String>,
-    wait: Option<WaitWord>,
-    patience_s: Option<u64>,
 }
 
 fn bounded(found: Option<u64>, key: &str, most: u64) -> Result<Option<u64>, Fault> {
@@ -112,23 +103,40 @@ impl TryFrom<ReadBody> for Call {
     }
 }
 
-impl TryFrom<SyncBody> for Call {
-    type Error = Fault;
+impl From<SyncBody> for Call {
+    fn from(body: SyncBody) -> Self {
+        Self::Sync(Syncing { collections: body.collections, answer: None })
+    }
+}
 
-    fn try_from(body: SyncBody) -> Result<Self, Fault> {
-        let wait = match body.wait {
-            None | Some(WaitWord::Words) => Wait::Words,
-            Some(WaitWord::Meaning) => Wait::Meaning,
-            Some(WaitWord::Pages) => Wait::Pages,
-            Some(WaitWord::Nothing) => Wait::Nothing,
-        };
-        Ok(Self::Sync(Syncing { collections: body.collections, wait, patience: patient(body.patience_s)? }))
+pub(crate) fn answer_said(call: &Call) -> Option<String> {
+    let Call::Sync(Syncing { answer: Some(answer), .. }) = call else { return None };
+    Some(match answer {
+        AnswerTime::Within(span) => span.as_secs().to_string(),
+        AnswerTime::OnceDone => ONCE_DONE.to_owned(),
+    })
+}
+
+fn answer_time(said: &str) -> Result<AnswerTime, Fault> {
+    if said == ONCE_DONE {
+        return Ok(AnswerTime::OnceDone);
+    }
+    let unknown = |_| Fault::Misasked(format!("`{ANSWER_HEADER}` is `{said}`: give whole seconds, or `{ONCE_DONE}`"));
+    let seconds = said.parse().map_err(unknown)?;
+    bounded(Some(seconds), ANSWER_HEADER, MOST_PATIENCE.as_secs())?;
+    Ok(AnswerTime::Within(Duration::from_secs(seconds)))
+}
+
+pub(crate) fn answering(call: Call, said: Option<&str>) -> Result<Call, Fault> {
+    match (call, said) {
+        (Call::Sync(syncing), Some(said)) => Ok(Call::Sync(Syncing { answer: Some(answer_time(said)?), ..syncing })),
+        (call, _) => Ok(call),
     }
 }
 
 fn patient(seconds: Option<u64>) -> Result<Duration, Fault> {
     let bound = bounded(seconds, "patience_s", MOST_PATIENCE.as_secs())?;
-    Ok(bound.map_or(SYNC_PATIENCE, Duration::from_secs))
+    Ok(bound.map_or(LOAD_PATIENCE, Duration::from_secs))
 }
 
 fn object(name: &str, value: Value) -> Result<Map<String, Value>, Fault> {
@@ -157,7 +165,7 @@ pub(crate) fn called(name: &str, value: Value) -> Result<Call, Fault> {
     match name {
         "search" => body::<SearchBody>(name, value)?.try_into(),
         "read" => body::<ReadBody>(name, value)?.try_into(),
-        "sync" => body::<SyncBody>(name, value)?.try_into(),
+        "sync" => body::<SyncBody>(name, value).map(Call::from),
         "load" => patient(body::<LoadBody>(name, value)?.patience_s).map(Call::Load),
         "collections" => keyless(name, value).map(|()| Call::Collections),
         "status" => keyless(name, value).map(|()| Call::Status),
@@ -174,15 +182,6 @@ pub(crate) fn decoded(name: &str, bytes: &[u8]) -> Result<Call, Fault> {
             .map_err(|error| Fault::Misasked(format!("the {name} request is not JSON: {error}")))?
     };
     called(name, value)
-}
-
-const fn waited(wait: Wait) -> WaitWord {
-    match wait {
-        Wait::Words => WaitWord::Words,
-        Wait::Meaning => WaitWord::Meaning,
-        Wait::Pages => WaitWord::Pages,
-        Wait::Nothing => WaitWord::Nothing,
-    }
 }
 
 pub(crate) fn encoded(call: &Call) -> Vec<u8> {
@@ -203,11 +202,7 @@ pub(crate) fn encoded(call: &Call) -> Vec<u8> {
             find: if let View::Find(text) = &reading.shape { Some(text.clone()) } else { None },
             fields: reading.fields.clone(),
         }),
-        Call::Sync(syncing) => json!(SyncBody {
-            collections: syncing.collections.clone(),
-            wait: Some(waited(syncing.wait)),
-            patience_s: Some(syncing.patience.as_secs()),
-        }),
+        Call::Sync(syncing) => json!(SyncBody { collections: syncing.collections.clone() }),
         Call::Load(patience) => json!(LoadBody { patience_s: Some(patience.as_secs()) }),
         Call::Collections | Call::Status | Call::Stop => return EMPTY.to_vec(),
     };

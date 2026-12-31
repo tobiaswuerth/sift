@@ -31,7 +31,7 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
 fn a_moved_folder_syncs_without_reading_any_file_again() -> Tested {
     let kit = sandbox()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    sift(&kit.home, &["sync", "--wait", "words"])?;
+    sift(&kit.home, &["sync"])?;
     quiet(&kit.home)?;
     let moved = kit.root.join("moved");
     fs::rename(&kit.notes, &moved)?;
@@ -39,7 +39,7 @@ fn a_moved_folder_syncs_without_reading_any_file_again() -> Tested {
     assert_eq!(at(&notice, "/moved"), json!("notes"));
     assert_eq!(at(&notice, "/source"), json!(text(&moved)));
     assert_eq!(at(&notice, "/next"), json!(format!("{} sync notes", led(&kit.home))));
-    let synced = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    let synced = json(&sift(&kit.home, &["sync"])?)?;
     assert_eq!(at(&synced, "/synced/0/unchanged"), json!(2));
     assert_eq!(at(&synced, "/synced/0/added"), json!(0));
     assert_eq!(at(&synced, "/synced/0/changed"), json!(0));
@@ -57,13 +57,13 @@ fn a_moved_folder_syncs_without_reading_any_file_again() -> Tested {
 fn a_moved_folder_derives_only_the_changed_file() -> Tested {
     let kit = sandbox()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    sift(&kit.home, &["sync", "--wait", "words"])?;
+    sift(&kit.home, &["sync"])?;
     quiet(&kit.home)?;
     let moved = kit.root.join("moved");
     fs::rename(&kit.notes, &moved)?;
     fs::write(moved.join("harbor.md"), "# Harbor\n\nquartz basalt cedar delta ember fjord\n")?;
     json(&sift(&kit.home, &["move", "notes", &text(&moved)])?)?;
-    let synced = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    let synced = json(&sift(&kit.home, &["sync"])?)?;
     assert_eq!(at(&synced, "/synced/0/added"), json!(0));
     assert_eq!(at(&synced, "/synced/0/changed"), json!(1));
     assert_eq!(at(&synced, "/synced/0/unchanged"), json!(1));
@@ -126,14 +126,12 @@ fn a_move_while_a_sync_holds_the_home_is_refused() -> Tested {
     let door = json!({"address": left.address, "token": "t"});
     fs::write(kit.home.join("door.json"), door.to_string())?;
     let (code, said) = refused(&sift(&kit.home, &["move", "notes", &text(&other)])?);
-    assert_eq!(code, Some(1));
-    assert!(
-        said.starts_with("sift: a sync of the collection `notes` may be running: the engine holds the home"),
-        "{said}"
-    );
+    let advice = format!("run `{} stop`, then move it", led(&kit.home));
+    let wanted = format!("sift: a sync of the collection `notes` may be running: the engine holds the home; {advice}");
+    assert_eq!((code, said), (Some(1), wanted));
     assert_eq!(fs::read(kit.home.join("sift.toml"))?, before);
     drop(lock);
-    sift(&kit.home, &["sync", "--wait", "words"])?;
+    sift(&kit.home, &["sync"])?;
     let (engine_code, engine_said) = refused(&sift(&kit.home, &["move", "notes", &text(&other)])?);
     assert_eq!(engine_code, Some(1));
     assert!(engine_said.starts_with("sift: a sync of the collection `notes` may be running"), "{engine_said}");
@@ -146,7 +144,7 @@ fn a_move_while_a_sync_holds_the_home_is_refused() -> Tested {
 fn a_home_copied_while_no_engine_runs_opens_and_answers() -> Tested {
     let kit = sandbox()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    sift(&kit.home, &["sync", "--wait", "words"])?;
+    sift(&kit.home, &["sync"])?;
     quiet(&kit.home)?;
     let copy = kit.root.join("backup");
     copy_tree(&kit.home, &copy)?;

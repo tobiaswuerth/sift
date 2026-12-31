@@ -4,14 +4,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::Clock;
-use sift_engine::call::Wait;
 use sift_engine::engine::Engine;
 use sift_engine::home::Home;
 use sift_engine::reply::{MOST_DOCUMENTS_NAMED, Textless};
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, Ticking};
 
-use crate::rig::{Rig, Tested, Unplugged, options, settled, status, sync};
+use crate::rig::{Rig, Tested, Unplugged, Wait, options, settled, status, sync};
 
 const NOTES: u64 = 60;
 const TOO_LATE: Duration = Duration::from_secs(1);
