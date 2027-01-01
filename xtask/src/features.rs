@@ -97,6 +97,16 @@ pub const ACCEPTED: &[Accepted] = &[
         feature: EVERY_FEATURE,
         reason: "each feature adds one module of declarations; nothing that is there without a feature is defined otherwise with it",
     },
+    Accepted {
+        package: "zerocopy",
+        feature: "derive",
+        reason: "adds the derive macros that half asks for, below tiff in the convert worker: ppv-lite86, through which alone the model worker comes to zerocopy, derives nothing with them, so its code is the same with and without",
+    },
+    Accepted {
+        package: "zerocopy",
+        feature: "zerocopy-derive",
+        reason: "adds the derive macros that half asks for, below tiff in the convert worker: ppv-lite86, through which alone the model worker comes to zerocopy, derives nothing with them, so its code is the same with and without",
+    },
 ];
 
 pub type FeatureSets = BTreeMap<String, BTreeSet<String>>;

@@ -75,7 +75,7 @@ rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs
 rustls-native-certs = "0.8.5"
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-22", "cuda", "tensorrt"] }
-pdfium-render = { version = "=0.9.7", default-features = false, features = ["pdfium_8179", "thread_safe"] }
+pdfium-render = { version = "=0.9.8", default-features = false, features = ["pdfium_8179", "thread_safe"] }
 png = "=0.18.1"
 proc-macro2 = { version = "1.0.107", default-features = false, features = ["span-locations"] }
 quick-xml = { version = "=0.42.0", default-features = false }
@@ -89,7 +89,7 @@ tiff = "=0.11.3"
 tokio = { version = "1.54.2", features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "serde"] }
 toml_edit = { version = "=0.25.21", default-features = false, features = ["parse", "display"] }
-zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
+zip = { version = "=9.10.1", default-features = false, features = ["deflate"] }
 flate2 = { version = "=1.1.11", default-features = false, features = ["zlib-rs", "runtime_detection"] }
 zune-core = "=0.5.1"
 zune-jpeg = "=0.5.15"

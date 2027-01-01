@@ -1,6 +1,7 @@
 use std::io::Cursor;
 
 use sift_convert::serve_with;
+use sift_core::page::{PageToRead, ReadingCause};
 use sift_proto::converting::{Message, Sent, Ticket};
 use sift_proto::stream::send;
 
@@ -26,9 +27,13 @@ fn breaking_jpeg() -> Tested<Vec<u8>> {
     Ok(bytes)
 }
 
-fn breaking_tiff() -> Tested<Vec<u8>> {
+fn breaking_page() -> Tested<TiffPage> {
     let tags = [(257, u32::MAX), (278, 1), (277, 3), (284, 2)];
-    tiff_of(&[gray_page(1, 1, tags.iter().map(|(number, value)| tag(*number, &[*value])).collect())?])
+    gray_page(1, 1, tags.iter().map(|(number, value)| tag(*number, &[*value])).collect())
+}
+
+fn breaking_tiff() -> Tested<Vec<u8>> {
+    tiff_of(&[breaking_page()?])
 }
 
 #[test]
@@ -47,6 +52,24 @@ fn a_page_that_breaks_its_decoder_leaves_the_pages_beside_it() -> Tested<()> {
     let told = answers("a.tif", tiff_of(&[broken, gray_page(2, 1, Vec::new())?])?, &[1, 2], 20)?;
     let [first, Message::Drawn { page, .. }] = told.as_slice() else { return Err(format!("{told:?}").into()) };
     assert_eq!((first, page.number, page.width), (&undrawn(1, BROKE_DRAWING), 2, 2));
+    Ok(())
+}
+
+#[test]
+fn a_page_whose_opening_breaks_the_decoder_costs_only_itself() -> Tested<()> {
+    let told = answers("a.tif", tiff_of(&[breaking_page()?, gray_page(2, 1, Vec::new())?])?, &[1, 2], 20)?;
+    let [first, Message::Drawn { page, .. }] = told.as_slice() else { return Err(format!("{told:?}").into()) };
+    assert_eq!((first, page.number, page.width), (&undrawn(1, BROKE_READING), 2, 2));
+    Ok(())
+}
+
+#[test]
+fn the_pages_beside_one_whose_opening_breaks_the_decoder_are_read() -> Tested<()> {
+    let sound = || gray_page(2, 1, Vec::new());
+    let read = seen("a.tif", tiff_of(&[sound()?, breaking_page()?, sound()?])?)?;
+    let [only] = read.as_slice() else { return Err(format!("{read:?}").into()) };
+    let whole = |number| PageToRead::whole(number, ReadingCause::Wordless);
+    assert_eq!(only.to_read, [whole(1), whole(3)]);
     Ok(())
 }
 

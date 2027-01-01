@@ -67,7 +67,7 @@ struct TiffPage {
 fn opened_at(bytes: &[u8], head: Vec<u8>) -> Result<TiffDecoder<'_>, ConvertFault> {
     let mut limits = Limits::default();
     limits.decoding_buffer_size = far(MOST_DECODED);
-    Ok(Decoder::new(TiffSource::headed(bytes, head)).map_err(undecoded)?.with_limits(limits))
+    guarded(|| Ok(Decoder::new(TiffSource::headed(bytes, head)).map_err(undecoded)?.with_limits(limits)))
 }
 
 pub(crate) fn sized(bytes: &[u8]) -> Result<PictureSize, ConvertFault> {
