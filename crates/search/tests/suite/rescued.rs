@@ -4,13 +4,13 @@ use std::time::Duration;
 
 use sift_core::num::at;
 use sift_encode::Encoder;
-use sift_testkit::encoder::Fake;
+use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
 
 use crate::blanks::row_of;
 use crate::clustering::{Plain, refiled, sheet, synced_whole};
-use crate::cutting::clustered_by_row;
+use crate::cutting::{ROWS_A_CALL, clustered_by_row};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -33,7 +33,8 @@ fn filed(code: &[u8], rank: Option<usize>, blanks: usize, sign: i8) -> Vec<u8> {
 #[test]
 fn the_50_best_of_the_words_are_scored_exactly_and_a_row_of_zeros_takes_no_place_among_them() -> Tested {
     let kit = Kit::new()?;
-    let encoder: Arc<dyn Encoder> = Arc::new(Fake::new("model"));
+    let manner = Manner { most_rows: Some(ROWS_A_CALL), ..Manner::default() };
+    let encoder: Arc<dyn Encoder> = Arc::new(Fake::with("model", manner));
     for number in 0..33 {
         kit.tree.put(&format!("a{number}.md"), &sheet(&format!("a{number}x"), 128));
     }

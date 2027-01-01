@@ -512,6 +512,7 @@ b6abf318da684613451ef91a05c8644f tests/suite/routes.rs::libraries_that_were_brou
 e4cb00bd541fc9a4bf8592c80962beb7 tests/suite/routes.rs::only
 3caa6255bbb414d6e7ca3aee97f62605 tests/suite/routes.rs::with
 f8697f24f7d67fd39d6e1f7e2d161089 tests/suite/routes.rs::without_a_usable_gpu_none_is_offered_and_the_processor_is_proposed_with_the_reason
+8a82bfc56688454d5355d221d9ecbdfc tests/suite/scans.rs::ScanShelf::assert_comes_to_say
 70f8f5e54033d9d27cc4bd3958ee290a tests/suite/scans.rs::ScanShelf::begun
 7c5c12340801165e5fa7e118f6c92ea6 tests/suite/scans.rs::ScanShelf::drop
 20a9be074d8aafdd886e26092e008c78 tests/suite/scans.rs::ScanShelf::found
@@ -523,7 +524,7 @@ c92f6c72d3db34589021383b20dbee8e tests/suite/scans.rs::ScanShelf::pages
 3678b851f288aceb9a2e4765a9e400d5 tests/suite/scans.rs::ScanShelf::set_reader
 39a156cec849e9a60ad6542a8823bd50 tests/suite/scans.rs::ScanShelf::synced
 1e2fc5bba2ada0cb66dc4d5c0a61ad52 tests/suite/scans.rs::a_changed_scan_answers_with_its_older_version_that_names_the_held_one_until_that_is_read
-40a6e01c4181750d2ade71629e8ea273 tests/suite/scans.rs::a_stop_while_a_scan_is_read_says_what_it_cut_off_and_the_next_sync_goes_on
+dc41071178bb434c21313785abeadd43 tests/suite/scans.rs::a_stop_while_a_scan_is_read_says_what_it_cut_off_and_the_next_sync_goes_on
 8e1effd51640311ec256a888948c32c8 tests/suite/scans.rs::a_sync_asked_for_while_a_scan_is_read_takes_the_reading_up_again_finds_new_files_and_reads_nothing_twice
 ca0e179167427012568e0fe94f5111ac tests/suite/scans.rs::const ONE_LEFT
 bc9e369640df01d7e4fa51f984533762 tests/suite/scans.rs::const TAKEN_UP
@@ -532,7 +533,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/scans.rs::impl Drop for ScanShelf
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/scans.rs::impl ScanShelf
 2daa2476149b6019b80c64fbb38c7129 tests/suite/scans.rs::notes_are_found_before_the_scans_beside_them_are_read_and_a_sync_ends_once_all_have_entered
 57202dd2459b63d591375a55a7efa58a tests/suite/scans.rs::scans_enter_with_the_text_they_have_while_no_reading_model_is_set_and_are_read_once_one_is
-eb299adbd788bf64bdd78201c4e20fdf tests/suite/scans.rs::scans_stay_held_with_the_reason_while_the_agent_of_the_model_turns_the_engine_away_and_are_read_once_it_serves
+5c29cadb39517a8f449792cd099ff3b5 tests/suite/scans.rs::scans_stay_held_with_the_reason_while_the_agent_of_the_model_turns_the_engine_away_and_are_read_once_it_serves
 8b92f27395e036e61817f1f6bf4e3286 tests/suite/scans.rs::struct ScanShelf
 43292e797391de0391477e6dd4ec6e14 tests/suite/scene.rs::Roomy::create
 465ba6fe557e59029d07be647ddf4fd6 tests/suite/scene.rs::Roomy::free
