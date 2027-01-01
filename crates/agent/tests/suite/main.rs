@@ -2,6 +2,7 @@ mod alone;
 mod anew;
 mod begun;
 mod bench;
+mod beside_pages;
 mod calls;
 mod card_fed;
 mod crowded_out;

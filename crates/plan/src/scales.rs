@@ -4,7 +4,7 @@ use sift_core::time::Moment;
 
 use crate::hosting::{DeviceId, Hosting, MOST_HOSTED};
 use crate::ledger::Recount;
-use crate::prices::{Lodged, Quarters};
+use crate::prices::{Lodged, Quarters, of_search};
 use crate::weights::{FormWeight, asked_alone, measured_or_told};
 
 type HostedQuarters = BTreeMap<Hosting, Quarters>;
@@ -54,18 +54,53 @@ impl Stillness {
         self.free.min(other.free)
     }
 
-    pub(crate) fn accompanied(&self, hosting: Hosting) -> bool {
-        self.lodged.iter().any(|form| form.hosting != hosting)
+    pub(crate) fn accompanied(&self, hosted: &HostedQuarters, hosting: Hosting) -> bool {
+        self.lodged.iter().any(|form| form.hosting != hosting && !kept_from(hosted, hosting, form.hosting))
     }
 
-    pub(crate) fn emptied(&self, hosted: &HostedQuarters) -> u64 {
+    pub(crate) fn emptied_for(&self, hosted: &HostedQuarters, hosting: Hosting) -> u64 {
+        let leaves = self.lodged.iter().filter(|form| !kept_from(hosted, hosting, form.hosting));
         let held = |form: &LodgedForm| Some(measured_or_told(&hosted.get(&form.hosting)?.weights, form.size));
-        self.lodged.iter().filter_map(held).fold(self.free, u64::saturating_add)
+        leaves.filter_map(held).fold(self.free, u64::saturating_add)
     }
 
     fn beyond(&self, other: &Self) -> Vec<LodgedForm> {
         self.lodged.iter().filter(|form| !other.lodged.contains(form)).copied().collect()
     }
+}
+
+fn kept_from(hosted: &HostedQuarters, hosting: Hosting, other: Hosting) -> bool {
+    !hosted.get(&hosting).is_some_and(of_search) && hosted.get(&other).is_some_and(|quarters| quarters.kept)
+}
+
+fn beside(hosted: &HostedQuarters, hosting: Hosting) -> impl Iterator<Item = Hosting> {
+    hosted.keys().copied().filter(move |other| *other != hosting && other.device == hosting.device)
+}
+
+pub(crate) fn tell_each<Seen>(
+    hosted: &mut HostedQuarters,
+    device: DeviceId,
+    see: impl Fn(&HostedQuarters, Hosting) -> Seen,
+    tell: impl Fn(&mut Quarters, Seen),
+) {
+    let there = hosted.keys().copied().filter(|hosting| hosting.device == device);
+    let seen: Vec<Seen> = there.map(|hosting| see(hosted, hosting)).collect();
+    let told = hosted.iter_mut().filter(|(hosting, _)| hosting.device == device);
+    told.zip(seen).for_each(|((_, quarters), one)| tell(quarters, one));
+}
+
+pub(crate) fn accompanied(hosted: &HostedQuarters, hosting: Hosting) -> bool {
+    let lies = |other| hosted.get(&other).is_some_and(|quarters| quarters.lodged() != Lodged::Out);
+    beside(hosted, hosting).any(|other| lies(other) && !kept_from(hosted, hosting, other))
+}
+
+pub(crate) fn kept_beside(hosted: &HostedQuarters, hosting: Hosting) -> u64 {
+    let kept = beside(hosted, hosting).filter(|other| kept_from(hosted, hosting, *other));
+    let held = kept.filter_map(|other| {
+        let quarters = hosted.get(&other)?;
+        Some(quarters.weights.bytes(quarters.lodged().size()?))
+    });
+    held.fold(0, u64::saturating_add)
 }
 
 pub(crate) fn leaving_on(hosted: &HostedQuarters, device: DeviceId) -> u64 {
@@ -86,8 +121,8 @@ pub(crate) fn together(hosted: &HostedQuarters, hosting: Hosting, size: u32) -> 
             weight(quarters, held)
         }
     };
-    let beside = hosted.iter().filter(|(other, _)| other.device == hosting.device && **other != hosting);
-    Some(beside.map(|(_, quarters)| holds(quarters)).fold(own, u64::saturating_add))
+    let others = beside(hosted, hosting).filter_map(|other| hosted.get(&other));
+    Some(others.map(holds).fold(own, u64::saturating_add))
 }
 
 fn known(hosted: &HostedQuarters, forms: &[LodgedForm]) -> u64 {

@@ -28,7 +28,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/known.rs DevicesRead",
         kind: "devices",
-        hash: "72377ddb8f0b8437d7b34dfb60cb1a97",
+        hash: "c23c0f7762c70ff829196275a38e214a",
         reason: "DriverReader reads at most MOST_ANSWERED bytes of the driver's answer, a card a line, and read() truncates to MOST_DEVICES_READ",
     },
     Allowed {
@@ -58,7 +58,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "devices",
-        hash: "af2aec2a58c79814396fe75d440ab91e",
+        hash: "e8e2efacc3b7902941422c87b4c3fe65",
         reason: "read() truncates a reading to MOST_DEVICES_READ and takes out what it lacks before it adds",
     },
     Allowed {
@@ -226,7 +226,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/plan/src/prices.rs Quarters",
         kind: "clocks",
-        hash: "1bb98c89a2757a9c0b29cc6158b15366",
+        hash: "741b78773ead994d12132f23f06eab14",
         reason: "one clock per size of the prices, which priced() and reprice() truncate to MOST_PRICES",
     },
     Allowed {

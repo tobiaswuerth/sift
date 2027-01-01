@@ -1859,7 +1859,8 @@ charged as five minutes of holding it, so a shorter stay can never be the safe c
 samples did not show. With five minutes among the candidates it ties with the longest short pause and wins the tie;
 pauses below it are no candidates at all, so that a few long pauses among many quick ones do not pull the stay down
 to a fraction of a second. Bounding a learned stay to a safe range is what the literature on such choices advises
-[2603.29233]. A stay still never holds a device against waiting work or a shortage of memory.
+[2603.29233]. A stay then still held no device against waiting work or a shortage of memory; since section 37 it
+holds one against a sync's work.
 
 **The second cause: the shape of the call, on the card's route without a built engine.** One and the same call is
 exact on every route. The questions whose vector changes a bit when only the call changes:
@@ -2215,3 +2216,106 @@ It buys no page a second. In a small folder the first publish comes at once eith
 then for 9 to 11 s no page was finished in any of them, before or after the change, while the decoders wrote; the last
 five pages took 6 to 7 s in five of the six. So this set measures the longest texts of the decoders more than the flow
 of the pages.
+
+## 37. Why a search was slow while scanned pages were read
+
+Found on the reference machine on 2027-01-01, while the first part of #773 was measured, and mended the same day in
+three steps (#796). The simulation is a test of the planner on its simulated machines. The measurements are of release
+builds through the engine on a quiet machine: a search every quarter second beside the sync of the 70 different pages,
+until the sync has ended. The numbers are indications.
+
+**The fault.** In five rounds of nine, up to a quarter of the searches took over 400 ms, some over 3 s, and a sync took
+up to 102 s where 50 were usual. Three rules of the planner made that together:
+
+1. A stay did not count against work. Between two searches nothing waits for the model of search, so it was the first
+   to leave when a page model wanted its room. The next search loaded it again, which takes seconds, and put a page
+   model out for it, which then came back the same way.
+2. A search's claim put out a model at work although its own load was then still refused, since another model was
+   loading: a model left and nothing came in.
+3. Where a model has several sizes, the model of search was loaded anew only to change its size for a sync's work.
+
+**The rule,** decided by the owner on 2027-01-01: a search goes before a sync. Within its stay a model of search is not
+put out for a sync's work, on any device; work that cannot lie beside it waits, and the status says so
+([engine.md](engine.md) 5, Stays).
+
+**Step one** kept the model only against work that fits beside it, and let it go for other work once the last search
+was longer ago than a load takes. Where a card holds the models side by side that is the same as the rule. On a card of
+8 GB, where a decoder never fits beside the model of search, it left as many searches waiting for a load as before (44
+of 62 against 22 of 36 with a search every 10 s) and made the sync slower (110 s against 61 s). So the plain rule was
+taken.
+
+**Step two,** the plain rule, stalled on the reference card: in two rounds of three the sync had not ended after 8 and
+after 20 minutes, while the searches went on. The cause is the rule of section 34 that asks a model which left a short
+card for the card to itself, and prices it at all that the card can give. Beside a model that a stay keeps, that price
+never fits, and searches that never pause renew the stay.
+
+**Step three:** what a stay keeps counts, for a model that serves no search, as the memory of another program. The marks
+of section 34 then work as they did, on a card that is smaller by the kept model: a page model comes back beside it
+after a shortage, and is noted as too large only where it was short beside that one alone. Three more ways to wait
+without end showed in the simulation and were closed with it:
+
+- A load refused beside the kept model was asked for again at once and refused again. It is now asked for alone beside
+  the kept model, and only a second refusal in a row makes it need more memory than was free.
+- A weight learned too small, the open point of section 34, let an idle model lie where waiting work would have fitted
+  had it weighed what it was told. Such a model now leaves also during a sync. Without that, 26 of 8,000 simulated
+  syncs did not end.
+- A shortage put out the model of search while a page model was still landing, and the search then waited for a load.
+  It now stays until the page model has had its first call.
+
+**Rejected:** a stay that holds every copy of the model (two cards of 8 GB: a sync of 248 s instead of 40 s); holding
+the model for a load time and some seconds more (a small card then idles while pages wait); only lowering the price of a
+model that is asked for alone (one that outgrows its price would load and leave without end); no longer asking for a
+model alone (the loop of section 34 comes back).
+
+**Simulated,** five seeds of 70 pages, searches for the first two minutes. Cold means the model was not ready when the
+search came.
+
+| Card, a search every | Cold searches: before | step one | now | Sync: before | step one | now |
+|---|---|---|---|---|---|---|
+| 24 GB, 250 ms | 126 of 435 | 0 | 0 | 60 s | 44 s | 44 s |
+| Two of 8 GB, 250 ms | 76 of 417 | 0 | 0 | 36 s | 38 s | 38 s |
+| Two of 8 GB, 10 s | 9 of 20 | 1 of 24 | 0 | 29 s | 32 s | 32 s |
+| 8 GB, 250 ms | 598 of 768 | 0 | 0 | 161 s | 143 s | 442 s |
+| 8 GB, 3 s | 182 of 203 | 68 of 196 | 0 | 160 s | 144 s | 439 s |
+| 8 GB, 10 s | 22 of 36 | 43 of 61 | 0 | 61 s | 110 s | 433 s |
+| 8 GB, 30 s | 5 of 10 | 10 of 15 | 0 | 44 s | 67 s | 432 s |
+
+On the card of 8 GB the reading model goes on beside the model of search and the describing model waits until five
+minutes after the last search: that is the price of the rule there, and it was chosen. A card of 16 GB with the large
+models behaves as the one of 8 GB.
+
+Searches that never pause while other programs take and give back memory, a search every quarter second:
+
+| | Before | Step two | Now |
+|---|---|---|---|
+| The reference card's shape, 720 syncs: do not end within five minutes | 168 | 191 | 0 (longest 173 s) |
+| The same: searches that wait for a load | 104,184 | 36 | 0 |
+| Random cards of 24 GB, exact prices: do not end | 373 of 4,000 | 544 of 4,000 | 0 of 8,000 |
+| Random cards of 24 GB, prices up to a quarter too small: do not end | | 1,224 of 4,000 | 0 of 8,000 |
+
+Of the planner's properties over 13,300 simulated cells, 13 fail before and 2 now, both in cells without searches that
+fail before as well. Two of them changed with the rule: the bound on waiting work and the one on an idle device now
+except work that cannot lie beside the one kept copy while its stay lasts.
+
+**Measured on the reference card,** three rounds a build in each series.
+
+| Series | Build | Searches over 400 ms, by round | 95th percentile | Longest | Sync |
+|---|---|---|---|---|---|
+| First | Before | 2 of 183, 36 of 131, 27 of 129 | 109 ms, 2.84 s, 1.73 s | 558 ms, 2.99 s, 2.81 s | 55.7, 101.5, 74.7 s |
+| | Step one | 1 of 157, 1 of 174, 0 of 186 | 103, 110, 104 ms | 453, 412, 266 ms | 47.6, 52.0, 55.9 s |
+| Second | Before | 1 of 171, 1 of 177, 0 of 156 | 108, 110, 105 ms | 552, 438, 292 ms | 52.2, 53.6, 47.1 s |
+| | Step two | 1 of 187, then no end twice | 110 ms | 514 ms | 56.8 s, over 20 minutes, over 8 minutes |
+| Third | Before | 6 of 172, 5 of 172, 10 of 183 | 142, 171, 954 ms | 985 ms, 3.18 s, 2.25 s | 56.8, 59.0, 66.6 s |
+| | Now | 0 of 187, 1 of 187, 0 of 171 | 107, 118, 101 ms | 369, 474, 299 ms | 56.7, 57.0, 51.4 s |
+| | Now, eight rounds more | 4 of 1,479 | 104 to 132 ms | 508 ms | 47.3 to 60.7 s |
+
+Before, over the nine rounds, 88 of 1,474 searches took over 400 ms, and the fault showed in five rounds of nine. Now,
+over eleven rounds, it is 5 of 2,024, none over 508 ms, and every sync ended within 61 s. The builds before are v4 with
+the first part of #773; "before" was measured anew in each series, since the fault comes and goes with what else holds
+memory on the card. A search alone took 7 ms at the median throughout; beside the pages it takes about 50 ms, since it
+shares the card with the page models.
+
+**Open.** A load that the runtime refuses though the reading showed room, one in twenty in the simulation, left 5 of
+1,000 syncs unended; the rule on refusals before the change has the same hole. Searches that overlap so that one is
+always waiting let the planner order no load for a sync: that is the order of search before sync, and it was read in
+the code, not simulated. Not run: Linux, and a machine with several cards.

@@ -12,7 +12,9 @@ use sift_proto::agent::{
 };
 use sift_proto::worker::{CallAt, LoadAt, MOST_SIGNED};
 
-use crate::able::{AND, Verdict, cards_hindered, coming, driver_told, judge, processor_told, remarks, why};
+use crate::able::{
+    AND, Verdict, cards_hindered, coming, driver_told, judge, judge_waiting, processor_told, remarks, why,
+};
 use crate::calls::{asked_for, unanswered};
 use crate::known::{CardsRead, WorkerKey, takes_turns};
 use crate::machine::{AgentEffect, HostedAt, Machine, Stands, WorkerSeat, first_in_turn};
@@ -205,24 +207,24 @@ fn files_coming(machine: &Machine, model: ModelId) -> String {
     )
 }
 
-fn unlodged(machine: &Machine, now: Moment, wanted: &BTreeSet<ModelId>, model: ModelId) -> Option<HostingTold> {
+fn unlodged(machine: &Machine, now: Moment, situation: &Situation, model: ModelId) -> Option<HostingTold> {
     let known = machine.registry.model(model)?;
     let package = known.package.hash;
     let told = |stands: HostingStands, why: String| HostingTold { package, card: None, stands, size: 0, bytes: 0, why };
     if coming(machine, model) {
         return Some(told(HostingStands::Fetching, files_coming(machine, model)));
     }
-    let (judged, altered) = (judge(machine, model, now), machine.registry.altered.why(known));
+    let (judged, altered) = (judge_waiting(machine, situation, model, now), machine.registry.altered.why(known));
     let stands = if judged.verdict == Verdict::Unable { HostingStands::Out } else { HostingStands::Awaited };
-    let said = stands == HostingStands::Out || wanted.contains(&model) || altered.is_some();
+    let said = stands == HostingStands::Out || demanded(situation).contains(&model) || altered.is_some();
     let reasons = altered.into_iter().chain(Some(why(&judged)).filter(|why| !why.is_empty()));
     said.then(|| told(stands, reasons.collect::<Vec<String>>().join(AND)))
 }
 
 pub(crate) fn state(machine: &Machine, now: Moment) -> MachineState {
-    let wanted = demanded(&machine.planner.situation(now));
+    let situation = machine.planner.situation(now);
     let mut hostings = lodged(machine, now);
-    for told in machine.registry.models().filter_map(|model| unlodged(machine, now, &wanted, model)) {
+    for told in machine.registry.models().filter_map(|model| unlodged(machine, now, &situation, model)) {
         if !hostings.iter().any(|one| one.package == told.package) {
             hostings.push(told);
         }

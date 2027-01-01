@@ -256,6 +256,7 @@ fn a_second_load_is_not_spared_where_the_answer_to_a_search_would_come_a_little_
     ready_after(&mut sketch, reading, 0.0);
     sketch.situation.loaded.extend([(page, 8), (reading, 16)]);
     sketch.situation.backlogs.entry(TEXT).and_modify(|backlog| backlog.searches = backlog.units);
+    sketch.situation.wanted.clear();
     let held = Standings::of(&sketch.situation.loaded).with(sooner, 8);
     assert_eq!(reckoned(&sketch.situation, &held).loads, 2);
     assert_eq!(replanned(&sketch.situation, &held, 0.1).standings, held);

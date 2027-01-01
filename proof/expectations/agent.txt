@@ -85,6 +85,27 @@ a67c45d79ea7b7f7f902c65da1f01b88 tests/suite/bench.rs::oldest
 1ee6efe58ab8601bceb0f1b2e5d1b17c tests/suite/bench.rs::packaged
 d54074e02e26ea7cb7e80a7e80dbf547 tests/suite/bench.rs::struct Bench
 c811dbc27306e7aa4dec642e65b631a4 tests/suite/bench.rs::struct Tally
+5479b183a0e368030e74ba5c9cd0d01f tests/suite/beside_pages.rs::a_page_model_put_out_for_lack_of_memory_comes_back_beside_a_model_of_search_while_searches_go_on
+bc2238ddb24a986307a8182c1a80b230 tests/suite/beside_pages.rs::a_page_model_that_cannot_lie_beside_a_model_of_search_waits_and_status_says_so_until_the_stay_is_over
+b57d6c8c942d6d619142c40a76d15686 tests/suite/beside_pages.rs::a_search_is_answered_without_a_load_while_page_models_that_do_not_fit_together_take_turns_beside_its_model
+258d4bf572fdd4b03eed94f8a1f66f03 tests/suite/beside_pages.rs::assert_answered_without_a_load
+e109b46f64a656c15c54bb199a1784ac tests/suite/beside_pages.rs::card_with
+c3289d436935d2b8943bc75aee8889fb tests/suite/beside_pages.rs::const BOTH_SMALL_IN
+af062b22780d5394c4b4da7046fe0048 tests/suite/beside_pages.rs::const KEPT_OUT
+ac0f7bc45c2d3de39d6b13446f457bbf tests/suite/beside_pages.rs::const LARGE
+3e55eb834f599531981de7688233e164 tests/suite/beside_pages.rs::const SMALL
+93d2ed43729d22f6f2dbf2b7f83714e4 tests/suite/beside_pages.rs::const TOTAL
+0500ef4495ae594a71e8a5868593ec51 tests/suite/beside_pages.rs::const TURN
+5fda5dc75dc5ef79d2d61d955f2a3459 tests/suite/beside_pages.rs::describer
+0683659c5eea59fa76341a0baebf425b tests/suite/beside_pages.rs::describing
+98a599a92f3f4563ba1a7177c29d14c4 tests/suite/beside_pages.rs::describing_waits_for_a_model_of_search
+5e31fb40c004569d2f94f56385cf78e1 tests/suite/beside_pages.rs::embedder
+243dbacafdbfc050767a4bbc00cb8309 tests/suite/beside_pages.rs::embedding
+7143b888f8267f2bb6caa30420406754 tests/suite/beside_pages.rs::ordered
+d3fac8abfc39845ffea76f4c8559cbbb tests/suite/beside_pages.rs::pages_read_beside_a_model_of_search
+a30ecf0cdd9d9323946089823b503769 tests/suite/beside_pages.rs::reader
+28c80a6b0acdce262ea870c04aa99fe0 tests/suite/beside_pages.rs::reading
+37e6fdfa6a6b0d97217fef0209082406 tests/suite/beside_pages.rs::unload
 e954431da8acd357a61c1762e22e856c tests/suite/calls.rs::a_call_past_the_bound_of_calls_one_engine_may_have_waiting_is_answered_crowded
 0815d907e76d7f7aeb3fa11b27c3b2f6 tests/suite/calls.rs::a_call_past_the_bound_on_calls_in_hand_waits_and_is_sent_once_one_landed
 adbd69e822623371b645545f49406a88 tests/suite/calls.rs::a_call_withdrawn_frees_its_engines_place_among_the_waiting
@@ -520,6 +541,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod alone
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod anew
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod begun
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod bench
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod beside_pages
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod calls
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod card_fed
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod crowded_out

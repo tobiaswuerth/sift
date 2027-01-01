@@ -10,18 +10,18 @@ const PROCESSOR: DeviceId = DeviceId { machine: 0, place: DevicePlace::Processor
 const CHAIN: [ModelId; 3] = [PAGE, READING, DESCRIBING];
 const SEEDS: u64 = 10;
 const STREAMS: u64 = 2;
-const PAGES: u64 = 70;
-const LONGEST: Duration = Duration::from_mins(5);
+pub(crate) const PAGES: u64 = 70;
+pub(crate) const LONGEST: Duration = Duration::from_mins(5);
 const OTHERS_MOVE: u64 = 10;
-const CALL: u64 = 8;
+pub(crate) const CALL: u64 = 8;
 const NEWS_LATE: u64 = 1_500;
 
 const fn truth(size: u32, bytes: u64, a_second: f64, load: Duration) -> Truth {
     Truth { size, bytes: tenths(bytes), a_second, load }
 }
 
-struct PageChain {
-    world: World,
+pub(crate) struct PageChain {
+    pub(crate) world: World,
     seeded: Seeded,
     others: u64,
     fed: u64,
@@ -40,12 +40,16 @@ impl PageChain {
             .hosting(on(READING, PROCESSOR), truth(8, 30, 0.05, seconds(4)), Interest::Unsearched)
             .hosting(on(DESCRIBING, PROCESSOR), truth(2, 30, 0.01, seconds(4)), Interest::Unsearched);
         (world.pace.call, world.pace.jitter) = (CALL, NEWS_LATE);
+        Self::over(world, seed)
+    }
+
+    pub(crate) fn over(world: World, seed: u64) -> Self {
         let mut seeded = Seeded::new(seed);
         let others = seeded.below(20).saturating_add(5);
         Self { world, seeded, others, fed: 0 }
     }
 
-    fn read_on(&mut self) {
+    pub(crate) fn read_on(&mut self) {
         let done = self.world.told.done.get(&PAGE).copied().unwrap_or(0);
         while self.fed < done {
             self.fed = self.fed.saturating_add(1);
@@ -56,7 +60,7 @@ impl PageChain {
         }
     }
 
-    fn ended(&self) -> bool {
+    pub(crate) fn ended(&self) -> bool {
         let waits = CHAIN.iter().any(|model| self.world.waiting(*model) > 0);
         !waits && [card(0), PROCESSOR].iter().all(|device| busy_on(&self.world, *device).is_none())
     }

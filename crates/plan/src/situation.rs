@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
@@ -34,6 +35,19 @@ pub struct Situation {
     pub calls: BTreeMap<ModelId, u64>,
 }
 
+pub(crate) fn roomiest(budgets: &BTreeMap<DeviceId, u64>, copies: impl Iterator<Item = Hosting>) -> Option<Hosting> {
+    copies.max_by_key(|copy| (budgets.get(&copy.device).copied().unwrap_or(0), Reverse(*copy)))
+}
+
+pub(crate) fn kept_copies(
+    wanted: &BTreeSet<ModelId>,
+    loaded: &BTreeMap<Hosting, u32>,
+    budgets: &BTreeMap<DeviceId, u64>,
+) -> BTreeSet<Hosting> {
+    let copies = |model: ModelId| loaded.keys().copied().filter(move |copy| copy.model == model);
+    wanted.iter().filter_map(|model| roomiest(budgets, copies(*model))).collect()
+}
+
 impl Situation {
     #[must_use]
     pub fn footing(&self, hosting: Hosting, size: u32) -> Option<Footing> {
@@ -53,6 +67,36 @@ impl Situation {
 
     pub(crate) fn may_take(&self, hosting: Hosting) -> bool {
         self.takes(hosting) || (self.fitting.contains(&hosting) && self.budget(hosting.device) > 0)
+    }
+
+    pub(crate) fn card_takes(&self, hosting: Hosting) -> bool {
+        hosting.on_card() && !self.outrun.contains(&hosting) && self.may_take(hosting)
+    }
+
+    pub(crate) fn kept_on(&self, device: DeviceId) -> u64 {
+        let kept = kept_copies(&self.wanted, &self.loaded, &self.budgets);
+        let held = kept.into_iter().filter(|copy| copy.device == device).filter_map(|copy| {
+            let size = self.loaded.get(&copy)?;
+            Some(self.footing(copy, *size)?.bytes)
+        });
+        held.fold(0, u64::saturating_add)
+    }
+
+    #[must_use]
+    pub fn kept_out(&self, model: ModelId) -> bool {
+        let lies = self.loaded.keys().any(|hosting| hosting.model == model);
+        let works = self.backlogs.get(&model).is_some_and(|backlog| backlog.units > 0);
+        if lies || !works || self.pressing.contains(&model) {
+            return false;
+        }
+        let places = || self.footings.iter().filter(|(hosting, _)| hosting.model == model);
+        let cards = places().any(|(hosting, _)| self.card_takes(*hosting));
+        let mut open = places().filter(|(at, _)| if cards { self.card_takes(**at) } else { self.may_take(**at) });
+        let beside = |(at, footings): (&Hosting, &Vec<Footing>)| {
+            let (kept, budget) = (self.kept_on(at.device), self.budget(at.device));
+            kept == 0 || footings.iter().any(|footing| footing.bytes.saturating_add(kept) <= budget)
+        };
+        open.next().is_some_and(|first| !beside(first) && !open.any(beside))
     }
 
     #[must_use]

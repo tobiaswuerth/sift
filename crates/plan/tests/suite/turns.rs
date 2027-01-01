@@ -8,9 +8,9 @@ use sift_plan::situation::Standings;
 use crate::{PAGE, RANKING, READING, Sketch, TEXT, card, on, tenths};
 
 const TEXT_THERE: Hosting = on(TEXT, card(0));
-const PAGE_THERE: Hosting = on(PAGE, card(0));
+pub(crate) const PAGE_THERE: Hosting = on(PAGE, card(0));
 
-fn small_card() -> Sketch {
+pub(crate) fn small_card() -> Sketch {
     Sketch::new().device(card(0), tenths(36)).footing(TEXT_THERE, 8, [2.0, 1_000.0, 2.0]).footing(
         PAGE_THERE,
         4,
@@ -18,34 +18,38 @@ fn small_card() -> Sketch {
     )
 }
 
-fn stands_ready(sketch: &mut Sketch, hosting: Hosting, size: u32) {
+pub(crate) fn stands_ready(sketch: &mut Sketch, hosting: Hosting, size: u32) {
     sketch.situation.loaded.insert(hosting, size);
     for footing in sketch.situation.footings.get_mut(&hosting).into_iter().flatten() {
         footing.ready = Duration::ZERO;
     }
 }
 
-fn with_text_in(mut sketch: Sketch) -> Sketch {
+pub(crate) fn with_text_in(mut sketch: Sketch) -> Sketch {
     stands_ready(&mut sketch, TEXT_THERE, 8);
     sketch
 }
 
-fn asked(sketch: &Sketch) -> Vec<Directive> {
+pub(crate) fn asked(sketch: &Sketch) -> Vec<Directive> {
     let held = Standings::of(&sketch.situation.loaded);
     due(&sketch.situation, &replanned(&sketch.situation, &held, 0.1).standings)
 }
 
-const fn page_takes_the_card() -> [Directive; 2] {
+pub(crate) const fn page_takes_the_card() -> [Directive; 2] {
     [Directive::Unload { hosting: TEXT_THERE }, Directive::Load { hosting: PAGE_THERE, size: 4 }]
 }
 
 #[test]
-fn a_model_kept_by_its_stay_gives_way_to_work_and_one_whose_search_is_under_way_does_not() {
+fn a_model_kept_by_its_stay_or_whose_search_is_under_way_does_not_give_way_to_work_and_does_once_that_is_over() {
     let mut kept = with_text_in(small_card().backlog(PAGE, 200, 100.0));
     kept.situation.wanted.insert(TEXT);
-    assert_eq!(asked(&kept), page_takes_the_card());
+    assert_eq!(asked(&kept), []);
     kept.situation.pressing.insert(TEXT);
     assert_eq!(asked(&kept), []);
+    kept.situation.wanted.clear();
+    assert_eq!(asked(&kept), []);
+    kept.situation.pressing.clear();
+    assert_eq!(asked(&kept), page_takes_the_card());
 }
 
 #[test]

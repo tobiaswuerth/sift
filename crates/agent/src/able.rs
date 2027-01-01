@@ -7,6 +7,7 @@ use sift_plan::hung::{Failing, pause};
 use sift_plan::ledger::{FormRoom, KEPT_FREE, RoomLacking};
 use sift_plan::planner::{FormAt, failing, form_room};
 use sift_plan::prices::Price;
+use sift_plan::situation::Situation;
 
 use crate::known::{CardsRead, DeviceQuote, DeviceRead, ModelKnown, SampleTaken, Unpriced, anew};
 use crate::machine::{Machine, Stands};
@@ -21,6 +22,7 @@ const CARDS_UNREAD: &str =
 const CARDS_AWAITED: &str = "the graphics driver has not yet said which cards there are";
 const TRIED_AGAIN: &str = "it is tried there again";
 const TURN: &str = "it is loaded as soon as its turn comes";
+const KEPT_OUT: &str = "it waits while a model of search keeps the memory for the searches that come";
 
 #[derive(Clone, Copy)]
 enum ModelPart {
@@ -138,6 +140,7 @@ pub(crate) struct ModelJudged<'a> {
     pub(crate) verdict: Verdict,
     hopeful: bool,
     cards_awaited: bool,
+    kept_out: Option<&'static str>,
     driver: Option<String>,
     devices: Vec<DeviceJudged<'a>>,
 }
@@ -163,7 +166,16 @@ pub(crate) fn judge(machine: &Machine, model: ModelId, now: Moment) -> ModelJudg
     } else {
         Verdict::Unable
     };
-    ModelJudged { verdict, hopeful, cards_awaited, driver: driver_told(machine), devices }
+    ModelJudged { verdict, hopeful, cards_awaited, kept_out: None, driver: driver_told(machine), devices }
+}
+
+pub(crate) fn judge_waiting<'a>(
+    machine: &'a Machine,
+    situation: &Situation,
+    model: ModelId,
+    now: Moment,
+) -> ModelJudged<'a> {
+    ModelJudged { kept_out: situation.kept_out(model).then_some(KEPT_OUT), ..judge(machine, model, now) }
 }
 
 pub(crate) fn judge_unserved(machine: &Machine, model: ModelId, now: Moment) -> Option<ModelJudged<'_>> {
@@ -257,6 +269,7 @@ fn awaiting(judged: &ModelJudged<'_>) -> Vec<String> {
     let mut said = remarks(judged);
     said.extend(judged.cards_awaited.then(|| CARDS_AWAITED.to_owned()));
     said.extend(judged.driver.clone());
+    said.extend(judged.kept_out.map(str::to_owned));
     if said.is_empty() { vec![TURN.to_owned()] } else { said }
 }
 
