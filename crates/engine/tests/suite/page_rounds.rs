@@ -14,7 +14,7 @@ use sift_proto::worker::ModelKind;
 use sift_store::files::Files;
 use sift_testkit::clock::{Still, until};
 use sift_testkit::encoder::{Fake, Manner};
-use sift_testkit::memory::{stalled_read, stalled_write};
+use sift_testkit::memory::{Memory, stalled_read, stalled_write};
 use sift_testkit::reader::{PageLot, whole};
 use sift_testkit::scan::{copy_folder, scanned};
 use sift_testkit::worker::{Serving, serving_all_but};
@@ -25,6 +25,9 @@ use crate::rig::{Tested, Wait, listed, status};
 use crate::scans::{
     Remembered, Scans, detail, held_scans, only, read_out, reading_alone, remembering, scans_on, text_of, waits,
 };
+use crate::toldagent::ToldAgent;
+use crate::twin::package_of;
+use crate::waited::{Line, calls_of, lost_twice_or_more, noted};
 
 const LOOKS_WHILE_THE_READER_IS_HELD: usize = 100;
 const CUT: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
@@ -77,6 +80,52 @@ fn half_read_before(remembered: &Remembered) -> Result<PathBuf, Box<dyn Error>> 
     Ok(folder)
 }
 
+fn served_elsewhere(scans: &Scans, files: &Memory, relay: &Relay) -> Result<Arc<Engine>, Box<dyn Error>> {
+    scans.rig.serve(&format!("tok@{}", relay.address))?;
+    let set = scans.rig.home.read()?;
+    copy_folder(files, set.model.package().ok_or("an embedding model")?)?;
+    let certificate = set.agent_certificate.ok_or("a certificate")?;
+    files.write(&certificate, &fs::read(&certificate)?)?;
+    let pulse: Arc<dyn Clock> = Arc::<Still>::clone(&scans.rig.clock);
+    Ok(Arc::new(scans.engine_with(Options { pulse, ..scans.options()? })?))
+}
+
+#[test]
+fn a_sync_that_gives_way_once_its_text_is_in_is_not_said_to_read_its_pages_and_the_later_one_reads_them() -> Tested {
+    let unable = |script| serving_all_but(ModelKind::Embedding, "this machine cannot run the encoder", "tok", script);
+    let remembered = remembering(scans_on(Fake::new("m"), unable)?)?;
+    let folder = half_read_before(&remembered)?;
+    let Remembered { scans, files } = remembered;
+    fs::write(folder.join("note.md"), "amber cedar delta ember")?;
+    let far = ToldAgent::default();
+    let relay = Relay::to(&far.listening()?)?;
+    let engine = served_elsewhere(&scans, &files, &relay)?;
+    far.fetching(package_of(&scans.rig)?);
+    let entering = stalled_write(&files.faults, ".lex");
+    let [sieve, opening] = [(); 2].map(|()| stalled_read(&files.faults, "pages/"));
+    let waiter = waiting(&engine, Wait::Pages);
+    until(|| sieve.met());
+    sieve.end();
+    until(|| entering.met() && opening.met());
+    entering.end();
+    let line = Line { engine: &engine, relay: &relay, far: &far, clock: &scans.rig.clock };
+    (1..=2).try_for_each(|loss| line.lose(loss, || waiter.is_finished()))?;
+    until(|| calls_of(&far) == 3);
+    let held = Some(lost_twice_or_more(&relay, 2));
+    until(|| status(&engine).is_ok_and(|seen| noted(&seen) == held));
+    only(&engine, "scans", Wait::Nothing)?;
+    until(|| status(&engine).is_ok_and(|seen| noted(&seen).is_none()));
+    assert_eq!(listed(&engine)?.first().and_then(|one| one.syncing), Some(SyncPhase::Meaning));
+    opening.end();
+    waits(&engine, "scans", |pages| pages.taken_up);
+    far.files_are_here();
+    scans.answer_all(&["a.bmp"])?;
+    let told = heard(waiter)?;
+    assert_eq!((told.phase, told.fault, told.passages, told.encoded), (SyncPhase::Done, None, 2, 2));
+    assert_eq!(told.pages.entered.read, 1);
+    Ok(())
+}
+
 #[test]
 fn whoever_waits_for_the_meaning_waits_on_while_passages_of_their_sync_are_not_encoded() -> Tested {
     let unable = |script| serving_all_but(ModelKind::Embedding, "this machine cannot run the encoder", "tok", script);
@@ -86,13 +135,7 @@ fn whoever_waits_for_the_meaning_waits_on_while_passages_of_their_sync_are_not_e
     fs::write(folder.join("note.md"), "amber cedar delta ember")?;
     let relay = Relay::to("127.0.0.1:1")?;
     relay.cut();
-    scans.rig.serve(&format!("tok@{}", relay.address))?;
-    let set = scans.rig.home.read()?;
-    copy_folder(files.as_ref(), set.model.package().ok_or("an embedding model")?)?;
-    let certificate = set.agent_certificate.ok_or("a certificate")?;
-    files.write(&certificate, &fs::read(&certificate)?)?;
-    let pulse: Arc<dyn Clock> = Arc::<Still>::clone(&scans.rig.clock);
-    let engine = Arc::new(scans.engine_with(Options { pulse, ..scans.options()? })?);
+    let engine = served_elsewhere(&scans, &files, &relay)?;
     let entering = stalled_write(&files.faults, ".lex");
     let [sieve, opening] = [(); 2].map(|()| stalled_read(&files.faults, "pages/"));
     let waiter = waiting(&engine, Wait::Pages);

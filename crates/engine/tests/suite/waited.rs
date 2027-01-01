@@ -7,7 +7,7 @@ use sift_engine::call::Call;
 use sift_engine::engine::{Engine, Options};
 use sift_engine::reply::{LeftUndone, ModelStatus, Reply, Status, SyncPhase, Synced};
 use sift_proto::asks::EngineAsk;
-use sift_testkit::clock::until;
+use sift_testkit::clock::{Still, until};
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::scripted::WorkerScript;
 use sift_testkit::worker::Serving;
@@ -37,7 +37,7 @@ fn afar(manner: Manner) -> Result<Afar, Box<dyn std::error::Error>> {
     let served = Serving::with("tok", WorkerScript::new(Fake::with("m", manner)))?;
     let relay = Relay::to(&served.address)?;
     kit.rig.serve(&format!("tok@{}", relay.address))?;
-    let own = unable_own(package_of(&kit)?);
+    let own = unable_own(package_of(&kit.rig)?);
     let syncing = Arc::new(AtomicUsize::new(0));
     let starter = counting("sift-sync", Arc::clone(&syncing));
     let chosen = Options { agent: own.own(), starter, ..options(&kit.rig) };
@@ -185,7 +185,7 @@ fn the_first_search_of_an_engine_whose_agent_elsewhere_is_gone_names_that_agent(
     let Afar { engine, relay, served, kit, .. } = far;
     drop(engine);
     relay.cut();
-    let own = unable_own(package_of(&kit)?);
+    let own = unable_own(package_of(&kit.rig)?);
     let chosen = Options { agent: own.own(), ..options(&kit.rig) };
     let fresh = Engine::open(kit.rig.home, chosen, Arc::new(Unplugged))?;
     let found = answered(&fresh, &searching(&["amber"], &[], 4_000))?;
@@ -216,7 +216,7 @@ fn where_the_agent_of_this_machine_runs_the_model_a_sync_waits_for_no_other() ->
 #[test]
 fn an_agent_elsewhere_that_answers_that_it_cannot_run_the_model_ends_the_sync_with_both_reasons() -> Tested {
     let kit = meant()?;
-    let (own, far) = (unable_own(package_of(&kit)?), ToldAgent::default());
+    let (own, far) = (unable_own(package_of(&kit.rig)?), ToldAgent::default());
     far.unable(FAR_WHY);
     let address = far.listening()?;
     kit.rig.serve(&format!("tok@{address}"))?;
@@ -277,8 +277,8 @@ struct Flapping {
 
 fn flapping(losses: usize) -> Result<Flapping, Box<dyn std::error::Error>> {
     let kit = meant()?;
-    let (own, far) = (unable_own(package_of(&kit)?), ToldAgent::default());
-    far.fetching(package_of(&kit)?);
+    let (own, far) = (unable_own(package_of(&kit.rig)?), ToldAgent::default());
+    far.fetching(package_of(&kit.rig)?);
     let relay = Relay::to(&far.listening()?)?;
     kit.rig.serve(&format!("tok@{}", relay.address))?;
     let chosen = Options { agent: own.own(), ..options(&kit.rig) };
@@ -286,32 +286,41 @@ fn flapping(losses: usize) -> Result<Flapping, Box<dyn std::error::Error>> {
     let asking = Arc::clone(&engine);
     let first = std::thread::spawn(move || sync(&asking, &[], Wait::Pages).map_err(|error| error.to_string()));
     let flapping = Flapping { engine, relay, far, kit, first, _own: own };
-    (1..=losses).try_for_each(|loss| flapping.lose(loss))?;
+    let line =
+        Line { engine: &flapping.engine, relay: &flapping.relay, far: &flapping.far, clock: &flapping.kit.rig.clock };
+    (1..=losses).try_for_each(|loss| line.lose(loss, || flapping.first.is_finished()))?;
     Ok(flapping)
 }
 
-impl Flapping {
-    fn lose(&self, loss: usize) -> Tested {
-        until(|| calls_of(&self.far) == loss);
+pub(crate) struct Line<'a> {
+    pub(crate) engine: &'a Engine,
+    pub(crate) relay: &'a Relay,
+    pub(crate) far: &'a ToldAgent,
+    pub(crate) clock: &'a Still,
+}
+
+impl Line<'_> {
+    pub(crate) fn lose(&self, loss: usize, over: impl Fn() -> bool) -> Tested {
+        until(|| calls_of(self.far) == loss);
         let turned_away = self.relay.turned_away();
         self.relay.cut();
-        until(|| self.relay.turned_away() > turned_away || self.first.is_finished());
-        status(&self.engine)?;
+        until(|| self.relay.turned_away() > turned_away || over());
+        status(self.engine)?;
         self.relay.mend();
-        self.kit.rig.clock.advance(TRY);
+        self.clock.advance(TRY);
         Ok(())
     }
+}
 
-    fn held(&self, times: u32) -> String {
-        format!("the agent at {} was lost {times} times while it held the same passages", self.relay.address)
-    }
+pub(crate) fn lost_twice_or_more(relay: &Relay, times: u32) -> String {
+    format!("the agent at {} was lost {times} times while it held the same passages", relay.address)
 }
 
 #[test]
 fn a_sync_whose_agent_elsewhere_is_lost_twice_over_the_same_passages_says_so_and_ends_whole() -> Tested {
     let two = flapping(2)?;
     until(|| calls_of(&two.far) == 3);
-    let note = two.held(2);
+    let note = lost_twice_or_more(&two.relay, 2);
     until(|| status(&two.engine).is_ok_and(|seen| noted(&seen).as_ref() == Some(&note)));
     assert_eq!(status(&two.engine)?.agents.pop().and_then(|agent| agent.fault), None);
     two.far.files_are_here();
@@ -334,10 +343,10 @@ fn a_sync_whose_agent_elsewhere_is_lost_three_times_over_the_same_passages_sends
     Ok(())
 }
 
-fn calls_of(far: &ToldAgent) -> usize {
+pub(crate) fn calls_of(far: &ToldAgent) -> usize {
     far.heard().iter().filter(|ask| matches!(ask, EngineAsk::Call(_))).count()
 }
 
-fn noted(seen: &Status) -> Option<String> {
+pub(crate) fn noted(seen: &Status) -> Option<String> {
     seen.collections.first()?.described.note.clone()
 }

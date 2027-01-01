@@ -48,7 +48,7 @@ fn two_agents_that_do_not_answer_are_both_named_with_their_reasons() -> Tested {
 #[test]
 fn a_model_that_one_agent_failed_and_the_other_did_not_answer_for_is_unanswered_with_both() -> Tested {
     let kit = meant()?;
-    let own = unable_own(package_of(&kit)?);
+    let own = unable_own(package_of(&kit.rig)?);
     let (address, accepted) = silent()?;
     kit.rig.serve(&format!("tok@{address}"))?;
     let chosen = Options { agent: own.own(), ..options(&kit.rig) };
@@ -66,7 +66,7 @@ type Told = fn(ContentHash, &str) -> MachineState;
 fn status_with_the_other_telling(told: Told) -> Result<(String, ModelStatus), Box<dyn std::error::Error>> {
     let kit = meant()?;
     let far = ToldAgent::default();
-    far.tell(told(package_of(&kit)?, FAR_WHY));
+    far.tell(told(package_of(&kit.rig)?, FAR_WHY));
     let address = far.listening()?;
     kit.rig.serve(&format!("tok@{address}"))?;
     let chosen = options(&kit.rig);
