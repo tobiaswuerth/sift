@@ -35,7 +35,7 @@ fn opened(kit: &Meant, own: &ToldAgent) -> Result<Arc<Engine>, Box<dyn std::erro
 
 fn beside(reason: Option<&str>) -> Result<Fullness, Box<dyn std::error::Error>> {
     let kit = meant()?;
-    let package = package_of(&kit)?;
+    let package = package_of(&kit.rig)?;
     let (own, far) = (unable_own(package), ToldAgent::default());
     far.fetching(package);
     far.files_are_here();

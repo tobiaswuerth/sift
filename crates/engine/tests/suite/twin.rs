@@ -17,7 +17,7 @@ use sift_testkit::worker::Serving;
 
 use crate::meaning::{Meant, meant};
 use crate::rig::{
-    Gate, Tested, Unplugged, Wait, answered, host, options, refusing, searching, served_by, settled, status, sync,
+    Gate, Rig, Tested, Unplugged, Wait, answered, host, options, refusing, searching, served_by, settled, status, sync,
     syncing,
 };
 use crate::toldagent::ToldAgent;
@@ -44,8 +44,8 @@ struct Twin {
     kit: Meant,
 }
 
-pub(crate) fn package_of(kit: &Meant) -> Result<ContentHash, Box<dyn std::error::Error>> {
-    let folder = kit.rig.home.read()?.model.package().cloned();
+pub(crate) fn package_of(rig: &Rig) -> Result<ContentHash, Box<dyn std::error::Error>> {
+    let folder = rig.home.read()?.model.package().cloned();
     let folder = folder.ok_or("a model was set")?;
     let name = folder.file_name().and_then(|name| name.to_str()).ok_or("a named package")?;
     Ok(ContentHash::parsed(name).ok_or("a hash for a name")?)
@@ -55,7 +55,7 @@ fn twin() -> Result<Twin, Box<dyn std::error::Error>> {
     let kit = meant()?;
     let served = Serving::start("tok", Fake::new("m"))?;
     served_by(&kit.rig, &served)?;
-    let own = unable_own(package_of(&kit)?);
+    let own = unable_own(package_of(&kit.rig)?);
     let chosen = Options { agent: own.own(), ..options(&kit.rig) };
     let engine = Engine::open(kit.rig.home.clone(), chosen, Arc::new(Unplugged))?;
     Ok(Twin { engine, served, own, kit })
@@ -80,7 +80,7 @@ fn a_sync_runs_through_the_other_agent_where_the_own_one_cannot_load_the_model()
 fn a_search_takes_its_meaning_from_the_other_agent_where_the_own_one_cannot_load_the_model() -> Tested {
     let kit = meant()?;
     let served = Serving::start("tok", Fake::new("m"))?;
-    let package = package_of(&kit)?;
+    let package = package_of(&kit.rig)?;
     host(&kit.rig, &served);
     let encoding = kit.rig.engine()?;
     sync(&encoding, &[], Wait::Meaning)?;
@@ -114,7 +114,7 @@ fn a_load_reaches_the_other_agent_though_it_is_joined_after_the_seek_and_the_mod
 #[test]
 fn a_status_tells_the_best_that_any_agent_tells_and_the_own_reason_only_beside_it() -> Tested {
     let kit = meant()?;
-    let package = package_of(&kit)?;
+    let package = package_of(&kit.rig)?;
     let far = ToldAgent::default();
     let hosted = HostingTold { package, card: None, stands: HostingStands::In, size: 7, bytes: 9, why: String::new() };
     far.tell(MachineState { devices: Vec::new(), hostings: vec![hosted] });
@@ -134,7 +134,7 @@ fn a_status_tells_the_best_that_any_agent_tells_and_the_own_reason_only_beside_i
 #[test]
 fn a_model_that_is_ready_on_both_agents_is_told_as_ready_on_the_own_one_whose_name_is_left_out() -> Tested {
     let kit = meant()?;
-    let package = package_of(&kit)?;
+    let package = package_of(&kit.rig)?;
     let holding = |card| {
         let agent = ToldAgent::default();
         let hosted = HostingTold { package, card, stands: HostingStands::In, size: 7, bytes: 9, why: String::new() };
@@ -152,7 +152,7 @@ fn a_model_that_is_ready_on_both_agents_is_told_as_ready_on_the_own_one_whose_na
 #[test]
 fn where_neither_agent_can_load_the_model_a_sync_ends_unready_with_both_reasons_and_a_load_at_once() -> Tested {
     let kit = meant()?;
-    let package = package_of(&kit)?;
+    let package = package_of(&kit.rig)?;
     let far = ToldAgent::default();
     far.tell(telling_out(package, FAR_WHY));
     far.unable(FAR_WHY);
@@ -176,7 +176,7 @@ fn where_neither_agent_can_load_the_model_a_sync_ends_unready_with_both_reasons_
 #[test]
 fn a_model_that_an_agent_tells_as_out_with_a_reason_has_failed_and_a_load_does_not_wait_for_it() -> Tested {
     let kit = meant()?;
-    let own = unable_own(package_of(&kit)?);
+    let own = unable_own(package_of(&kit.rig)?);
     let chosen = Options { agent: own.own(), ..options(&kit.rig) };
     let engine = Engine::open(kit.rig.home, chosen, Arc::new(Unplugged))?;
     let loaded = engine.call(&Call::Load(Duration::from_secs(600)))?;
@@ -256,7 +256,7 @@ fn with_an_own_agent_that_cannot_run_the_model_the_named_one_serves_from_the_fir
     let served = Serving::start("tok", Fake::new("m"))?;
     let address = served.address.clone();
     kit.rig.serve(&format!("tok@{address}"))?;
-    let own = unable_own(package_of(&kit)?);
+    let own = unable_own(package_of(&kit.rig)?);
     let chosen = Options { agent: own.own(), ..options(&kit.rig) };
     let engine = Engine::open(kit.rig.home.clone(), chosen, Arc::new(Unplugged))?;
     assert_served_at(&address, &engine, 3)?;
@@ -287,7 +287,7 @@ fn assert_first_search_answered_by_the_named(own_unable: fn(&ToldAgent)) -> Test
     drop(encoding);
     served_by(&kit.rig, &served)?;
     let own = ToldAgent::default();
-    let package = package_of(&kit)?;
+    let package = package_of(&kit.rig)?;
     own.tell(telling_out(package, OWN_WHY));
     own_unable(&own);
     let chosen = Options { agent: own.own(), ..options(&kit.rig) };
@@ -318,7 +318,7 @@ pub(crate) fn silent() -> std::io::Result<(String, JoinHandle<()>)> {
 #[test]
 fn an_agent_that_lists_nothing_for_the_model_can_run_it_and_a_load_waits_for_it() -> Tested {
     let kit = meant()?;
-    let package = package_of(&kit)?;
+    let package = package_of(&kit.rig)?;
     let far = ToldAgent::default();
     let address = far.listening()?;
     kit.rig.serve(&format!("tok@{address}"))?;

@@ -3,7 +3,7 @@
 **Not ready for a release.** The engine works and meets its speed bars; scans, installing it on other machines,
 and the proof and review pass are open.
 
-The branch v4 on 2027-01-01: 25 issues open, 269 closed; 107,451 lines in twenty crates, 8,245 tests. Decisions:
+The branch v4 on 2027-01-01: 26 issues open, 269 closed; 107,595 lines in twenty crates, 8,246 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ done · 🟡 partly · ❌ open
@@ -52,6 +52,6 @@ Each issue says what it needs and when it is done. 🖥 needs the GPU · 👤 wa
 
 **6 Documents** · [#222](../../../issues/222) pages read many side by side 🖥 · [#224](../../../issues/224) scans end to end on the GPU 🖥 · [#282](../../../issues/282) pictures, charts and tables on pages 🖥 · [#773](../../../issues/773) call widths measured on the device, pages ahead of need 🖥 · [#802](../../../issues/802) reading models on the GPU through the RTX provider 🖥
 
-**8 Hardening** · [#538](../../../issues/538) tests that run for most of their limit · [#599](../../../issues/599) whole crates read before their mutation run · [#730](../../../issues/730) the documentation for a release · [#731](../../../issues/731) everything questioned once · [#743](../../../issues/743) the tests read for what they prove · [#744](../../../issues/744) the gate's tests take less time · [#772](../../../issues/772) a name for the process that holds the models · [#798](../../../issues/798) the dependencies at their newest releases
+**8 Hardening** · [#538](../../../issues/538) tests that run for most of their limit · [#599](../../../issues/599) whole crates read before their mutation run · [#730](../../../issues/730) the documentation for a release · [#731](../../../issues/731) everything questioned once · [#743](../../../issues/743) the tests read for what they prove · [#744](../../../issues/744) the gate's tests take less time · [#772](../../../issues/772) a name for the process that holds the models · [#798](../../../issues/798) the dependencies at their newest releases · [#805](../../../issues/805) what sift does when a file operation stalls
 
 No open issue: 3 Ranking; 4 A build that finishes.
