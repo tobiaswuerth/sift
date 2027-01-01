@@ -74,3 +74,16 @@ fn a_scale_keeps_the_order_of_its_scores() {
     assert!(scaled.is_sorted(), "{scaled:?}");
     assert!(scaled.first() < scaled.last(), "{scaled:?}");
 }
+
+#[test]
+fn single_precision_scores_apart_by_their_last_bit_alone_are_not_spread() {
+    for score in [5.0_f32, -5.0, 1.0, 12_345.678] {
+        let next = score.next_up();
+        let scale = Scale::of_singles(&[score, next]);
+        assert_eq!((scale.scaled(f64::from(score)), scale.scaled(f64::from(next))), (0.0, 0.0), "{score}");
+    }
+    let apart = Scale::of_singles(&[5.0, 5.000_002]);
+    assert_eq!((apart.scaled(5.0), apart.scaled(f64::from(5.000_002_f32))), (-1.0, 1.0));
+    let doubles = Scale::of(&[5.0, f64::from(5.0_f32.next_up())], 0);
+    assert_eq!(doubles.scaled(5.0), -1.0);
+}

@@ -31,6 +31,10 @@ fn counted(count: u64) -> f64 {
     f64::from(u32::try_from(count).unwrap_or(u32::MAX))
 }
 
+fn population(scores: &[f64], zeros: usize) -> f64 {
+    counted(wide(scores.len().saturating_add(zeros)))
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Scale {
     mean: f64,
@@ -40,11 +44,21 @@ pub struct Scale {
 impl Scale {
     #[must_use]
     pub fn of(scores: &[f64], zeros: usize) -> Self {
-        let count = counted(wide(scores.len().saturating_add(zeros)));
+        Self::resolved(scores, zeros, population(scores, zeros) * f64::EPSILON)
+    }
+
+    #[must_use]
+    pub fn of_singles(scores: &[f32]) -> Self {
+        let widened: Vec<f64> = scores.iter().map(|score| f64::from(*score)).collect();
+        Self::resolved(&widened, 0, f64::from(f32::EPSILON))
+    }
+
+    fn resolved(scores: &[f64], zeros: usize, resolution: f64) -> Self {
+        let count = population(scores, zeros);
         let mean = scores.iter().sum::<f64>() / count;
         let apart = scores.iter().map(|score| (score - mean).powi(2)).sum::<f64>();
         let spread = (counted(wide(zeros)).mul_add(mean.powi(2), apart) / count).sqrt();
-        let rounding = count * f64::EPSILON * mean.abs();
+        let rounding = resolution * mean.abs();
         Self { mean, spread: Some(spread).filter(|spread| *spread > rounding) }
     }
 

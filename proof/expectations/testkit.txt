@@ -589,7 +589,7 @@ a626fac022c57b7e5e8e2bf3b9a4af62 src/programs.rs::vanished
 d612cb772614ff3eec9a331ad367dc89 src/ranker.rs::FakeRanker::faulty
 7ab1c113fbc91dd05da8b9cda14fb646 src/ranker.rs::FakeRanker::new
 d254cc4ee7b68976b25a9c506e24843a src/ranker.rs::FakeRanker::pair
-1f3dea91006ebfc13eb46fea2674b1c3 src/ranker.rs::FakeRanker::rank
+c1120f82184e10377056101245891aa1 src/ranker.rs::FakeRanker::rank
 9d0f685cbe8da39f1dc81d332612aab4 src/ranker.rs::FakeRanker::seam
 3cfaf9a8437e07041953311c438c85a1 src/ranker.rs::FakeRanker::standing
 7bc7c25e93b1a74f15eccdbe8142aab1 src/ranker.rs::FakeRanker::told
@@ -609,10 +609,10 @@ af1349b9f5f9a1a6a0404dea36dcc949 src/ranker.rs::impl FakeRanker
 af1349b9f5f9a1a6a0404dea36dcc949 src/ranker.rs::impl ModelSeam for FakeRanker
 af1349b9f5f9a1a6a0404dea36dcc949 src/ranker.rs::impl Ranker for FakeRanker
 af1349b9f5f9a1a6a0404dea36dcc949 src/ranker.rs::impl Tasting
-8168723173b3e43bdca1f15291e3a4a3 src/ranker.rs::scored
+ae75d499107d1726223a833e451d627a src/ranker.rs::scored
 1168dc4edc8e22c1ac556adeac7f30a3 src/ranker.rs::struct FakeRanker
 fcda12c1f6cb514ac901ff43f2bde5d1 src/ranker.rs::struct Pairing
-c5565e7615217f687ac294c16860d774 src/ranker.rs::struct Taste
+40758cc2634881c957ec8a7be6324a51 src/ranker.rs::struct Taste
 1a1c6fd56bd89c4d62721f85d3d01ece src/ranker.rs::struct Tasting
 1bebaa58615e4908a5506976e0846e92 src/ranker.rs::sway
 52c0c7b0e46df41d75ad6674dfd095e5 src/reader.rs::Desk::close

@@ -120,7 +120,7 @@ fn blended(mut list: Vec<Candidate>, scores: &[f32]) -> Vec<Candidate> {
     }
     let fused: Vec<f64> = list.iter().take(read).map(|candidate| candidate.score).collect();
     let model: Vec<f64> = scores.iter().take(read).map(|score| f64::from(*score)).collect();
-    let (fusion, reading) = (Scale::of(&fused, 0), Scale::of(&model, 0));
+    let (fusion, reading) = (Scale::of(&fused, 0), Scale::of_singles(scores.get(..read).unwrap_or(scores)));
     let least = model.iter().map(|score| reading.scaled(*score)).fold(f64::INFINITY, f64::min);
     for (number, candidate) in list.iter_mut().enumerate() {
         let read_as = model.get(number).map_or(least, |score| reading.scaled(*score));

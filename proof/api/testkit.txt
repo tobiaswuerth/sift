@@ -350,6 +350,7 @@ crate::ranker::Pairing.query field String
 crate::ranker::Taste # [derive (Default)]
 crate::ranker::Taste struct
 crate::ranker::Taste.liked field Option < String >
+crate::ranker::Taste.nudged field Option < String >
 crate::ranker::Taste.refused field Option < String >
 crate::ranker::Taste.swayed field bool
 crate::ranker::Taste.unwound field Option < String >

@@ -751,6 +751,7 @@ dcc365dd08d09070912d140156501e5d tests/suite/ranking.rs::a_ranking_is_asked_for_
 940952d1dfcf193ef22d3b3f9cbda6f3 tests/suite/ranking.rs::const UNRANKED
 f240d4994a0f7d97cb3351b0d1b2ee27 tests/suite/ranking.rs::crowd
 e21bc92f78ac7fdc9e959b66cc39412c tests/suite/ranking.rs::fused
+b3e47de697394a7d96e4a166800f2eb4 tests/suite/ranking.rs::model_scores_that_differ_in_their_last_bit_alone_leave_the_fused_order
 eb0c8410c97bbc5ac0a93da0c6f70e67 tests/suite/ranking.rs::only_the_best_twenty_passages_are_read_by_the_model_and_the_rest_follow_in_fused_order
 b059cc722c9c22d5bc601536e5318265 tests/suite/ranking.rs::pair
 a5236189b34a1e3b95f772a6cc8ef529 tests/suite/ranking.rs::places

@@ -372,3 +372,27 @@ fn a_question_gets_the_same_answers_in_the_same_order_whatever_size_of_call_the_
     assert_eq!(answers, vec![first; 5]);
     Ok(())
 }
+
+#[test]
+fn model_scores_that_differ_in_their_last_bit_alone_leave_the_fused_order() -> Tested {
+    let kit = Kit::new()?;
+    let notes = [
+        ("a.txt", "ferry alpha"),
+        ("b.txt", "ferry omega beside the pier"),
+        ("c.txt", "ferry omega beside the pier at dusk in rain"),
+    ];
+    for (path, text) in notes {
+        kit.tree.put(path, text);
+        kit.sync()?;
+    }
+    assert_eq!(fused(&kit)?, ["a", "b", "c"]);
+    for word in ["rain", "omega"] {
+        let taste = Taste { nudged: Some(word.to_owned()), ..Taste::default() };
+        let (fake, answer) = with(&kit, FakeRanker::with("rank", taste))?;
+        assert_eq!((places(&answer), fake.ranked()), (["a", "b", "c"].map(String::from).to_vec(), 3), "{word}");
+    }
+    let taste = Taste { liked: Some("rain".to_owned()), nudged: Some("omega".to_owned()), ..Taste::default() };
+    let (_, answer) = with(&kit, FakeRanker::with("rank", taste))?;
+    assert_eq!(places(&answer), ["a", "c", "b"]);
+    Ok(())
+}
