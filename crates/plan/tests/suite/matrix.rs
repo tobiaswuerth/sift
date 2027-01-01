@@ -2,6 +2,7 @@ pub(crate) mod checks;
 pub(crate) mod findings;
 pub(crate) mod loads;
 pub(crate) mod run;
+pub(crate) mod stays;
 pub(crate) mod tables;
 mod watch;
 

@@ -4,18 +4,20 @@ use std::time::Duration;
 use sift_core::time::Moment;
 
 use crate::backlog::Backlog;
+use crate::claims::claims;
 use crate::demand::{SoughtModels, Stay, WorkDemand};
 use crate::hosting::{DeviceId, Hosting, MOST_HOSTED, ModelId};
 use crate::hung::{Failing, LoadNews, LoadTurn};
+use crate::leaving::{bears_shortage, doubted, leavers, short_beyond};
 use crate::ledger::{FormRoom, most_together};
 use crate::lodgings::{
     Carry, FormWanted, Lodgings, QuartersAt, Supply, held_on, offer, pauses_over, room_on, strained_on,
 };
 use crate::measure::Measure;
 use crate::prices::{Lodged, Quarters, failing_of, put_off, rate, turn_of, unused, usual_of};
-use crate::reckoning::{Directive, due};
+use crate::reckoning::Directive;
 use crate::shifts::replanned;
-use crate::situation::{Footing, Situation, Standings};
+use crate::situation::{Footing, Situation, Standings, kept_copies};
 
 pub const FIRST_MARGIN: f64 = 0.1;
 
@@ -254,14 +256,16 @@ impl Planner {
     fn relief(&self, situation: &Situation) -> Vec<Reasoned> {
         let mut short = short_beyond(&self.lodgings, &self.draining);
         let mut told = Vec::new();
+        let doubted = doubted(&self.lodgings, situation);
+        let rests = |device: DeviceId| !self.busy || doubted.contains(&device);
         let leavers = leavers(&self.lodgings, situation).into_iter();
         for leaver in leavers.filter(|leaver| !self.draining.contains(&leaver.hosting)) {
             let lacking = short.entry(leaver.hosting.device).or_insert(0);
             let reason = if *lacking > 0 { Reason::Short { bytes: *lacking } } else { Reason::Rest };
-            if *lacking > 0 && leaver.owed_call && own_making(&self.lodgings, leaver.hosting.device, *lacking) {
+            if *lacking > 0 && bears_shortage(&self.lodgings, situation, &leaver, *lacking) {
                 continue;
             }
-            if *lacking > 0 || (leaver.class == 0 && !self.busy && !leaver.engaged) {
+            if *lacking > 0 || (leaver.class == 0 && !leaver.engaged && rests(leaver.hosting.device)) {
                 *lacking = lacking.saturating_sub(leaver.bytes);
                 told.push(Reasoned { directive: Directive::Unload { hosting: leaver.hosting }, reason });
             }
@@ -272,12 +276,14 @@ impl Planner {
     }
 
     pub fn direct(&mut self, now: Moment) -> Vec<Reasoned> {
-        offer(&mut self.lodgings, now, self.horizon);
+        let budgets = self.lodgings.ledgers().budgets(now, self.horizon);
+        let kept = kept_copies(&self.sought.models(now), &self.lodgings.staying(), &budgets);
+        offer(&mut self.lodgings, &kept, now, self.horizon);
         let situation = self.situation(now);
         let planned = replanned(&situation, &self.standings, margin(&self.error));
         self.horizon = Duration::try_from_secs_f64(planned.reckoned.end).unwrap_or(Duration::MAX);
         self.standings = planned.standings;
-        let asked = reasoned(&situation, due(&situation, &self.standings));
+        let asked = reasoned(&situation, claims(&self.lodgings, &situation, &self.standings));
         self.draining.clear();
         let mut told = self.carried(asked, &situation, now);
         let relief = self.relief(&situation);
@@ -326,70 +332,4 @@ fn spared(planner: &Planner, told: &[Reasoned]) -> Vec<Reasoned> {
         .map(|lodging| lodging.hosting)
         .filter(|hosting| !hosting.on_card() && !planner.standings.stands(*hosting) && served(hosting.model));
     beside.map(|hosting| Reasoned { directive: Directive::Unload { hosting }, reason: Reason::Spare }).collect()
-}
-
-fn short_beyond(lodgings: &Lodgings, draining: &BTreeSet<Hosting>) -> BTreeMap<DeviceId, u64> {
-    let mut short = lodgings.ledgers().short();
-    for leaving in draining {
-        let lacking = short.entry(leaving.device).or_insert(0);
-        *lacking = lacking.saturating_sub(lodgings.bytes(*leaving));
-    }
-    short
-}
-
-fn own_making(lodgings: &Lodgings, device: DeviceId, lacking: u64) -> bool {
-    let there =
-        || lodgings.quarters().filter(|lodging| lodging.hosting.device == device).map(|lodging| lodging.quarters);
-    let past_price = |quarters: &Quarters| {
-        quarters
-            .lodged()
-            .size()
-            .map_or(0, |size| quarters.weights.bytes(size).saturating_sub(quarters.weights.told(size)))
-    };
-    let loading = there().any(|quarters| matches!(quarters.lodged(), Lodged::Loading { .. }));
-    loading || there().map(past_price).fold(0, u64::saturating_add) >= lacking
-}
-
-struct Leaver {
-    class: u8,
-    engaged: bool,
-    owed_call: bool,
-    load: f64,
-    hosting: Hosting,
-    bytes: u64,
-}
-
-fn leaver(situation: &Situation, lodging: QuartersAt<'_>) -> Option<Leaver> {
-    let hosting = lodging.hosting;
-    let Lodged::In { size } = lodging.quarters.lodged() else { return None };
-    let footing = situation.footing(hosting, size)?;
-    let run = situation
-        .backlogs
-        .get(&hosting.model)
-        .map_or(0.0, |backlog| sift_core::num::real(backlog.units) * footing.each);
-    let idle = situation.backlogs.get(&hosting.model).is_none_or(|backlog| backlog.units == 0);
-    let class = if situation.pressing.contains(&hosting.model) {
-        3
-    } else if situation.wanted.contains(&hosting.model) {
-        2
-    } else {
-        u8::from(!idle)
-    };
-    Some(Leaver {
-        class,
-        engaged: situation.engaged.contains(&hosting),
-        owed_call: !idle && situation.untried.contains(&hosting),
-        load: run / sift_core::num::real(footing.bytes.max(1)),
-        hosting,
-        bytes: footing.bytes,
-    })
-}
-
-fn leavers(lodgings: &Lodgings, situation: &Situation) -> Vec<Leaver> {
-    let mut ranked: Vec<Leaver> = lodgings.quarters().filter_map(|lodging| leaver(situation, lodging)).collect();
-    ranked.sort_by(|one, other| {
-        let order = one.class.cmp(&other.class).then(one.engaged.cmp(&other.engaged));
-        order.then(one.load.total_cmp(&other.load)).then(one.hosting.cmp(&other.hosting))
-    });
-    ranked
 }

@@ -296,6 +296,7 @@ crate::situation::Situation.unused field BTreeSet < Hosting >
 crate::situation::Situation.wanted field BTreeSet < ModelId >
 crate::situation::Situation::budget fn budget (& self , device : DeviceId) -> u64
 crate::situation::Situation::footing fn footing (& self , hosting : Hosting , size : u32) -> Option < Footing >
+crate::situation::Situation::kept_out fn kept_out (& self , model : ModelId) -> bool
 crate::situation::Situation::takes fn takes (& self , hosting : Hosting) -> bool
 crate::situation::Standings # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::situation::Standings struct

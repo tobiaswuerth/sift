@@ -58,13 +58,13 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/agent.rs MachineState",
         kind: "devices",
-        hash: "b18b262f47224af8063ad9fb22c58838",
+        hash: "09c62ee16cb89b99c24ac6ee00de3089",
         reason: "read_state() refuses more than MOST_DEVICES_TOLD devices",
     },
     Allowed {
         place: "crates/proto/src/agent.rs MachineState",
         kind: "hostings",
-        hash: "91eb8d1eb669b00517573abb60a742df",
+        hash: "419c5b76cc0ef1011abd067d427ae013",
         reason: "read_state() refuses more than MOST_HOSTINGS_TOLD hostings",
     },
     Allowed {

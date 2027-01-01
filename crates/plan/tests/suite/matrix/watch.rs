@@ -8,6 +8,7 @@ use crate::world::{busy_on, free, holding, truth};
 
 use super::loads::Guessed;
 use super::run::{Stage, budget, fitting};
+use super::stays::kept_out;
 
 const UNSETTLED: Duration = Duration::from_millis(2_500);
 const SHORT: Duration = Duration::from_secs(24);
@@ -67,7 +68,7 @@ fn wasted(stage: &Stage, device: DeviceId) -> Option<ModelId> {
     let card = |at: DeviceId| matches!(at.place, DevicePlace::Card(_));
     let left_to_cards = |model: ModelId| !card(device) && fitting(stage, model).any(|(at, _)| card(at));
     let mut offered = stage.cell.models.offered.iter().copied().filter(|model| !left_to_cards(*model));
-    offered.find(|model| would_help(stage, device, *model))
+    offered.find(|model| would_help(stage, device, *model) && !kept_out(stage, device, *model))
 }
 
 impl Watch {

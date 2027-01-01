@@ -11,6 +11,7 @@ use crate::world::{Told, Truth, UNREAD, World, came, group_of, offer, went};
 use crate::{RANKING, TEXT, card, on};
 
 use super::loads::{Guessed, Models, Workload};
+use super::stays::{SearchStays, waits_for_a_stay};
 use super::tables::{
     Churn, Grade, MAKES, Make, PROCESSOR, PROCESSOR_LOAD, PROCESSOR_SLOWER, Reading, Rig, cards, gigabytes, make,
 };
@@ -55,6 +56,7 @@ pub(crate) struct Stage {
     pub(crate) grades: BTreeMap<Hosting, Vec<(Truth, u64)>>,
     seeded: Seeded,
     gaps: BTreeMap<ModelId, SearchGaps>,
+    pub(crate) stays: SearchStays,
 }
 
 fn factors(guessed: Guessed, seeded: &mut Seeded) -> (f64, u64, u64) {
@@ -112,8 +114,15 @@ fn staged(cell: Cell) -> Stage {
     }
     world.pace.rows = MAKES.iter().map(|make| (make.model, make.row)).collect();
     let seeded = Seeded::new(cell.seed.wrapping_add(100));
-    let mut stage =
-        Stage { cell, world, totals: BTreeMap::new(), grades: BTreeMap::new(), seeded, gaps: BTreeMap::new() };
+    let mut stage = Stage {
+        cell,
+        world,
+        totals: BTreeMap::new(),
+        grades: BTreeMap::new(),
+        seeded,
+        gaps: BTreeMap::new(),
+        stays: SearchStays::default(),
+    };
     let absent = match cell.rig.churn {
         Churn::Comes { card: number, .. } => Some(card(number)),
         Churn::Steady | Churn::Held { .. } | Churn::Filled { .. } | Churn::Taken { .. } | Churn::Goes { .. } => None,
@@ -177,6 +186,7 @@ fn search(stage: &mut Stage) {
         let gaps = stage.gaps.entry(model).or_default();
         gaps.mark(stage.world.now);
         let stay = gaps.stay();
+        stage.stays.begin(model, stage.world.now, stay);
         stage.world.search(model, stay);
     }
 }
@@ -285,7 +295,11 @@ pub(crate) fn outcome(cell: &Cell) -> Outcome {
         let next = due.peek().map(|(at, _)| Moment::at(0).after(Duration::from_secs(*at)));
         stage.world.pace.tick = next.map_or(LONGEST_TICK, |at| at.since(stage.world.now).min(LONGEST_TICK));
         stage.world.tick();
+        stage.stays.look(&stage.world);
         watch.look(&stage);
+        if waits_for_a_stay(&stage) {
+            quiet = stage.world.now;
+        }
         if next.is_some() {
             continue;
         }

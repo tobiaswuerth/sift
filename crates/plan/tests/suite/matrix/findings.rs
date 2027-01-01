@@ -94,7 +94,7 @@ fn a_model_that_a_search_waits_for_is_not_loaded_anew_at_a_larger_size_before_it
 }
 
 #[test]
-fn bulk_work_is_done_on_a_card_that_holds_only_a_searched_model_no_call_waits_for() {
+fn bulk_work_that_finds_no_room_beside_a_searched_model_waits_for_the_end_of_its_stay_and_is_then_done() {
     let card = card(0);
     let mut world = World::new(1)
         .device(card, tenths(40))
@@ -103,6 +103,8 @@ fn bulk_work_is_done_on_a_card_that_holds_only_a_searched_model_no_call_waits_fo
     world.search(TEXT, Duration::from_secs(300));
     world.run(Duration::from_secs(5));
     world.work(PAGE, 200, 100.0);
+    world.run(Duration::from_secs(290));
+    assert_eq!(world.told.done.get(&PAGE), None, "{:?}", world.told.events);
     world.run(Duration::from_secs(60));
     assert_eq!(world.told.done.get(&PAGE), Some(&200), "{:?}", world.told.events);
 }

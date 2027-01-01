@@ -87,6 +87,10 @@ impl DeviceRoom {
     pub(crate) const fn budget(self) -> u64 {
         self.free.saturating_sub(self.tenth())
     }
+
+    pub(crate) const fn without(self, held: u64) -> Self {
+        Self { free: self.free.saturating_sub(held), total: self.total }
+    }
 }
 
 pub fn recount(ledger: &mut DeviceLedger, recount: Recount) {
@@ -151,6 +155,16 @@ pub(crate) fn outdated(ledger: &DeviceLedger, sampled: Moment) -> bool {
     sampled < ledger.moved
 }
 
+pub(crate) const fn admits(ledger: &DeviceLedger, bytes: u64, leaving: u64) -> bool {
+    let Some(free) = ledger.free else { return false };
+    let unread = ledger.promised.saturating_add(ledger.landed);
+    let kept = bytes.saturating_add(ledger.tenth());
+    let known = ledger.ours.saturating_add(ledger.promised).saturating_sub(leaving);
+    let together = known == 0 || known.saturating_add(bytes) <= most_together(ledger);
+    let free = free.saturating_add(leaving).saturating_sub(unread);
+    together && free >= kept && ledger.total.saturating_sub(known) >= kept
+}
+
 #[must_use]
 pub const fn taken(ledger: &DeviceLedger, free: u64) -> u64 {
     ledger.total.saturating_sub(free)
@@ -183,12 +197,7 @@ impl DeviceLedger {
     }
 
     pub const fn grant(&mut self, bytes: u64) -> bool {
-        let Some(free) = self.free else { return false };
-        let unread = self.promised.saturating_add(self.landed);
-        let kept = bytes.saturating_add(self.tenth());
-        let known = self.ours.saturating_add(self.promised);
-        let together = known == 0 || known.saturating_add(bytes) <= most_together(self);
-        let granted = together && free.saturating_sub(unread) >= kept && self.total.saturating_sub(known) >= kept;
+        let granted = admits(self, bytes, 0);
         if granted {
             self.promised = self.promised.saturating_add(bytes);
         }

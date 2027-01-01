@@ -7,7 +7,7 @@ use crate::ledger::{DeviceRoom, FormRoom, RoomLacking};
 pub(crate) enum FormWeight {
     Weighed(u64),
     Shared(u64),
-    Refused,
+    Refused { again: bool },
     Beyond { free: u64, had: u64, offered: u64 },
 }
 
@@ -75,7 +75,7 @@ impl ListedForm {
                 let offered = if room.free >= had { room.budget() } else { u64::MAX };
                 Some(FormWeight::Beyond { free, had, offered })
             }
-            Some(FormWeight::Weighed(_) | FormWeight::Shared(_) | FormWeight::Refused) | None => self.seen,
+            Some(FormWeight::Weighed(_) | FormWeight::Shared(_) | FormWeight::Refused { .. }) | None => self.seen,
         };
         let asked = match self.asked {
             AskedNext::Alone { .. } => AskedNext::Alone { offered: room.budget() },
@@ -86,7 +86,7 @@ impl ListedForm {
 
     fn weight(&self) -> u64 {
         match (self.asked, self.seen) {
-            (_, Some(FormWeight::Refused)) => u64::MAX,
+            (_, Some(FormWeight::Refused { .. })) => u64::MAX,
             (AskedNext::Alone { offered }, _) => offered.max(self.told),
             (AskedNext::Beside, Some(FormWeight::Weighed(bytes) | FormWeight::Shared(bytes))) => bytes,
             (AskedNext::Beside, Some(FormWeight::Beyond { free, offered, .. })) => {
@@ -134,6 +134,11 @@ pub(crate) fn end_stay(weights: &mut FormWeights, size: u32, stay_end: StayEnd) 
     }
 }
 
+pub(crate) fn refuse(weights: &mut FormWeights, size: u32) {
+    let again = matches!(weights.seen(size), Some(FormWeight::Beyond { .. }));
+    weights.weigh(size, FormWeight::Refused { again });
+}
+
 pub(crate) fn read_marks(weights: &mut FormWeights, free: u64, lodged: Option<u32>) {
     let read = |mark| match mark {
         FitMark::Unread { before, missing, read } => {
@@ -160,7 +165,7 @@ pub(crate) fn forget_notes(weights: &mut FormWeights) {
 pub(crate) fn measured_or_told(weights: &FormWeights, size: u32) -> u64 {
     let held = |form: &ListedForm| match form.seen {
         Some(FormWeight::Weighed(bytes) | FormWeight::Shared(bytes)) => bytes,
-        Some(FormWeight::Refused | FormWeight::Beyond { .. }) | None => form.told,
+        Some(FormWeight::Refused { .. } | FormWeight::Beyond { .. }) | None => form.told,
     };
     weights.form(size).map_or(0, held)
 }
@@ -186,7 +191,8 @@ pub(crate) fn room_for(weights: &FormWeights, size: u32, room: DeviceRoom) -> Fo
         return FormRoom::Barred(lacking);
     }
     let weight = form.offered(room).weight();
-    let unread = form.seen == Some(FormWeight::Refused) || matches!(form.mark, Some(FitMark::Unread { .. }));
+    let unread =
+        matches!(form.seen, Some(FormWeight::Refused { .. })) || matches!(form.mark, Some(FitMark::Unread { .. }));
     if unread || weight <= room.budget() {
         return FormRoom::Enough;
     }
@@ -235,14 +241,16 @@ impl FormWeights {
     }
 
     pub(crate) fn refused(&self) -> u64 {
-        let refused = self.forms.iter().filter(|form| form.seen == Some(FormWeight::Refused));
+        let refused = self.forms.iter().filter(|form| matches!(form.seen, Some(FormWeight::Refused { .. })));
         refused.map(|form| form.told).max().unwrap_or(0)
     }
 
     pub(crate) fn exceed(&mut self, free: u64, beside: u64) {
-        let beyond = FormWeight::Beyond { free, had: free.saturating_sub(beside), offered: u64::MAX };
-        let refused = self.forms.iter_mut().filter(|form| form.seen == Some(FormWeight::Refused));
-        refused.for_each(|form| form.seen = Some(beyond));
+        for form in &mut self.forms {
+            let Some(FormWeight::Refused { again }) = form.seen else { continue };
+            let had = free.saturating_sub(beside).saturating_add(u64::from(again));
+            form.seen = Some(FormWeight::Beyond { free, had, offered: u64::MAX });
+        }
     }
 
     pub(crate) fn offer(&mut self, room: DeviceRoom, lodged: Option<u32>) {

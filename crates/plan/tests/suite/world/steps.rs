@@ -125,6 +125,7 @@ fn load(world: &mut World, hosting: Hosting, size: u32) {
 
 fn refuse(world: &mut World, hosting: Hosting, size: u32) {
     world.told.events.push((world.now, Event::Refused(hosting, size)));
+    world.stirred |= world.queues.get(&hosting.model).is_some_and(|queue| queue.searches > 0);
     world.planner.hear(world.now, Happening::Unloaded { hosting });
     if holding(world, hosting.device) > 0 {
         return world.planner.supply(world.now, Supply::Crowded { hosting, size });

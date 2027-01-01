@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::hosting::{DeviceId, Hosting, ModelId};
-use crate::situation::{Footing, Situation, Standings};
+use crate::situation::{Footing, Situation, Standings, roomiest};
 use crate::undone::{DONE, Undone, call_of, stranded, unserved};
 
 pub const MOST_RECKONED_STEPS: usize = 256;
@@ -183,19 +183,37 @@ fn movable(run: &Reckoning<'_>, hosting: Hosting, applicant: &Applicant) -> bool
     run.ready(lodger) && spent
 }
 
+fn kept(run: &Reckoning<'_>, hosting: Hosting, applicant: &Applicant) -> bool {
+    if applicant.worth >= f64::MAX || !run.situation.wanted.contains(&hosting.model) {
+        return false;
+    }
+    let copies = run.lodgers.iter().filter(|(other, copy)| other.model == hosting.model && run.ready(copy));
+    roomiest(&run.situation.budgets, copies.map(|(other, _)| *other)) == Some(hosting)
+}
+
+struct Leaving {
+    wanted: bool,
+    worth: f64,
+    hosting: Hosting,
+}
+
 fn leavers(run: &Reckoning<'_>, applicant: &Applicant) -> Vec<Hosting> {
     let beside = run.lodgers.iter().filter(|(hosting, _)| {
         **hosting != applicant.hosting
             && hosting.device == applicant.hosting.device
             && movable(run, **hosting, applicant)
+            && !kept(run, **hosting, applicant)
     });
     let ranked = beside.map(|(hosting, lodger)| {
         let worth = if run.standings.stands(*hosting) { run.worth(*hosting, lodger) } else { -1.0 };
-        (worth, *hosting)
+        Leaving { wanted: run.situation.wanted.contains(&hosting.model), worth, hosting: *hosting }
     });
-    let mut leaving: Vec<(f64, Hosting)> = ranked.filter(|(worth, _)| *worth < applicant.worth).collect();
-    leaving.sort_by(|one, other| one.0.total_cmp(&other.0).then(one.1.cmp(&other.1)));
-    leaving.into_iter().map(|(_, hosting)| hosting).collect()
+    let mut leaving: Vec<Leaving> = ranked.filter(|one| one.worth < applicant.worth).collect();
+    leaving.sort_by(|one, other| {
+        let order = one.wanted.cmp(&other.wanted).then(one.worth.total_cmp(&other.worth));
+        order.then(one.hosting.cmp(&other.hosting))
+    });
+    leaving.into_iter().map(|one| one.hosting).collect()
 }
 
 fn searched(run: &Reckoning<'_>, device: DeviceId) -> bool {

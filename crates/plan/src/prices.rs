@@ -81,6 +81,7 @@ pub struct Quarters {
     clocks: BTreeMap<u32, Clocked>,
     unproven: Option<Moment>,
     pub(crate) weights: FormWeights,
+    pub(crate) kept: bool,
     pub(crate) free_before: Option<u64>,
     pub(crate) reading: StayRead,
     pub(crate) strait: Option<Strait>,
@@ -102,6 +103,10 @@ pub(crate) const fn turn_of(quarters: &Quarters) -> Option<LoadTurn> {
 
 pub(crate) fn usual_of(quarters: &Quarters) -> Duration {
     quarters.load.usual()
+}
+
+pub(crate) const fn of_search(quarters: &Quarters) -> bool {
+    quarters.prices.searched
 }
 
 pub(crate) const fn group_of(quarters: &Quarters) -> ModelGroup {
@@ -146,6 +151,7 @@ impl Quarters {
             clocks,
             unproven: None,
             weights,
+            kept: false,
             free_before: None,
             reading: StayRead::NotFitting,
             strait: None,
