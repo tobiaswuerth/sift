@@ -25,6 +25,7 @@ pub struct Pairing {
 pub struct Taste {
     pub refused: Option<String>,
     pub liked: Option<String>,
+    pub nudged: Option<String>,
     pub unwound: Option<String>,
     pub swayed: bool,
 }
@@ -105,12 +106,13 @@ const LIKED: f32 = 10.0;
 const SWAYS: u32 = 1 << 8;
 const SWAY: f32 = 0.125;
 
-fn scored(pair: &[u32], liked: Option<u32>) -> f32 {
+fn scored(pair: &[u32], liked: Option<u32>, nudged: Option<u32>) -> f32 {
     let mut halves = pair.split(|number| *number == BETWEEN);
     let (query, passage) = (halves.next().unwrap_or_default(), halves.next().unwrap_or_default());
     let common = passage.iter().filter(|number| query.contains(number)).count();
     let bonus = if liked.is_some_and(|word| passage.contains(&word)) { LIKED } else { 0.0 };
-    f32::from(u16::try_from(common).unwrap_or(u16::MAX)) + bonus
+    let score = f32::from(u16::try_from(common).unwrap_or(u16::MAX)) + bonus;
+    if nudged.is_some_and(|word| passage.contains(&word)) { score.next_up() } else { score }
 }
 
 fn sway(pair: &[u32], call: &[Vec<u32>]) -> f32 {
@@ -151,7 +153,8 @@ impl Ranker for FakeRanker {
         }
         ranked.fetch_add(wide(pairs.len()), Ordering::SeqCst);
         let swaying = |pair: &[u32]| if taste.swayed { sway(pair, &pairs) } else { 0.0 };
-        let scores: Vec<f32> = pairs.iter().map(|pair| scored(pair, *liked) + swaying(pair)).collect();
+        let nudged = taste.nudged.as_deref().map(|word| id(&BTreeMap::new(), word));
+        let scores: Vec<f32> = pairs.iter().map(|pair| scored(pair, *liked, nudged) + swaying(pair)).collect();
         Ok(Submitted::new(move || Ok(scores)))
     }
 }
