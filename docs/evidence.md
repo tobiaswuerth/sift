@@ -2011,3 +2011,55 @@ threads meanwhile. The loads of the models are in the times: for the maths pages
   code that was not kept, the two maths pages took 152.6 s in place of 298.7, the small print the same 53 s, and the
   plain pages 11.7 s in place of 9.0; the texts were the same. How many threads a model gets on the processor is to be
   measured as its width is (#773).
+
+## 34. Why a page model ended on the processor beside an idle card
+
+Found on the reference machine on 2026-12-31, while the first part of #773 was measured, and mended on 2027-01-01. The
+simulation is a test of the planner on its simulated machines; the capture on the card and the ordinary syncs are of
+release builds through the engine. The numbers are indications.
+
+Two of 30 syncs of the 70 pages in a row took 160 s and at least 144 s where 51 s were usual: the layout model lay on
+the processor, and the two decoders lay idle on the card. Two rules of the planner make that together.
+
+**How it gets there.** A model that had to leave a card for lack of memory is asked for next with the card to itself: it
+is priced at all that the card can give. That price is renewed only while nothing loads or leaves there, since the
+memory in motion is counted twice until it has settled. So while another model moves, the price is either not set yet or
+a little above the room as it reads then, and the plan took both for "no card can take it". Caught on the reference
+card, with another program taking and giving back .3 to 2.0 GB, in one of 30 syncs of 24 pages:
+
+| Seconds | What the planner saw and ordered |
+|---|---|
+| 0 | The reading model leaves the card, .30 GB short; its price is then the whole room, 21.34 and later 20.97 GB |
+| 10.22 | New work for it; the describing model is ordered to leave to make room; the room reads 20.97 GB |
+| 10.26 | While that one leaves the room reads 19.59 GB: the reading model is loaded on the processor |
+| 10.99 | The card has settled at 17.26 GB, so has the price: the same model is loaded on the card as well |
+
+**Simulated:** one card of 24 GB, a layout, a reading and a describing model of 3.3, 8.4 and 8.4 GB, streams of 70 pages
+that feed the decoders, other programs holding .5 to 3.2 GB; 30 seeds of six streams a row. The rule now: a card is a
+model's place also where the model would fit once the card has settled as it stands.
+
+| Other programs move | Loads on the processor, before | after | Mean stream, before | after | Longest, before | after | Loads that leave less than a tenth free, before | after |
+|---|---|---|---|---|---|---|---|---|
+| about every second, up to 3.2 GB | 68 of 1,106 | 0 | 105 s | 78 s | 842 s | 109 s | 5.4 % | 8.5 % |
+| about every 20 s, up to 3.2 GB | 15 of 937 | 0 | 80 s | 74 s | 864 s | 104 s | 1.6 % | 1.5 % |
+| about every 5 s, up to 2.4 GB | 73 of 1,007 | 0 | 110 s | 79 s | 846 s | 119 s | 6.6 % | 13.6 % |
+| about every 20 s, up to 2.4 GB | 14 of 847 | 0 | 76 s | 73 s | 186 s | 115 s | 2.0 % | 2.4 % |
+| about every 20 s, up to 1.7 GB | 0 of 546 | 0 | 69 s | 69 s | 77 s | 77 s | 0 % | 0 % |
+
+The loads that leave less than a tenth free all follow from a weight that was learned up to .7 GB too small, since
+another program gave memory back while the model was weighed; there are more of them where the card does all the
+loading. That is open.
+
+**Why it stays there, which is open.** A model on the processor beside a card that it must have to itself goes on
+reading there. What it reads feeds the decoders, so one of them has work at any moment, a few crops of it weigh more
+than fifty pages that wait, and neither leaves. Simulated, it lay there for up to 184 s before the change, and for up to
+185 s after it where a load on the card had failed first, which is the only way that is left into it. A call that the
+processor has begun is ended there also once the card holds the model.
+
+**Ordinary syncs on the reference card**, 16 of the 70 pages in a row for each build, nothing unusual beside them: 46 to
+66 s before the change of the planner (median 56) and 43 to 57 s after it (median 48). No model lay on the processor in
+either series, so they show that nothing got worse, and do not confirm the change: the fault is rare. Tests ran on the
+processor during the first syncs of the first series, so the two medians are no comparison.
+
+The two open points, the model that stays on the processor and the weight learned too small, are held on #773 for its
+second part.

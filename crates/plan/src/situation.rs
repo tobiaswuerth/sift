@@ -30,6 +30,7 @@ pub struct Situation {
     pub untried: BTreeSet<Hosting>,
     pub unused: BTreeSet<Hosting>,
     pub outrun: BTreeSet<Hosting>,
+    pub fitting: BTreeSet<Hosting>,
     pub calls: BTreeMap<ModelId, u64>,
 }
 
@@ -48,6 +49,10 @@ impl Situation {
         let budget = self.budget(hosting.device);
         let mut footings = self.footings.get(&hosting).into_iter().flatten().take(MOST_FOOTINGS);
         footings.any(|footing| footing.bytes <= budget || self.loaded.contains_key(&hosting))
+    }
+
+    pub(crate) fn may_take(&self, hosting: Hosting) -> bool {
+        self.takes(hosting) || (self.fitting.contains(&hosting) && self.budget(hosting.device) > 0)
     }
 
     #[must_use]
