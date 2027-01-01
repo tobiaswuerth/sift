@@ -205,7 +205,7 @@ impl Script {
                 let told = self.rig.news(worker, WorkerNews::Turned { model, micros: 1, waits: false });
                 return self.hear(told);
             }
-            WorkerOrder::Hello { .. } | WorkerOrder::Grant { .. } | WorkerOrder::Bye => return,
+            WorkerOrder::Hello { .. } | WorkerOrder::Bye => return,
         };
         self.due.push(Due { worker, owed });
     }

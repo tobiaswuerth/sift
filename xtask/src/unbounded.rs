@@ -70,7 +70,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/segment.rs Derived",
         kind: "fields",
-        hash: "0f99c33af1bae7f7d180e3cb41f358d9",
+        hash: "6786144e05174edd7255af7473008d4a",
         reason: "fields of one document being derived, bounded by the 64 MiB document and its front matter: call life",
     },
     Allowed {

@@ -136,13 +136,13 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/hold_rows.rs HeldPages",
         kind: "listed",
-        hash: "e1d8ec679ec063819aff9a0a3b7257a7",
+        hash: "f3a965d90352dbf46519e9131af0d3c7",
         reason: "one for each page or figure of one document that is listed to be read, as many as the convert worker's message names, which is refused beyond MOST_VIEWS: input size",
     },
     Allowed {
         place: "crates/store/src/hold_rows.rs NewHold",
         kind: "converted",
-        hash: "046857d7b3bc31502a7b69129a9a8e77",
+        hash: "a285ad5946520c8021b94d0ef91688ec",
         reason: "the conversion of one document, packed: one longer than MOST_CONVERTED is not held, and a fold copies the same bytes: input size",
     },
     Allowed {

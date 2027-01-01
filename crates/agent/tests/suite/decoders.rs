@@ -1,10 +1,15 @@
+use std::time::Duration;
+
 use sift_agent::known::WorkerKey;
+use sift_agent::machine::AgentEffect;
+use sift_plan::hosting::DevicePlace;
 use sift_proto::agent::AgentTold;
+use sift_proto::calls::{AnswerWork, ModelAnswer};
 use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder};
 
 use crate::rig::{
-    CALL_SIZE, CARD, Lane, Rig, answer, answered, call, called, card_and_processor, crops, facts_told, joined_with,
-    load_order, loaded, loaded_seating, order, package, rows, seating, start, tariff, tell, worker,
+    CALL_SIZE, CARD, GIB, Lane, Rig, answer, answered, call, called, card_and_processor, crops, device, facts_told,
+    joined_with, load_order, loaded, loaded_seating, order, package, rows, seating, start, tariff, tell, waits, worker,
 };
 
 fn reader() -> WorkerKey {
@@ -20,7 +25,7 @@ fn reading_in() -> Rig {
     rig
 }
 
-fn turn() -> sift_agent::machine::AgentEffect {
+fn turn() -> AgentEffect {
     order(reader(), WorkerOrder::Turn { model: 1 })
 }
 
@@ -60,6 +65,40 @@ fn a_decoders_pool_follows_the_seats_its_worker_tells_whatever_the_size_of_its_f
     let facts = seating(&reading, 16);
     assert_eq!(told, [tell(1, AgentTold::Facts { model: 7, facts, size: CALL_SIZE, ahead: 32 })]);
     assert_eq!(pooled_by(&mut rig, 40), 32);
+}
+
+fn shared_by_two_cards(rig: &mut Rig, first: u64) -> [usize; 2] {
+    let effects: Vec<AgentEffect> =
+        (first..).take(6).flat_map(|id| rig.ask(1, call(id, 7, Lane::Bulk, crops()))).collect();
+    let handed = |number| {
+        let there = worker(ModelKind::Reading, DevicePlace::Card(number));
+        let to_it = |effect: &&AgentEffect| matches!(effect, AgentEffect::Order { worker, order: WorkerOrder::Call(_) } if *worker == there);
+        effects.iter().filter(to_it).count()
+    };
+    [handed(0), handed(1)]
+}
+
+#[test]
+fn crops_are_dealt_to_the_cards_by_what_the_turns_they_shared_took() {
+    let reading = package(1, ModelKind::Reading);
+    let cards = [0, 1].map(|number| device(DevicePlace::Card(number), 10 * GIB, 10 * GIB));
+    let mut rig = joined_with(cards.to_vec(), tariff());
+    rig.uses(1, 7, &reading);
+    rig.sought(1, &[7]);
+    rig.news(reader(), loaded(1, &reading));
+    rig.ask(1, waits(7, 1_000_000));
+    rig.pass(Duration::from_secs(1));
+    rig.tick();
+    rig.news(worker(ModelKind::Reading, DevicePlace::Card(1)), loaded(1, &reading));
+    assert_eq!(shared_by_two_cards(&mut rig, 100), [3, 3]);
+    for id in 1..=6 {
+        let card = worker(ModelKind::Reading, DevicePlace::Card(u32::from(id % 2 == 0)));
+        let [turn, micros] = if id % 2 == 0 { [30_000, 1_000] } else { [10_000, 90_000] };
+        rig.news(card, WorkerNews::Waits { model: 1 });
+        rig.news(card, WorkerNews::Answer(ModelAnswer { id, micros, work: AnswerWork::Written { texts: Vec::new() } }));
+        rig.news(card, WorkerNews::Turned { model: 1, micros: turn, waits: false });
+    }
+    assert_eq!(shared_by_two_cards(&mut rig, 200), [5, 1]);
 }
 
 #[test]

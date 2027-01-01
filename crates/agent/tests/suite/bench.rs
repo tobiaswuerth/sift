@@ -127,7 +127,7 @@ impl Bench {
                 self.occupy(worker);
                 self.turns.push((worker, model));
             }
-            WorkerOrder::Hello { .. } | WorkerOrder::Grant { .. } | WorkerOrder::Bye => {}
+            WorkerOrder::Hello { .. } | WorkerOrder::Bye => {}
         }
     }
 

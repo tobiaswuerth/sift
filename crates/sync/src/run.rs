@@ -295,7 +295,8 @@ pub(crate) fn resend(run: &Run, emit: &mut Emit<Work>, work: Word, weight: u64) 
 }
 
 pub(crate) fn finish_work(run: &Run, emit: &mut Emit<Work>) {
-    if run.worded.fetch_sub(1, Ordering::SeqCst) == 1 {
+    let last = run.worded.fetch_sub(1, Ordering::SeqCst) == 1;
+    if last || run.reading.as_ref().is_some_and(|reading| reading.first.tell()) {
         emit.rouse();
     }
 }

@@ -8,14 +8,14 @@ use sift_proto::calls::{CallHead, CallWork, ModelCall};
 use sift_proto::worker::WorkerOrder;
 
 use crate::asks::rebacklog;
-use crate::calls::{HeldAt, InHandCall};
-use crate::known::{SEATS_AHEAD, WorkerKey, decodes};
-use crate::machine::{AgentEffect, Hand, Machine, Stands};
+use crate::calls::{HeldAt, InHandCall, PicturesAhead, pictures_ahead};
+use crate::known::{WorkerKey, takes_turns};
+use crate::machine::{AgentEffect, Hand, Machine, Stands, WorkerSeat};
 
 struct ReadyModel {
     worker: WorkerKey,
     model: ModelId,
-    decoder: bool,
+    turns: bool,
     each: f64,
     waits: bool,
     intake: ModelIntake,
@@ -32,11 +32,11 @@ fn ready(machine: &Machine, device: DeviceId) -> Vec<ReadyModel> {
     let mut found = Vec::new();
     for (worker, seat) in machine.workers.iter().filter(|(key, _)| key.device == device) {
         for (model, hosted) in seat.hosted.iter().filter(|(_, hosted)| hosted.stands == Stands::In) {
-            let decoder = machine.registry.model(*model).is_some_and(|known| decodes(known.package.kind));
+            let turns = machine.registry.model(*model).is_some_and(|known| takes_turns(known.package.kind));
             found.push(ReadyModel {
                 worker: *worker,
                 model: *model,
-                decoder,
+                turns,
                 each: hosted.each,
                 waits: hosted.waits,
                 intake: if draining.contains(&Hosting { model: *model, device }) {
@@ -50,16 +50,40 @@ fn ready(machine: &Machine, device: DeviceId) -> Vec<ReadyModel> {
     found
 }
 
-fn pool(machine: &mut Machine, now: Moment, device: DeviceId, out: &mut Vec<AgentEffect>) {
-    for one in ready(machine, device).into_iter().filter(|one| one.decoder && one.intake == ModelIntake::Open) {
-        let at = Hosting { model: one.model, device };
-        while machine.hosted(at).is_some_and(|hosted| hosted.pooled < hosted.seats().saturating_mul(SEATS_AHEAD)) {
-            let Some(call) = machine.calls.pop(one.model) else { break };
-            if !send(machine, now, &CallSending { worker: one.worker, at, place: HeldAt::Pool }, call, out) {
+fn soonest(machine: &Machine, model: ModelId) -> Option<CallSending> {
+    let call = machine.calls.waiting(model).next()?;
+    let draining = machine.planner.draining();
+    let offer = |(worker, seat): (&WorkerKey, &WorkerSeat)| {
+        let at = Hosting { model, device: worker.device };
+        let hosted = seat.hosted.get(&model).filter(|hosted| hosted.stands == Stands::In)?;
+        let ahead = pictures_ahead(&machine.calls, at);
+        let takes = !draining.contains(&at) && ahead.admits(call, hosted.window());
+        let ends = f64::from(ahead.calls.saturating_add(1)) * hosted.each;
+        takes.then_some(PlaceOffered { sending: CallSending { worker: *worker, at, place: HeldAt::Pool }, ends, ahead })
+    };
+    let sooner = |one: &PlaceOffered, other: &PlaceOffered| {
+        one.ends.total_cmp(&other.ends).then(one.ahead.calls.cmp(&other.ahead.calls))
+    };
+    machine.workers.iter().filter_map(offer).min_by(sooner).map(|offered| offered.sending)
+}
+
+fn hand_ahead(machine: &mut Machine, now: Moment, out: &mut Vec<AgentEffect>) {
+    let turns = |model: &ModelId| machine.registry.model(*model).is_some_and(|known| takes_turns(known.package.kind));
+    let models: Vec<ModelId> = machine.registry.models().filter(turns).collect();
+    for model in models {
+        while let Some(sending) = soonest(machine, model) {
+            let Some(call) = machine.calls.pop(model) else { break };
+            if !send(machine, now, &sending, call, out) {
                 break;
             }
         }
     }
+}
+
+struct PlaceOffered {
+    sending: CallSending,
+    ends: f64,
+    ahead: PicturesAhead,
 }
 
 struct CallSending {
@@ -77,8 +101,7 @@ fn begin(machine: &mut Machine, now: Moment, sending: &CallSending, handed: &Cal
     let CallSending { worker, at, place } = *sending;
     let CallHanded { agent, search } = *handed;
     machine.planner.hear(now, Happening::Began { hosting: at });
-    if let Some(hosted) = machine.hosted(at).filter(|_| place == HeldAt::Pool) {
-        hosted.pooled = hosted.pooled.saturating_add(1);
+    if place == HeldAt::Pool {
         return;
     }
     machine.hands.insert(at.device, Hand::Call { agent, model: at.model, search, since: now });
@@ -130,7 +153,7 @@ fn waits(machine: &Machine, ready: &[ReadyModel], now: Moment) -> Vec<Waits> {
     let none = Backlog { units: 0, searches: 0, worth: 0.0, head: 0.0, since: now };
     let waiting = |one: &ReadyModel| {
         let first = machine.calls.waiting(one.model).next();
-        let due = if one.decoder { one.waits } else { first.is_some() && one.intake == ModelIntake::Open };
+        let due = if one.turns { one.waits } else { first.is_some() && one.intake == ModelIntake::Open };
         let backlog = machine.planner.situation(now).backlogs.get(&one.model).copied().unwrap_or(none);
         due.then(|| Waits { model: one.model, search: first.is_some_and(|call| call.search), each: one.each, backlog })
     };
@@ -151,7 +174,7 @@ fn run(machine: &mut Machine, now: Moment, device: DeviceId, out: &mut Vec<Agent
     };
     let Some(one) = ready.iter().find(|one| one.model == next.model) else { return };
     let at = Hosting { model: one.model, device };
-    if one.decoder {
+    if one.turns {
         machine.hosted(at).into_iter().for_each(|hosted| hosted.waits = false);
         machine.hands.insert(device, Hand::Turn { model: one.model, since: now });
         machine.planner.hear(now, Happening::Began { hosting: at });
@@ -165,8 +188,8 @@ fn run(machine: &mut Machine, now: Moment, device: DeviceId, out: &mut Vec<Agent
 
 pub(crate) fn dispatch(machine: &mut Machine, now: Moment, out: &mut Vec<AgentEffect>) {
     let devices: Vec<DeviceId> = machine.devices.keys().copied().collect();
+    hand_ahead(machine, now, out);
     for device in devices {
-        pool(machine, now, device, out);
         run(machine, now, device, out);
     }
 }

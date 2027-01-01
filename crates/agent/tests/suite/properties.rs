@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 use std::time::Duration;
 
-use sift_agent::known::{DeviceRead, WorkerKey, decodes};
+use sift_agent::known::{DeviceRead, WorkerKey, takes_turns};
 use sift_agent::machine::{AgentEffect, AgentEvent};
 use sift_proto::asks::EngineAsk;
 use sift_proto::calls::{CallWork, ModelAnswer};
@@ -183,7 +183,7 @@ fn waits_news(play: &mut Play) {
 fn call_one(play: &mut Play) {
     let Some(engine) = play.engine() else { return };
     let model = u32::try_from(play.seeded.below(3)).unwrap_or(0).saturating_add(1);
-    let decoder = decodes(packaged(model).kind);
+    let decoder = takes_turns(packaged(model).kind);
     let lane = if !decoder && play.seeded.below(4) == 0 { Lane::Search } else { Lane::Bulk };
     let id = play.tally.asked(engine);
     play.ask(engine, call(id, model, lane, if decoder { crops() } else { rows() }));

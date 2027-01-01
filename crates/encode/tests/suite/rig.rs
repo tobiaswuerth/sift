@@ -19,7 +19,7 @@ use sift_proto::calls::{AnswerWork, CropAsked, ModelAnswer, ModelCall, OutlinedR
 use sift_proto::page::{PIXEL_BYTES, Picture};
 use sift_proto::reading::PageText;
 use sift_proto::stream::{frame, receive};
-use sift_proto::worker::{ModelFacts, ModelKind, VERSION};
+use sift_proto::worker::{ModelFacts, ModelKind, PictureWindow, VERSION};
 use sift_testkit::clock::Still;
 
 use crate::pipes::{Feed, Mouth};
@@ -319,7 +319,8 @@ pub(crate) fn told() -> ModelTold {
 
 pub(crate) fn facts(model: u32, size: u64, most_rows: u32, ahead: u32) -> AgentTold {
     let package = ContentHash::of(b"a fictional model");
-    let facts = ModelFacts { package, width: 3, longest: 16, most_rows, sizes: vec![size], held: 0 };
+    let facts =
+        ModelFacts { package, width: 3, longest: 16, most_rows, sizes: vec![size], window: PictureWindow::default() };
     AgentTold::Facts { model, facts, size, ahead }
 }
 

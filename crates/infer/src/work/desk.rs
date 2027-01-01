@@ -1,17 +1,17 @@
 use std::collections::VecDeque;
 
 use sift_core::looping::unlooped;
+use sift_core::num::at;
 use sift_core::page::{DecoderTask, PageEnd};
 use sift_proto::calls::CropAsked;
 use sift_proto::page::Picture;
 use sift_proto::reading::PageText;
 
-use crate::patches::Raster;
+use crate::asking::CropFitter;
+use crate::patches::raster;
 use crate::prompting::ReadingAsk;
-use crate::regions::{ReadingSeats, RegionAsked, RegionReader, most_words};
+use crate::regions::{ReadingSeats, RegionAsked, RegionReader, fitter_of, most_words};
 use crate::session::Breakdown;
-
-pub const MOST_POOLED: usize = 1 << 10;
 
 struct CropWaiting {
     call: u64,
@@ -30,6 +30,19 @@ struct SeatHeld {
     call: u64,
     look_at: usize,
     repeats: bool,
+}
+
+pub struct CropJob {
+    pub call: u64,
+    pub crop: CropAsked,
+    pub fitter: CropFitter,
+}
+
+impl CropJob {
+    pub fn done(self) -> Result<CropAsked, Breakdown> {
+        let CropAsked { task, picture } = self.crop;
+        Ok(CropAsked { task, picture: self.fitter.fitted(picture)? })
+    }
 }
 
 pub struct CropRead {
@@ -54,14 +67,8 @@ const fn ask_of(task: DecoderTask) -> ReadingAsk {
     }
 }
 
-fn far(side: u32) -> usize {
-    usize::try_from(side).unwrap_or(usize::MAX)
-}
-
 fn asked(waiting: &CropWaiting) -> RegionAsked<'_> {
-    let picture = &waiting.picture;
-    let raster = Raster { height: far(picture.height()), width: far(picture.width()), pixels: picture.pixels() };
-    RegionAsked { raster, ask: waiting.ask }
+    RegionAsked { raster: raster(&waiting.picture), ask: waiting.ask }
 }
 
 impl DecoderDesk {
@@ -72,7 +79,12 @@ impl DecoderDesk {
 
     #[must_use]
     pub fn takes(&self, crop: &CropAsked) -> bool {
-        self.pool.len() < MOST_POOLED && self.reader.takes(far(crop.picture.height()), far(crop.picture.width()))
+        self.reader.takes(at(crop.picture.height()), at(crop.picture.width()))
+    }
+
+    #[must_use]
+    pub const fn asked(&self, call: u64, crop: CropAsked) -> CropJob {
+        CropJob { call, crop, fitter: fitter_of(&self.reader) }
     }
 
     pub fn admit(&mut self, call: u64, crop: CropAsked) {

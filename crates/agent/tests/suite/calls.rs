@@ -1,6 +1,6 @@
 use sift_proto::agent::AgentTold;
 use sift_proto::asks::EngineAsk;
-use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder};
+use sift_proto::worker::{ModelKind, WorkerNews};
 
 use sift_agent::calls::{MOST_AN_ENGINE, MOST_IN_HAND, MOST_QUEUED};
 use sift_agent::machine::MOST_ENGINES;
@@ -8,8 +8,8 @@ use sift_model::priced::{FormPriced, ModelPriced};
 
 use crate::rig::{
     CARD, GIB, LOAD, Lane, MODEL_BYTES, Rig, Tariff, answer, answered, call, called, card_and_processor, crops, device,
-    embedding_in, facts_told, form_on, joined_with, load_order, loaded, loaded_seating, order, package, quoted, rows,
-    tariff, tell, worker,
+    embedding_in, facts_told, form_on, joined_with, load_order, loaded, loaded_seating, package, quoted, rows, tariff,
+    tell, worker,
 };
 
 fn text() -> sift_agent::known::WorkerKey {
@@ -104,16 +104,9 @@ fn a_withdrawal_takes_out_only_the_call_of_the_engine_that_asks() {
 }
 
 #[test]
-fn a_worker_that_asks_for_more_width_is_granted_none() {
-    let mut rig = embedding_in(card_and_processor(), CARD);
-    let asked = WorkerNews::More { model: 1, bytes: 9 };
-    assert_eq!(rig.news(text(), asked), [order(text(), WorkerOrder::Grant { model: 1, bytes: 0 })]);
-}
-
-#[test]
 fn news_of_a_worker_that_the_agent_does_not_hold_is_ignored() {
     let mut rig = embedding_in(card_and_processor(), CARD);
-    assert_eq!(rig.news(worker(ModelKind::Reading, CARD), WorkerNews::More { model: 1, bytes: 9 }), []);
+    assert_eq!(rig.news(worker(ModelKind::Reading, CARD), WorkerNews::Waits { model: 1 }), []);
 }
 
 fn waiting_at_the_bound() -> Rig {

@@ -8,6 +8,7 @@ use clap::{Args, Parser, Subcommand};
 use sift_core::time::{Clock, Deadline};
 use sift_infer::session::Runtime;
 use sift_infer::tether::{CutOff, Vigil, WayOut, tethered};
+use sift_infer::work::pictures::PictureMeans;
 use sift_infer::work::serving::{NewsOut, WorkerMeans, serve};
 use sift_model::checks::{CheckRecords, CheckTold};
 use sift_model::offered;
@@ -105,6 +106,7 @@ fn worker(located: &RuntimePlace, checks: Option<PathBuf>, ending: WayOut) -> Re
         checks: checks
             .map(|folder| Arc::new(CheckRecords { folder, calendar: machine_calendar(), told: unrecorded(&out) })),
         out: Arc::clone(&out),
+        pictures: PictureMeans::threads(),
     };
     let cutting = CutOff { log: &mut io::stderr(), ending };
     Ok(tethered(io::stdin(), &clock, cutting, move |orders| serve(orders, means))?)

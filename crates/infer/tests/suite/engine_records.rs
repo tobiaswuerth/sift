@@ -1,10 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use sift_infer::outlines::PageOutliner;
-use sift_infer::patches::Raster;
 use sift_infer::regions::RegionReader;
-use sift_model::package::Device;
-use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny_layout::{CellScores, PLAN_SIDE};
 
 use crate::Tested;
@@ -12,10 +9,6 @@ use crate::layout_package::layout_bench;
 use crate::reading_decoder::bench;
 
 const READER_PARTS: [&str; 6] = ["sight", "prompt", "step", "fold", "stack", "seat"];
-const PAGES: usize = 9;
-const TALL: usize = 40;
-const WIDE: usize = 30;
-const PAGE_BYTES: usize = TALL * WIDE * 3;
 
 pub(crate) fn rung_at(package: &Path, name: &str, record: &str, parts: &[&str]) -> Result<PathBuf, std::io::Error> {
     let rung = package.join("engines").join("a-gpu-1.0").join(name);
@@ -50,25 +43,6 @@ fn a_layout_engine_is_taken_only_under_a_record_that_says_the_model_s_side() -> 
     assert_eq!(said(&other), Err(sided.to_owned()));
     let right = rung_at(&folder, "8x64", "{\"rows\":8,\"tokens\":64}", &["layout"])?;
     assert_eq!(said(&right), Err(NO_ENGINES_HERE.to_owned()));
-    Ok(())
-}
-
-#[test]
-fn more_pages_than_the_layout_model_takes_at_once_come_back_as_they_do_one_by_one() -> Tested {
-    let bench = layout_bench(PLAN_SIDE, CellScores::Varied)?;
-    let mut outliner = PageOutliner::of(sift_testkit::runtime::shared()?, &bench.package, Device::Cpu)?;
-    let mut seeded = Seeded::new(11);
-    let pixels: Vec<u8> = (0..PAGES * PAGE_BYTES).map(|_| u8::try_from(seeded.below(256)).unwrap_or(0)).collect();
-    let pages: Vec<Raster<'_>> =
-        pixels.chunks(PAGE_BYTES).map(|page| Raster { height: TALL, width: WIDE, pixels: page }).collect();
-    let mut alone = Vec::new();
-    for page in &pages {
-        alone.extend(outliner.regions(std::slice::from_ref(page))?);
-    }
-    let together = outliner.regions(&pages)?;
-    assert_eq!(together.len(), PAGES);
-    assert_eq!(together, alone);
-    assert!(together.iter().any(|found| !found.is_empty()), "no page holds a region");
     Ok(())
 }
 

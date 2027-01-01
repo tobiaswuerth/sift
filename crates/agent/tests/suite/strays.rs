@@ -7,9 +7,9 @@ use sift_proto::calls::CallWork;
 use sift_proto::worker::{ModelKind, VERSION, WorkerNews, WorkerOrder};
 
 use crate::rig::{
-    CARD, CPU, GIB, LOAD, Lane, MODEL_BYTES, Rig, Tariff, answer, answered, call, called, card_and_processor, crops,
-    device, embedding_in, end, facts_told, joined_with, load_order, loaded, order, package, pictures, processor_only,
-    quoted, rows, tariff, tell, waits, worker,
+    CARD, CPU, GIB, LOAD, Lane, MODEL_BYTES, Rig, SEATS, Tariff, answer, answered, call, called, card_and_processor,
+    crops, device, embedding_in, end, facts_told, joined_with, load_order, loaded, order, package, pictures,
+    processor_only, quoted, rows, tariff, tell, waits, worker,
 };
 
 const UNABLE: &str = "the model cannot be loaded on any device of this agent";
@@ -94,8 +94,8 @@ fn a_lines_model_that_lands_completes_only_the_layout_model_it_belongs_to() {
     rig.sought(1, &[8]);
     assert_eq!(rig.news(pages(), loaded(2, &first)), []);
     assert_eq!(rig.news(pages(), loaded(4, &second)), []);
-    assert_eq!(rig.news(pages(), loaded(1, &own)), [facts_told(1, 7, &first, 2)]);
-    assert_eq!(rig.news(pages(), loaded(3, &other)), [facts_told(1, 8, &second, 2)]);
+    assert_eq!(rig.news(pages(), loaded(1, &own)), [facts_told(1, 7, &first, 2 * SEATS)]);
+    assert_eq!(rig.news(pages(), loaded(3, &other)), [facts_told(1, 8, &second, 2 * SEATS)]);
 }
 
 #[test]

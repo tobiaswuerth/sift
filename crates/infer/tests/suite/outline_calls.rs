@@ -1,10 +1,10 @@
 use sift_core::page::DecoderTask;
 use sift_infer::outlines::PageOutliner;
-use sift_infer::work::outline::PageOutlines;
+use sift_infer::work::page_desk::PageDesk;
 use sift_model::package::Device;
 use sift_proto::calls::{AnswerWork, CallWork, OutlinedRegion};
 use sift_proto::page::Picture;
-use sift_proto::worker::{ModelKind, WorkerNews};
+use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder};
 use sift_testkit::runtime::shared;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny_layout::{CellScores, PLAN_SIDE};
@@ -13,7 +13,8 @@ use sift_testkit::tiny_lines::{LinePut, lined_page};
 use crate::Tested;
 use crate::layout_package::{LayoutBench, layout_bench};
 use crate::line_package::{LinesBench, lines_bench};
-use crate::talk::{HELD, greeted};
+use crate::page_run::{outlined_by_turns, outlined_pages};
+use crate::talk::{HELD, called, greeted};
 
 const WIDE: usize = 768;
 const TALL: usize = 1024;
@@ -53,9 +54,9 @@ fn outlined(
     labels: &[String],
     pages: &[Picture],
 ) -> Result<Vec<Vec<OutlinedRegion>>, Box<dyn std::error::Error>> {
-    let mut outliner = PageOutliner::of(shared()?, &layout.package, Device::Cpu)?;
+    let outliner = PageOutliner::of(shared()?, &layout.package, Device::Cpu)?;
     let mut reader = lines.map(LinesBench::reader).transpose()?;
-    Ok(PageOutlines { outliner: &mut outliner, lines: reader.as_mut(), labels }.outlined(pages)?)
+    outlined_pages(&mut PageDesk::new(outliner, labels.to_vec()), reader.as_mut(), pages)
 }
 
 fn owed_by(label: &str) -> Option<DecoderTask> {
@@ -141,13 +142,44 @@ fn the_worker_outlines_pages_with_and_without_the_lines_model() -> Tested {
     talk.loaded(HELD, ModelKind::Layout, &layout.folder())?;
     talk.loaded(LINES, ModelKind::Lines, &lines.folder())?;
     let labels = layout.package.recipe().labels.clone();
-    let pages = vec![drawn()?, noise(5)?];
-    for (id, beside) in [(1_u64, None), (2, Some(LINES)), (3, None)] {
-        let work = CallWork::Outline { pages: pages.clone(), lines: beside };
-        let answered = talk.answered(id, HELD, work)?;
-        let wanted = outlined(&layout, beside.map(|_| &lines), &labels, &pages)?;
-        assert_eq!(answered, AnswerWork::Outlined { pages: wanted }, "lines {beside:?}");
+    let pages = [drawn()?, noise(5)?];
+    let plain = outlined(&layout, None, &labels, &pages)?;
+    let lettered = outlined(&layout, Some(&lines), &labels, &pages)?;
+    let asked = [(None, &plain), (Some(LINES), &lettered), (None, &plain)];
+    for (first, (beside, wanted)) in (1_u64..).step_by(2).zip(asked) {
+        for (id, (page, regions)) in (first..).zip(pages.iter().zip(wanted)) {
+            let work = CallWork::Outline { pages: vec![page.clone()], lines: beside };
+            let answered = outlined_by_turns(&mut talk, id, HELD, work)?;
+            assert_eq!(answered, AnswerWork::Outlined { pages: vec![regions.clone()] }, "lines {beside:?}");
+        }
     }
+    Ok(())
+}
+
+#[test]
+fn the_answer_of_a_page_says_what_its_own_turns_took_together() -> Tested {
+    let layout = layout_bench(PLAN_SIDE, CellScores::Varied)?;
+    let lines = lines_bench()?;
+    let mut talk = greeted()?;
+    talk.loaded(HELD, ModelKind::Layout, &layout.folder())?;
+    talk.loaded(LINES, ModelKind::Lines, &lines.folder())?;
+    talk.tell(&called(1, HELD, CallWork::Outline { pages: vec![drawn()?], lines: Some(LINES) }))?;
+    let (mut turns, mut said) = (Vec::new(), None);
+    while said.is_none() || turns.len() < 2 {
+        match talk.hear()? {
+            WorkerNews::Waits { model } => talk.tell(&WorkerOrder::Turn { model })?,
+            WorkerNews::Turned { micros, .. } => turns.push(micros),
+            WorkerNews::Answer(answer) => said = Some(answer.micros),
+            other @ (WorkerNews::Greeted { .. }
+            | WorkerNews::Loaded { .. }
+            | WorkerNews::Unloaded { .. }
+            | WorkerNews::Sign(_)
+            | WorkerNews::Failed { .. }
+            | WorkerNews::Refused { .. }
+            | WorkerNews::Unrecorded { .. }) => return Err(format!("not of a page: {other:?}").into()),
+        }
+    }
+    assert_eq!(said, Some(turns.iter().sum()));
     Ok(())
 }
 

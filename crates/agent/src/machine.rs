@@ -11,7 +11,7 @@ use sift_plan::sizes::CallSizes;
 use sift_plan::stay::SearchGaps;
 use sift_proto::agent::AgentTold;
 use sift_proto::asks::{EngineAsk, PackageAt};
-use sift_proto::worker::{LoadAt, ModelFacts, WorkerNews, WorkerOrder};
+use sift_proto::worker::{LoadAt, ModelFacts, PictureWindow, WorkerNews, WorkerOrder};
 
 use crate::calls::CallQueues;
 use crate::known::{
@@ -96,7 +96,6 @@ pub(crate) struct HostedAt {
     pub(crate) facts: Option<ModelFacts>,
     pub(crate) sizes: Option<CallSizes>,
     pub(crate) each: f64,
-    pub(crate) pooled: u32,
     pub(crate) waits: bool,
     pub(crate) turned: u64,
     pub(crate) spent: u64,
@@ -105,8 +104,8 @@ pub(crate) struct HostedAt {
 }
 
 impl HostedAt {
-    pub(crate) fn seats(&self) -> u32 {
-        self.facts.as_ref().map_or(self.size, |facts| facts.most_rows)
+    pub(crate) fn window(&self) -> PictureWindow {
+        self.facts.as_ref().map_or_else(PictureWindow::default, |facts| facts.window)
     }
 
     pub(crate) fn serve(&mut self, engine: u32) {

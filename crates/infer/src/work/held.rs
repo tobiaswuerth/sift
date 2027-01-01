@@ -4,6 +4,8 @@ use std::path::Path;
 
 use std::time::Duration;
 
+use sift_core::hash::ContentHash;
+use sift_core::num::{thin, wide};
 use sift_core::time::{Clock, Deadline};
 use sift_model::checks::CheckRecords;
 use sift_model::describing_package::DescribingPackage;
@@ -13,7 +15,7 @@ use sift_model::lines_package::LinesPackage;
 use sift_model::package::{Device, Package, Trust};
 use sift_model::reading_package::ReadingPackage;
 use sift_model::unfit::Unfit;
-use sift_proto::worker::{LoadAt, ModelFacts, ModelForm, ModelKind, ModelLoad};
+use sift_proto::worker::{LoadAt, ModelFacts, ModelForm, ModelKind, ModelLoad, PictureWindow};
 use sift_store::files::Files;
 
 use crate::batching::ReaderBatching;
@@ -24,14 +26,15 @@ use crate::outlines::PageOutliner;
 use crate::regions::{RegionReader, seats_of};
 use crate::session::{Breakdown, Runtime, check_provider};
 use crate::work::desk::DecoderDesk;
+use crate::work::page_desk::PageDesk;
 use crate::work::signs::WorkSigns;
+use crate::work::window::{PicturesTaken, window_of};
 
 pub const MOST_MODELS_HELD: usize = 16;
 const PROCESSOR_ROOM: usize = 8;
 const LOAD_STEPS: u32 = 3;
 const PACKAGE_OPENING: Duration = Duration::from_mins(5);
 const LEAST_AREA: u64 = 1 << 10;
-const LAYOUT_SIZES: [u64; 4] = [1, 2, 4, 8];
 const RECORD_STAYS: &str = "the record of the package's check could not be removed, so a load may believe it again";
 const NO_PREPARED: &str = "only a model that embeds or ranks runs on the RTX provider";
 
@@ -69,9 +72,25 @@ impl From<Breakdown> for WorkFault {
 
 pub enum HeldModel {
     Rows(Loaded),
-    Layout { outliner: PageOutliner, labels: Vec<String> },
+    Pages(Box<PageDesk>),
     Lines(LinesReader),
     Decoder(Box<DecoderDesk>),
+}
+
+impl HeldModel {
+    #[must_use]
+    pub fn waits(&self) -> bool {
+        matches!(self, Self::Pages(desk) if desk.waits()) || matches!(self, Self::Decoder(desk) if desk.waits())
+    }
+
+    #[must_use]
+    pub fn calls(&self) -> Vec<u64> {
+        match self {
+            Self::Rows(_) | Self::Lines(_) => Vec::new(),
+            Self::Pages(desk) => desk.held(),
+            Self::Decoder(desk) => desk.held(),
+        }
+    }
 }
 
 pub struct ModelOpened {
@@ -148,7 +167,7 @@ impl ModelOpening<'_> {
             longest: formula.longest_row(),
             most_rows: u32::try_from(loaded.rows()).unwrap_or(u32::MAX),
             sizes: areas(loaded.rows(), formula.longest_row()),
-            held: 0,
+            window: PictureWindow::default(),
         };
         Ok(ModelOpened { held: HeldModel::Rows(loaded), facts })
     }
@@ -162,11 +181,11 @@ impl ModelOpening<'_> {
             ModelForm::Prepared => return Err(WorkFault::Odd(NO_PREPARED.to_owned())),
         }?;
         self.step(load.model, LOAD_STEPS);
-        let held = HeldModel::Layout {
-            outliner: outliner.checked(package.reference())?,
-            labels: package.recipe().labels.clone(),
-        };
-        Ok(ModelOpened { held, facts: facts(package.name(), LAYOUT_SIZES.to_vec()) })
+        let outliner = outliner.checked(package.reference())?;
+        let window = window_of(&load.form, PicturesTaken::Pages);
+        let facts = ModelFacts { window, ..facts(package.name(), 1) };
+        let desk = PageDesk::new(outliner, package.recipe().labels.clone());
+        Ok(ModelOpened { held: HeldModel::Pages(Box::new(desk)), facts })
     }
 
     fn lines(&self, load: &ModelLoad) -> Result<ModelOpened, WorkFault> {
@@ -178,7 +197,7 @@ impl ModelOpening<'_> {
             ModelForm::Prepared => return Err(WorkFault::Odd(NO_PREPARED.to_owned())),
         }?;
         self.step(load.model, LOAD_STEPS);
-        Ok(ModelOpened { held: HeldModel::Lines(reader.checked(&package)?), facts: facts(package.name(), vec![1]) })
+        Ok(ModelOpened { held: HeldModel::Lines(reader.checked(&package)?), facts: facts(package.name(), 1) })
     }
 
     fn reading(&self, load: &ModelLoad) -> Result<ModelOpened, WorkFault> {
@@ -247,16 +266,20 @@ fn distrusted(opening: &ModelOpening<'_>, load: &ModelLoad, fault: WorkFault) ->
     }
 }
 
-fn facts(package: sift_core::hash::ContentHash, sizes: Vec<u64>) -> ModelFacts {
-    let most_rows = sizes.last().and_then(|most| u32::try_from(*most).ok()).unwrap_or(1);
-    ModelFacts { package, width: 0, longest: 0, most_rows, sizes, held: 0 }
+fn facts(package: ContentHash, rows: usize) -> ModelFacts {
+    ModelFacts {
+        package,
+        width: 0,
+        longest: 0,
+        most_rows: thin(rows),
+        sizes: vec![1],
+        window: PictureWindow::default(),
+    }
 }
 
-fn seated(reader: RegionReader, load: &ModelLoad, package: sift_core::hash::ContentHash) -> ModelOpened {
+fn seated(reader: RegionReader, load: &ModelLoad, package: ContentHash) -> ModelOpened {
     let seats = seats_of(&reader, usize::try_from(load.size.max(1)).unwrap_or(1));
-    let told = u64::try_from(seats).unwrap_or(u64::MAX);
-    ModelOpened {
-        held: HeldModel::Decoder(Box::new(DecoderDesk::new(reader, seats))),
-        facts: facts(package, vec![told]),
-    }
+    let window = window_of(&load.form, PicturesTaken::Crops { seats: thin(seats) });
+    let facts = ModelFacts { sizes: vec![wide(seats)], window, ..facts(package, seats) };
+    ModelOpened { held: HeldModel::Decoder(Box::new(DecoderDesk::new(reader, seats))), facts }
 }

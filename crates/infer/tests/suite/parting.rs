@@ -2,7 +2,7 @@ use sift_core::page::DecoderTask;
 use sift_infer::tether::STUCK_EXIT;
 use sift_proto::calls::{CallWork, CropAsked};
 use sift_proto::page::Picture;
-use sift_proto::worker::{ModelKind, WorkerOrder};
+use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder};
 use sift_testkit::stuck::{stuck_on, stuck_on_black};
 use sift_testkit::tiny::{TinyModel, id, packaged};
 use sift_testkit::tiny_layout::{CellScores, PLAN_SIDE};
@@ -49,6 +49,8 @@ fn a_worker_whose_page_never_ends_ends_itself_once_its_agent_is_gone_whatever_wa
     for call in 1..=PAGES {
         talk.tell(&called(call, HELD, CallWork::Outline { pages: vec![black_page()?], lines: None }))?;
     }
+    assert_eq!(talk.hear()?, WorkerNews::Waits { model: HELD });
+    talk.tell(&WorkerOrder::Turn { model: HELD })?;
     let crops = vec![CropAsked { task: DecoderTask::Text, picture: black_page()? }];
     talk.tell(&called(PAGES + 1, READER, CallWork::Read { crops }))?;
     talk.tell(&WorkerOrder::Turn { model: READER })?;

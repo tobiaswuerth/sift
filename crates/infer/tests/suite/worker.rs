@@ -9,7 +9,7 @@ use sift_infer::work::held::MOST_MODELS_HELD;
 use sift_model::package::Package;
 use sift_proto::calls::{AnswerWork, CallWork, CropAsked, ModelAnswer};
 use sift_proto::page::Picture;
-use sift_proto::worker::{ModelFacts, ModelForm, ModelKind, VERSION, WorkerNews, WorkerOrder};
+use sift_proto::worker::{ModelFacts, ModelForm, ModelKind, PictureWindow, VERSION, WorkerNews, WorkerOrder};
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
 use sift_testkit::homes;
@@ -50,13 +50,15 @@ fn rows_facts(package: &Package, rows: u32) -> ModelFacts {
         longest,
         most_rows: rows,
         sizes: doubled_from_a_kibi(u64::from(rows).saturating_mul(u64::from(longest))),
-        held: 0,
+        window: PictureWindow::default(),
     }
 }
 
+pub(crate) const BYTES_AHEAD: u64 = 192 << 20;
+
 fn page_facts(package: sift_core::hash::ContentHash, sizes: &[u64]) -> ModelFacts {
     let most_rows = sizes.last().copied().and_then(|most| u32::try_from(most).ok()).unwrap_or(1);
-    ModelFacts { package, width: 0, longest: 0, most_rows, sizes: sizes.to_vec(), held: 0 }
+    ModelFacts { package, width: 0, longest: 0, most_rows, sizes: sizes.to_vec(), window: PictureWindow::default() }
 }
 
 #[test]
@@ -77,14 +79,6 @@ fn a_goodbye_and_the_end_of_the_input_end_the_worker_in_silence() -> Tested {
     assert_eq!((ended.code, ended.errors.as_str(), ended.news), (Some(0), "", Vec::new()));
     let closed = greeted()?.finish()?;
     assert_eq!((closed.code, closed.errors.as_str(), closed.news), (Some(0), "", Vec::new()));
-    Ok(())
-}
-
-#[test]
-fn a_grant_is_taken_in_silence() -> Tested {
-    let mut talk = greeted()?;
-    talk.tell(&WorkerOrder::Grant { model: 4, bytes: 9 })?;
-    assert_eq!(talk.asked(&hello())?, WorkerNews::Greeted { version: VERSION });
     Ok(())
 }
 
@@ -142,12 +136,14 @@ fn a_ranking_model_is_loaded_ranks_and_answers_an_empty_call_with_none() -> Test
 }
 
 #[test]
-fn every_kind_of_page_model_is_loaded_and_says_the_sizes_it_admits() -> Tested {
+fn every_kind_of_page_model_is_loaded_and_says_what_it_admits_and_takes_ahead() -> Tested {
     let layout = layout_bench(PLAN_SIDE, CellScores::Varied)?;
     let (lines, reading, describing) = (lines_bench()?, bench()?, describer_bench()?);
     let mut talk = greeted()?;
     let facts = talk.loaded(1, ModelKind::Layout, &layout.folder())?;
-    assert_eq!(facts, page_facts(layout.package.name(), &[1, 2, 4, 8]));
+    let ahead =
+        |calls: u32, told: ModelFacts| ModelFacts { window: PictureWindow { calls, bytes: BYTES_AHEAD }, ..told };
+    assert_eq!(facts, ahead(2, page_facts(layout.package.name(), &[1])));
     let lettering = talk.loaded(2, ModelKind::Lines, &lines.folder())?;
     assert_eq!(lettering, page_facts(lines.package.name(), &[1]));
     let WorkerNews::Loaded { model: 3, facts: seated, .. } =
@@ -155,9 +151,9 @@ fn every_kind_of_page_model_is_loaded_and_says_the_sizes_it_admits() -> Tested {
     else {
         return Err("a reading model".into());
     };
-    assert_eq!(seated, page_facts(reading.package.name(), &[3]));
+    assert_eq!(seated, ahead(6, page_facts(reading.package.name(), &[3])));
     let described = talk.loaded(4, ModelKind::Describing, &describing.folder())?;
-    assert_eq!(described, page_facts(describing.package.name(), &[1]));
+    assert_eq!(described, ahead(2, page_facts(describing.package.name(), &[1])));
     Ok(())
 }
 

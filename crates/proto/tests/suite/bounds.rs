@@ -10,7 +10,7 @@ use sift_proto::asks::{EngineAsk, PackageAt, WorkWaits};
 use sift_proto::calls::{AnswerWork, CallHead, CallWork, ModelAnswer, ModelCall, OutlinedRegion};
 use sift_proto::wired::Wired;
 use sift_proto::worker::{
-    CallAt, LoadAt, ModelFacts, ModelForm, ModelKind, ModelLoad, WorkerNews, WorkerOrder, WorkerSign,
+    CallAt, LoadAt, ModelFacts, ModelForm, ModelKind, ModelLoad, PictureWindow, WorkerNews, WorkerOrder, WorkerSign,
 };
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -47,7 +47,7 @@ fn facts(sizes: usize) -> ModelFacts {
         longest: 1,
         most_rows: 1,
         sizes: vec![1; sizes],
-        held: 0,
+        window: PictureWindow::default(),
     }
 }
 

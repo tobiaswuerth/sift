@@ -9,6 +9,7 @@ use sift_store::records::ReadBy;
 
 use crate::calls_out::CallsOut;
 use crate::drawing_desk::DrawingDesk;
+use crate::first_pages::FirstPages;
 use crate::hold_queue::HoldQueue;
 use crate::picture_room::PictureRoom;
 use crate::plan::PageReaders;
@@ -20,6 +21,7 @@ pub(crate) struct PageReading {
     pub(crate) mailbox: Arc<ReaderMailbox>,
     pub(crate) desk: DrawingDesk,
     pub(crate) holds: HoldQueue,
+    pub(crate) first: FirstPages,
     pub(crate) calls_out: CallsOut,
     pub(crate) room: PictureRoom,
     pub(crate) told: Mutex<ReadingTold>,
@@ -31,11 +33,13 @@ impl PageReading {
     pub(crate) fn new(plan: PageReaders) -> Self {
         let mailbox = Arc::default();
         let (desk, holds) = (DrawingDesk::beside(&mailbox), HoldQueue::beside(&mailbox));
+        let first = FirstPages::of(&plan.reading);
         Self {
             plan,
             mailbox,
             desk,
             holds,
+            first,
             calls_out: CallsOut::default(),
             room: PictureRoom::default(),
             told: Mutex::default(),

@@ -9,6 +9,7 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::num::wide;
 use sift_core::time::{Clock, Deadline};
+use sift_infer::work::pictures::PictureMeans;
 use sift_infer::work::serving::{NewsOut, WorkerMeans, serve};
 use sift_model::checks::CheckRecords;
 use sift_model::describing_package::DescribingPackage;
@@ -124,6 +125,7 @@ impl Serving {
                 told: Box::new(|_package, failure| assert_eq!(Some(failure), None)),
             })),
             out: Arc::new(NewsOut::new(Box::new(output))),
+            pictures: PictureMeans::threads(),
         };
         let served = std::thread::spawn(move || serve(input, means));
         Ok(Self { files, to, from, served })

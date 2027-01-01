@@ -8,3 +8,4 @@ pub mod strips;
 pub mod letters;
 pub mod region_texts;
 pub mod standing;
+pub mod looks;

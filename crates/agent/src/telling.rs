@@ -14,7 +14,7 @@ use sift_proto::worker::{CallAt, LoadAt, MOST_SIGNED};
 
 use crate::able::{AND, Verdict, cards_hindered, coming, driver_told, judge, processor_told, remarks, why};
 use crate::calls::{asked_for, unanswered};
-use crate::known::{CardsRead, SEATS_AHEAD, WorkerKey, decodes};
+use crate::known::{CardsRead, WorkerKey, takes_turns};
 use crate::machine::{AgentEffect, HostedAt, Machine, Stands, WorkerSeat, first_in_turn};
 
 const QUEUED: &str = "it waits in the model worker until the load of another model there has ended";
@@ -68,8 +68,8 @@ pub(crate) fn facts_told(machine: &Machine, model: ModelId) -> Vec<AgentEffect> 
     let lodged = || serving(machine, model).into_iter();
     let rows = lodged().filter_map(|one| Some(one.facts.as_ref()?.most_rows));
     facts.most_rows = rows.min().unwrap_or(facts.most_rows);
-    let decoder = machine.registry.model(model).is_some_and(|known| decodes(known.package.kind));
-    let on_one = |one: &HostedAt| if decoder { one.seats().saturating_mul(SEATS_AHEAD) } else { CALLS_AHEAD };
+    let turns = machine.registry.model(model).is_some_and(|known| takes_turns(known.package.kind));
+    let on_one = |one: &HostedAt| if turns { one.window().calls } else { CALLS_AHEAD };
     let ahead = lodged().map(on_one).fold(0, u32::saturating_add);
     let size = hosted.sizes.as_ref().map_or(1, sift_plan::sizes::CallSizes::asked);
     let tell = |user: crate::machine::UserOf| AgentEffect::Tell {

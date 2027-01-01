@@ -1,5 +1,11 @@
 pub mod signs;
+pub mod window;
+mod news_out;
 pub mod desk;
-pub mod outline;
+mod outline;
+pub mod page_desk;
+pub mod pictures;
 pub mod held;
+mod turning;
+mod orders;
 pub mod serving;

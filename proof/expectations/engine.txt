@@ -732,7 +732,7 @@ f0bcad430b804fbb25e8c413bbc8b176 tests/suite/scans.rs::drawing_pdf
 e418a9247ab9a2cd514ca4986ed582fb tests/suite/scans.rs::held_scans
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/scans.rs::impl Scans
 53b4a2ffb6511bdefe0153f3965b1db3 tests/suite/scans.rs::let_go
-d1bd2721be05a6182661f0d82bd99616 tests/suite/scans.rs::model_orders
+e648279c29b6fe44938a74d7c39b1f10 tests/suite/scans.rs::model_orders
 efc65826db2ccd088849eff8d36e898e tests/suite/scans.rs::only
 e2ff03e00d16fa0b3c6830a7c32d7cfd tests/suite/scans.rs::pdf_of
 58cc973a8313fbeca51fdc68840a1c4e tests/suite/scans.rs::read_out

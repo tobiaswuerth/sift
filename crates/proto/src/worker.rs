@@ -9,7 +9,7 @@ use crate::calls::{ModelAnswer, ModelCall, read_answer, read_call, write_answer,
 use crate::readout::{brief, hash, short};
 use crate::wired::TalkMessage;
 
-pub const VERSION: u32 = 15;
+pub const VERSION: u32 = 16;
 pub const SIGN_EVERY: Duration = Duration::from_secs(1);
 pub const MOST_PATH: usize = 4 << 10;
 pub const MOST_LADDER: u64 = 16;
@@ -32,7 +32,6 @@ const ORDER_HELLO: u8 = 41;
 const ORDER_LOAD: u8 = 42;
 const ORDER_UNLOAD: u8 = 43;
 const ORDER_CALL: u8 = 44;
-const ORDER_GRANT: u8 = 45;
 const ORDER_BYE: u8 = 46;
 const ORDER_TURN: u8 = 47;
 
@@ -41,7 +40,6 @@ const NEWS_LOADED: u8 = 62;
 const NEWS_UNLOADED: u8 = 63;
 const NEWS_ANSWER: u8 = 64;
 const NEWS_SIGN: u8 = 65;
-const NEWS_MORE: u8 = 66;
 const NEWS_FAILED: u8 = 67;
 const NEWS_REFUSED: u8 = 68;
 const NEWS_WAITS: u8 = 69;
@@ -85,6 +83,12 @@ pub struct ModelLoad {
     pub size: u32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PictureWindow {
+    pub calls: u32,
+    pub bytes: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelFacts {
     pub package: ContentHash,
@@ -92,7 +96,7 @@ pub struct ModelFacts {
     pub longest: u32,
     pub most_rows: u32,
     pub sizes: Vec<u64>,
-    pub held: u64,
+    pub window: PictureWindow,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,7 +124,6 @@ pub enum WorkerOrder {
     Load(ModelLoad),
     Unload { model: u32 },
     Call(ModelCall),
-    Grant { model: u32, bytes: u64 },
     Turn { model: u32 },
     Bye,
 }
@@ -132,7 +135,6 @@ pub enum WorkerNews {
     Unloaded { model: u32 },
     Answer(ModelAnswer),
     Sign(WorkerSign),
-    More { model: u32, bytes: u64 },
     Failed { call: u64, model: u32, reason: String },
     Refused { call: u64, reason: String },
     Waits { model: u32 },
@@ -183,14 +185,16 @@ pub(crate) fn write_facts(writer: &mut Writer, facts: &ModelFacts) {
     for size in &facts.sizes {
         writer.number(*size);
     }
-    writer.number(facts.held);
+    writer.number(u64::from(facts.window.calls));
+    writer.number(facts.window.bytes);
 }
 
 pub(crate) fn read_facts(reader: &mut Reader<'_>) -> Result<ModelFacts, Damaged> {
     let package = hash(reader)?;
     let (width, longest, most_rows) = (reader.small()?, reader.small()?, reader.small()?);
     let sizes = read_listed(reader, MOST_LADDER, Reader::number)?;
-    Ok(ModelFacts { package, width, longest, most_rows, sizes, held: reader.number()? })
+    let window = PictureWindow { calls: reader.small()?, bytes: reader.number()? };
+    Ok(ModelFacts { package, width, longest, most_rows, sizes, window })
 }
 
 pub(crate) fn write_calls_at(writer: &mut Writer, running: &[CallAt]) {
@@ -240,11 +244,6 @@ impl TalkMessage for WorkerOrder {
                 writer.byte(ORDER_CALL);
                 write_call(writer, call);
             }
-            Self::Grant { model, bytes } => {
-                writer.byte(ORDER_GRANT);
-                writer.number(u64::from(*model));
-                writer.number(*bytes);
-            }
             Self::Turn { model } => {
                 writer.byte(ORDER_TURN);
                 writer.number(u64::from(*model));
@@ -259,7 +258,6 @@ impl TalkMessage for WorkerOrder {
             ORDER_LOAD => Self::Load(read_load(reader)?),
             ORDER_UNLOAD => Self::Unload { model: reader.small()? },
             ORDER_CALL => Self::Call(read_call(reader)?),
-            ORDER_GRANT => Self::Grant { model: reader.small()?, bytes: reader.number()? },
             ORDER_TURN => Self::Turn { model: reader.small()? },
             ORDER_BYE => Self::Bye,
             _ => return Err(Damaged),
@@ -309,11 +307,6 @@ fn write_news(writer: &mut Writer, news: &WorkerNews) {
             writer.byte(NEWS_SIGN);
             write_sign(writer, sign);
         }
-        WorkerNews::More { model, bytes } => {
-            writer.byte(NEWS_MORE);
-            writer.number(u64::from(*model));
-            writer.number(*bytes);
-        }
         WorkerNews::Waits { model } => {
             writer.byte(NEWS_WAITS);
             writer.number(u64::from(*model));
@@ -339,7 +332,6 @@ fn read_news(reader: &mut Reader<'_>) -> Result<WorkerNews, Damaged> {
         NEWS_UNLOADED => WorkerNews::Unloaded { model: reader.small()? },
         NEWS_ANSWER => WorkerNews::Answer(read_answer(reader)?),
         NEWS_SIGN => WorkerNews::Sign(read_sign(reader)?),
-        NEWS_MORE => WorkerNews::More { model: reader.small()?, bytes: reader.number()? },
         NEWS_FAILED => WorkerNews::Failed { call: reader.number()?, model: reader.small()?, reason: short(reader)? },
         NEWS_REFUSED => WorkerNews::Refused { call: reader.number()?, reason: short(reader)? },
         turning => return read_turning(turning, reader),

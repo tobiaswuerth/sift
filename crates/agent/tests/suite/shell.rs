@@ -24,7 +24,6 @@ use crate::rig::{Lane, call, crops, loaded, loaded_seating, package, rows};
 const UNGREETED: &str = "the caller did not begin with an engine's greeting: use the same sift on both ends";
 pub(crate) const UNGREETED_IN_TIME: &str = "the caller did not greet as an engine in time: try again";
 const UNTRUSTED: &str = "the token is not the agent's: its own lies in the file agent.token of the agent's folder";
-const WORKER_DEAF: &str = "the model worker took no order for ten seconds and was ended";
 const CALLS: u64 = 100;
 
 pub(crate) fn joined_engine(served: &Served) -> io::Result<Engine> {
@@ -101,8 +100,6 @@ fn a_worker_that_takes_no_order_for_ten_seconds_is_ended_once() -> io::Result<()
     let (mut engine, worker) = reading_with_many_crops(&served)?;
     later(&served, 11);
     engine.ask(&EngineAsk::Status);
-    let failed = std::iter::from_fn(|| engine.told()).find(|told| matches!(told, AgentTold::Failed { .. }));
-    assert!(matches!(failed, Some(AgentTold::Failed { reason, .. }) if reason == WORKER_DEAF));
     let again = served.peers.recv().map_err(io::Error::other)?;
     answered_state(&mut engine);
     let ended =

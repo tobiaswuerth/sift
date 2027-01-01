@@ -86,11 +86,7 @@ pub(crate) fn model_orders(scans: &Scans) -> Vec<ModelOrder> {
     let told = |order: WorkerOrder| match order {
         WorkerOrder::Load(load) => Some(ModelOrder::Loaded(load.kind)),
         WorkerOrder::Unload { .. } => Some(ModelOrder::Unloaded),
-        WorkerOrder::Hello { .. }
-        | WorkerOrder::Call(_)
-        | WorkerOrder::Turn { .. }
-        | WorkerOrder::Grant { .. }
-        | WorkerOrder::Bye => None,
+        WorkerOrder::Hello { .. } | WorkerOrder::Call(_) | WorkerOrder::Turn { .. } | WorkerOrder::Bye => None,
     };
     scans.served.orders().into_iter().filter_map(told).collect()
 }

@@ -10,7 +10,7 @@ use sift_infer::pack::pack;
 use sift_infer::page_regions::PageRegion;
 use sift_infer::patches::Raster;
 use sift_infer::session::decoding::ReaderRoute;
-use sift_infer::session::lining::{Lining, PictureFed};
+use sift_infer::session::lining::{LineNetworks, Lining, PictureFed};
 use sift_model::lines_package::LinesPackage;
 use sift_model::package::Trust;
 use sift_model::protobuf::fields;
@@ -24,7 +24,7 @@ use crate::Tested;
 
 const TALL: usize = 1024;
 const WIDE: usize = 768;
-const SMALL_REACH: f32 = 2.5;
+pub(crate) const SMALL_REACH: f32 = 2.5;
 const BLIND_REACH: f32 = 2.0;
 
 pub(crate) struct LinesBench {
@@ -42,7 +42,7 @@ pub(crate) fn lines_bench() -> Result<LinesBench, Box<dyn std::error::Error>> {
     lines_bench_of(LINE_REACH)
 }
 
-fn lines_bench_of(reach: f32) -> Result<LinesBench, Box<dyn std::error::Error>> {
+pub(crate) fn lines_bench_of(reach: f32) -> Result<LinesBench, Box<dyn std::error::Error>> {
     let kept = tempfile::tempdir()?;
     let source = kept.path().join("published");
     publish_lines(&source, reach)?;
@@ -147,7 +147,7 @@ fn the_lines_of_a_page_are_read_into_its_regions() -> Tested {
     let pixels = lined_page(TALL, WIDE, &lines);
     let page = Raster { height: TALL, width: WIDE, pixels: &pixels };
     let regions = [region([390.0, 90.0, 700.0, 130.0], 1), region([40.0, 90.0, 300.0, 170.0], 0)];
-    let made = bench.reader()?.texts(&page, &regions)?;
+    let made = bench.reader()?.page(&page)?.placed(&regions);
     let said = |region: usize, text: &str| RegionText { region: Some(region), text: text.to_owned() };
     assert_eq!(made, [said(1, "ab\ncab d"), said(0, "d-a")]);
     Ok(())
@@ -171,7 +171,7 @@ fn a_page_of_small_print_is_looked_at_closer_so_that_lines_that_touch_come_apart
     let page = Raster { height: TALL, width: WIDE, pixels: &pixels };
     let whole = [region([0.0, 0.0, 768.0, 1024.0], 0)];
     let rows = |reach: f32| -> Result<usize, Box<dyn std::error::Error>> {
-        let read = lines_bench_of(reach)?.reader()?.texts(&page, &whole)?;
+        let read = lines_bench_of(reach)?.reader()?.page(&page)?.placed(&whole);
         Ok(read.iter().map(|region| region.text.lines().count()).sum())
     };
     assert_eq!([rows(LINE_REACH)?, rows(SMALL_REACH)?], [1, 5]);
@@ -205,9 +205,9 @@ fn a_page_with_more_lines_than_one_batch_takes_keeps_every_line_at_its_place() -
     let pixels = lined_page(TALL, WIDE, &drawn);
     let page = Raster { height: TALL, width: WIDE, pixels: &pixels };
     let halves = [region([0.0, 0.0, 380.0, 1024.0], 0), region([380.0, 0.0, 768.0, 1024.0], 1)];
-    let read = bench.reader()?.texts(&page, &halves)?;
+    let read = bench.reader()?.page(&page)?.placed(&halves);
     let staffed = sift_testkit::runtime::shared()?.staffed(5);
-    assert_eq!(LinesReader::of(&staffed, &bench.package)?.texts(&page, &halves)?, read);
+    assert_eq!(LinesReader::of(&staffed, &bench.package)?.page(&page)?.placed(&halves), read);
     let column = |from: usize| (from..from + 38).map(numbered).collect::<Vec<&str>>().join("\n");
     let said: Vec<&str> = read.iter().map(|region| region.text.as_str()).collect();
     assert_eq!(said, [column(0), column(38)]);

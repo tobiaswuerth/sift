@@ -1,3 +1,6 @@
+use sift_core::num::at;
+use sift_proto::page::Picture;
+
 pub const TAPS_EACH: usize = 4;
 pub const PLACE_AXES: usize = 2;
 pub const RASTER_COLOURS: usize = 3;
@@ -14,6 +17,11 @@ pub struct Raster<'a> {
     pub height: usize,
     pub width: usize,
     pub pixels: &'a [u8],
+}
+
+#[must_use]
+pub fn raster(picture: &Picture) -> Raster<'_> {
+    Raster { height: at(picture.height()), width: at(picture.width()), pixels: picture.pixels() }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

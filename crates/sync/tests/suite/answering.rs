@@ -14,7 +14,7 @@ use sift_proto::agent::AgentTold;
 use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::calls::{AnswerWork, CallWork, ModelAnswer, ModelCall};
 use sift_proto::stream::{receive, send};
-use sift_proto::worker::{ModelFacts, ModelKind, VERSION};
+use sift_proto::worker::{ModelFacts, ModelKind, PictureWindow, VERSION};
 use sift_testkit::clock::Still;
 use sift_testkit::reader::whole;
 
@@ -57,7 +57,14 @@ impl AgentSide {
 fn greeting(kind: ModelKind, ahead: u32) -> [AgentTold; 2] {
     let package = ContentHash::of(b"a fictional model");
     let width = if kind == ModelKind::Embedding { WIDTH } else { 0 };
-    let facts = ModelFacts { package, width, longest: 4096, most_rows: 1, sizes: vec![1 << 30], held: 0 };
+    let facts = ModelFacts {
+        package,
+        width,
+        longest: 4096,
+        most_rows: 1,
+        sizes: vec![1 << 30],
+        window: PictureWindow::default(),
+    };
     let joined = AgentTold::Joined { version: VERSION, devices: Vec::new() };
     [joined, AgentTold::Facts { model: MODEL, facts, size: 1 << 30, ahead }]
 }

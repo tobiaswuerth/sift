@@ -53,7 +53,6 @@ fn load(machine: &mut Machine, now: Moment, at: Hosting, size: u32, out: &mut Ve
             facts: None,
             sizes: None,
             each,
-            pooled: 0,
             waits: false,
             turned: 0,
             spent: 0,

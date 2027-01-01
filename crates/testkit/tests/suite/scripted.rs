@@ -5,7 +5,7 @@ use sift_core::page::DecoderTask;
 use sift_encode::{CROWDED, WorkerFault};
 use sift_proto::calls::{AnswerWork, CallHead, CallWork, CropAsked, ModelAnswer, ModelCall};
 use sift_proto::stream::{receive, send};
-use sift_proto::worker::{ModelForm, ModelKind, ModelLoad, VERSION, WorkerNews, WorkerOrder};
+use sift_proto::worker::{ModelForm, ModelKind, ModelLoad, WorkerNews, WorkerOrder};
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::ranker::FakeRanker;
 use sift_testkit::reader::{PageLot, ReaderFake, derived_text, page_region, pictured, whole};
@@ -59,21 +59,16 @@ fn a_script_without_a_reader_outlines_reads_and_describes_a_picture_by_its_pixel
     let derived = derived_text(&page);
     let outlined = AnswerWork::Outlined { pages: vec![vec![page_region(&page, derived.clone())]] };
     let outline = CallWork::Outline { pages: vec![page.clone()], lines: None };
-    assert_eq!(worked(&script, ModelKind::Layout, outline)?, [answered(outlined), TURNED]);
+    assert_eq!(
+        worked(&script, ModelKind::Layout, outline)?,
+        [WorkerNews::Waits { model: MODEL }, answered(outlined), TURNED]
+    );
     let read = CallWork::Read { crops: vec![CropAsked { task: DecoderTask::Text, picture: page.clone() }] };
     let describe = CallWork::Describe { crops: vec![page] };
     for (kind, work) in [(ModelKind::Reading, read), (ModelKind::Describing, describe)] {
         let written = AnswerWork::Written { texts: vec![whole(&derived)] };
         assert_eq!(worked(&script, kind, work)?, [WorkerNews::Waits { model: MODEL }, answered(written), TURNED]);
     }
-    Ok(())
-}
-
-#[test]
-fn a_grant_is_taken_without_a_word() -> Tested {
-    let orders = [WorkerOrder::Grant { model: MODEL, bytes: 1 << 20 }, WorkerOrder::Hello { version: VERSION }];
-    let news = conversed(&WorkerScript::new(Fake::new("m")), &orders)?;
-    assert_eq!(news, [WorkerNews::Greeted { version: VERSION }]);
     Ok(())
 }
 

@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use sift_agent::driving::take;
 use sift_agent::known::{
-    CardsRead, DeviceRead, DevicesRead, DevicesSampled, Pricer, SampleTaken, WorkerKey, decodes, group_of,
+    CardsRead, DeviceRead, DevicesRead, DevicesSampled, Pricer, SampleTaken, WorkerKey, group_of, takes_turns,
 };
 use sift_agent::machine::{AgentEffect, AgentEvent, Machine};
 use sift_core::hash::ContentHash;
@@ -15,7 +15,9 @@ use sift_proto::agent::{AgentSign, AgentTold};
 use sift_proto::asks::{EngineAsk, PackageAt, WorkWaits};
 use sift_proto::calls::{AnswerWork, CallHead, CallWork, CropAsked, ModelAnswer, ModelCall};
 use sift_proto::page::Picture;
-use sift_proto::worker::{LoadAt, ModelFacts, ModelForm, ModelKind, ModelLoad, WorkerNews, WorkerOrder, WorkerSign};
+use sift_proto::worker::{
+    LoadAt, ModelFacts, ModelForm, ModelKind, ModelLoad, PictureWindow, WorkerNews, WorkerOrder, WorkerSign,
+};
 
 pub(crate) const GIB: u64 = 1 << 30;
 pub(crate) const HUNDREDTH: u64 = 10_000_000;
@@ -23,6 +25,7 @@ pub(crate) const MODEL_BYTES: u64 = 100;
 pub(crate) const ROWS_SIZE: u32 = 32;
 pub(crate) const SEATS: u32 = 4;
 pub(crate) const CALL_SIZE: u64 = 16;
+pub(crate) const WINDOW: u64 = 1 << 20;
 pub(crate) const LOAD: Duration = Duration::from_millis(1);
 pub(crate) const CARD: DevicePlace = DevicePlace::Card(0);
 pub(crate) const CPU: DevicePlace = DevicePlace::Processor;
@@ -45,7 +48,7 @@ pub(crate) const fn form_on(place: DevicePlace) -> ModelForm {
 }
 
 pub(crate) const fn size_of(kind: ModelKind) -> u32 {
-    if decodes(kind) { SEATS } else { ROWS_SIZE }
+    if takes_turns(kind) { SEATS } else { ROWS_SIZE }
 }
 
 pub(crate) fn quoted(package: &PackageAt, device: &DeviceRead, bytes: u64, load: Duration) -> ModelPriced {
@@ -80,13 +83,21 @@ pub(crate) fn package(number: u8, kind: ModelKind) -> PackageAt {
 
 pub(crate) const MOST_ROWS: u32 = 16;
 
+pub(crate) const fn ahead(calls: u32) -> PictureWindow {
+    PictureWindow { calls, bytes: WINDOW }
+}
+
 pub(crate) fn facts(package: &PackageAt) -> ModelFacts {
-    let most_rows = if decodes(package.kind) { SEATS } else { MOST_ROWS };
-    seating(package, most_rows)
+    match package.kind {
+        ModelKind::Layout => ModelFacts { window: ahead(2 * SEATS), ..seating(package, 1) },
+        ModelKind::Reading | ModelKind::Describing => seating(package, SEATS),
+        ModelKind::Embedding | ModelKind::Ranking | ModelKind::Lines => seating(package, MOST_ROWS),
+    }
 }
 
 pub(crate) fn seating(package: &PackageAt, most_rows: u32) -> ModelFacts {
-    ModelFacts { package: package.hash, width: 4, longest: 8, most_rows, sizes: vec![CALL_SIZE], held: 1 }
+    let window = ahead(most_rows.saturating_mul(2));
+    ModelFacts { package: package.hash, width: 4, longest: 8, most_rows, sizes: vec![CALL_SIZE], window }
 }
 
 pub(crate) fn loaded(model: u32, package: &PackageAt) -> WorkerNews {

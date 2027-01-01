@@ -70,7 +70,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "let Ok else",
-        hash: "123ede77f2de7625f8b2907d0f1c873f",
+        hash: "476d3899409ac7ecb51d7cbcdc9b6977",
         reason: "a caller whose greeting fails, as one that does not finish the TLS greeting within ENGINE_GREETING, is let go and the door goes on: its own side of the greeting fails and says why to its person",
     },
     Allowed {
@@ -172,7 +172,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/work/serving.rs hear",
         kind: "send",
-        hash: "2428dc2aa5766a9f206cd7fa1c2676d8",
+        hash: "6c8961e1068f7493e985acc7ab639d6f",
         reason: "the thread of the orders waits while ORDERS_AHEAD messages lie untaken: the wait ends when one is taken, or when the other end is dropped as serve() returns",
     },
     Allowed {
@@ -184,13 +184,13 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/work/serving.rs load_on",
         kind: "recv",
-        hash: "0226cc548d2a0cd62eb51b9728a33cbd",
+        hash: "8eba111acb76a3b439c123464d7919a7",
         reason: "the thread of the loads waits for the next one as long as the worker serves: serve() drops the WorkerLoop, which holds the other end",
     },
     Allowed {
         place: "crates/infer/src/work/serving.rs load_on",
         kind: "send",
-        hash: "0226cc548d2a0cd62eb51b9728a33cbd",
+        hash: "8eba111acb76a3b439c123464d7919a7",
         reason: "the thread of the loads waits while ORDERS_AHEAD messages lie untaken: the wait ends when one is taken, or when serve() returns",
     },
     Allowed {
@@ -250,8 +250,8 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/work/serving.rs serve",
         kind: "recv",
-        hash: "59626392fa087c8283721597dd241d77",
-        reason: "the worker waits for what comes next for as long as the agent is there: hear() sends Closed when the input ends or says Bye, and Broken where it cannot be read",
+        hash: "65e096aae56349946dcc9be2d4292437",
+        reason: "the worker waits for what comes next for as long as the agent is there: hear() sends Closed when the input ends and Broken where it cannot be read, and obey() breaks off at Bye",
     },
     Allowed {
         place: "crates/infer/src/program.rs unrecorded",
@@ -276,5 +276,17 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
         kind: "drop",
         hash: "4ae921e691c68e875071962c3c4bf1fd",
         reason: "a record or draft that cannot be removed vouches only for what its files still say, since stands() compares it byte for byte, and the next make_room() meets it again",
+    },
+    Allowed {
+        place: "crates/infer/src/work/serving.rs serve",
+        kind: "drop",
+        hash: "d341b0e18ff34779e7e2fddde463bdb5",
+        reason: "the send of a picture that was made fails only where the loop of serve() has ended, and then nobody is left to take the picture",
+    },
+    Allowed {
+        place: "crates/infer/src/work/serving.rs serve",
+        kind: "send",
+        hash: "d341b0e18ff34779e7e2fddde463bdb5",
+        reason: "a thread that made a picture waits with it while ORDERS_AHEAD messages lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
     },
 ];

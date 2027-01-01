@@ -81,15 +81,15 @@ crate::known::Pricer trait : Send
 crate::known::Pricer::opening default
 crate::known::Pricer::opening fn opening (& self , _package : & PackageAt) -> Option < PackageOpening >
 crate::known::Pricer::priced fn priced (& self , package : & PackageAt , device : & DeviceRead) -> Result < ModelPriced , Unfit >
-crate::known::SEATS_AHEAD const u32
 crate::known::SampleTaken # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::known::SampleTaken enum {Fresh, Missed, Unread}
 crate::known::WorkerKey # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord)]
 crate::known::WorkerKey struct
 crate::known::WorkerKey.device field DeviceId
 crate::known::WorkerKey.group field ModelGroup
-crate::known::decodes const fn decodes (kind : ModelKind) -> bool
 crate::known::group_of const fn group_of (kind : ModelKind) -> ModelGroup
+crate::known::shares_turns const fn shares_turns (kind : ModelKind) -> bool
+crate::known::takes_turns const fn takes_turns (kind : ModelKind) -> bool
 crate::listening impl < L : Link > LinkAtGreeting for L
 crate::listening impl EngineDoor for LoopbackDoor
 crate::listening impl EngineDoor for TrustedDoor

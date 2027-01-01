@@ -8,22 +8,31 @@ use sift_model::unfit::Unfit;
 use crate::page_regions::{PageAnswer, PageFrame, PageRegion, USUAL_LEAST_SURE, page_regions};
 use crate::patches::Raster;
 use crate::session::decoding::ReaderRoute;
-use crate::session::outlining::{LAYOUT_PAGES, LAYOUT_PART, Outlines, Outlining, PagesGiven};
+use crate::session::outlining::{LAYOUT_PART, Outlines, Outlining, PagesGiven};
 use crate::session::rungs::{context_of, engine_rung};
-use crate::session::staffing::threads;
 use crate::session::{Breakdown, Runtime};
 use crate::stretching::stretched;
 
 const REFERENCE_FOUND: usize = 8;
 const CENTRE_NUMBERS: usize = 2;
 
+pub struct PageSquare {
+    height: usize,
+    width: usize,
+    pixels: Vec<f32>,
+}
+
+impl PageSquare {
+    pub fn of(page: &Raster<'_>, side: usize, hands: usize) -> Result<Self, Breakdown> {
+        let pixels = stretched(page, side, hands)?.pixels;
+        Ok(Self { height: page.height, width: page.width, pixels })
+    }
+}
+
 pub struct PageOutliner {
     outlining: Outlining,
     side: u32,
     kinds: usize,
-    queries: usize,
-    pages: usize,
-    hands: usize,
 }
 
 fn extent(corners: &[f32], first: usize) -> f64 {
@@ -52,16 +61,14 @@ pub fn candidates(outlines: &Outlines, kinds: usize) -> Vec<LayoutCandidate> {
 }
 
 impl PageOutliner {
-    fn around(outlining: Outlining, package: &LayoutPackage, pages: u32, hands: usize) -> Self {
+    const fn around(outlining: Outlining, package: &LayoutPackage) -> Self {
         let recipe = package.recipe();
-        let far = |size: u32| usize::try_from(size).unwrap_or(usize::MAX);
-        let (queries, pages) = (far(recipe.queries), far(pages));
-        Self { outlining, side: recipe.side, kinds: recipe.labels.len(), queries, pages, hands }
+        Self { outlining, side: recipe.side, kinds: recipe.labels.len() }
     }
 
     pub fn of(runtime: &Runtime, package: &LayoutPackage, device: Device) -> Result<Self, Breakdown> {
         let outlining = Outlining::open(runtime, &package.files(device).graph, ReaderRoute::Processor)?;
-        Ok(Self::around(outlining, package, LAYOUT_PAGES, threads(runtime)))
+        Ok(Self::around(outlining, package))
     }
 
     pub fn on_engine(runtime: &Runtime, package: &LayoutPackage, rung: &Path) -> Result<Self, Breakdown> {
@@ -71,40 +78,24 @@ impl PageOutliner {
             return Err(Breakdown::Unrecorded(Unfit::Record(what)));
         }
         let outlining = Outlining::open(runtime, &context_of(rung, LAYOUT_PART), ReaderRoute::Engine);
-        outlining.map(|outlining| Self::around(outlining, package, held.rows, threads(runtime)))
+        outlining.map(|outlining| Self::around(outlining, package))
+    }
+
+    #[must_use]
+    pub fn side(&self) -> usize {
+        usize::try_from(self.side).unwrap_or(usize::MAX)
     }
 
     pub fn outline(&mut self, pixels: &[f32]) -> Result<Outlines, Breakdown> {
-        let side = usize::try_from(self.side).unwrap_or(usize::MAX);
-        self.outlining.outline(&PagesGiven { side, pixels })
+        self.outlining.outline(&PagesGiven { side: self.side(), pixels })
     }
 
-    pub fn regions(&mut self, pages: &[Raster<'_>]) -> Result<Vec<Vec<PageRegion>>, Breakdown> {
-        let mut found = Vec::with_capacity(pages.len());
-        for batch in pages.chunks(self.pages.max(1)) {
-            found.extend(self.batch_regions(batch)?);
-        }
-        Ok(found)
-    }
-
-    fn batch_regions(&mut self, pages: &[Raster<'_>]) -> Result<Vec<Vec<PageRegion>>, Breakdown> {
-        let side = usize::try_from(self.side).unwrap_or(usize::MAX);
-        let mut pixels = Vec::new();
-        for page in pages {
-            pixels.extend(stretched(page, side, self.hands)?.pixels);
-        }
-        let outlines = self.outline(&pixels)?;
-        let (rows, square) = (self.queries.max(1), self.queries.saturating_mul(self.queries).max(1));
-        let scored = outlines.logits.chunks(rows.saturating_mul(self.kinds.max(1)));
-        let placed = outlines.boxes.chunks(rows.saturating_mul(BOX_NUMBERS));
-        let orders = outlines.relative.chunks(square).zip(outlines.successor.chunks(square));
-        let answers = scored.zip(placed).zip(orders).zip(pages);
-        let found = answers.map(|(((logits, boxes), (relative, successor)), page)| {
-            let frame =
-                PageFrame { kinds: self.kinds, height: page.height, width: page.width, least_sure: USUAL_LEAST_SURE };
-            page_regions(&PageAnswer { logits, boxes, relative, successor }, &frame)
-        });
-        Ok(found.collect())
+    pub fn regions(&mut self, page: &PageSquare) -> Result<Vec<PageRegion>, Breakdown> {
+        let Outlines { logits, boxes, relative, successor, .. } = self.outline(&page.pixels)?;
+        let frame =
+            PageFrame { kinds: self.kinds, height: page.height, width: page.width, least_sure: USUAL_LEAST_SURE };
+        let answer = PageAnswer { logits: &logits, boxes: &boxes, relative: &relative, successor: &successor };
+        Ok(page_regions(&answer, &frame))
     }
 
     fn seen(&mut self) -> Result<Vec<LayoutCandidate>, Breakdown> {
