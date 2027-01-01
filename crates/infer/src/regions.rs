@@ -7,7 +7,7 @@ use sift_model::tokens::Tokens;
 use sift_model::unfit::Unfit;
 
 pub use crate::asking::REFERENCE_WORDS;
-use crate::asking::{PictureSizing, SeatPrompts};
+use crate::asking::{CropFitter, PictureSizing, SeatPrompts};
 use crate::batching::ReaderBatching;
 use crate::fitting::{PixelBounds, resampled};
 use crate::hands::by_hands;
@@ -202,8 +202,8 @@ impl RegionReader {
 
     #[must_use]
     pub fn takes(&self, height: usize, width: usize) -> bool {
-        let block = self.settings.grid.patch.saturating_mul(self.settings.grid.merge);
-        self.settings.sizing.sides(height, width, block).is_some()
+        let CropFitter { block, sizing } = fitter_of(self);
+        sizing.sides(height, width, block).is_some()
     }
 
     pub fn worded(&self, words: &[u32]) -> Result<String, Breakdown> {
@@ -228,6 +228,12 @@ impl RegionReader {
 #[must_use]
 pub const fn seats_of(reader: &RegionReader, asked: usize) -> usize {
     reader.settings.batching.at_once(asked)
+}
+
+#[must_use]
+pub const fn fitter_of(reader: &RegionReader) -> CropFitter {
+    let block = reader.settings.grid.patch.saturating_mul(reader.settings.grid.merge);
+    CropFitter { block, sizing: reader.settings.sizing }
 }
 
 #[must_use]

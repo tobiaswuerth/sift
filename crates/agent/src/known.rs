@@ -16,7 +16,6 @@ use crate::opening::OpeningTurn;
 pub const MOST_MODELS: usize = 64;
 pub const MOST_DEVICES_KNOWN: usize = 64;
 pub const MACHINE: u32 = 0;
-pub const SEATS_AHEAD: u32 = 2;
 const NO_PACKAGE: &str = "the agent holds no files of that model, and it is none that sift provides: put its folder, named by its hash, \
      into the agent's folder of models' files, then end the agent on its machine with `sift agent --end` and start it \
      again";
@@ -96,7 +95,12 @@ pub const fn group_of(kind: ModelKind) -> ModelGroup {
 }
 
 #[must_use]
-pub const fn decodes(kind: ModelKind) -> bool {
+pub const fn takes_turns(kind: ModelKind) -> bool {
+    matches!(kind, ModelKind::Layout) || shares_turns(kind)
+}
+
+#[must_use]
+pub const fn shares_turns(kind: ModelKind) -> bool {
     matches!(kind, ModelKind::Reading | ModelKind::Describing)
 }
 

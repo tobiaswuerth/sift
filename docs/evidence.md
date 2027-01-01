@@ -1071,8 +1071,10 @@ ten pages a second is measured apart (#221).
   where a run holds 8,192 dots in all, the reading model's 64 seats 5.9 GB, the two prompts 2.2 and 2.0 GB, the
   describing model's step 1.8 GB, the layout network 1.1 GB, the detector 0.9 GB. With runs of 16 lines the
   recogniser reserves 0.8 GB and the three kinds are read as fast; on 19 public pages its engine finds 1,353 of
-  the original pipeline's 1,410 lines whole where the engine for 64 found 1,359, and how the lines are grouped
-  into runs changes no letter, so the six lines are what two builds of one engine differ by. With 16 seats the
+  the original pipeline's 1,410 lines whole where the engine for 64 found 1,359, and how the lines of a page are
+  grouped into runs changed no letter on these 19 pages. On 70 different pages it does on 12 to 16, since a line's
+  text depends on the width its run is padded to (section 35); so a page's lines run by themselves, and the six
+  lines may come from the widths of the runs as well as from the two builds. With 16 seats the
   worker holds at most 19.3 GB on maths pages and 21.0 GB on the page that failed, which is read; maths pages
   run at 3.7 a second instead of 4.1. Measured with every seat full of the largest picture, the describing
   model held 17.2 GB with four seats and wrote 104 tokens a second, and holds 11.1 GB with two at 95: a step
@@ -2063,3 +2065,153 @@ processor during the first syncs of the first series, so the two medians are no 
 
 The two open points, the model that stays on the processor and the weight learned too small, are held on #773 for its
 second part.
+
+## 35. What a page's text owes to the pages read beside it
+
+Measured on the reference machine on 2026-12-31 with a release build of v4 at 06a198fe, the four reading models on
+their built engines, by a program that calls the worker's own parts (a control: one page a call gives the same
+regions and line texts as the worker's own call on every page). Two sets of public pages: 70 different pages of a public
+benchmark in seven kinds (articles with maths, headers and footers, tiny print, columns, old scans, old scans with
+maths, tables), and the 48 pages of the three kinds the speed is measured with, which are 16 near copies of three
+pages. Another text means a difference of one character or more. Not timed.
+
+**One way of reading is exact.** Pages read twice in one and the same way give the same text to the letter: one page a
+call with its lines, a page's crops together, each crop alone.
+
+| 70 different pages, against each page read alone | In turn | Shuffled once | Shuffled anew |
+|---|---|---|---|
+| Layout, 8 pages a launch (the last one 6): pages with another label, order or corner in any bit | 0 | 0 | 0 |
+| Lines of 8 pages in common runs of the recogniser: pages with another line text | 13 | 16 | 12 |
+| Crops of all pages mixed on the decoders' seats, as a sync does today: pages with another text | 5 | 3 | 4 |
+| All three in company: pages with another text | 14 | 14 | 15 |
+| Characters edited then, of 245,705 | 286 | 77 | 45 |
+
+- **On the 48 pages** the same: the layout 0 pages, the lines 14, 15 and 17, the decoders as today 8 each time, all
+  three 22, 23 and 25.
+- **What differs.** Of a line: one to five characters a page, a stop, a dash, a blank or one letter, mostly on old
+  scans that are hard to read. Of a decoder: another wording in the description of a picture (up to 212 characters),
+  one limit of an integral there or not, single numbers read off a chart.
+- **What it does to quality:** nothing that can be measured. The benchmark's 422 checks of these pages pass alike,
+  59.1% of them, in every way of reading (by a simplified scorer, for comparison here only).
+- **A sync of today is not exact either.** Nine syncs of the 70 pages through the engine, each in a fresh home: any two
+  of them differ on 0 to 5 pages, 3 at the median (median 218 characters in all, at most 1,280). Crops of several pages
+  share the decoders' seats already, and which ones meet follows the moment; that this is what moves the pages is
+  inferred, not traced.
+
+**The layout is not exact at every width.** Eight pages a launch changed nothing, but a sync that takes whatever waits
+also makes launches of other widths, and the built engine answers four pages at once with other numbers. Each width over
+all pages in order, against each page by itself (which gives the same numbers every time):
+
+| Pages a launch | 70 different pages: any bit | regions found | reading order | 48 pages: any bit | regions found | reading order |
+|---|---|---|---|---|---|---|
+| 2, 3, 5, 7, 8 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 4 | 68 | 2 | 2 | 48 | 5 | 5 |
+| 6 | 4 | 0 | 0 | 0 | 0 | 0 |
+
+Through the engine, with launches of whatever waited, a page of two columns came out with its blocks in another order in
+two of three syncs. So the layout of a page is found by itself, as its lines are. With that, any two of eight syncs
+after the change differ on 0 to 3 of the 70 pages (1 at the median, at most 2,362 characters, in one long table), and a
+sync before the change and one after it on 2 to 6 (4 at the median, 72 pairs). The benchmark's checks pass 58.9 or 59.1
+% in each of the nine syncs before and the eight after.
+
+Taken again on 2027-01-01 with the change as it landed: two syncs before it read the 70 pages alike; three after it
+differ from one another on 1 to 3 pages, by 1 to 1,485 characters, 1,475 of them in one table, and from those before on
+3 to 6 pages, by 201 to 1,686 of 255,949 characters. No page came out empty.
+
+**The cause in the lines is the padding, not the company.** Of 6,104 strips, 56 read differently alone than in their
+page's run; padded alone to that run's width, none does, and neither does the order of the rows change one. So a
+strip's text depends on the width its run is padded to, which its widest neighbour sets, as a ranking score did
+(section 26). Two ways keep a strip's text free of other pages:
+
+| Way | Pages with another text through company | Runs of the recogniser for the 70 pages |
+|---|---|---|
+| A page's lines in runs of their own, as today | 0 | 736 |
+| Lines of 8 pages in common runs | 12 to 16 | 679 to 681 |
+| Lines of 8 pages in common runs, each strip padded to its own width rounded up to 128 dots | 0 | 765 to 770 |
+
+- The third way reads 12 of the 70 pages differently from today, once, by 16 characters in all.
+- Common runs save 8% of the runs (7% on the 48 pages), so there is little to win by mixing the lines of pages.
+- This corrects section 17, which says that how the lines are grouped into runs changes no letter: on the 19 pages
+  looked at there it did not.
+
+**The decoders** cannot be freed that way. A text moves already where each crop's picture and prompt run by themselves
+and only the steps are shared (with two seats in use, 2 of 110 crops of the reading model and 9 of 44 of the
+describing model; with sixteen, none of the 110), and two pictures of one page are enough for it: 3 of the 70 pages
+read differently when each of their crops is read alone. Reading each crop alone would make a text exact and give up
+the seats.
+
+**The sentence of section 17**, "how the lines are grouped into runs changes no letter, so the six lines are what two
+builds of one engine differ by", reads corrected: "how the lines of a page are grouped into runs changed no letter on
+these 19 pages; on 70 different ones it does on 12 to 16, since a line's text depends on the width its run is padded to
+(section 35), so a page's lines run by themselves. The six lines may come from the widths of the runs as well as from
+the two builds."
+
+## 36. What pages ahead of need buy
+
+Measured on the reference machine through the engine, release builds, each run in a fresh home, the models loaded by a
+sync of other pages directly before, the builds in turn. Pages a second by the engine's own time, the median, in
+brackets the lowest and highest. The numbers are indications.
+
+**Before and after**, on 2027-01-01: the change as it landed against v4 at 9adeaf43, four runs a cell, nothing else on
+the machine.
+
+| | Plain text (16 pages) | Small print (16) | Maths (16) | 70 different pages |
+|---|---|---|---|---|
+| Before | 14.5 (14.1-15.0) | 3.16 (3.05-3.18) | 3.07 (3.05-3.17) | 1.33 (1.30-1.40) |
+| After | 19.9 (18.9-20.3) | 4.31 (4.26-4.34) | 3.75 (3.71-3.87) | 1.54 (1.52-1.55) |
+| Processor before a run | 1.3-4.9 % | 1.5-8.9 % | 2.0-7.6 % | 1.8-7.2 % |
+| Card during the runs, before and after | 2,565 MHz, 12 and 16 % busy | 2,659-2,730 MHz, 35 and 49 % | 2,708-2,714 MHz, 50 and 60 % | 2,711-2,715 MHz, 56 and 66 % |
+
+The card stood at 0 % before every run.
+
+- **An earlier series** of 2026-12-31, eight runs a cell, of a build before the last mends against v4 at 06a198fe, gave
+  14.3 and 18.8, 3.20 and 4.29, 3.14 and 3.78, 1.38 and 1.50. On the 70 pages the four models nearly fill the card, and
+  in 5 of its 8 runs before and 4 of its 8 after a model left amid the sync and was loaded again: with such a load it
+  was 1.30 to 1.39 before and 1.35 to 1.46 after, without one 1.47 to 1.49 before and 1.54 to 1.66 after.
+- **Sixteen syncs of the 70 pages in a row** with the change, on 2027-01-01: 42.6 to 54.5 s, 50.3 at the median. None
+  stalled: the engine's status and the card's own reading, asked every half second, answered within .7 s throughout.
+- **A search beside the pages** is neither mended nor made worse by this. While the 70 pages are read, 68 of 279
+  searches took longer than 400 ms before and 45 of 298 after (two rounds each, a search every quarter second; alone
+  they take 7 to 18 ms at the median), because the model of a search is put out of the card for the pages and loaded
+  again for the next search. That is #796.
+
+**By part.** A series of 2026-12-31, in which the layout of up to eight pages shared a launch; each row takes one part
+out of the whole. The processor stood at 0.8 to 7.3 % before each run; four runs of plain text that began above 8 % are
+left out. Three to four runs a cell for the three kinds.
+
+| Build | Plain text | Small print | Maths | 70 different pages (runs) |
+|---|---|---|---|---|
+| Before | 14.4 (14.3-15.0) | 3.26 (2.98-3.28) | 3.12 (3.08-3.17) | 1.38 (3) |
+| The whole | 19.5 (16.6-19.6) | 4.39 (4.12-4.44) | 3.79 (3.75-3.93) | 1.70 (3) |
+| without pages ahead of need: one page at a time in the worker | 14.3 (13.9-14.6) | 2.79 (2.59-2.87) | 3.49 (3.45-3.54) | 1.52 (2) |
+| with one thread that prepares pictures, not one a core | 19.9 (19.6-19.9) | 4.17 (3.95-4.22) | 2.80 (2.76-2.83) | 1.54 (1) |
+| with one page a turn of the layout | 18.8 (15.7-20.6) | 4.29 (4.06-4.37) | 3.84 (3.79-3.86) | 1.55 (2) |
+| without fitting a crop on its thread | 19.3 (13.8-20.0) | 4.38 (4.33-4.50) | 3.50 (3.38-3.67) | 1.69 (1) |
+| with a copy of a picture wherever one is handed on | 18.6 (16.0-19.9) | 4.36 (4.21-4.73) | 3.87 (3.82-3.96) | 1.70 (1) |
+
+- **Pages ahead of need** are the gain on plain text and small print. Taken away alone they cost more than they brought
+  on small print, since a page now takes several turns, and each would then wait for the next page.
+- **A thread a core** is worth 1.0 page a second on maths, whose crops take 30 ms a page to bring to size, and nothing
+  on plain text, where one thread keeps up with the one process that draws the pages, at 39 ms a page.
+- **Fitting crops on those threads** is worth .3 on maths and nothing elsewhere.
+- **Sharing a picture instead of copying it** buys nothing that can be measured.
+- **Several pages a turn of the layout** buy nothing that can be measured. Up to eight a turn, each in a launch of its
+  own, against one a turn, in one series: 18.6 and 18.7, 4.25 and 4.29, 3.82 and 3.85, 1.55 and 1.54 (4, 4, 4 and 5 runs
+  each). But a search would wait behind some 60 ms of such a turn where it waits behind 8 now. So a turn takes one page.
+- **A shared launch of the layout** takes 3 ms a page where a launch of its own takes 5, which is .15 s over the 70
+  pages. The earlier series was faster on them than the later one by far more than that, and its texts differed, so its
+  1.70 is no measure of the launch; what made the difference was not found.
+
+**The first page beside many notes.** 16 scans in a folder of 30,000 notes, seconds until the first page is read:
+
+| | Four rounds | Processor before |
+|---|---|---|
+| Reading begins with the next publish, as before | 4.2, 6.3, 3.7, 3.6 | 6.7-10.6 % |
+| Reading begins with the first page that waits | 2.3, 2.4, 2.2, 2.3 | 2.8-9.7 % |
+
+It buys no page a second. In a small folder the first publish comes at once either way.
+
+**Where the time of the 70 pages goes.** In six syncs looked at every half second, 42 pages were done after 12 to 22 s;
+then for 9 to 11 s no page was finished in any of them, before or after the change, while the decoders wrote; the last
+five pages took 6 to 7 s in five of the six. So this set measures the longest texts of the decoders more than the flow
+of the pages.

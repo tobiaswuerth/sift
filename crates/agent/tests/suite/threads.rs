@@ -76,6 +76,17 @@ fn a_worker_that_no_thread_can_be_started_for_is_ended_at_once_and_told_with_why
     Ok(())
 }
 
+fn reading_with(served: &Served, seats: u32) -> io::Result<(Engine, Peer)> {
+    let mut engine = joined(served)?;
+    let reading = package(1, ModelKind::Reading);
+    engine.ask(&EngineAsk::Uses { model: 7, package: reading.clone(), beside: None });
+    engine.ask(&EngineAsk::Sought { models: vec![7] });
+    let mut worker = served.peers.recv().map_err(io::Error::other)?;
+    worker.say(&loaded_seating(1, &reading, seats));
+    assert!(matches!(engine.told(), Some(AgentTold::Facts { .. })));
+    Ok((engine, worker))
+}
+
 fn loaded_with_a_call(served: &Served) -> io::Result<(Engine, Peer)> {
     let mut engine = joined(served)?;
     sought(&mut engine);
@@ -104,14 +115,16 @@ fn a_worker_whose_news_cannot_be_read_is_ended_and_its_call_told_with_why() -> i
 #[test]
 fn a_worker_that_leaves_more_orders_untaken_than_can_wait_is_ended_as_deaf() -> io::Result<()> {
     let (served, gate) = served_gated(FakePricer::default());
-    let (mut engine, mut worker) = loaded_with_a_call(&served)?;
+    let (mut engine, mut worker) = reading_with(&served, 1)?;
+    engine.ask(&call(100, 7, Lane::Bulk, crops()));
     let bound = WORKER_ORDERS_AHEAD.saturating_add(MOST_IN_HAND);
+    worker.say(&WorkerNews::Waits { model: 1 });
     for _ in 0..=bound {
-        worker.say(&WorkerNews::More { model: 1, bytes: 1 });
+        worker.say(&WorkerNews::Turned { model: 1, micros: 1, waits: true });
     }
     assert_eq!(failure(&mut engine), Some(failed(100, WORKER_DEAF.to_owned())));
     let next = served.peers.recv().map_err(io::Error::other)?;
-    assert_eq!(departures(&served), [Departure::Ended(0, WorkerLeave::AtOnce)]);
+    assert_eq!(departures(&served), [Departure::Ended(2, WorkerLeave::AtOnce)]);
     gate.release();
     drop(worker);
     served.close(engine, Some(next));
@@ -119,15 +132,9 @@ fn a_worker_that_leaves_more_orders_untaken_than_can_wait_is_ended_as_deaf() -> 
 }
 
 #[test]
-fn orders_that_wait_for_a_worker_that_reads_no_more_are_dropped_and_its_own_end_is_told() -> io::Result<()> {
+fn orders_that_wait_for_a_worker_that_reads_no_more_are_dropped_and_the_next_one_has_its_calls() -> io::Result<()> {
     let (served, gate) = served_gated(FakePricer { seats: 200, ..FakePricer::default() });
-    let mut engine = joined(&served)?;
-    let reading = package(1, ModelKind::Reading);
-    engine.ask(&EngineAsk::Uses { model: 7, package: reading.clone(), beside: None });
-    engine.ask(&EngineAsk::Sought { models: vec![7] });
-    let mut worker = served.peers.recv().map_err(io::Error::other)?;
-    worker.say(&loaded_seating(1, &reading, 200));
-    assert!(matches!(engine.told(), Some(AgentTold::Facts { .. })));
+    let (mut engine, worker) = reading_with(&served, 200)?;
     for id in 1..=CROPS {
         engine.ask(&call(id, 7, Lane::Bulk, crops()));
     }
@@ -140,9 +147,12 @@ fn orders_that_wait_for_a_worker_that_reads_no_more_are_dropped_and_its_own_end_
     assert!(matches!(engine.told(), Some(AgentTold::State(_))));
     assert_eq!(departures(&served), []);
     drop(news);
-    let told = std::iter::from_fn(|| engine.told()).filter(|told| matches!(told, AgentTold::Failed { .. }));
-    let every: Vec<_> = (1..=CROPS).map(|id| failed(id, WORKER_GONE.to_owned())).collect();
-    assert_eq!(told.take(every.len()).collect::<Vec<_>>(), every);
-    served.close(engine, None);
+    let mut next = served.peers.recv().map_err(io::Error::other)?;
+    next.say(&loaded_seating(1, &package(1, ModelKind::Reading), 200));
+    let orders = std::iter::from_fn(|| next.order());
+    let mut calls = orders.filter_map(|order| if let WorkerOrder::Call(call) = order { Some(call) } else { None });
+    assert_eq!(calls.next().map(|call| call.head.id), Some(CROPS + 1));
+    drop(calls);
+    served.close(engine, Some(next));
     Ok(())
 }

@@ -431,7 +431,7 @@ c18aaa29b92e842e7d71391899405693 src/machine.rs::FakeDevices::first
 2a0faeb0c6ade839d35e2a5bedbb03b7 src/machine.rs::FakeDevices::read
 4780241e8ab8cd5f47aa7d31f4340e0f src/machine.rs::FakeDevices::set
 c532eed6605356200841a862fd2c0536 src/machine.rs::FakePricer::default
-cb45d3a77e7006d8893c89d208307b37 src/machine.rs::FakePricer::priced
+76a728e39344e7bc05dafb07b1ca432c src/machine.rs::FakePricer::priced
 397316b1f63da22b2050cdab7131c659 src/machine.rs::const FAKE_LOAD
 fcb8eef2697d9629cc5a9f3b737b1ca4 src/machine.rs::const FAKE_MEMORY
 3a4112045c87934f4efef34a32d34e38 src/machine.rs::const FAKE_MODEL_BYTES
@@ -749,30 +749,33 @@ f3091a9e9ca9a2af91b4d13954cec6e3 src/scan.rs::copy_folder
 df4a3d0e3582ede3f607e324f538e295 src/scan.rs::half_black
 b96566ee458919f028b2c4591a761091 src/scan.rs::one_by_one
 10d5397da6dd97844598c83f8fc4b6e4 src/scan.rs::scanned
-20361e285a8f1cea76de6329e9907968 src/scripted.rs::PlayedWorker::admit
-24890b1f335e832089d19044c9942169 src/scripted.rs::PlayedWorker::call
-c48b19bdde9924f8088481f0e18af7f1 src/scripted.rs::PlayedWorker::obey
+2e1afcf84cac31dc12d0d2d4065d6e51 src/scripted.rs::PlayedWorker::admit
+9cc356d76b2dced82d07e5eceade3b4e src/scripted.rs::PlayedWorker::call
+1e53982f720334e94cb3da8589122c59 src/scripted.rs::PlayedWorker::obey
 f1c4756a5b0583f8c19249d444af538b src/scripted.rs::PlayedWorker::reply
 54b5b2b941d8c4434300977703dd6605 src/scripted.rs::PlayedWorker::tell
-12d95c540b206dd36176661541c9aba5 src/scripted.rs::PlayedWorker::turn
+3e5777235b100a2aa216d2b45ab7de27 src/scripted.rs::PlayedWorker::turn
 e0b093c556f8b7c5f8e32c7c2bea0dd6 src/scripted.rs::WorkerScript::encoded
 fec1d64ebac7a78a2007767e897eb2ec src/scripted.rs::WorkerScript::new
 665e5809ea44966e504e4d84b2aab4b2 src/scripted.rs::WorkerScript::outlined
 2a38a4696c83c87e3e3b1f73d13b5c99 src/scripted.rs::WorkerScript::ranked
 da6cd48dc64bec2847c7a4bb1ca252fe src/scripted.rs::WorkerScript::regions
 f16d31d6b162638f13514719942eaa10 src/scripted.rs::WorkerScript::written
+b96e0e589bf621620b736be146757fcd src/scripted.rs::const SCRIPT_AHEAD
+f96d69eae2b1c62747847824966f27e1 src/scripted.rs::const SCRIPT_BYTES
 3b4754a51f1f93ddfaed603b22e27d98 src/scripted.rs::const SCRIPT_MICROS
 5a5671649f36abb6d4edc84661972719 src/scripted.rs::const SCRIPT_ROWS
 141c379f36fe965c01acb2827877260c src/scripted.rs::const SCRIPT_SIZE
 f1531bae78214401638b161a5d0b1dc9 src/scripted.rs::converse
 5def8b69541999b03bf238481b26a317 src/scripted.rs::enum CallReply
-83c04c86d4d73e76126fc411fe83b9e9 src/scripted.rs::facts
+0ab70694cff98e77ff8ba96279cd1965 src/scripted.rs::enum PendingWork
+d3269395a2be24aa4f072cf9a3f9d395 src/scripted.rs::facts
 50b780e6215e10319fbb552cddb8f4bb src/scripted.rs::faulted
 af1349b9f5f9a1a6a0404dea36dcc949 src/scripted.rs::impl PlayedWorker < '_ >
 af1349b9f5f9a1a6a0404dea36dcc949 src/scripted.rs::impl WorkerScript
 0cb18c18a5eb6184691d409de11d4051 src/scripted.rs::length_score
-7d88af16558fc09a249acb8d02f14442 src/scripted.rs::struct PendingCrop
-f61d3441d24c6c23fa0646b05591f4b8 src/scripted.rs::struct PlayedWorker
+2829cf7ab58cb7287dcc81c29ff509df src/scripted.rs::struct PendingPicture
+5d7f7cb94fbf3819b69a7e635a28b7ee src/scripted.rs::struct PlayedWorker
 dfc012d31279b614650ad132fbdfafb8 src/scripted.rs::struct WorkerScript
 315ba571b4b67d43deb6319b64641120 src/scripted.rs::type OrdersHeard
 46d38344a3ae2760d35509000af5bfed src/seam.rs::FakeSeam::crowd
@@ -1343,9 +1346,8 @@ a7a21b541df35dd85fa753a0d3614b90 tests/suite/runtime.rs::a_missing_runtime_libra
 5afd2a7107cc25cfb87b54e51cd93463 tests/suite/runtime.rs::a_runtime_library_that_cannot_load_names_the_path_and_cause
 94e4c824fa9111a5a7b557e36b424597 tests/suite/runtime.rs::a_runtime_that_would_send_telemetry_is_not_opened
 696fa5b902ea56c01871a58e3c83572f tests/suite/scripted.rs::a_crowded_encoder_and_a_ranker_without_an_agent_refuse_the_call_with_their_words
-1a115af377c5db9a3dbf4addcbe129a1 tests/suite/scripted.rs::a_grant_is_taken_without_a_word
 f720048b9e3602837f5adf43f2a4ad91 tests/suite/scripted.rs::a_reader_that_ends_while_it_writes_ends_the_worker_without_an_answer
-9e434fa39398689323dea89d5db59a12 tests/suite/scripted.rs::a_script_without_a_reader_outlines_reads_and_describes_a_picture_by_its_pixels
+a554504670a8db36a6fd72d2309a081c tests/suite/scripted.rs::a_script_without_a_reader_outlines_reads_and_describes_a_picture_by_its_pixels
 678acbb95914a5d21f7a03da97593603 tests/suite/scripted.rs::answered
 21f9ef90535904590a49dc67f273fda9 tests/suite/scripted.rs::const CALL
 09d99621ea8e9a6a2dc55ea3e68a4cb4 tests/suite/scripted.rs::const MODEL

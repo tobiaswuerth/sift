@@ -22,13 +22,13 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/page.rs DrawnPage",
         kind: "pixels",
-        hash: "808c102205392ffe315db1db1e32c138",
+        hash: "2266191a123167b47e42c1e1d268bf61",
         reason: "its reader refuses a page of more than MOST_PIXELS pixels, each of PIXEL_BYTES bytes",
     },
     Allowed {
         place: "crates/proto/src/page.rs Picture",
         kind: "pixels",
-        hash: "f50c3e942a031d6e948dee934cb700ae",
+        hash: "6f3fb6899b99da03ab11708f000ea5b5",
         reason: "made by a constructor that refuses more than MOST_PIXELS pixels, each of PIXEL_BYTES bytes, or by cropped() as a part of such a picture",
     },
     Allowed {
@@ -70,55 +70,55 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/calls.rs CallWork",
         kind: "Encode.rows",
-        hash: "a0aacf5ba27f089899b27ee94b8de95c",
+        hash: "7d1dc07eeb9580e0096c66da94a4af94",
         reason: "read_rows() refuses more than MOST_ROWS rows, and a frame holds at most MOST_MESSAGE bytes",
     },
     Allowed {
         place: "crates/proto/src/calls.rs CallWork",
         kind: "Rank.pairs",
-        hash: "36841f2e4bf33b3a4d36cd48bcf82fdc",
+        hash: "2773ceab925f55c477836ce4dab9183f",
         reason: "read_rows() refuses more than MOST_ROWS rows, and a frame holds at most MOST_MESSAGE bytes",
     },
     Allowed {
         place: "crates/proto/src/calls.rs CallWork",
         kind: "Outline.pages",
-        hash: "5ce76ae68fd7e9e120fb841011b53db9",
+        hash: "55cf670f23335b87efbe640b79729d28",
         reason: "read_work() refuses more than MOST_OUTLINED pages",
     },
     Allowed {
         place: "crates/proto/src/calls.rs CallWork",
         kind: "Read.crops",
-        hash: "0847efbe43fca1ff3344489f4a21e48e",
+        hash: "21e4a126f709a868d8f8544f59301a3e",
         reason: "read_work() refuses more than MOST_CROPS crops",
     },
     Allowed {
         place: "crates/proto/src/calls.rs CallWork",
         kind: "Describe.crops",
-        hash: "0847efbe43fca1ff3344489f4a21e48e",
+        hash: "21e4a126f709a868d8f8544f59301a3e",
         reason: "read_work() refuses more than MOST_CROPS crops",
     },
     Allowed {
         place: "crates/proto/src/calls.rs AnswerWork",
         kind: "Vectors.values",
-        hash: "8c94889fb582633f108f9c68d5e95b22",
+        hash: "8c94a629d2c588985c2b1ea2e0f1ab93",
         reason: "read_floats() takes no more floats than its frame holds, at most MOST_MESSAGE bytes",
     },
     Allowed {
         place: "crates/proto/src/calls.rs AnswerWork",
         kind: "Scores.values",
-        hash: "b836116a0c34d3a3c8dbcc44685c5425",
+        hash: "830a900953f09cd5992040922f24399c",
         reason: "read_floats() takes no more floats than its frame holds, at most MOST_MESSAGE bytes",
     },
     Allowed {
         place: "crates/proto/src/calls.rs AnswerWork",
         kind: "Outlined.pages",
-        hash: "8cd776798e509603224e46a837ee1f2e",
+        hash: "5d8acebdc335934f8749bcad13c05cbe",
         reason: "read_answer() refuses more than MOST_OUTLINED pages and MOST_REGIONS regions a page",
     },
     Allowed {
         place: "crates/proto/src/calls.rs AnswerWork",
         kind: "Written.texts",
-        hash: "c43722118ddc7f696c6399d9f7458ce4",
+        hash: "d300d46c447d9043275ec86dec2588ef",
         reason: "read_answer() refuses more than MOST_CROPS texts, each at most MOST_PAGE_TEXT",
     },
     Allowed {
@@ -130,7 +130,7 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/worker.rs ModelFacts",
         kind: "sizes",
-        hash: "53a2e3d9cbe39c1f4f6e66733f626828",
+        hash: "adbc18e85152ea2bbc4f8ef34b1497d5",
         reason: "read_facts() refuses more than MOST_LADDER sizes",
     },
     Allowed {
@@ -148,7 +148,7 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/agent.rs AgentSign",
         kind: "calls",
-        hash: "bf5ff6d73e27baa3d020f516be69a26a",
+        hash: "61f6480c6a240c894177d2d7782075d0",
         reason: "read_agent_sign() refuses more than MOST_SIGNED",
     },
     Allowed {
@@ -160,7 +160,7 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/agent.rs AgentTold",
         kind: "Joined.devices",
-        hash: "d3af9b81963475fda8f426a235fd2b2e",
+        hash: "43ceeda52e997dce55d53c6eeca2c6f7",
         reason: "read_told() refuses more than MOST_DEVICES_TOLD devices",
     },
 ];

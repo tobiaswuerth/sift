@@ -82,6 +82,7 @@ pub(crate) fn queue_hold(run: &Run, reading: &PageReading, held: &HeldPath) {
     if run.held_paths.note_held(held) {
         note_hold(run, reading, held.content);
         reading.holds.of(held.content).queue();
+        reading.first.come();
     }
 }
 
@@ -156,6 +157,7 @@ impl DocumentToHold<'_> {
         for batch in written {
             take_batch(run, batch);
         }
+        reading.first.come();
         Ok(())
     }
 
@@ -178,6 +180,7 @@ impl DocumentToHold<'_> {
                 locked(&run.done).entries.note_older((*entry).clone());
                 Ok(())
             })?;
+            reading.first.come();
         }
         drop(turn);
         Ok(still)

@@ -1,11 +1,15 @@
+use sift_core::num::thin;
 use sift_model::describing_package::DescribingPackage;
 use sift_model::reading_package::ReadingReference;
 use sift_model::tokens::Tokens;
 use sift_model::unfit::Unfit;
+use sift_proto::page::Picture;
 
 use crate::describing::{DESCRIBED_WORDS, DescriberPrompt, laid_by_row};
-use crate::fitting::{PixelBounds, edged, fitted};
+use crate::fitting::{PixelBounds, edged, fitted, resampled};
+use crate::patches::raster;
 use crate::prompting::{PromptRow, ReaderPrompt, ReadingAsk, end_token};
+use crate::session::Breakdown;
 
 pub const REFERENCE_WORDS: usize = 16;
 const DESCRIBER_ENDS: [&str; 2] = ["<|im_end|>", "<|endoftext|>"];
@@ -23,6 +27,24 @@ impl PictureSizing {
             Self::Within(bounds) => fitted(height, width, block, bounds),
             Self::Edged(longest) => edged(height, width, block, longest),
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CropFitter {
+    pub block: usize,
+    pub sizing: PictureSizing,
+}
+
+impl CropFitter {
+    pub fn fitted(self, crop: Picture) -> Result<Picture, Breakdown> {
+        let sides = |height: usize, width: usize| self.sizing.sides(height, width, self.block);
+        let given = raster(&crop);
+        let wanted = sides(given.height, given.width)
+            .filter(|[height, width]| sides(*height, *width) == Some([*height, *width]));
+        let Some([height, width]) = wanted else { return Ok(crop) };
+        let made = Picture::new(thin(width), thin(height), resampled(&given, height, width));
+        made.map_err(|_damaged| Breakdown::Picture { width, height })
     }
 }
 

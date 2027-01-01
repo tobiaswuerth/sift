@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use sift_core::held::locked;
 use sift_core::time::Clock;
 use sift_core::wire::{Damaged, Reader, Writer};
+use sift_infer::work::pictures::PictureMeans;
 use sift_infer::work::serving::{NewsOut, WorkerMeans, serve};
 use sift_proto::calls::{CallWork, CropAsked, MOST_CROPS, MOST_OUTLINED, MOST_ROWS};
 use sift_proto::page::Picture;
@@ -63,6 +64,7 @@ fn served(wire: Vec<u8>) -> Result<(Option<io::ErrorKind>, Vec<WorkerNews>), Box
         clock,
         checks: None,
         out: Arc::new(NewsOut::new(Box::new(kept.clone()))),
+        pictures: PictureMeans::threads(),
     };
     let ended = serve(Cursor::new(wire), means).err().map(|error| error.kind());
     let written = locked(&kept.whole).clone();
@@ -100,15 +102,14 @@ fn sound(seeded: &mut Seeded) -> Result<WorkerOrder, Box<dyn std::error::Error>>
     let picture = Picture::new(4, 4, seeded.bytes(48))?;
     let model = u32::try_from(seeded.below(3))?;
     let id = seeded.below(1000);
-    Ok(match seeded.below(9) {
+    Ok(match seeded.below(8) {
         0 => hello(),
         1 => WorkerOrder::Unload { model },
         2 => WorkerOrder::Turn { model },
-        3 => WorkerOrder::Grant { model, bytes: seeded.draw() },
-        4 => called(id, model, CallWork::Encode { rows: vec![vec![u32::try_from(seeded.below(100))?]] }),
-        5 => called(id, model, CallWork::Rank { pairs: Vec::new() }),
-        6 => called(id, model, CallWork::Outline { pages: vec![picture], lines: Some(model) }),
-        7 => {
+        3 => called(id, model, CallWork::Encode { rows: vec![vec![u32::try_from(seeded.below(100))?]] }),
+        4 => called(id, model, CallWork::Rank { pairs: Vec::new() }),
+        5 => called(id, model, CallWork::Outline { pages: vec![picture], lines: Some(model) }),
+        6 => {
             let crops = vec![CropAsked { task: sift_core::page::DecoderTask::Text, picture }];
             called(id, model, CallWork::Read { crops })
         }

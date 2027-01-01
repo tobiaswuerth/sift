@@ -94,6 +94,7 @@ mod unread_healing;
 mod rewritten;
 mod paged;
 mod page_left;
+mod pages_wake;
 mod reading_rig;
 mod entering_once;
 mod held_kills;

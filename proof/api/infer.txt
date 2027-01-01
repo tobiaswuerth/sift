@@ -1,4 +1,9 @@
 crate::asking mod
+crate::asking::CropFitter # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::asking::CropFitter struct
+crate::asking::CropFitter.block field usize
+crate::asking::CropFitter.sizing field PictureSizing
+crate::asking::CropFitter::fitted fn fitted (self , crop : Picture) -> Result < Picture , Breakdown >
 crate::asking::PictureSizing # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::asking::PictureSizing enum {Within (PixelBounds), Edged (usize)}
 crate::asking::PictureSizing::sides fn sides (self , height : usize , width : usize , block : usize) -> Option < [usize ; 2] >
@@ -58,8 +63,11 @@ crate::line_reader::LinesReader struct
 crate::line_reader::LinesReader::checked fn checked (mut self , package : & LinesPackage) -> Result < Self , Breakdown >
 crate::line_reader::LinesReader::of fn of (runtime : & Runtime , package : & LinesPackage) -> Result < Self , Breakdown >
 crate::line_reader::LinesReader::on_engines fn on_engines (runtime : & Runtime , package : & LinesPackage , rung : & Path) -> Result < Self , Breakdown >
+crate::line_reader::LinesReader::over fn over (networks : Box < dyn LineNetworks > , package : & LinesPackage , hands : usize) -> Self
+crate::line_reader::LinesReader::page fn page (& mut self , page : & Raster < '_ >) -> Result < LinesRead , Breakdown >
+crate::line_reader::LinesReader::read fn read (& mut self , cut : LinesCut) -> Result < LinesRead , Breakdown >
 crate::line_reader::LinesReader::reread fn reread (& mut self) -> Result < LinesReference , Breakdown >
-crate::line_reader::LinesReader::texts fn texts (& mut self , page : & Raster < '_ > , regions : & [PageRegion]) -> Result < Vec < RegionText > , Breakdown >
+crate::line_reader::LinesReader::spots fn spots (& mut self , laid : & LinesSheet) -> Result < SpotsFound , Breakdown >
 crate::line_reader::line_runs fn line_runs (widths : & [usize]) -> Vec < Vec < usize > >
 crate::lines mod
 crate::lines::detected mod
@@ -91,6 +99,14 @@ crate::lines::letters::LineRead struct
 crate::lines::letters::LineRead.sure field f32
 crate::lines::letters::LineRead.text field String
 crate::lines::letters::surest fn surest (lines : usize , strips : & [LineStrip] , reads : Vec < LineRead >) -> Vec < String >
+crate::lines::looks mod
+crate::lines::looks::LinesCut struct
+crate::lines::looks::LinesLook enum {Closer (LinesSheet), Cut (LinesCut)}
+crate::lines::looks::LinesRead struct
+crate::lines::looks::LinesRead::placed fn placed (& self , regions : & [PageRegion]) -> Vec < RegionText >
+crate::lines::looks::LinesSheet struct
+crate::lines::looks::LinesSheet::of fn of (page : & Raster < '_ > , hands : usize) -> Result < Self , Breakdown >
+crate::lines::looks::LinesSheet::seen fn seen (self , spots : & SpotsFound , hands : usize) -> Result < LinesLook , Breakdown >
 crate::lines::region_texts mod
 crate::lines::region_texts::RegionText # [derive (Clone , Debug , PartialEq , Eq)]
 crate::lines::region_texts::RegionText struct
@@ -143,8 +159,11 @@ crate::outlines::PageOutliner::checked fn checked (mut self , reference : & Layo
 crate::outlines::PageOutliner::of fn of (runtime : & Runtime , package : & LayoutPackage , device : Device) -> Result < Self , Breakdown >
 crate::outlines::PageOutliner::on_engine fn on_engine (runtime : & Runtime , package : & LayoutPackage , rung : & Path) -> Result < Self , Breakdown >
 crate::outlines::PageOutliner::outline fn outline (& mut self , pixels : & [f32]) -> Result < Outlines , Breakdown >
-crate::outlines::PageOutliner::regions fn regions (& mut self , pages : & [Raster < '_ >]) -> Result < Vec < Vec < PageRegion > > , Breakdown >
+crate::outlines::PageOutliner::regions fn regions (& mut self , page : & PageSquare) -> Result < Vec < PageRegion > , Breakdown >
 crate::outlines::PageOutliner::reread fn reread (& mut self) -> Result < LayoutReference , Breakdown >
+crate::outlines::PageOutliner::side fn side (& self) -> usize
+crate::outlines::PageSquare struct
+crate::outlines::PageSquare::of fn of (page : & Raster < '_ > , side : usize , hands : usize) -> Result < Self , Breakdown >
 crate::outlines::candidates fn candidates (outlines : & Outlines , kinds : usize) -> Vec < LayoutCandidate >
 crate::pack impl From < Breakdown > for PackFault
 crate::pack impl From < BuilderFault > for PackFault
@@ -247,6 +266,7 @@ crate::patches::Raster.height field usize
 crate::patches::Raster.pixels field & 'a [u8]
 crate::patches::Raster.width field usize
 crate::patches::TAPS_EACH const usize
+crate::patches::raster fn raster (picture : & Picture) -> Raster < '_ >
 crate::prompting mod
 crate::prompting::MOST_ROWS_WRITING const usize
 crate::prompting::MOST_WORDS_A_ROW const usize
@@ -366,6 +386,7 @@ crate::regions::SeatedParts struct
 crate::regions::SeatedParts.prompts field SeatPrompts
 crate::regions::SeatedParts.settings field ReaderSettings
 crate::regions::SeatedParts.tokens field Tokens
+crate::regions::fitter_of const fn fitter_of (reader : & RegionReader) -> CropFitter
 crate::regions::most_words const fn most_words (reader : & RegionReader) -> usize
 crate::regions::reading_parts fn reading_parts (package : & ReadingPackage , batching : ReaderBatching) -> Result < SeatedParts , Breakdown >
 crate::regions::seated fn seated (runtime : & Runtime , files : & ReaderFiles < '_ > , parts : SeatedParts) -> Result < RegionReader , Breakdown >
@@ -429,16 +450,18 @@ crate::session::decoding::WordsChosen # [derive (Clone , Debug , PartialEq)]
 crate::session::decoding::WordsChosen struct
 crate::session::decoding::WordsChosen.ids field Vec < i64 >
 crate::session::decoding::WordsChosen.sure field Vec < f32 >
+crate::session::lining impl LineNetworks for Lining
 crate::session::lining mod
 crate::session::lining::FramesRead # [derive (Clone , Debug , PartialEq)]
 crate::session::lining::FramesRead struct
 crate::session::lining::FramesRead.classes field Vec < i64 >
 crate::session::lining::FramesRead.frames field usize
 crate::session::lining::FramesRead.sure field Vec < f32 >
+crate::session::lining::LineNetworks trait : Send
+crate::session::lining::LineNetworks::frames fn frames (& mut self , strips : & PictureFed < '_ > , widths : & [i64] , classes : usize) -> Result < FramesRead , Breakdown >
+crate::session::lining::LineNetworks::spots fn spots (& mut self , sheet : & PictureFed < '_ >) -> Result < SpotsFound , Breakdown >
 crate::session::lining::Lining struct
-crate::session::lining::Lining::frames fn frames (& mut self , strips : & PictureFed < '_ > , widths : & [i64] , classes : usize) -> Result < FramesRead , Breakdown >
 crate::session::lining::Lining::open fn open (runtime : & Runtime , pieces : & LinesPieces , route : ReaderRoute) -> Result < Self , Breakdown >
-crate::session::lining::Lining::spots fn spots (& mut self , sheet : & PictureFed < '_ >) -> Result < SpotsFound , Breakdown >
 crate::session::lining::PictureFed struct < 'a >
 crate::session::lining::PictureFed.height field usize
 crate::session::lining::PictureFed.ink field & 'a [f32]
@@ -538,24 +561,31 @@ crate::tether::WayOut.leave field fn (u8) -> io :: Result < () >
 crate::tether::tethered fn tethered < Outcome : Send + 'static > (input : impl Read + Send + 'static , clock : & Arc < dyn Clock > , cutting : CutOff < '_ > , work : impl FnOnce (Tethered) -> io :: Result < Outcome > + Send + 'static ,) -> io :: Result < Outcome >
 crate::work mod
 crate::work::desk mod
+crate::work::desk::CropJob struct
+crate::work::desk::CropJob.call field u64
+crate::work::desk::CropJob.crop field CropAsked
+crate::work::desk::CropJob.fitter field CropFitter
+crate::work::desk::CropJob::done fn done (self) -> Result < CropAsked , Breakdown >
 crate::work::desk::CropRead struct
 crate::work::desk::CropRead.call field u64
 crate::work::desk::CropRead.text field PageText
 crate::work::desk::DecoderDesk struct
 crate::work::desk::DecoderDesk::admit fn admit (& mut self , call : u64 , crop : CropAsked)
+crate::work::desk::DecoderDesk::asked const fn asked (& self , call : u64 , crop : CropAsked) -> CropJob
 crate::work::desk::DecoderDesk::held fn held (& self) -> Vec < u64 >
 crate::work::desk::DecoderDesk::new const fn new (reader : RegionReader , rows : usize) -> Self
 crate::work::desk::DecoderDesk::takes fn takes (& self , crop : & CropAsked) -> bool
 crate::work::desk::DecoderDesk::turn fn turn (& mut self) -> Result < Vec < CropRead > , Breakdown >
 crate::work::desk::DecoderDesk::waits fn waits (& self) -> bool
 crate::work::desk::DecoderDesk::withdraw fn withdraw (& mut self , call : u64)
-crate::work::desk::MOST_POOLED const usize
 crate::work::held impl From < Breakdown > for WorkFault
 crate::work::held impl From < Unfit > for WorkFault
 crate::work::held impl fmt :: Display for WorkFault
 crate::work::held impl std :: error :: Error for WorkFault
 crate::work::held mod
-crate::work::held::HeldModel enum {Rows (Loaded), Layout { outliner : PageOutliner , labels : Vec < String > }, Lines (LinesReader), Decoder (Box < DecoderDesk >)}
+crate::work::held::HeldModel enum {Rows (Loaded), Pages (Box < PageDesk >), Lines (LinesReader), Decoder (Box < DecoderDesk >)}
+crate::work::held::HeldModel::calls fn calls (& self) -> Vec < u64 >
+crate::work::held::HeldModel::waits fn waits (& self) -> bool
 crate::work::held::MOST_MODELS_HELD const usize
 crate::work::held::ModelOpened struct
 crate::work::held::ModelOpened.facts field ModelFacts
@@ -575,22 +605,78 @@ crate::work::held::ModelShelf::put fn put (& mut self , model : u32 , held : Hel
 crate::work::held::ModelShelf::take fn take (& mut self , model : u32) -> Option < HeldModel >
 crate::work::held::WorkFault # [derive (Debug)]
 crate::work::held::WorkFault enum {Unfit (Unfit), Broke (Breakdown), Odd (String)}
-crate::work::outline mod
-crate::work::outline::PageOutlines struct < 'a >
-crate::work::outline::PageOutlines.labels field & 'a [String]
-crate::work::outline::PageOutlines.lines field Option < & 'a mut LinesReader >
-crate::work::outline::PageOutlines.outliner field & 'a mut PageOutliner
-crate::work::outline::PageOutlines::outlined fn outlined (& mut self , pages : & [Picture]) -> Result < Vec < Vec < OutlinedRegion > > , Breakdown >
+crate::work::news_out::NewsOut struct
+crate::work::news_out::NewsOut::new fn new (to : Box < dyn Write + Send >) -> Self
+crate::work::news_out::NewsOut::tell fn tell (& self , news : & WorkerNews) -> io :: Result < () >
+crate::work::page_desk mod
+crate::work::page_desk::PageCut struct
+crate::work::page_desk::PageDesk struct
+crate::work::page_desk::PageDesk::asked fn asked (& self , page : PageGiven) -> PageJob
+crate::work::page_desk::PageDesk::held fn held (& self) -> Vec < u64 >
+crate::work::page_desk::PageDesk::lines_wanted fn lines_wanted (& self) -> Option < u32 >
+crate::work::page_desk::PageDesk::new const fn new (outliner : PageOutliner , labels : Vec < String >) -> Self
+crate::work::page_desk::PageDesk::take fn take (& mut self , made : PageMade)
+crate::work::page_desk::PageDesk::turn fn turn (& mut self , reader : Option < & mut LinesReader >) -> Result < PagesTurned , Breakdown >
+crate::work::page_desk::PageDesk::waits fn waits (& self) -> bool
+crate::work::page_desk::PageGiven struct
+crate::work::page_desk::PageGiven.call field u64
+crate::work::page_desk::PageGiven.lines field Option < u32 >
+crate::work::page_desk::PageGiven.picture field Picture
+crate::work::page_desk::PageJob enum {Lay { page : PageGiven , side : usize }, Look { page : PageSpotted , spots : SpotsFound }}
+crate::work::page_desk::PageJob::call const fn call (& self) -> u64
+crate::work::page_desk::PageJob::charge const fn charge (& mut self , micros : u64)
+crate::work::page_desk::PageJob::done fn done (self) -> Result < PageMade , Breakdown >
+crate::work::page_desk::PageLaid struct
+crate::work::page_desk::PageMade enum {Laid (PageLaid), Closer (PageSpotted), Cut (PageCut)}
+crate::work::page_desk::PageOutlined struct
+crate::work::page_desk::PageOutlined.call field u64
+crate::work::page_desk::PageOutlined.micros field u64
+crate::work::page_desk::PageOutlined.regions field Vec < OutlinedRegion >
+crate::work::page_desk::PageSpotted struct
+crate::work::page_desk::PagesTurned # [derive (Default)]
+crate::work::page_desk::PagesTurned struct
+crate::work::page_desk::PagesTurned.jobs field Vec < PageJob >
+crate::work::page_desk::PagesTurned.lineless field Vec < u64 >
+crate::work::page_desk::PagesTurned.outlined field Vec < PageOutlined >
+crate::work::pictures impl fmt :: Display for PictureFault
+crate::work::pictures impl fmt :: Display for PictureRefused
+crate::work::pictures impl std :: error :: Error for PictureFault
+crate::work::pictures impl std :: error :: Error for PictureRefused
+crate::work::pictures mod
+crate::work::pictures::MODEL_NOT_HELD const & str
+crate::work::pictures::PictureDone struct
+crate::work::pictures::PictureDone.call field u64
+crate::work::pictures::PictureDone.made field Result < PictureMade , PictureFault >
+crate::work::pictures::PictureFault # [derive (Debug)]
+crate::work::pictures::PictureFault enum {Refused (PictureRefused), Unfit (Breakdown), Broke (Lost)}
+crate::work::pictures::PictureHands struct
+crate::work::pictures::PictureHands::begin fn begin (& mut self , model : u32 , job : PictureJob) -> io :: Result < () >
+crate::work::pictures::PictureHands::held_for fn held_for (& self , model : u32) -> usize
+crate::work::pictures::PictureHands::land fn land (& mut self , call : u64) -> io :: Result < Option < u32 > >
+crate::work::pictures::PictureHands::leave fn leave (& mut self , model : u32) -> Vec < u64 >
+crate::work::pictures::PictureHands::new const fn new (most : usize , means : PictureMeans , hearing : PictureHearing) -> Self
+crate::work::pictures::PictureHearing type = Arc < dyn Fn (PictureDone) + Send + Sync >
+crate::work::pictures::PictureJob enum {Page (PageJob), Crop (CropJob)}
+crate::work::pictures::PictureMade enum {Page (PageMade), Crop (CropAsked)}
+crate::work::pictures::PictureMaking type = Arc < dyn Fn (PictureJob) -> Result < PictureMade , PictureFault > + Send + Sync >
+crate::work::pictures::PictureMeans # [derive (Clone)]
+crate::work::pictures::PictureMeans struct
+crate::work::pictures::PictureMeans.make field PictureMaking
+crate::work::pictures::PictureMeans.start field PictureStart
+crate::work::pictures::PictureMeans::threads fn threads () -> Self
+crate::work::pictures::PictureRefused # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::work::pictures::PictureRefused enum {NotHeld, OtherWork, PagesAtOnce, CropsAtOnce, Unfit, Full}
+crate::work::pictures::PictureStart type = Arc < dyn Fn (PictureWork) -> io :: Result < () > + Send + Sync >
+crate::work::pictures::PictureWork type = Box < dyn FnOnce () + Send >
 crate::work::serving mod
-crate::work::serving::NewsOut struct
-crate::work::serving::NewsOut::new fn new (to : Box < dyn Write + Send >) -> Self
-crate::work::serving::NewsOut::tell fn tell (& self , news : & WorkerNews) -> io :: Result < () >
+crate::work::serving use crate :: work :: news_out :: NewsOut
 crate::work::serving::ORDERS_AHEAD const usize
 crate::work::serving::WorkerMeans struct
 crate::work::serving::WorkerMeans.checks field Option < Arc < CheckRecords > >
 crate::work::serving::WorkerMeans.clock field Arc < dyn Clock >
 crate::work::serving::WorkerMeans.files field Arc < dyn Files >
 crate::work::serving::WorkerMeans.out field Arc < NewsOut >
+crate::work::serving::WorkerMeans.pictures field PictureMeans
 crate::work::serving::WorkerMeans.providers field PathBuf
 crate::work::serving::WorkerMeans.runtime field Runtime
 crate::work::serving::serve fn serve (input : impl Read + Send + 'static , means : WorkerMeans) -> io :: Result < () >
@@ -602,3 +688,8 @@ crate::work::signs::WorkSigns::end fn end (& self , call : u64)
 crate::work::signs::WorkSigns::settle fn settle (& self , model : u32)
 crate::work::signs::WorkSigns::sign fn sign (& self) -> Option < WorkerSign >
 crate::work::signs::WorkSigns::step fn step (& self , load : LoadAt)
+crate::work::window mod
+crate::work::window::MOST_PICTURES_HELD const usize
+crate::work::window::PicturesTaken # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::work::window::PicturesTaken enum {Pages, Crops { seats : u32 }}
+crate::work::window::window_of fn window_of (form : & ModelForm , taken : PicturesTaken) -> PictureWindow

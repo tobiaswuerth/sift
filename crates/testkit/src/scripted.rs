@@ -10,7 +10,7 @@ use sift_encode::{Encoder, Ranker, Submitted, Urgency, WorkerFault};
 use sift_proto::calls::{AnswerWork, CallWork, CropAsked, ModelAnswer, ModelCall, OutlinedRegion};
 use sift_proto::page::Picture;
 use sift_proto::stream::{receive, send};
-use sift_proto::worker::{ModelFacts, ModelKind, ModelLoad, VERSION, WorkerNews, WorkerOrder};
+use sift_proto::worker::{ModelFacts, ModelKind, ModelLoad, PictureWindow, VERSION, WorkerNews, WorkerOrder};
 
 use crate::encoder::{FAKE_LONGEST, FAKE_WIDTH, Fake};
 use crate::ranker::FakeRanker;
@@ -19,6 +19,8 @@ use crate::reader::{ReaderFake, derived_text, page_region, whole};
 const SCRIPT_ROWS: u32 = 64;
 const SCRIPT_SIZE: u64 = 1 << 20;
 const SCRIPT_MICROS: u64 = 1;
+const SCRIPT_BYTES: u64 = 1 << 30;
+const SCRIPT_AHEAD: u32 = 2;
 
 pub struct WorkerScript {
     pub encoder: Arc<Fake>,
@@ -104,22 +106,28 @@ fn facts(load: &ModelLoad) -> ModelFacts {
     let (width, most_rows, sizes) = match load.kind {
         ModelKind::Embedding => (FAKE_WIDTH, SCRIPT_ROWS, vec![SCRIPT_SIZE]),
         ModelKind::Ranking => (0, SCRIPT_ROWS, vec![SCRIPT_SIZE]),
-        ModelKind::Layout | ModelKind::Lines => (0, 1, vec![1]),
+        ModelKind::Lines | ModelKind::Layout => (0, 1, vec![1]),
         ModelKind::Reading | ModelKind::Describing => (0, load.size.max(1), vec![seats]),
     };
-    ModelFacts { package, width, longest: FAKE_LONGEST, most_rows, sizes, held: 0 }
+    let window = PictureWindow { calls: load.size.max(1).saturating_mul(SCRIPT_AHEAD), bytes: SCRIPT_BYTES };
+    ModelFacts { package, width, longest: FAKE_LONGEST, most_rows, sizes, window }
 }
 
-struct PendingCrop {
+enum PendingWork {
+    Page(Vec<Picture>),
+    Crop(CropAsked),
+}
+
+struct PendingPicture {
     call: u64,
     model: u32,
-    crop: CropAsked,
+    asked: PendingWork,
 }
 
 struct PlayedWorker<'a> {
     script: &'a WorkerScript,
     to: &'a mut dyn Write,
-    pending: Vec<PendingCrop>,
+    pending: Vec<PendingPicture>,
     loaded: BTreeMap<u32, ModelKind>,
 }
 
@@ -139,9 +147,9 @@ impl PlayedWorker<'_> {
         }
     }
 
-    fn admit(&mut self, call: u64, model: u32, crops: Vec<CropAsked>) -> io::Result<ControlFlow<()>> {
+    fn admit(&mut self, call: u64, model: u32, asked: Vec<PendingWork>) -> io::Result<ControlFlow<()>> {
         let idle = !self.pending.iter().any(|held| held.model == model);
-        self.pending.extend(crops.into_iter().map(|crop| PendingCrop { call, model, crop }));
+        self.pending.extend(asked.into_iter().map(|asked| PendingPicture { call, model, asked }));
         if idle { self.tell(&WorkerNews::Waits { model }) } else { Ok(ControlFlow::Continue(())) }
     }
 
@@ -154,12 +162,14 @@ impl PlayedWorker<'_> {
         let reply = match call.work {
             CallWork::Encode { rows } => self.script.encoded(rows, urgency),
             CallWork::Rank { pairs } => self.script.ranked(pairs, urgency),
-            CallWork::Outline { pages, .. } => self.script.outlined(&pages),
-            CallWork::Read { crops } => return self.admit(id, model, crops),
+            CallWork::Outline { pages, .. } => return self.admit(id, model, vec![PendingWork::Page(pages)]),
+            CallWork::Read { crops } => {
+                return self.admit(id, model, crops.into_iter().map(PendingWork::Crop).collect());
+            }
             CallWork::Describe { crops } => {
                 let task = sift_core::page::DecoderTask::Picture;
-                let crops = crops.into_iter().map(|picture| CropAsked { task, picture }).collect();
-                return self.admit(id, model, crops);
+                let crops = crops.into_iter().map(|picture| PendingWork::Crop(CropAsked { task, picture }));
+                return self.admit(id, model, crops.collect());
             }
         };
         self.reply(id, reply)
@@ -168,7 +178,11 @@ impl PlayedWorker<'_> {
     fn turn(&mut self, model: u32) -> io::Result<ControlFlow<()>> {
         let mut kept = Vec::new();
         for held in std::mem::take(&mut self.pending) {
-            let reply = if held.model == model { self.script.written(&held.crop) } else { None };
+            let reply = match &held.asked {
+                _ if held.model != model => None,
+                PendingWork::Page(pages) => Some(self.script.outlined(pages)),
+                PendingWork::Crop(crop) => self.script.written(crop),
+            };
             let Some(reply) = reply else {
                 kept.push(held);
                 continue;
@@ -196,7 +210,6 @@ impl PlayedWorker<'_> {
             }
             WorkerOrder::Call(call) => self.call(call),
             WorkerOrder::Turn { model } => self.turn(model),
-            WorkerOrder::Grant { .. } => Ok(ControlFlow::Continue(())),
             WorkerOrder::Bye => Ok(ControlFlow::Break(())),
         }
     }

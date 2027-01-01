@@ -121,7 +121,6 @@ fn orders() -> Vec<(&'static str, WorkerOrder)> {
         ("load", WorkerOrder::Load(load)),
         ("unload", WorkerOrder::Unload { model: 1 }),
         ("call", WorkerOrder::Call(call)),
-        ("grant", WorkerOrder::Grant { model: 1, bytes: 300 }),
         ("turn", WorkerOrder::Turn { model: 1 }),
         ("bye", WorkerOrder::Bye),
     ]
@@ -132,7 +131,6 @@ fn reports() -> Vec<(&'static str, WorkerNews)> {
     vec![
         ("greeted", WorkerNews::Greeted { version: 12 }),
         ("answer", WorkerNews::Answer(answer)),
-        ("more", WorkerNews::More { model: 1, bytes: 300 }),
         ("failed", WorkerNews::Failed { call: 9, model: 1, reason: "no".to_owned() }),
         ("refused", WorkerNews::Refused { call: 9, reason: "no".to_owned() }),
         ("waits", WorkerNews::Waits { model: 1 }),

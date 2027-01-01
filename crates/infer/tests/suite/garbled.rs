@@ -5,9 +5,9 @@ use sift_infer::outlines::PageOutliner;
 use sift_infer::patches::{PatchBatch, PatchGrid, Patched, Raster};
 use sift_infer::session::Breakdown;
 use sift_infer::session::decoding::{Decoding, DecodingSizes, ReaderRoute, TokensFed, Viewing};
-use sift_infer::session::lining::{Lining, PictureFed};
+use sift_infer::session::lining::{LineNetworks, Lining, PictureFed};
 use sift_infer::session::reseating::{SeatsFilled, begin, reseat};
-use sift_infer::work::outline::PageOutlines;
+use sift_infer::work::page_desk::PageDesk;
 use sift_model::package::Device;
 use sift_proto::page::Picture;
 use sift_testkit::runtime::shared;
@@ -99,12 +99,12 @@ fn garble(weights: &Path) -> Tested {
 fn a_page_whose_layout_is_no_number_is_told_as_failed_and_not_as_empty() -> Tested {
     let bench = layout_bench(PLAN_SIDE, CellScores::Varied)?;
     garble(&bench.folder().join("graphs.cpu").join("weights.safetensors"))?;
-    let mut outliner = PageOutliner::of(shared()?, &bench.package, Device::Cpu)?;
-    let labels = bench.package.recipe().labels.clone();
+    let outliner = PageOutliner::of(shared()?, &bench.package, Device::Cpu)?;
+    let mut desk = PageDesk::new(outliner, bench.package.recipe().labels.clone());
     let pixels = vec![3; PLAN_SIDE * PLAN_SIDE * 3];
     let side = u32::try_from(PLAN_SIDE)?;
     let page = Picture::new(side, side, pixels)?;
-    let told_of_page = PageOutlines { outliner: &mut outliner, lines: None, labels: &labels }.outlined(&[page]);
-    assert_eq!(told(told_of_page).as_deref(), Some(NO_NUMBER));
+    crate::page_run::laid(&mut desk, 1, &[page], None)?;
+    assert_eq!(told(desk.turn(None)).as_deref(), Some(NO_NUMBER));
     Ok(())
 }

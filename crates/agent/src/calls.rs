@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, VecDeque};
 use sift_core::time::Moment;
 use sift_plan::hosting::{Hosting, ModelId};
 use sift_proto::calls::CallWork;
+use sift_proto::worker::PictureWindow;
 
 pub const MOST_QUEUED: usize = 1 << 13;
 pub const MOST_AN_ENGINE: usize = 128;
@@ -31,6 +32,34 @@ pub(crate) struct InHandCall {
     pub(crate) place: HeldAt,
     pub(crate) sound: bool,
     pub(crate) withdrawn: bool,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct PicturesAhead {
+    pub(crate) calls: u32,
+    pub(crate) bytes: u64,
+    doubted: bool,
+}
+
+impl QueuedCall {
+    const fn doubted(&self) -> bool {
+        self.lost > 0
+    }
+}
+
+impl PicturesAhead {
+    fn with(self, call: &QueuedCall) -> Self {
+        Self {
+            calls: self.calls.saturating_add(1),
+            bytes: self.bytes.saturating_add(call.work.picture_bytes()),
+            doubted: self.doubted || call.doubted(),
+        }
+    }
+
+    pub(crate) fn admits(self, call: &QueuedCall, window: PictureWindow) -> bool {
+        let then = self.with(call);
+        self.calls == 0 || !then.doubted && then.calls <= window.calls && then.bytes <= window.bytes
+    }
 }
 
 #[derive(Default)]
@@ -110,6 +139,11 @@ impl CallQueues {
         }
         gone
     }
+}
+
+pub(crate) fn pictures_ahead(calls: &CallQueues, at: Hosting) -> PicturesAhead {
+    let own = calls.in_hand.values().filter(|held| held.hosting == at);
+    own.fold(PicturesAhead::default(), |ahead, held| ahead.with(&held.call))
 }
 
 pub(crate) fn pop_search(calls: &mut CallQueues, model: ModelId) -> Option<QueuedCall> {

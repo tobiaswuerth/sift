@@ -10,7 +10,7 @@ use sift_proto::worker::VERSION;
 use crate::able::{Verdict, coming, judge_unserved, unable, why};
 use crate::calls::{QueuedCall, pop_search};
 use crate::folders::place;
-use crate::known::{decodes, tell};
+use crate::known::{takes_turns, tell};
 use crate::machine::{AgentEffect, EngineSeat, MOST_ENGINES, Machine, Stale, UserOf};
 use crate::telling::{devices_told, facts_told, state};
 
@@ -196,7 +196,7 @@ fn call(machine: &mut Machine, now: Moment, engine: u32, call: ModelCall, out: &
     };
     let used = machine.engines.get(&engine).and_then(|seat| seat.uses.get(&head.model)).copied();
     let Some(model) = used else { return out.push(refuse(UNUSED)) };
-    let search = head.search && machine.registry.model(model).is_some_and(|known| !decodes(known.package.kind));
+    let search = head.search && machine.registry.model(model).is_some_and(|known| !takes_turns(known.package.kind));
     let queued = QueuedCall { engine, id: head.id, search, units: work.units(), work, since: now, lost: 0 };
     if search && coming(machine, model) {
         let told = AgentTold::NotNow { call: head.id, reason: FETCHING.to_owned() };

@@ -1,8 +1,8 @@
 e38a4946584f9e539b47a45d83dada35 golden/asks.txt
 2bb9838fa33e027383c835d6b6a59f36 golden/closing.txt
 5587f52207624e4f9f61b178fa5d4902 golden/frames.txt
-b103f2f0365fdf3ab30257bfc9dadf1b golden/news.txt
-d4d9240c5187ef29e2786feed15281de golden/orders.txt
+ef59bc1bd80de40bbfd9ed88594d06a0 golden/news.txt
+ee3178060f0a4a369a682c0cc8a64646 golden/orders.txt
 d20501e912369ec70befe242139c1868 golden/told.txt
 0485558f56892bf6ce1f995f50304fc4 tests/suite/blocks.rs::a_block_count_beyond_the_bound_is_refused
 98b538e52f27cab4afb83260549e9d2c tests/suite/blocks.rs::a_block_length_beyond_the_bound_is_refused
@@ -43,7 +43,7 @@ bfdc6a918f99953b4845c0485fb1d0ae tests/suite/bounds.rs::assert_flag_refused
 833f0e4b5775dc0fdbb34428d2e7f58c tests/suite/bounds.rs::call
 dd01f2beed19d5be1dba11f3625a3e59 tests/suite/bounds.rs::device
 3ad1f4b494058b51fbaca4a488fa0f7b tests/suite/bounds.rs::differing
-39177f29cfc3d90f57a0291dae0b8aa3 tests/suite/bounds.rs::facts
+1dc5ddfeeabd31d42c1ef3661972ebef tests/suite/bounds.rs::facts
 cfb7b2e6941fa30c21a3d518e1f5260d tests/suite/bounds.rs::hosting
 c9db68272095bd06ee34d5284effb556 tests/suite/bounds.rs::load
 35e79117e3b5ed8448868125fce49bbf tests/suite/bounds.rs::long_reasons
@@ -60,7 +60,7 @@ e5174e34102bcf58de4a1fbf6ea8fd1d tests/suite/calls.rs::a_call_of_pictures_weighs
 becdaea229a741d774ca65847a572ae4 tests/suite/calls.rs::a_picture_is_cut_to_the_box_around_its_corners_widened_to_whole_pixels
 142887042e3e5a54e6ce1c8a1bc8d575 tests/suite/calls.rs::inside
 6d14dce673e64f8bb393919763cd1ef1 tests/suite/calls.rs::picture
-d4b1740c4deccc6cb6b53a6083ceee87 tests/suite/calls.rs::the_bounds_of_the_conversations_keep_their_values
+f5acd5ac2998f60bd1af7f504fd21b85 tests/suite/calls.rs::the_bounds_of_the_conversations_keep_their_values
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/calls.rs::type Tested
 05639ec1cf8e2995a889b7f5091321b1 tests/suite/conversations.rs::a_message_of_no_known_kind_or_none_at_all_is_refused_in_every_conversation
 3e4b34a639bd331a06e05aa0c8b7c8f8 tests/suite/conversations.rs::altered
@@ -76,8 +76,8 @@ cac3d93f46256f49aa0045cbdd3e8abf tests/suite/conversations.rs::every_ask_of_an_e
 4d1eb3e2a3908a2344647a571997641c tests/suite/conversations.rs::every_telling_of_an_agent_crosses_and_is_refused_cut_short_or_with_a_byte_more
 f93aa90eb547c50eea58aa8a3daddaa4 tests/suite/conversations.rs::every_work_and_every_answer_crosses_inside_a_call_and_an_answer
 ef857344028cdf97b5afaf6506ea5ed0 tests/suite/conversations.rs::hostile_bodies_of_every_conversation_are_read_or_refused_and_what_is_read_encodes_stably
-4693ac728c7e433c36dc5127f4ffd28b tests/suite/conversations.rs::orders
-70dfa370ea1d42b189ee6fd7be50b5c2 tests/suite/conversations.rs::reports
+5d5cc0c9ece7640c52f1bdc8d9982824 tests/suite/conversations.rs::orders
+680e856ec14b0d508e8a5ce3315c7f56 tests/suite/conversations.rs::reports
 a671f0330d6b11b7252a6531ff8dff72 tests/suite/conversations.rs::state
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/conversations.rs::type Tested
 61b1d588929b4513db3db7dda6b3ac6b tests/suite/convert_path.rs::a_convert_request_by_path_is_read_and_an_unknown_way_of_sending_is_damaged
@@ -125,16 +125,16 @@ d1cef6fbd814c0a1ffaf22c764c4538c tests/suite/drawn.rs::const STANDS
 8111c4bba2eb5116326379d7bdae6ffc tests/suite/drawn.rs::const WORKS
 67264c49deb5964d4ed298192e9d1291 tests/suite/drawn.rs::crop
 2ceb026bfe23dd358dfe2ca9cff00321 tests/suite/drawn.rs::devices
-f2fc8a5e75f1ab58acb77c85ca65b09f tests/suite/drawn.rs::facts
+0d89d95559b0d930885a8e5270cc1f37 tests/suite/drawn.rs::facts
 b2b6f019df0829415514b444eea3138b tests/suite/drawn.rs::few
 6112a8c0624de9a438555b0b0a612733 tests/suite/drawn.rs::form
 a173886efab856a0305e3ad9701e2b3d tests/suite/drawn.rs::hashed
 65edd728a799e49777b1543f6cc22ec2 tests/suite/drawn.rs::hosting
 25abca089d7b2a8655c9903092019dc0 tests/suite/drawn.rs::load
 462e0afdc67b95b1148b0c32128acc3c tests/suite/drawn.rs::machine_state
-4e9483fcb41b43f0f52106e102a843a8 tests/suite/drawn.rs::news
+005116d6d1efced53c0bd1ee000641b0 tests/suite/drawn.rs::news
 90030b514f1f6d3cd5124661011b5234 tests/suite/drawn.rs::one_of
-1f06562e89fe4073636822965b5a8d97 tests/suite/drawn.rs::order
+2efb79fca242c916c8799fb40a5189c2 tests/suite/drawn.rs::order
 d89dea69cec1c310e60cb844fb0779fa tests/suite/drawn.rs::package
 a7af99122de88239d3be1ca93278908f tests/suite/drawn.rs::picture
 3fc7e243a64f73ccc683081ff2519561 tests/suite/drawn.rs::pictures

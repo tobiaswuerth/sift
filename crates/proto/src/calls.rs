@@ -71,6 +71,16 @@ impl CallWork {
         };
         u32::try_from(count).unwrap_or(u32::MAX)
     }
+
+    #[must_use]
+    pub fn picture_bytes(&self) -> u64 {
+        let weigh = |pictures: &[Picture]| pictures.iter().map(Picture::bytes).fold(0, u64::saturating_add);
+        match self {
+            Self::Encode { .. } | Self::Rank { .. } => 0,
+            Self::Outline { pages, .. } | Self::Describe { crops: pages } => weigh(pages),
+            Self::Read { crops } => crops.iter().map(|crop| crop.picture.bytes()).fold(0, u64::saturating_add),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

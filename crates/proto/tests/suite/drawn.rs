@@ -8,7 +8,7 @@ use sift_proto::calls::{AnswerWork, CallHead, CallWork, CropAsked, ModelAnswer, 
 use sift_proto::page::Picture;
 use sift_proto::reading::PageText;
 use sift_proto::worker::{
-    CallAt, LoadAt, ModelFacts, ModelForm, ModelKind, ModelLoad, WorkerNews, WorkerOrder, WorkerSign,
+    CallAt, LoadAt, ModelFacts, ModelForm, ModelKind, ModelLoad, PictureWindow, WorkerNews, WorkerOrder, WorkerSign,
 };
 use sift_testkit::seeded::Seeded;
 
@@ -164,8 +164,7 @@ pub(crate) fn order(seeded: &mut Seeded, kind: u64) -> WorkerOrder {
         1 => WorkerOrder::Load(load(seeded)),
         2 => WorkerOrder::Unload { model: small(seeded) },
         3 => WorkerOrder::Call(call(seeded)),
-        4 => WorkerOrder::Grant { model: small(seeded), bytes: seeded.draw() },
-        5 => WorkerOrder::Turn { model: small(seeded) },
+        4 => WorkerOrder::Turn { model: small(seeded) },
         _ => WorkerOrder::Bye,
     }
 }
@@ -177,7 +176,7 @@ fn facts(seeded: &mut Seeded) -> ModelFacts {
         longest: small(seeded),
         most_rows: small(seeded),
         sizes: (0..few(seeded)).map(|_| seeded.draw()).collect(),
-        held: seeded.draw(),
+        window: PictureWindow { calls: small(seeded), bytes: seeded.draw() },
     }
 }
 
@@ -198,11 +197,10 @@ pub(crate) fn news(seeded: &mut Seeded, kind: u64) -> WorkerNews {
         2 => WorkerNews::Unloaded { model: small(seeded) },
         3 => WorkerNews::Answer(answer(seeded)),
         4 => WorkerNews::Sign(sign(seeded)),
-        5 => WorkerNews::More { model: small(seeded), bytes: seeded.draw() },
-        6 => WorkerNews::Failed { call: seeded.draw(), model: small(seeded), reason: text(seeded) },
-        7 => WorkerNews::Refused { call: seeded.draw(), reason: text(seeded) },
-        8 => WorkerNews::Waits { model: small(seeded) },
-        9 => WorkerNews::Unrecorded { package: text(seeded), reason: text(seeded) },
+        5 => WorkerNews::Failed { call: seeded.draw(), model: small(seeded), reason: text(seeded) },
+        6 => WorkerNews::Refused { call: seeded.draw(), reason: text(seeded) },
+        7 => WorkerNews::Waits { model: small(seeded) },
+        8 => WorkerNews::Unrecorded { package: text(seeded), reason: text(seeded) },
         _ => WorkerNews::Turned { model: small(seeded), micros: seeded.draw(), waits: seeded.below(2) == 1 },
     }
 }

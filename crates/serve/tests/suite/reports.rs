@@ -80,7 +80,7 @@ fn assert_hosts_the_reading_models(status: &Value) {
         .map(|model| json!([model.get("state"), model.get("rows"), model.get("bytes"), model.get("why")]))
         .collect();
     let loaded = |rows: u32| json!(["loaded", rows, 1_u32 << 20, "nothing waits for it"]);
-    assert_eq!(hosted, [loaded(1 << 20), loaded(4)]);
+    assert_eq!(hosted, [loaded(4), loaded(4)]);
 }
 
 #[test]

@@ -13,7 +13,7 @@ use sift_infer::describer::describing_reader;
 use sift_infer::patches::Raster;
 use sift_infer::prompting::{MOST_ROWS_WRITING, ReadingAsk};
 use sift_infer::regions::{RegionAsked, RegionReader, seats_of};
-use sift_infer::work::desk::{DecoderDesk, MOST_POOLED};
+use sift_infer::work::desk::DecoderDesk;
 use sift_model::describing_package::DescribingPackage;
 use sift_model::package::Device;
 use sift_model::reading_package::ReadingPackage;
@@ -34,7 +34,7 @@ use crate::talk::{HELD, Talk, graph_form, greeted};
 
 const MOST_TURNS: usize = 64;
 const FEW_WORDS: usize = 8;
-const PUT_OUT: &str = "the model was put out before the crop was read";
+const PUT_OUT: &str = "the model was put out before the picture was read";
 const ONE_CROP: &str = "a decoder takes one crop a call";
 const UNFIT: &str = "the decoder does not take a crop of that size";
 
@@ -122,11 +122,15 @@ fn turned(talk: &mut Talk, read: &mut BTreeMap<u64, String>) -> Result<bool, Box
     }
 }
 
-fn turned_until_done(talk: &mut Talk) -> Result<BTreeMap<u64, String>, Box<dyn std::error::Error>> {
+fn turned_until_done(talk: &mut Talk, crops: usize) -> Result<BTreeMap<u64, String>, Box<dyn std::error::Error>> {
     let mut read = BTreeMap::new();
     for _ in 0..MOST_TURNS {
-        if !turned(talk, &mut read)? {
+        let waits = turned(talk, &mut read)?;
+        if !waits && read.len() == crops {
             return Ok(read);
+        }
+        if !waits {
+            assert_eq!(talk.hear()?, WorkerNews::Waits { model: HELD });
         }
     }
     Err("the crops were never all read".into())
@@ -147,7 +151,7 @@ fn assert_read_as_alone(kind: ModelKind, folder: &Path, mut reference: RegionRea
     for (id, picture) in (2_u64..).zip(asked.iter().skip(1)) {
         talk.tell(&crate::talk::called(id, HELD, work(picture)))?;
     }
-    let read = turned_until_done(&mut talk)?;
+    let read = turned_until_done(&mut talk, asked.len())?;
     let mut wanted = BTreeMap::new();
     for (id, picture) in (1_u64..).zip(&asked) {
         wanted.insert(id, alone(&mut reference, picture, ReadingAsk::Text)?);
@@ -263,19 +267,6 @@ fn a_desk_keeps_the_calls_it_was_given_and_lets_go_of_one_that_is_withdrawn() ->
     }
     read.sort_unstable();
     assert_eq!((read, desk.held()), (vec![1, 3], Vec::new()));
-    Ok(())
-}
-
-#[test]
-fn a_desk_pools_no_more_crops_than_its_bound() -> Tested {
-    let held = briefed()?;
-    let mut desk = DecoderDesk::new(held.reader, 1);
-    let asked = CropAsked { task: DecoderTask::Text, picture: crop(1, [24, 24])? };
-    for call in 0..u64::try_from(MOST_POOLED)? {
-        assert!(desk.takes(&asked), "crop {call}");
-        desk.admit(call, asked.clone());
-    }
-    assert!(!desk.takes(&asked));
     Ok(())
 }
 

@@ -12,9 +12,9 @@ use sift_agent::reading::MOST_DEVICES_READ;
 use sift_proto::calls::{CallWork, ModelAnswer};
 
 use crate::rig::{
-    CARD, GIB, LOAD, Lane, MODEL_BYTES, Rig, Tariff, answer, answered, call, called, card_and_processor, crops, device,
-    embedding_in, facts, facts_told, form_on, joined_with, load_order, loaded, loaded_seating, package, pictures,
-    quoted, rows, signed, start, tariff, tell, vectors, waits, worker,
+    CARD, GIB, LOAD, Lane, MODEL_BYTES, Rig, SEATS, Tariff, answer, answered, call, called, card_and_processor, crops,
+    device, embedding_in, facts, facts_told, form_on, joined_with, load_order, loaded, loaded_seating, package,
+    pictures, quoted, rows, signed, start, tariff, tell, vectors, waits, worker,
 };
 
 #[test]
@@ -80,7 +80,7 @@ fn a_layout_model_is_loaded_with_its_lines_model_and_told_once_both_are_in() {
     let mut rig = paired();
     assert_eq!(rig.sought(1, &[7]), [start(at), load_order(at, 1, &lines), load_order(at, 2, &layout)]);
     assert_eq!(rig.news(at, loaded(2, &layout)), []);
-    assert_eq!(rig.news(at, loaded(1, &lines)), [facts_told(1, 7, &layout, 2)]);
+    assert_eq!(rig.news(at, loaded(1, &lines)), [facts_told(1, 7, &layout, 2 * SEATS)]);
 }
 
 #[test]

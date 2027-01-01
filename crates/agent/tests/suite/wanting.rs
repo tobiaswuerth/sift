@@ -134,7 +134,7 @@ impl Script {
             WorkerOrder::Load(load) => self.moves.push(Move { worker, ordered: Ordered::Load(load.model) }),
             WorkerOrder::Unload { model } => self.moves.push(Move { worker, ordered: Ordered::Unload(model) }),
             WorkerOrder::Call(call) => self.handed.push(Handed { worker, model: call.head.model, id: call.head.id }),
-            WorkerOrder::Hello { .. } | WorkerOrder::Grant { .. } | WorkerOrder::Turn { .. } | WorkerOrder::Bye => {}
+            WorkerOrder::Hello { .. } | WorkerOrder::Turn { .. } | WorkerOrder::Bye => {}
         }
     }
 

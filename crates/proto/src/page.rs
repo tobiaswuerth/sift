@@ -57,6 +57,11 @@ impl Picture {
     }
 
     #[must_use]
+    pub fn bytes(&self) -> u64 {
+        wide(self.pixels.len())
+    }
+
+    #[must_use]
     pub fn cropped(&self, corners: &[f32]) -> Option<Self> {
         let [left, right] = edge(corners, 0, self.width);
         let [top, bottom] = edge(corners, 1, self.height);

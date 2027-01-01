@@ -257,7 +257,7 @@ a0de406a176cc196bb9108c163bf5c01 tests/suite/rig.rs::const SILENCE
 650c8e682c08e8313653400c9cf64f5a tests/suite/rig.rs::const TOKEN
 8221c57513b3867f98a6a734c39bac76 tests/suite/rig.rs::decoder
 c358ea534b7b2ed0a25c33a67af9e916 tests/suite/rig.rs::describer
-338005ed1502d5bc0f11a62cacb6946a tests/suite/rig.rs::facts
+f0fc6fe3581bab135bb93e1e1e7c5005 tests/suite/rig.rs::facts
 f21f3c00b67a99d80234398d5e613b81 tests/suite/rig.rs::far_host
 37eb00de995fa9835533d218f8ae9bd3 tests/suite/rig.rs::host
 df0a8298882ef88b6722f3c335030556 tests/suite/rig.rs::host_at

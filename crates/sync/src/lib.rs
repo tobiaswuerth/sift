@@ -39,6 +39,7 @@ mod drawing_desk;
 mod hold_queue;
 mod calls_out;
 mod picture_room;
+mod first_pages;
 mod page_reading;
 mod picture_readings;
 mod unpublished_readings;

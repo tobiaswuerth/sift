@@ -33,6 +33,12 @@ pub struct FramesRead {
     pub sure: Vec<f32>,
 }
 
+pub trait LineNetworks: Send {
+    fn spots(&mut self, sheet: &PictureFed<'_>) -> Result<SpotsFound, Breakdown>;
+
+    fn frames(&mut self, strips: &PictureFed<'_>, widths: &[i64], classes: usize) -> Result<FramesRead, Breakdown>;
+}
+
 pub struct Lining {
     detector: Inner,
     recogniser: Inner,
@@ -47,8 +53,10 @@ impl Lining {
         let detector = opened(runtime, &pieces.detector, route)?;
         Ok(Self { detector, recogniser: opened(runtime, &pieces.recogniser, route)? })
     }
+}
 
-    pub fn spots(&mut self, sheet: &PictureFed<'_>) -> Result<SpotsFound, Breakdown> {
+impl LineNetworks for Lining {
+    fn spots(&mut self, sheet: &PictureFed<'_>) -> Result<SpotsFound, Breakdown> {
         let mut fed = GivenValues::default();
         let sides = [rows(sheet), GREY, sheet.height, sheet.width];
         fed.give(PICTURE_INPUT, TensorRef::from_array_view((sides, sheet.ink)).map_err(fault)?);
@@ -59,7 +67,7 @@ impl Lining {
         Ok(SpotsFound { seg: read(SPOTS_OUTPUT)?, dist: read(REACH_OUTPUT)? })
     }
 
-    pub fn frames(&mut self, strips: &PictureFed<'_>, widths: &[i64], classes: usize) -> Result<FramesRead, Breakdown> {
+    fn frames(&mut self, strips: &PictureFed<'_>, widths: &[i64], classes: usize) -> Result<FramesRead, Breakdown> {
         let mut fed = GivenValues::default();
         let sides = [widths.len(), GREY, strips.height, strips.width];
         fed.give(PICTURE_INPUT, TensorRef::from_array_view((sides, strips.ink)).map_err(fault)?);

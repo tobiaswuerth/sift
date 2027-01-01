@@ -28,7 +28,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/known.rs DevicesRead",
         kind: "devices",
-        hash: "8df58ac7c8024187dfaa75a6fe705c41",
+        hash: "72377ddb8f0b8437d7b34dfb60cb1a97",
         reason: "DriverReader reads at most MOST_ANSWERED bytes of the driver's answer, a card a line, and read() truncates to MOST_DEVICES_READ",
     },
     Allowed {
@@ -46,37 +46,37 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs WorkerSeat",
         kind: "hosted",
-        hash: "7033794c04876f8c8b673cc1f06679f8",
+        hash: "1fc68a9d97344bd187570bf7a3eac30d",
         reason: "one entry per model of the registry, at most MOST_MODELS; vacate() takes it out",
     },
     Allowed {
         place: "crates/agent/src/machine.rs WorkerSeat",
         kind: "steps",
-        hash: "49f260655135046aa36d43b6bafbcd11",
+        hash: "e85ce3ffda6941de1b7c90ac6cca7d95",
         reason: "replaced by each sign of the worker, whose steps read_sign() refuses past MOST_SIGNED",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "devices",
-        hash: "dd5d74aa39572740af9159072e4d0b7d",
+        hash: "af2aec2a58c79814396fe75d440ab91e",
         reason: "read() truncates a reading to MOST_DEVICES_READ and takes out what it lacks before it adds",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "engines",
-        hash: "9e9cdab22219ad8d223f7f5f91101b91",
+        hash: "3b4070904afc7e96f27ee268c7ba8d5f",
         reason: "join() seats no engine once MOST_ENGINES sit, and leave() takes one out",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "workers",
-        hash: "d6a0475b82738f874ecda900091d79d1",
+        hash: "553681f41a8b983639e93478f6b0687c",
         reason: "load() starts no worker past MOST_WORKERS",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "hands",
-        hash: "72c593ab042551eafcd9b610e1966f79",
+        hash: "5954408c56a80419b9f5bb26d89f3b52",
         reason: "one hand per device of the machine, at most MOST_DEVICES_READ, taken out with its device",
     },
     Allowed {
@@ -94,7 +94,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/serving.rs Shell",
         kind: "workers",
-        hash: "036da79fceeb71dcc0322c4a9ddc592c",
+        hash: "cb56ca037ce18d0cb9a94ba4d7a44da2",
         reason: "one per seat of the machine's workers, which load() holds to MOST_WORKERS; End takes it out",
     },
     Allowed {
@@ -112,19 +112,19 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/agents.rs Agents",
         kind: "uses",
-        hash: "daaea45925d9bdf37cd65a1ab3a5a190",
+        hash: "285ec7304cb540958b69c39a5d137380",
         reason: "new() truncates the models to MOST_USED",
     },
     Allowed {
         place: "crates/encode/src/linked.rs LinkHeld",
         kind: "asked",
-        hash: "711056e86826bf0d6dacaaaefd300227",
+        hash: "b89d54ef2308c9b8bd00db7e21e0fb2b",
         reason: "ask() answers Crowded once MOST_PENDING are held; taken() and a receipt's drop take one out",
     },
     Allowed {
         place: "crates/encode/src/linked.rs LinkHeld",
         kind: "models",
-        hash: "b47b9dcf139acdf226b644ac614bcb00",
+        hash: "184e7f1acbb1d3c07fd1830c7d6b988d",
         reason: "made by joined() from at most MOST_USED models and never grown",
     },
     Allowed {
@@ -154,7 +154,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/prompting.rs SeatWriting",
         kind: "words",
-        hash: "f287d433226ca0b3c9e4c03466feda9d",
+        hash: "c50899efd05932de4645ec733e0d27bf",
         reason: "hear() ends a row at most words, which seats() holds to MOST_WORDS_A_ROW",
     },
     Allowed {
@@ -172,7 +172,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/regions.rs ReadingSeats",
         kind: "tickets",
-        hash: "348b1a1fc267c679a5c77b1e9b9d14ee",
+        hash: "29f2b900484652dc07ff687626ed48d6",
         reason: "one per seat, which begin() clamps to MOST_ROWS_WRITING",
     },
     Allowed {
@@ -196,20 +196,14 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/session/decoding.rs Decoding",
         kind: "valid",
-        hash: "45d4badd0904463f9bc790a27931bc7b",
+        hash: "b64971315e236dd1bdcfaad68a084e19",
         reason: "one per seat: begin() is asked for one seat or for at most MOST_ROWS_WRITING",
     },
     Allowed {
         place: "crates/infer/src/work/desk.rs DecoderDesk",
         kind: "seated",
-        hash: "ec169942eddf9e8e23f7efdfaef1d18a",
+        hash: "9718cfb92191dd3c4f6c901a31494c8b",
         reason: "turn() seats no more crops than seats are free, at most MOST_ROWS_WRITING, and a desk whose turn failed is put out",
-    },
-    Allowed {
-        place: "crates/infer/src/work/held.rs HeldModel",
-        kind: "Layout.labels",
-        hash: "7d8d1337d7cd3f94143d266332e30992",
-        reason: "the recipe's labels, refused past MOST_PAGE_KINDS by labels()",
     },
     Allowed {
         place: "crates/infer/src/work/signs.rs WorkSigns",
@@ -246,5 +240,113 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
         kind: "ladder",
         hash: "585df8e951a84f7d16dd20208425a3d6",
         reason: "new() truncates the sizes to MOST_CALL_SIZES",
+    },
+    Allowed {
+        place: "crates/infer/src/lines/grey.rs GreyPage",
+        kind: "bytes",
+        hash: "40858c06beaefcb405360491fbe7436f",
+        reason: "one byte for each dot of one page: a page comes as a `Picture` of at most MOST_PIXELS dots, and one that resized() made has the sides of a sheet, at most LONGEST_SHEET_SIDE each",
+    },
+    Allowed {
+        place: "crates/infer/src/lines/looks.rs LinesCut",
+        kind: "lines",
+        hash: "3c8ed0ebef58f61458d9be098e6178dd",
+        reason: "the lines that text_lines() finds on one sheet of one page, whose sides are at most LONGEST_SHEET_SIDE",
+    },
+    Allowed {
+        place: "crates/infer/src/lines/looks.rs LinesCut",
+        kind: "strips",
+        hash: "e6b17b82edc7b2a19e3f133ca40e9605",
+        reason: "at most one strip for each line that text_lines() finds on one sheet, STRIP_HEIGHT dots high and at most WIDEST wide",
+    },
+    Allowed {
+        place: "crates/infer/src/lines/sheet.rs DetectorSheet",
+        kind: "ink",
+        hash: "c6e2d3db8fb229ddc21a4bf1d7e06337",
+        reason: "one number for each dot of one sheet, whose sides are at most LONGEST_SHEET_SIDE",
+    },
+    Allowed {
+        place: "crates/infer/src/lines/strips.rs LineStrip",
+        kind: "bytes",
+        hash: "f626902e5a587f108ea4b5c728fc81c8",
+        reason: "STRIP_HEIGHT rows of one line, each at most WIDEST dots wide",
+    },
+    Allowed {
+        place: "crates/infer/src/outlines.rs PageSquare",
+        kind: "pixels",
+        hash: "3d20202d4c776d3e45ce12e887d9387f",
+        reason: "one page brought by stretched() to the square the layout model sees: the side its recipe names, squared, for each of the RASTER_COLOURS",
+    },
+    Allowed {
+        place: "crates/infer/src/session.rs Breakdown",
+        kind: "Engines.refused",
+        hash: "39a47e996e10d7012d00c88baa67ca13",
+        reason: "one refusal for each graph that try_graphs() could not open at one load: the engines that lie in one folder of one package",
+    },
+    Allowed {
+        place: "crates/infer/src/session/lining.rs SpotsFound",
+        kind: "seg",
+        hash: "7490aa2390ef034f75b4718eb771016d",
+        reason: "what the line detector answers for one sheet, whose sides are at most LONGEST_SHEET_SIDE: the detector is of a package that sift provides and is held against its reference at its load",
+    },
+    Allowed {
+        place: "crates/infer/src/session/lining.rs SpotsFound",
+        kind: "dist",
+        hash: "fdbc9d49bd7499f9683c2882fc610b66",
+        reason: "what the line detector answers for one sheet, whose sides are at most LONGEST_SHEET_SIDE: the detector is of a package that sift provides and is held against its reference at its load",
+    },
+    Allowed {
+        place: "crates/infer/src/work/desk.rs DecoderDesk",
+        kind: "pool",
+        hash: "1bcd4f116294dafd673a6fec263f8dc7",
+        reason: "the crops of calls that the worker's loop admitted: it refuses a call once held_for() counts MOST_PICTURES_HELD pictures for the call's model, those that are prepared and those on its desk together",
+    },
+    Allowed {
+        place: "crates/infer/src/work/page_desk.rs PageSpotted",
+        kind: "regions",
+        hash: "c677e5d1478a3054d0254012375afe92",
+        reason: "the regions that page_regions() keeps of one page: at most one for each query the layout model answers",
+    },
+    Allowed {
+        place: "crates/infer/src/work/page_desk.rs PageCut",
+        kind: "regions",
+        hash: "7ea1807c0e4bb7d0f9fbd58c1b8d6096",
+        reason: "the regions that page_regions() keeps of one page: at most one for each query the layout model answers",
+    },
+    Allowed {
+        place: "crates/infer/src/work/page_desk.rs PageDesk",
+        kind: "labels",
+        hash: "27c2f99b4d7625a992095a1d3d2312c5",
+        reason: "the recipe's labels, refused past MOST_PAGE_KINDS by labels()",
+    },
+    Allowed {
+        place: "crates/infer/src/work/page_desk.rs PageDesk",
+        kind: "laid",
+        hash: "df875878f7f44db6e0cb13c5cd82512f",
+        reason: "the pages of calls that the worker's loop admitted: it refuses a call once held_for() counts MOST_PICTURES_HELD pictures for the call's model, those that are prepared and those on its desk together",
+    },
+    Allowed {
+        place: "crates/infer/src/work/page_desk.rs PageDesk",
+        kind: "closer",
+        hash: "df875878f7f44db6e0cb13c5cd82512f",
+        reason: "the pages of calls that the worker's loop admitted: it refuses a call once held_for() counts MOST_PICTURES_HELD pictures for the call's model, those that are prepared and those on its desk together",
+    },
+    Allowed {
+        place: "crates/infer/src/work/page_desk.rs PageDesk",
+        kind: "cut",
+        hash: "df875878f7f44db6e0cb13c5cd82512f",
+        reason: "the pages of calls that the worker's loop admitted: it refuses a call once held_for() counts MOST_PICTURES_HELD pictures for the call's model, those that are prepared and those on its desk together",
+    },
+    Allowed {
+        place: "crates/infer/src/work/pictures.rs PictureHands",
+        kind: "waiting",
+        hash: "75fe8dfe1506a5893174a33c21670cec",
+        reason: "the pictures of calls that the worker's loop admitted and that wait for a thread: it refuses a call once held_for() counts MOST_PICTURES_HELD pictures for the call's model, those that are prepared and those on its desk together, and a worker holds at most MOST_MODELS_HELD models",
+    },
+    Allowed {
+        place: "crates/infer/src/work/pictures.rs PictureHands",
+        kind: "making",
+        hash: "7e56568d0f69dc91944631235ccab945",
+        reason: "one entry for each picture that is prepared, of calls that the worker's loop admitted: it refuses a call once held_for() counts MOST_PICTURES_HELD pictures for the call's model, those that are prepared and those on its desk together, and a worker holds at most MOST_MODELS_HELD models",
     },
 ];

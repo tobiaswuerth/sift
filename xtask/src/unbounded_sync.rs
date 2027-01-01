@@ -40,7 +40,7 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/pass.rs Pass",
         kind: "done",
-        hash: "60660b2fcfde75852515dcb726c575ba",
+        hash: "13dd13b1db4bfe596e71e34357f46a95",
         reason: "one entry per passage that one sync encoded or took over from an older vector file and that no vector file of its segment holds yet, bounded by the rows of the snapshot without vectors: call life",
     },
     Allowed {
@@ -58,7 +58,7 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/done.rs Done",
         kind: "holds",
-        hash: "20a426587dde0b960a1f493a5ca260a0",
+        hash: "be2898ae0f4a0a9d733e2842af5d117a",
         reason: "one for each batch of holds written since the last publish, in which entrants() takes them all: call life",
     },
     Allowed {
@@ -202,7 +202,7 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/page_reading.rs PageReading",
         kind: "named",
-        hash: "913341dba6b12c538444810bf5cc21f0",
+        hash: "9e4f42b07abd265db01252ff5b1b250f",
         reason: "one hash for each file or content that one sync tells of as left or lost, so that each is told once: call life",
     },
     Allowed {

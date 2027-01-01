@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::{Clock, Moment};
+use sift_infer::work::pictures::PictureMeans;
 use sift_infer::work::serving::{NewsOut, WorkerMeans, serve};
 use sift_infer::work::signs::WorkSigns;
 use sift_proto::calls::CallWork;
@@ -97,6 +98,7 @@ impl Paced0 {
             clock: shared,
             checks: None,
             out: Arc::new(NewsOut::new(Box::new(output))),
+            pictures: PictureMeans::threads(),
         };
         let served = std::thread::Builder::new().name(WORKER_THREAD.to_owned()).spawn(move || serve(input, means))?;
         Ok(Self { clock, ticks, reached: told, to, from, served })
@@ -166,6 +168,7 @@ fn news_that_cannot_be_written_ends_the_worker_with_the_error() -> Tested {
         clock: Arc::new(Still::default()),
         checks: None,
         out: Arc::new(NewsOut::new(Box::new(output))),
+        pictures: PictureMeans::threads(),
     };
     let served = std::thread::spawn(move || serve(input, means));
     send(&mut to, &crate::talk::hello())?;

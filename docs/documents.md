@@ -53,7 +53,7 @@ proved and builds it anew in the model worker on TensorRT.
 | Part | Rule | Standing |
 |---|---|---|
 | Model | Four packages in one folder, chosen by the screen of [evidence.md](evidence.md), section 17: a layout network finds the regions of a page; the two small networks of Pleias-OCR read its text line by line; PaddleOCR-VL-1.8 reads tables, charts and formulas; LightOnOCR-3-1B describes pictures. `sift-model pack` writes each from the published weights, and every load proves it against a reference the package carries | Built; `sift setup` fetches the four packages by name from Hugging Face and sets them together as `ocr-1` ([interface.md](interface.md) 7, #283) |
-| Speed | Text lines need no decoder. Regions that do are decoded side by side on seats, and a seat is filled anew the moment its region ends. Through the engine on the reference GPU, on a quiet machine: 13.9 plain pages a second, 3.3 of small print, 3.0 of maths, against a bar of 10; before the models moved to the agent it was 20.2, 4.6 and 3.6 ([evidence.md](evidence.md), section 17) | Built; the bar is met for plain pages, the two other kinds are measured step by step next |
+| Speed | Text lines need no decoder. Regions that do are decoded side by side on seats, and a seat is filled anew the moment its region ends. Pages go to the worker ahead of need and are prepared beside the GPU. Through the engine on the reference GPU, on a quiet machine: 19.9 plain pages a second, 4.3 of small print, 3.8 of maths and 1.5 of seventy different pages, against a bar of 10; with one page at a time it was 14.5, 3.2, 3.1 and 1.3 ([evidence.md](evidence.md), section 36) | Built; the bar is met for plain pages, the two other kinds are measured step by step next |
 | Place | The agent starts the workers of the reading model as it does those of the other models: layout and lines in one, reading and describing each in its own, on TensorRT engines that `sift setup` builds on the user's GPU, on the processor, or at an agent on another machine over TLS ([engine.md](engine.md)): a page goes there whole, as 12 MiB of pixels at most (4,194,304 of three bytes), and its text comes back | Built; the four models fill a GPU of 24 GB, and the planner places what fits |
 | Reading the pages | Part of the sync that finds the document, beside the words of the other files; until every page is read the document is held outside every segment. How, stands below in "How a sync reads pages" | Built (#733) |
 | One picture, one reading | Pages and figures that show the same picture share one reading, in all documents of a sync and across syncs; a page of one colour is known to be empty and asks for none. The layout and each region are stored as they come, so a reading that is cut off goes on at the first region it lacks | Built |
@@ -76,13 +76,22 @@ itself. Before a document gathers, and before files of held documents fold into 
 take at their peak. A held document that waits costs the sync a few small entries in memory, never a page or its text.
 
 **Drawn and read.** The threads that read and draw start with the first document that waits, so a folder without pages
-to read starts none. The reading takes up the document with the fewest pages left, and further ones until 256 pages are
-left to read beside those of the longest; so the long ones gather at the end. The pages of one document in hand are
-bounded by the converter alone, at 20,000 pages (`MOST_PAGES`) and 2,000 figures (`MOST_FIGURES_A_FILE`) a file. Convert
-workers draw the pages, eight to a request, and the hold lists the picture of each page as it is drawn. The pictures go
-to the layout model while that has room, at most 64 at a time; the decoders read the crops of many pages side by side on
-their seats. At most 64 MiB of pictures wait for the model: the first drawing goes on beyond that and drops the picture,
-which is drawn again when its turn comes. No picture touches the disk.
+to read starts none; that document wakes the sync at once, also while the words of other files are still worked on. The
+reading takes up the document with the fewest pages left, and further ones until 256 pages are left to read beside those
+of the longest; so the long ones gather at the end. The pages of one document in hand are bounded by the converter
+alone, at 20,000 pages (`MOST_PAGES`) and 2,000 figures (`MOST_FIGURES_A_FILE`) a file. Convert workers draw the pages,
+eight to a request, and the hold lists the picture of each page as it is drawn. The pictures go to the layout model
+ahead of need while that has room, at most 64 at a time ([engine.md](engine.md), "Pictures ahead"); the decoders read
+the crops of many pages side by side on their seats. At most 64 MiB of pictures wait for the model: the first drawing
+goes on beyond that and drops the picture, which is drawn again when its turn comes. No picture touches the disk.
+
+**Not twice to the letter.** The text of a page that a model read can differ slightly between two runs. The decoders
+read the crops of several pages in one step, which crops meet there follows the moment, and its company can turn a word
+of a crop. Any two of eight syncs of 70 different pages differ on 0 to 3 of them. What differs is how a formula is
+written, the wording in which a picture is described, and numbers read off a chart. The quality is the same: of the 422
+checks of the benchmark that the pages come from, each sync passes 58.9 or 59.1 % ([evidence.md](evidence.md), section
+35). The regions of a page and its text lines come out the same whatever is read beside them. sift owes the exact text
+of what a file already holds, and none for a page that a model read.
 
 **Kept.** What was read is stored under its picture, never before a document that awaits it lists or shows the picture.
 So what is read while the rest of a document is still drawn for the first time is stored as it comes. Once every page is

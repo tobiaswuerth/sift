@@ -84,6 +84,7 @@ crate::calls::CallHead.model field u32
 crate::calls::CallHead.search field bool
 crate::calls::CallWork # [derive (Clone , Debug , PartialEq , Eq)]
 crate::calls::CallWork enum {Encode { rows : Vec < Vec < u32 > > }, Rank { pairs : Vec < Vec < u32 > > }, Outline { pages : Vec < Picture > , lines : Option < u32 > }, Read { crops : Vec < CropAsked > }, Describe { crops : Vec < Picture > }}
+crate::calls::CallWork::picture_bytes fn picture_bytes (& self) -> u64
 crate::calls::CallWork::pieces fn pieces (& self) -> u32
 crate::calls::CallWork::units fn units (& self) -> u64
 crate::calls::CropAsked # [derive (Clone , Debug , PartialEq , Eq)]
@@ -156,6 +157,7 @@ crate::page::PagesWanted.pages field Vec < PageView >
 crate::page::PagesWanted.within field String
 crate::page::Picture # [derive (Clone , Debug , PartialEq , Eq)]
 crate::page::Picture struct
+crate::page::Picture::bytes fn bytes (& self) -> u64
 crate::page::Picture::cropped fn cropped (& self , corners : & [f32]) -> Option < Self >
 crate::page::Picture::height const fn height (& self) -> u32
 crate::page::Picture::new fn new (width : u32 , height : u32 , pixels : Vec < u8 >) -> Result < Self , Damaged >
@@ -229,12 +231,12 @@ crate::worker::MOST_PATH const usize
 crate::worker::MOST_SIGNED const u64
 crate::worker::ModelFacts # [derive (Clone , Debug , PartialEq , Eq)]
 crate::worker::ModelFacts struct
-crate::worker::ModelFacts.held field u64
 crate::worker::ModelFacts.longest field u32
 crate::worker::ModelFacts.most_rows field u32
 crate::worker::ModelFacts.package field ContentHash
 crate::worker::ModelFacts.sizes field Vec < u64 >
 crate::worker::ModelFacts.width field u32
+crate::worker::ModelFacts.window field PictureWindow
 crate::worker::ModelForm # [derive (Clone , Debug , PartialEq , Eq)]
 crate::worker::ModelForm enum {Engine { folder : String }, Prepared, Graph { threads : u32 }}
 crate::worker::ModelKind # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord , Hash)]
@@ -248,12 +250,16 @@ crate::worker::ModelLoad.kind field ModelKind
 crate::worker::ModelLoad.model field u32
 crate::worker::ModelLoad.package field String
 crate::worker::ModelLoad.size field u32
+crate::worker::PictureWindow # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
+crate::worker::PictureWindow struct
+crate::worker::PictureWindow.bytes field u64
+crate::worker::PictureWindow.calls field u32
 crate::worker::SIGN_EVERY const Duration
 crate::worker::VERSION const u32
 crate::worker::WorkerNews # [derive (Clone , Debug , PartialEq)]
-crate::worker::WorkerNews enum {Greeted { version : u32 }, Loaded { model : u32 , facts : ModelFacts , micros : u64 }, Unloaded { model : u32 }, Answer (ModelAnswer), Sign (WorkerSign), More { model : u32 , bytes : u64 }, Failed { call : u64 , model : u32 , reason : String }, Refused { call : u64 , reason : String }, Waits { model : u32 }, Turned { model : u32 , micros : u64 , waits : bool }, Unrecorded { package : String , reason : String }}
+crate::worker::WorkerNews enum {Greeted { version : u32 }, Loaded { model : u32 , facts : ModelFacts , micros : u64 }, Unloaded { model : u32 }, Answer (ModelAnswer), Sign (WorkerSign), Failed { call : u64 , model : u32 , reason : String }, Refused { call : u64 , reason : String }, Waits { model : u32 }, Turned { model : u32 , micros : u64 , waits : bool }, Unrecorded { package : String , reason : String }}
 crate::worker::WorkerOrder # [derive (Clone , Debug , PartialEq , Eq)]
-crate::worker::WorkerOrder enum {Hello { version : u32 }, Load (ModelLoad), Unload { model : u32 }, Call (ModelCall), Grant { model : u32 , bytes : u64 }, Turn { model : u32 }, Bye}
+crate::worker::WorkerOrder enum {Hello { version : u32 }, Load (ModelLoad), Unload { model : u32 }, Call (ModelCall), Turn { model : u32 }, Bye}
 crate::worker::WorkerSign # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::worker::WorkerSign struct
 crate::worker::WorkerSign.loading field Vec < LoadAt >

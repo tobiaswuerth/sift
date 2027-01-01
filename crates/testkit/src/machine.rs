@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_agent::devices::DeviceReader;
-use sift_agent::known::{CardsRead, DeviceRead, DevicesRead, Pricer, SampleTaken, decodes};
+use sift_agent::known::{CardsRead, DeviceRead, DevicesRead, Pricer, SampleTaken, takes_turns};
 use sift_core::held::locked;
 use sift_model::priced::{FormPriced, ModelPriced};
 use sift_model::unfit::Unfit;
@@ -80,7 +80,7 @@ impl Pricer for FakePricer {
         if let Some(reason) = self.refused.as_ref().filter(|_| meant) {
             return Err(Unfit::Config(reason.clone()));
         }
-        let size = if decodes(package.kind) { self.seats } else { ROWED_SIZE };
+        let size = if takes_turns(package.kind) { self.seats } else { ROWED_SIZE };
         let form = ModelForm::Graph { threads: 1 };
         let priced = FormPriced { form, size, bytes: self.bytes, each: self.each };
         Ok(ModelPriced { forms: vec![priced], load: self.load })

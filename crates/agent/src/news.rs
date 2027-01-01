@@ -1,6 +1,3 @@
-use std::time::Duration;
-
-use sift_core::num::real;
 use sift_core::time::Moment;
 use sift_plan::hosting::{Hosting, ModelId};
 use sift_plan::hung::LoadNews;
@@ -10,10 +7,11 @@ use sift_plan::planner::{Happening, free_before_load};
 use sift_plan::sizes::CallSizes;
 use sift_proto::agent::AgentTold;
 use sift_proto::calls::ModelAnswer;
-use sift_proto::worker::{ModelFacts, ModelKind, VERSION, WorkerNews, WorkerOrder};
+use sift_proto::worker::{ModelFacts, ModelKind, VERSION, WorkerNews};
 
 use crate::asks::rebacklog;
 use crate::calls::{HeldAt, InHandCall, QueuedCall};
+use crate::clocking::{Ran, TurnOver, clock, end_turn, turns_shared};
 use crate::folders::supply;
 use crate::known::{LoadTried, WorkerKey, folders_of};
 use crate::machine::{AgentEffect, Hand, LoadCompany, Machine, Stale, Stands, begin_loads, first_in_turn, note_check};
@@ -22,7 +20,6 @@ use crate::telling::facts_told;
 const WORKER_OTHER_RELEASE: &str = "the model worker is of another release of sift than its agent";
 const HUNG_BESIDE: &str = "the model worker was ended because the load of another model beside it took too long";
 const LOST_BEFORE_FAILED: u32 = 2;
-const SECOND: f64 = 1_000_000.0;
 
 const fn hosting(worker: WorkerKey, model: u32) -> Hosting {
     Hosting { model: ModelId(model), device: worker.device }
@@ -101,13 +98,26 @@ fn vacate(machine: &mut Machine, now: Moment, at: Hosting, out: &mut Vec<AgentEf
     folders
 }
 
-fn give_up(machine: &mut Machine, held: InHandCall, model: u32, reason: &str, out: &mut Vec<AgentEffect>) {
-    let InHandCall { call, hosting: at, sound, withdrawn, .. } = held;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LostWith {
+    Others,
+    Nothing,
+}
+
+struct CallLost<'a> {
+    held: InHandCall,
+    with: LostWith,
+    reason: &'a str,
+}
+
+fn give_up(machine: &mut Machine, gone: CallLost<'_>, out: &mut Vec<AgentEffect>) {
+    let CallLost { held: InHandCall { call, hosting: at, sound, withdrawn, .. }, with, reason } = gone;
     if withdrawn {
         return;
     }
     let lost = call.lost.saturating_add(1);
-    if sound || lost >= LOST_BEFORE_FAILED {
+    if with == LostWith::Nothing && (sound || lost >= LOST_BEFORE_FAILED) {
+        let model = machine.engines.get(&call.engine).and_then(|seat| seat.number(at.model)).unwrap_or(0);
         let told = AgentTold::Failed { call: call.id, model, reason: reason.to_owned() };
         out.push(AgentEffect::Tell { engine: call.engine, told });
     } else {
@@ -125,9 +135,9 @@ fn lose(machine: &mut Machine, now: Moment, at: Hosting, reason: &str, out: &mut
     if strained {
         machine.planner.supply(now, Supply::Strained { hosting: at });
     }
-    for held in lost.into_iter().map(|held| InHandCall { sound: !strained, ..held }) {
-        let number = machine.engines.get(&held.call.engine).and_then(|seat| seat.number(at.model)).unwrap_or(0);
-        give_up(machine, held, number, reason, out);
+    let with = if lost.len() > 1 { LostWith::Others } else { LostWith::Nothing };
+    for held in lost.into_iter().rev() {
+        give_up(machine, CallLost { held: InHandCall { sound: !strained, ..held }, with, reason }, out);
     }
     let folders = vacate(machine, now, at, out);
     rebacklog(machine, now, at.model);
@@ -189,35 +199,14 @@ fn unload(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, out: &mut Vec
     supply(machine, now, at);
 }
 
-struct Ran {
-    at: Hosting,
-    units: u64,
-    micros: u64,
-}
-
-fn clock(machine: &mut Machine, now: Moment, ran: &Ran, out: &mut Vec<AgentEffect>) {
-    let Ran { at, units, micros } = *ran;
-    machine.planner.hear(now, Happening::Ran { hosting: at, units, took: Duration::from_micros(micros) });
-    let draining = machine.planner.draining().contains(&at);
-    machine.mark(if draining { Stale::Now } else { Stale::Fresh });
-    let Some(hosted) = machine.hosted(at).filter(|_| units > 0) else { return };
-    let each = real(micros) / SECOND / real(units);
-    hosted.each = each;
-    let Some(sizes) = hosted.sizes.as_mut() else { return };
-    let before = sizes.asked();
-    sizes.take(units, each);
-    if sizes.choose() != before {
-        out.extend(facts_told(machine, at.model));
-    }
-}
-
 fn land_answer(machine: &mut Machine, now: Moment, answer: ModelAnswer, out: &mut Vec<AgentEffect>) {
     let Some(held) = machine.calls.land(answer.id) else { return };
     let at = held.hosting;
     if held.place == HeldAt::Pool {
+        let own = if turns_shared(machine, at.model) { 0 } else { answer.micros };
         if let Some(hosted) = machine.hosted(at) {
-            hosted.pooled = hosted.pooled.saturating_sub(1);
             hosted.turned = hosted.turned.saturating_add(1);
+            hosted.spent = hosted.spent.saturating_add(own);
         }
         machine.planner.hear(now, Happening::Over { hosting: at });
         let drained = machine.planner.draining().contains(&at);
@@ -236,26 +225,6 @@ fn land_answer(machine: &mut Machine, now: Moment, answer: ModelAnswer, out: &mu
     }
 }
 
-struct TurnOver {
-    at: Hosting,
-    micros: u64,
-    waits: bool,
-}
-
-fn end_turn(machine: &mut Machine, now: Moment, over: &TurnOver, out: &mut Vec<AgentEffect>) {
-    let TurnOver { at, micros, waits } = *over;
-    machine.hands.remove(&at.device);
-    let Some(hosted) = machine.hosted(at) else { return };
-    hosted.waits = waits;
-    hosted.spent = hosted.spent.saturating_add(micros);
-    let (done, spent) = (hosted.turned, hosted.spent);
-    if done > 0 {
-        hosted.turned = 0;
-        hosted.spent = 0;
-    }
-    clock(machine, now, &Ran { at, units: done, micros: if done > 0 { spent } else { 0 } }, out);
-}
-
 struct CallRefused {
     call: u64,
     reason: String,
@@ -264,11 +233,7 @@ struct CallRefused {
 fn land_refusal(machine: &mut Machine, now: Moment, refused: CallRefused, out: &mut Vec<AgentEffect>) {
     let CallRefused { call, reason } = refused;
     let Some(held) = machine.calls.land(call) else { return };
-    if held.place == HeldAt::Pool {
-        if let Some(hosted) = machine.hosted(held.hosting) {
-            hosted.pooled = hosted.pooled.saturating_sub(1);
-        }
-    } else {
+    if held.place == HeldAt::Device {
         machine.hands.remove(&held.hosting.device);
     }
     machine.planner.hear(now, Happening::Over { hosting: held.hosting });
@@ -293,9 +258,6 @@ fn hear_aside(machine: &mut Machine, now: Moment, worker: WorkerKey, news: Worke
         WorkerNews::Sign(sign) => {
             seat.steps = sign.loading.iter().map(|step| (step.model, *step)).collect();
             begin_loads(machine, now, worker.device, &sign.loading);
-        }
-        WorkerNews::More { model, .. } => {
-            out.push(AgentEffect::Order { worker, order: WorkerOrder::Grant { model, bytes: 0 } });
         }
         WorkerNews::Waits { model } => {
             seat.hosted.entry(ModelId(model)).and_modify(|hosted| hosted.waits = true);
@@ -344,7 +306,6 @@ pub(crate) fn hear(
         WorkerNews::Refused { call, reason } => land_refusal(machine, now, CallRefused { call, reason }, out),
         aside @ (WorkerNews::Greeted { .. }
         | WorkerNews::Sign(_)
-        | WorkerNews::More { .. }
         | WorkerNews::Waits { .. }
         | WorkerNews::Turned { .. }
         | WorkerNews::Unrecorded { .. }) => hear_aside(machine, now, worker, aside, out),
