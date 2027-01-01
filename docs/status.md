@@ -3,7 +3,7 @@
 **Not ready for a release.** The engine works and meets its speed bars; scans, installing it on other machines,
 and the proof and review pass are open.
 
-The branch v4 on 2027-01-01: 24 issues open, 268 closed; 107,372 lines in twenty crates, 8,203 tests. Decisions:
+The branch v4 on 2027-01-01: 25 issues open, 268 closed; 107,372 lines in twenty crates, 8,205 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ done · 🟡 partly · ❌ open
@@ -50,7 +50,7 @@ Each issue says what it needs and when it is done. 🖥 needs the GPU · 👤 wa
 
 **5 A search that scales** · [#763](../../../issues/763) the search by meaning keeps its recall and its time as a store grows 🖥 · [#764](../../../issues/764) the words step of a long question at the reference size · [#781](../../../issues/781) the four sizes measured again, and the docs 🖥
 
-**6 Documents** · [#222](../../../issues/222) pages read many side by side 🖥 · [#224](../../../issues/224) scans end to end on the GPU 🖥 · [#282](../../../issues/282) pictures, charts and tables on pages 🖥 · [#773](../../../issues/773) call widths measured on the device, pages ahead of need 🖥
+**6 Documents** · [#222](../../../issues/222) pages read many side by side 🖥 · [#224](../../../issues/224) scans end to end on the GPU 🖥 · [#282](../../../issues/282) pictures, charts and tables on pages 🖥 · [#773](../../../issues/773) call widths measured on the device, pages ahead of need 🖥 · [#802](../../../issues/802) The reading models run on a GPU through the RTX provider where no TensorRT engine is built 🖥
 
 **8 Hardening** · [#538](../../../issues/538) tests that run for most of their limit · [#599](../../../issues/599) whole crates read before their mutation run · [#730](../../../issues/730) the documentation for a release · [#731](../../../issues/731) everything questioned once · [#743](../../../issues/743) the tests read for what they prove · [#744](../../../issues/744) the gate's tests take less time · [#772](../../../issues/772) a name for the process that holds the models · [#798](../../../issues/798) the dependencies at their newest releases
 

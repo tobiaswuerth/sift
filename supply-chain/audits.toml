@@ -211,6 +211,12 @@ criteria = "safe-to-deploy"
 version = "1.0.3"
 notes = "Published 2026-11-23. Read by a sub-agent for the decoders mail-parser uses: the build script reads CARGO_CFG_* and prints cfgs; the base64 and quoted-printable decoders (scalar, SSSE3, AVX2) were worked through for full blocks, the tail, short and invalid input: writes stay inside the reserved region; every target_feature function is called behind runtime detection. Open: the bound is kept by arithmetic with debug assertions only (buffer.rs:138). Not read: the NEON and base32 kernels and the encoders."
 
+[[audits.encodify]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "1.0.3 -> 1.0.4"
+notes = "Published 2026-12-25. Quoted-printable is decoded block by block, the decoded length of base64 is counted and not decoded, a fix of RFC 2047 words in ISO-2022-JP. The new block decoder is safe code whose count of bytes written becomes the length of the vector, clamped to its capacity: a reader found every counted byte written, which is read and not proven; the reviewer read the clamp and the counting. New SIMD kernels write through arrays of fixed size behind the detection of the processor. The build script changed its copyright line alone."
+
 [[audits.esaxx-rs]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -240,6 +246,12 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "1.3.0"
 notes = "Published 2026-11-24. Read for mzstd's SIMD kernels: runtime CPU feature detection and bounded intrinsics wrappers; no I/O, no build script, no network."
+
+[[audits.fearless_simd]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "1.3.0 -> 1.4.0"
+notes = "Published 2026-12-21. The wrappers of compress and expand moved from each generated backend into defaults of the trait, saturating negate and absolute value came, std or libm is no longer required. No unsafe added or changed, no build script. The generated files were checked function by function by a script and sampled, not generated anew from their generator, which is not in the package."
 
 [[audits.fearless_simd_macros]]
 who = "sift reviewer"
@@ -313,11 +325,23 @@ criteria = "safe-to-deploy"
 version = "0.3.2"
 notes = "Published 2026-11-01. A proc macro used by mail-parser: builds perfect-hash lookups from the literals it is given, on proc-macro2, quote and syn; no unsafe, no build script, and no file, environment, process or network use (grep by the reviewer). Not read line by line."
 
+[[audits.hashify]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.3.2 -> 0.3.3"
+notes = "Published 2026-12-25. A new macro for maps of words without case, faster folding of case and hashing of long keys in the emitted lookups. The macros read their own input alone. No unsafe, no build script."
+
 [[audits.httpdate]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "1.0.3"
 notes = "Published 2023-08-13. Read for downgrade to 1.0.3: older date parser; no unsafe, no I/O."
+
+[[audits.httpdate]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "1.0.3 -> 1.0.4"
+notes = "Published 2026-12-14. A date of RFC 850 now needs the blank before its time. No unsafe, no build script."
 
 [[audits.image-webp]]
 who = "sift reviewer"
@@ -343,11 +367,23 @@ criteria = "safe-to-deploy"
 version = "0.1.35"
 notes = "Published 2026-07-06. Read whole but for its tests (src, 1,808 lines), since cc uses it while aws-lc-sys is built: no build script; libc on Unix, getrandom on Windows for the name of its semaphore. It reads CARGO_MAKEFLAGS, MAKEFLAGS and MFLAGS and opens what they name: a named semaphore on Windows, a fifo or two file descriptors on Unix. Unsafe: on Windows the calls for semaphores and events, their handles closed on drop; on Unix pipe2, fcntl, fstat, poll, ioctl(FIONREAD), a SIGUSR1 handler that does nothing and pthread_kill to wake its helper thread, and descriptors taken over from the environment, for which from_env is itself unsafe. It writes no file and uses no network. Used while building only. Not read: tests/."
 
+[[audits.jobserver]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.1.35 -> 0.1.36"
+notes = "Published 2026-12-16. A command that a jobserver configures owns its pipe's descriptors and is hooked only where needed; the shutdown of the wasm helper. One changed unsafe block before exec, sound. No build script. Built at build time only, below cc."
+
 [[audits.libc]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "0.2.191"
 notes = "Published 2026-10-16. Read by seven readers on small models: the build script, every macro, every function with a body, and whole every file that the compiler names when it builds the crate for Windows and for Linux on x64; the code of those files checked in the source by a lane on Opus. Their declarations were compared with the headers as the readers know them, not with headers. The declarations for other systems were not read. Sound with the features default and std, which are the ones used here; the feature extra_traits compares unions by members that may never have been written, so do not turn it on. Wrong results, used by nobody here: ELF32_R_INFO, ELF64_R_INFO, SCTP_PR_INDEX and CPU_ALLOC_SIZE on Linux. The build script asks the compiler that cargo names for its version and prints cfg lines; it writes nothing and uses no network."
+
+[[audits.libc]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.2.191 -> 0.2.192"
+notes = "Published 2026-12-20. Declarations and constants for Linux (mount, capabilities, fs-verity, mmc), a new target, a cleanup for Hurd, a few corrected values. No unsafe of concern. The build script learns one more cfg value. The files of Linux and the shared ones were read whole, the other targets sampled."
 
 [[audits.libloading]]
 who = "sift reviewer"
@@ -415,11 +451,23 @@ criteria = "safe-to-deploy"
 version = "2.0.0-rc.15"
 notes = "Published 2026-10-19. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. The declarations of ONNX Runtime's C interface. The build script with sift's features (disable-linking, no download-binaries, no copy-dylibs) prints three lines, asks DOCS_RS and returns; the download from its publisher's host stands behind the feature download-binaries, which the gate refuses. Not compared: the order of the fields with ONNX Runtime's header."
 
+[[audits.pastey]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.2.3 -> 0.2.4"
+notes = "Published 2026-12-25. Imports from core instead of std, a guard against a panic, an arm that could not be reached removed, a self-test macro behind a new feature that is off. No unsafe, no build script."
+
 [[audits.pdfium-render]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "0.9.7"
 notes = "Published 2026-12-06. Read by a sub-agent along the calls sift makes (bind_to_library, Pdfium::new, load_pdf_from_byte_slice, pages get, page text all and chars, metadata get) down to the FFI calls, with the features pdfium_8179 and thread_safe: the build script does nothing without the features bindings and static; no bundled binary, no network; the library is loaded from exactly the path given; every Rust buffer is sized from a count PDFium returned and handed back with that length; one global lock per call. Known and handled in sift: the page iterator ends at the first page that fails to load, and a page with invalid UTF-16 reads as empty. Known: assertions panic if PDFium answers two calls differently; the document length is passed as 32 bits on Windows (sift sends at most 64 MiB). Not read: the rest of src/pdf, the generated bindings, the wasm and static bindings."
+
+[[audits.pdfium-render]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.9.7 -> 0.9.8"
+notes = "Published 2026-12-19. New wrappers (attachments, bookmarks, patterns, the structure tree), dates through an optional crate, error variants renamed. The bindings of build 8179 and the way the library is found and loaded are unchanged. New unsafe is calls into the library, Send and Sync as elsewhere in the crate, and one unsafe function with its contract written down. Two new safe wrappers that sift does not call rest on what the library itself checks (a pattern of another document, a structure element that outlives its tree). The build script is unchanged."
 
 [[audits.pin-project-lite]]
 who = "sift reviewer"
@@ -462,6 +510,12 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 delta = "0.9.4 -> 0.9.5"
 notes = "Published 2026-07-11. A deserialisation check for UniformChar (soundness fix) and a crate-private helper; no unsafe."
+
+[[audits.rustix]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "1.1.6 -> 1.1.7"
+notes = "Published 2026-12-22. Mends of bugs and of soundness (the sets of select, the paths of socket addresses, the rest of nanosleep, the range of errno), additions for other systems, libc 0.2.192 required. Not built on Windows; on Linux the backend of raw system calls, whose file code is unchanged. No new unsafe of concern; the build script is unchanged."
 
 [[audits.ruzstd]]
 who = "sift reviewer"
@@ -619,11 +673,23 @@ criteria = "safe-to-deploy"
 version = "9.9.0"
 notes = "Published 2026-11-28. Read for sift-convert's office archives: bounded entry reads, duplicate and traversal names refused by callers, deflate through flate2 on zlib-rs, with zopfli for writing; no network; unsafe code in the reading of fixed blocks, in one unchecked date and one accessor, and in the system calls of the extraction to disk, which sift-convert never calls: it reads entries into memory."
 
+[[audits.zip]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "9.9.0 -> 9.10.1"
+notes = "Published 2026-12-22. Modes for the consistency of headers, lookup by raw name, small mends of parsing; the reader of an entry is unchanged for stored and deflated data. The date of a timestamp became a non-zero number, made without a check where the value was checked before or by the contract of an unsafe constructor that the crate itself never calls on a file's data. No build script."
+
 [[audits.zlib-rs]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "0.6.9"
 notes = "Published 2026-11-24. Read whole by three readers on small models; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. Inflate as flate2 calls it: every write into the output is bounded, and the ranges read from the window are checked by its callers; a copy in whole chunks can leave bytes that were never written behind the counted length. Deflate: copies bounded; not proven by the readers: that the hash chains of the match finder never point ahead. Unsound but unreachable without the feature __internal-api: inflateBack and prime. No build script, no input or output. Not read: README, one file of test data."
+
+[[audits.zlib-rs]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.6.9 -> 0.6.10"
+notes = "Published 2026-12-15. Stream types that are initialised in part and a reworked end, a guard on the fast path of inflate, windows zeroed, the check of a window's size moved before its use. New unsafe is casts between layouts whose size and alignment are asserted, and the teardown. Two functions of the C-shaped interface are safe over memory that may be uninitialised, and one writes before a check for null: flate2, through which alone sift comes here, calls none of them so. No build script."
 
 [[audits.zopfli]]
 who = "sift reviewer"
