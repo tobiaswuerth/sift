@@ -285,6 +285,7 @@ crate::situation::Situation.backlogs field BTreeMap < ModelId , Backlog >
 crate::situation::Situation.budgets field BTreeMap < DeviceId , u64 >
 crate::situation::Situation.calls field BTreeMap < ModelId , u64 >
 crate::situation::Situation.engaged field BTreeSet < Hosting >
+crate::situation::Situation.fitting field BTreeSet < Hosting >
 crate::situation::Situation.footings field BTreeMap < Hosting , Vec < Footing > >
 crate::situation::Situation.loaded field BTreeMap < Hosting , u32 >
 crate::situation::Situation.now field Moment

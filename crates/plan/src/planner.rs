@@ -214,10 +214,16 @@ impl Planner {
         let unproven = self.lodgings.quarters().filter(|lodging| unused(lodging.quarters));
         let footings = |lodging: QuartersAt<'_>| (lodging.hosting, footings_at(&self.lodgings, &lodging, now));
         let open = self.lodgings.quarters().filter(|lodging| !put_off(lodging.quarters));
+        let footings: BTreeMap<Hosting, Vec<Footing>> = open.map(footings).collect();
+        let fits = |(hosting, forms): &(&Hosting, &Vec<Footing>)| {
+            let form = |footing: &Footing| FormAt { hosting: **hosting, size: footing.size };
+            forms.iter().any(|footing| form_room(self, form(footing), now) == FormRoom::Enough)
+        };
+        let fitting = footings.iter().filter(fits).map(|(hosting, _)| *hosting).collect();
         Situation {
             now,
             budgets: self.lodgings.ledgers().budgets(now, self.horizon),
-            footings: open.map(footings).collect(),
+            footings,
             loaded: self.lodgings.staying(),
             engaged: self.demand.engaged(),
             backlogs: self.demand.backlogs(),
@@ -227,6 +233,7 @@ impl Planner {
             untried: untried.map(|lodging| lodging.hosting).collect(),
             unused: unproven.map(|lodging| lodging.hosting).collect(),
             outrun: outrun(&self.lodgings),
+            fitting,
         }
     }
 

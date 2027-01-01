@@ -1,4 +1,5 @@
 mod bounds;
+mod chain;
 mod copies;
 mod errors;
 mod feeding;
@@ -18,6 +19,7 @@ mod review;
 mod stays;
 mod together;
 mod rules;
+mod settling;
 mod turns;
 mod unanswered;
 mod weighing;
@@ -68,6 +70,7 @@ impl Sketch {
             untried: BTreeSet::new(),
             unused: BTreeSet::new(),
             outrun: BTreeSet::new(),
+            fitting: BTreeSet::new(),
             calls: BTreeMap::new(),
         };
         Self { situation }

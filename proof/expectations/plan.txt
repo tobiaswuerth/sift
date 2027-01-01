@@ -14,6 +14,24 @@ cd826bcb55ff178ca487fb4c677b3b59 tests/suite/bounds.rs::searched
 148ddeaa9d7353592834407b27c678d3 tests/suite/bounds.rs::supplied
 ba75d60f5899e83800add2a4718af303 tests/suite/bounds.rs::waiting
 67a4057068ff30f6da0ffccb3b5f5a2b tests/suite/bounds.rs::work_for_a_model_that_has_no_quarters_plans_nothing
+09caa3efb650eadba66e8980fa7c6ca0 tests/suite/chain.rs::PageChain::begun
+7f532928e69e278da1898bf82e0a193f tests/suite/chain.rs::PageChain::ended
+e8b3fae4985d73005244981078e4fb0a tests/suite/chain.rs::PageChain::read_on
+78bc92511141322e4663afbc9c715bb1 tests/suite/chain.rs::PageChain::stream
+8b7a9bb39dcf20a2dcb088df1c8a46c3 tests/suite/chain.rs::const CALL
+5167b58354cd263a9bc1a962efe0af5b tests/suite/chain.rs::const CHAIN
+6e29f759b656270bc2a851e1dc7fa583 tests/suite/chain.rs::const LONGEST
+2bfa628b899f065be04784f0738ccc4f tests/suite/chain.rs::const NEWS_LATE
+cdbca0f3af10fbd26ccaa922360bf407 tests/suite/chain.rs::const OTHERS_MOVE
+f61fbdf102e12f67ec3b653c1cd5613d tests/suite/chain.rs::const PAGES
+c95945e7facd6e88c74b24699e016d4d tests/suite/chain.rs::const PROCESSOR
+ae47cc6dd55fc3589c1e54af4861efb0 tests/suite/chain.rs::const SEEDS
+256d4870b47784d6c003f2b90142e1e4 tests/suite/chain.rs::const STREAMS
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/chain.rs::impl PageChain
+e51b5d422e309013675d66f7ee35ffc0 tests/suite/chain.rs::no_model_of_a_chain_is_loaded_on_the_processor_while_the_card_can_take_it_once_it_has_settled
+64722ab08ae098d00a1ea9ee50861a2f tests/suite/chain.rs::on_the_processor
+e526927b837f0f0fd2af45c928f14b88 tests/suite/chain.rs::struct PageChain
+84ccb02aad9b2f9706a9ff51540eb61c tests/suite/chain.rs::truth
 deab7ccdf1147472f7538ba5a0c49844 tests/suite/copies.rs::a_copy_that_ran_no_call_yet_keeps_its_size_and_may_change_it_after_its_first_call
 0c4d0bd83b8b01c5f7612ace8bdff7dc tests/suite/copies.rs::a_model_at_work_is_not_carried_to_another_card_that_ends_no_sooner
 0a58cdef62e19912d2cca6f8515412f0 tests/suite/copies.rs::a_plan_made_again_keeps_the_size_it_chose_for_a_copy_that_lies_there_in_another
@@ -313,7 +331,7 @@ a547763c7a548667816e6c943e9decff tests/suite/limits.rs::who_was_not_heard_for_te
 7be8a61de46021b5895db3951278b7e6 tests/suite/main.rs::Sketch::backlog
 022f300391af4fd6fa3d1391fa286b50 tests/suite/main.rs::Sketch::device
 559a4d8ef68a59352fdc05b6b8a842b0 tests/suite/main.rs::Sketch::footing
-7ff30329b0e41c58dfc9505b4e01b2dc tests/suite/main.rs::Sketch::new
+de0ef6360d11e93018832ba2ba369412 tests/suite/main.rs::Sketch::new
 f6a71586678839b94feab167f7081370 tests/suite/main.rs::Sketch::sought
 7eebc256be1d79d7253811a33f4f3969 tests/suite/main.rs::card
 3f2cfffb865320535af85303a5146068 tests/suite/main.rs::const DESCRIBING
@@ -324,6 +342,7 @@ b494fbc0839a978c69bfff76487dcf7f tests/suite/main.rs::const RANKING
 41c3e21c267ee7e7b4373cb4b82ca673 tests/suite/main.rs::const TEXT
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/main.rs::impl Sketch
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod bounds
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod chain
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod copies
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod errors
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod feeding
@@ -341,6 +360,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod renewal
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod resizing
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod review
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rules
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod settling
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod stays
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod together
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod turns
@@ -645,6 +665,26 @@ d6b9fa40f97bbe1a0a4374c20e14e4ff tests/suite/rules.rs::call_sizes_climb_to_the_f
 39a5f4a73e4011b843caf431ef42afca tests/suite/rules.rs::noisy
 7ec49f7f85fee8e5a5667abb4012f3c1 tests/suite/rules.rs::quick_searches_never_shorten_the_first_five_minutes
 02a1ce6ef56a1e1093af03ea1ad01b60 tests/suite/rules.rs::searched
+7f64fe6589590718f48ea58898b196ed tests/suite/settling.rs::a_model_put_out_as_short_while_another_leaves_its_card_waits_for_the_card_to_settle
+d55e44db59502f235cfe5b1120595f44 tests/suite/settling.rs::a_model_that_was_offered_more_than_its_card_shows_while_another_leaves_waits_for_the_card_to_settle
+8da96d720301fd052e190b665a6aaf84 tests/suite/settling.rs::a_model_too_large_for_what_its_card_can_give_goes_to_the_processor_also_while_the_card_is_in_motion
+f263f33783dd294f36d800071c305455 tests/suite/settling.rs::a_model_whose_card_is_not_read_any_more_goes_to_the_processor
+381527031354fb2300721211a2f00d94 tests/suite/settling.rs::after
+6e5f8607c25c1399fffacfbc848ba00b tests/suite/settling.rs::assert_loaded_once_the_card_has_settled
+cf362d19a8bb00231ee7a6e65062342a tests/suite/settling.rs::both_on_the_card
+05642b3400f8cf3ef5ecb67b2aab0548 tests/suite/settling.rs::const BESIDE
+7631a6b206a5e82bc17122168347e752 tests/suite/settling.rs::const EACH
+064dc51b0d6d74ece71addfac87c161b tests/suite/settling.rs::const ELSEWHERE
+c95945e7facd6e88c74b24699e016d4d tests/suite/settling.rs::const PROCESSOR
+3ee9bc94e6d56b6b7f84ae9a51fe50a2 tests/suite/settling.rs::const THERE
+f31740d0033a00445f69e07e843cc96d tests/suite/settling.rs::const TOTAL
+2cbd5f6c152e8f3c0cde9170b8846dd0 tests/suite/settling.rs::directed
+13ae3032b0ed9a1b6f816cc3b7a8fbbc tests/suite/settling.rs::load
+60c005f66faf767f3a95eb18b1ca87b6 tests/suite/settling.rs::neighbour_leaves
+fc3c10871659146bb4414720ea7a022e tests/suite/settling.rs::owes
+8264ef7064273ecabac7f5b8c5d4ac15 tests/suite/settling.rs::priced
+ff2bf06cc2d241c2e269c1810cb8114d tests/suite/settling.rs::put_out_as_short
+a103782b8821b9003a1b520e8f928b20 tests/suite/settling.rs::reads
 e2cc4591307bfa987b0af89367d608c0 tests/suite/stays.rs::a_form_that_fits_is_loaded_again_after_another_program_took_memory_and_gave_it_back_as_the_form_left
 39fe06510c32170168d9e6379bf0ed08 tests/suite/stays.rs::a_form_that_grows_beside_a_small_one_is_asked_for_alone_and_not_loaded_without_end
 91e02763d552e09ce093243fbf7542ff tests/suite/stays.rs::a_form_too_large_for_the_device_is_loaded_twice_however_late_its_memory_comes_back
