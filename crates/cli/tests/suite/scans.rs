@@ -78,6 +78,12 @@ impl ScanShelf {
         Ok(at(&self.said(&["status"])?, "/collections/0/pages"))
     }
 
+    fn assert_comes_to_say(&self, said: &str) -> Tested {
+        waited(|| self.pages().is_ok_and(|pages| at(&pages, "/said") == json!([said])));
+        assert_eq!(at(&self.pages()?, "/said"), json!([said]));
+        Ok(())
+    }
+
     fn found(&self, word: &str) -> Result<Vec<Value>, Box<dyn Error>> {
         let hits = at(&self.said(&["search", word])?, "/hits").as_array().cloned().unwrap_or_default();
         Ok(hits.iter().map(|hit| json!([hit.get("at"), hit.get("newer")])).collect())
@@ -165,7 +171,7 @@ fn scans_stay_held_with_the_reason_while_the_agent_of_the_model_turns_the_engine
     let said = format!("1 document is held until its last page is read; the reading ended: {why}");
     assert_eq!((at(&away, "/pages/said"), at(&away, "/added")), (json!([said]), json!(0)));
     assert_eq!((at(&away, "/fault"), output.status.code()), (json!(format!("pages: {why}")), Some(1)));
-    assert_eq!(at(&shelf.pages()?, "/said"), json!([said]));
+    shelf.assert_comes_to_say(&said)?;
     quiet(&shelf.kit.home)?;
     shelf.serving.take();
     shelf.serve()?;
@@ -212,7 +218,7 @@ fn a_stop_while_a_scan_is_read_says_what_it_cut_off_and_the_next_sync_goes_on() 
     shelf.put("b.bmp", "b.bmp", PageLot::Read(whole("the harbour")))?;
     shelf.serve()?;
     let left = "1 document is held until its last page is read; `sift sync` goes on with it";
-    assert_eq!(at(&shelf.pages()?, "/said"), json!([left]));
+    shelf.assert_comes_to_say(left)?;
     let synced = shelf.synced()?;
     assert_eq!((at(&synced, "/unchanged"), at(&synced, "/pages/entered/read")), (json!(1), json!(1)));
     assert_eq!(shelf.found("harbour")?.len(), 1);

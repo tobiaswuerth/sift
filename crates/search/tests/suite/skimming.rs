@@ -13,7 +13,7 @@ use sift_testkit::meaning::encode;
 use sift_testkit::memory::fail_a_read;
 
 use crate::clustering::{file_by_cluster, refiled, sheet, synced_whole};
-use crate::cutting::a_cluster_for_each_row;
+use crate::cutting::{ROWS_A_CALL, a_cluster_for_each_row};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -39,7 +39,7 @@ struct Yard {
 }
 
 fn encoder() -> Arc<dyn Encoder> {
-    Arc::new(Fake::with("model", Manner::aliased(&TWINS)))
+    Arc::new(Fake::with("model", Manner { most_rows: Some(ROWS_A_CALL), ..Manner::aliased(&TWINS) }))
 }
 
 fn yard(documents: &[(String, String)], stored: Filed) -> Result<Yard, Box<dyn std::error::Error>> {

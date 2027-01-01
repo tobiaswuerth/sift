@@ -53,8 +53,8 @@ fn a_segment_that_is_merged_away_during_a_long_reading_is_swept_before_the_sync_
     let report = scope(|scope| {
         let reading = begun(scope, &rig);
         until(|| {
-            let now = named(&rig);
-            merged_away(&begun_with, &now) && segment_files(&rig) == now || reading.is_finished()
+            let files = segment_files(&rig);
+            merged_away(&begun_with, &files) && files == named(&rig) || reading.is_finished()
         });
         merged = merged_away(&begun_with, &named(&rig)) && segment_files(&rig) == named(&rig) && !reading.is_finished();
         rig.line.let_go("a.aa", 1);

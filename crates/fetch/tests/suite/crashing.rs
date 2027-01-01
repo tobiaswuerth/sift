@@ -34,7 +34,7 @@ struct Scene<'a> {
     placed: bool,
 }
 
-fn empty(stock: &Stocked) -> Foldered {
+pub(crate) fn empty(stock: &Stocked) -> Foldered {
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&stock.clock);
     unharmed(Memory::from(clock))
 }

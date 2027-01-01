@@ -1,12 +1,14 @@
 use std::io;
 
 use sift_core::num::wide;
+use sift_fetch::progress::Silent;
 use sift_fetch::staged::MOST_PARTS;
 use sift_fetch::unfetched::{Marred, Unfetched};
 use sift_model::offered::FilePin;
 use sift_store::files::Files;
 
-use crate::support::{Meddled, Stocked, Tried, address_of, broken_after, listed_in, opens_at, stocked};
+use crate::crashing::empty;
+use crate::support::{Meddled, Stocked, Tried, address_of, broken_after, fetched, listed_in, opens_at, stocked};
 
 pub(crate) struct Seeded {
     pub(crate) stock: Stocked,
@@ -29,10 +31,15 @@ impl Seeded {
     }
 
     pub(crate) fn target_asks(&self) -> Tried<Vec<String>> {
+        self.target_asks_over(&self.stock.files)
+    }
+
+    fn target_asks_over(&self, files: &dyn Files) -> Tried<Vec<String>> {
         let server = Meddled::over(&self.stock.depot, |_| None);
-        assert_eq!(self.stock.fetch(&server), Ok(self.stock.place()));
-        assert_eq!(listed_in(&self.stock, &self.stock.place())?, self.stock.top());
-        assert!(opens_at(&self.stock, &self.stock.files, &self.stock.place()));
+        let fetching = self.stock.fetching_over(&server, files);
+        assert_eq!(fetched(&fetching, &self.stock.entry(), &mut Silent), Ok(self.stock.place()));
+        assert_eq!(files.list(&self.stock.place())?, self.stock.top());
+        assert!(opens_at(&self.stock, files, &self.stock.place()));
         let address = address_of(&self.stock, &self.target);
         Ok(server.heard().into_iter().filter(|asked| asked.starts_with(&format!("{address}@"))).collect())
     }
@@ -89,8 +96,12 @@ fn a_part_left_beyond_a_gap_is_never_joined_to_the_bytes_of_a_later_call() -> Tr
 #[test]
 fn one_part_fewer_than_allowed_goes_on_from_the_bytes_held() -> Tried<()> {
     let seeded = seeded()?;
-    seeded.write_bytewise(MOST_PARTS - 1)?;
-    assert_eq!(seeded.target_asks()?, [seeded.asked_from(MOST_PARTS - 1)]);
+    let held = empty(&seeded.stock);
+    for (number, byte) in seeded.bytes.iter().take(MOST_PARTS - 1).enumerate() {
+        let name = format!("{}.part{number}", seeded.target.name);
+        held.memory.write(&seeded.stock.stage().join(name), &[*byte])?;
+    }
+    assert_eq!(seeded.target_asks_over(&held)?, [seeded.asked_from(MOST_PARTS - 1)]);
     Ok(())
 }
 

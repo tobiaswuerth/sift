@@ -39,6 +39,7 @@ const SHEETS: u32 = 33;
 const SHEET_ROWS: u32 = 128;
 const SIZE: usize = 100_000;
 const ENTRIES: u64 = 600_000;
+pub(crate) const ROWS_A_CALL: u32 = 2_048;
 const TWINS: [[&str; 2]; 3] = [["automobile", "a2x7"], ["vessel", "a16x64"], ["feline", "a30x99"]];
 
 pub(crate) fn a_cluster_for_each_row(plain: &Plain<'_>) -> Result<Imprint, Failure> {
@@ -74,7 +75,8 @@ struct Field {
 
 fn sown() -> Result<Field, Box<dyn std::error::Error>> {
     let kit = Kit::new()?;
-    let encoder: Arc<dyn Encoder> = Arc::new(Fake::with("model", Manner::aliased(&TWINS)));
+    let manner = Manner { most_rows: Some(ROWS_A_CALL), ..Manner::aliased(&TWINS) };
+    let encoder: Arc<dyn Encoder> = Arc::new(Fake::with("model", manner));
     for number in 0..SHEETS {
         kit.tree.put(&format!("a{number}.md"), &sheet(&format!("a{number}x"), SHEET_ROWS));
     }
