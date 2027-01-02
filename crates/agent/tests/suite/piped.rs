@@ -17,9 +17,9 @@ use sift_proto::agent::AgentTold;
 use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::stream::{receive, send};
 use sift_proto::worker::{ModelKind, VERSION, WorkerNews, WorkerOrder};
-use sift_testkit::latch::Latch;
 use sift_testkit::machine::{FakeDevices, FakePricer};
 
+use crate::gated::{Gate, GatedPipe};
 use crate::links::FakeLink;
 use crate::rig::package;
 
@@ -71,22 +71,6 @@ pub(crate) type Departures = Arc<Mutex<Vec<Departure>>>;
 pub(crate) enum Departure {
     Told(u32),
     Ended(u32, WorkerLeave),
-}
-
-struct GatedPipe {
-    gate: Arc<Latch>,
-    to: PipeWriter,
-}
-
-impl Write for GatedPipe {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.gate.closed_after(LONG);
-        self.to.write(buf)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.to.flush()
-    }
 }
 
 struct ByeHeard {
@@ -166,7 +150,7 @@ pub(crate) enum Program {
 }
 
 pub(crate) struct PipedStarter {
-    pub(crate) gate: Arc<Latch>,
+    pub(crate) gate: Arc<Gate>,
     pub(crate) peers: Sender<Peer>,
     pub(crate) program: Program,
     pub(crate) departures: Departures,
@@ -250,7 +234,7 @@ pub(crate) fn lying() -> PackageLocator {
 pub(crate) struct Setting {
     pub(crate) program: Program,
     pub(crate) pricer: Box<dyn Pricer>,
-    pub(crate) gate: Arc<Latch>,
+    pub(crate) gate: Arc<Gate>,
     pub(crate) stays: AgentStay,
     pub(crate) lying: PackageLocator,
     pub(crate) unstarted: Option<&'static str>,
@@ -259,7 +243,7 @@ pub(crate) struct Setting {
 }
 
 pub(crate) fn usual() -> Setting {
-    let gate = Arc::new(Latch::default());
+    let gate = Arc::new(Gate::default());
     gate.release();
     Setting {
         program: Program::There,
@@ -285,8 +269,8 @@ pub(crate) fn served_staying(stays: AgentStay) -> Served {
     served_as(Setting { stays, ..usual() })
 }
 
-pub(crate) fn served_gated(pricer: FakePricer) -> (Served, Arc<Latch>) {
-    let gate = Arc::new(Latch::default());
+pub(crate) fn served_gated(pricer: FakePricer) -> (Served, Arc<Gate>) {
+    let gate = Arc::new(Gate::default());
     (served_as(Setting { pricer: Box::new(pricer), gate: Arc::clone(&gate), ..usual() }), gate)
 }
 

@@ -47,7 +47,8 @@ impl FakeSeam {
 
     pub(crate) fn standing(&self) -> ModelStanding {
         let roomy = !self.crowded.load(Ordering::SeqCst) && (self.gate)();
-        ModelStanding { shape: *locked(&self.shape), roomy }
+        let shape = *locked(&self.shape);
+        ModelStanding { shape, searched: shape, roomy }
     }
 
     pub(crate) fn record(&self, owed: WorkOwed) {

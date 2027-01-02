@@ -7,6 +7,7 @@ use sift_encode::{
     CallShape, Encoder, ModelSeam, ModelStanding, ModelTold, Ranker, Submitted, TextRole, Urgency, WorkerFault,
     encoding, parted, scores, undivided, unwhole, vectors,
 };
+use sift_proto::lengths::RowLengths;
 
 use crate::rig::{Tested, told};
 
@@ -50,7 +51,8 @@ impl ModelSeam for Stub {
     }
 
     fn standing(&self) -> ModelStanding {
-        ModelStanding { shape: CallShape { size: 1 << 20, rows: self.rows }, roomy: true }
+        let shape = CallShape::of(1 << 20, self.rows);
+        ModelStanding { shape, searched: shape, roomy: true }
     }
 }
 
@@ -84,7 +86,7 @@ fn rows(firsts: &[u32]) -> Vec<Vec<u32>> {
 
 #[test]
 fn a_shape_admits_one_row_of_any_length_and_more_up_to_its_area_and_rows() {
-    let shape = CallShape { size: 12, rows: 3 };
+    let shape = CallShape::of(12, 3);
     assert!(shape.admits(1, 1000));
     assert!(shape.admits(3, 4));
     assert!(!shape.admits(3, 5));
@@ -93,8 +95,16 @@ fn a_shape_admits_one_row_of_any_length_and_more_up_to_its_area_and_rows() {
 }
 
 #[test]
+fn a_shape_of_a_model_with_a_ladder_counts_a_row_as_long_as_the_model_runs_it() {
+    let lengths = RowLengths { most: 512, step: 16, parts: 32 };
+    let shape = CallShape { lengths, ..CallShape::of(4_096, 64) };
+    let admitted = |tokens| (1..100_usize).take_while(|rows| shape.admits(*rows, tokens)).count();
+    assert_eq!([1, 64, 65, 100, 200, 500, 600].map(admitted), [64, 64, 51, 36, 19, 8, 6]);
+}
+
+#[test]
 fn rows_are_parted_by_area_and_rows_in_their_order() -> Tested {
-    let shape = CallShape { size: 6, rows: 2 };
+    let shape = CallShape::of(6, 2);
     let given = vec![vec![1; 3], vec![2; 3], vec![3; 1], vec![4; 4], vec![5; 1], vec![6; 1]];
     let lengths: Vec<Vec<usize>> =
         parted(given, shape, 8)?.iter().map(|part| part.iter().map(Vec::len).collect()).collect();
@@ -105,7 +115,7 @@ fn rows_are_parted_by_area_and_rows_in_their_order() -> Tested {
 
 #[test]
 fn a_row_without_a_token_or_longer_than_the_model_takes_is_refused() -> Tested {
-    let shape = CallShape { size: 64, rows: 8 };
+    let shape = CallShape::of(64, 8);
     assert_eq!(parted(vec![vec![1; 4]], shape, 4)?, [[vec![1; 4]]]);
     for row in [Vec::new(), vec![1; 5]] {
         let fault = parted(vec![vec![1], row], shape, 4).err();

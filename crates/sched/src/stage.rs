@@ -4,10 +4,15 @@ use std::time::Duration;
 
 use sift_core::time::Moment;
 
-use crate::assorted::Assorted;
+use crate::assorted::{AlikeRuns, Assorted};
 use crate::tally::{Phase, Tally};
 
 pub type Fits<'a, T> = &'a dyn Fn(&[Unit<T>], &Unit<T>) -> bool;
+
+pub struct Leasing<'a, T> {
+    pub fits: Fits<'a, T>,
+    pub runs: Option<AlikeRuns<'a>>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unit<T> {
@@ -90,10 +95,11 @@ impl<T> Queue<T> {
         }
     }
 
-    fn take(&mut self, fits: Fits<'_, T>) -> Vec<Unit<T>> {
-        match self {
-            Self::Pool(line) => line.pop_front().into_iter().collect(),
-            Self::Lease(assorted) => assorted.take(fits),
+    fn take(&mut self, leasing: &Leasing<'_, T>, now: Moment) -> Vec<Unit<T>> {
+        match (self, &leasing.runs) {
+            (Self::Pool(line), _) => line.pop_front().into_iter().collect(),
+            (Self::Lease(assorted), None) => assorted.take(leasing.fits),
+            (Self::Lease(assorted), Some(runs)) => assorted.take_in_runs(leasing.fits, runs, now),
         }
     }
 }
@@ -165,9 +171,9 @@ impl<T> Stages<T> {
         self.each.get(place).is_some_and(|stage| !stage.queue.is_empty()) && !self.full(place.saturating_add(1))
     }
 
-    pub(crate) fn take(&mut self, place: usize, fits: Fits<'_, T>) -> Vec<Unit<T>> {
+    pub(crate) fn take(&mut self, place: usize, leasing: &Leasing<'_, T>, now: Moment) -> Vec<Unit<T>> {
         let Some(stage) = self.each.get_mut(place) else { return Vec::new() };
-        let taken = stage.queue.take(fits);
+        let taken = stage.queue.take(leasing, now);
         if !stage.holding {
             stage.weight = stage.weight.saturating_sub(weight(&taken));
         }

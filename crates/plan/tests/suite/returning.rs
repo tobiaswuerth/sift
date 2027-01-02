@@ -41,7 +41,8 @@ fn searched(planner: &mut Planner, second: u64) {
 fn lands(planner: &mut Planner, model: u32, free: u64, second: u64) {
     planner.hear(after(second), Happening::Loaded { hosting: held(model) });
     reads(planner, free, after(second));
-    planner.hear(after(second), Happening::Ran { hosting: held(model), units: 1, took: Duration::from_millis(1) });
+    planner
+        .hear(after(second), Happening::Ran { hosting: held(model), units: 1, took: Some(Duration::from_millis(1)) });
 }
 
 fn kept_model_beside(told: &[u64]) -> Planner {
@@ -235,7 +236,7 @@ fn a_model_of_searches_bears_a_shortage_while_a_page_model_lands_beside_it_and_t
     planner.hear(after(3), Happening::Loaded { hosting: held(PAGE) });
     reads(&mut planner, 50, after(3));
     assert_eq!(directed(&mut planner, after(3)), [], "it is owed its first call");
-    planner.hear(after(3), Happening::Ran { hosting: held(PAGE), units: 1, took: Duration::from_millis(1) });
+    planner.hear(after(3), Happening::Ran { hosting: held(PAGE), units: 1, took: Some(Duration::from_millis(1)) });
     assert_eq!(directed(&mut planner, after(3)), [unload(PAGE)]);
     gone(&mut planner, PAGE, after(4));
     reads(&mut planner, 50, after(4));

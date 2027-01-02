@@ -8,6 +8,7 @@ use sift_proto::page::Picture;
 use sift_proto::reading::PageText;
 
 use crate::agents::{Agents, Joins, LinkTried, MOST_AGENTS, may_come, seated};
+use crate::answers::{RowsAsked, outlines, scores, vectors, written};
 use crate::fault::WorkerFault;
 use crate::link::{AgentLink, CallAsked, Receipt, UnableHeard, lost_afar};
 use crate::linked::{CallFault, FIRST_SHAPE};
@@ -18,14 +19,6 @@ use crate::role::{
 };
 use crate::sharing::{LinkOffer, Uptake, bulk_taker, search_taker};
 use crate::words::RowWords;
-
-const UNVECTORED: &str =
-    "the model answered something else than one vector for each row: use the same sift on both ends";
-const UNSCORED: &str = "the model answered something else than one score for each pair: use the same sift on both ends";
-const UNOUTLINED: &str =
-    "the model answered something else than the regions of each page: use the same sift on both ends";
-const CROP_UNWRITTEN: &str =
-    "the model answered something else than the text of one crop: use the same sift on both ends";
 
 #[derive(Clone)]
 pub struct ModelAt {
@@ -51,12 +44,28 @@ enum Dispatched {
     Unsent,
 }
 
+struct SearchAgain<Answer> {
+    rows: RowsAsked,
+    joined: fn(Vec<Answer>) -> Answer,
+}
+
+impl<Answer> SearchAgain<Answer> {
+    fn cut(&self, shape: CallShape) -> Option<Vec<Self>> {
+        let part = |rows| Self { rows, joined: self.joined };
+        Some(self.rows.cut(shape)?.into_iter().map(part).collect())
+    }
+}
+
 struct Outstanding<Answer> {
     receipt: Receipt,
     read: fn(AnswerWork, usize) -> Result<Answer, WorkerFault>,
     count: usize,
     at: ModelAt,
-    again: Option<CallWork>,
+    again: Option<SearchAgain<Answer>>,
+}
+
+fn flat<Item>(parts: Vec<Vec<Item>>) -> Vec<Item> {
+    parts.into_iter().flatten().collect()
 }
 
 impl<Answer: 'static> Forthcoming<Answer> for Outstanding<Answer> {
@@ -78,6 +87,17 @@ impl<Answer: 'static> Forthcoming<Answer> for Outstanding<Answer> {
 }
 
 impl<Answer: 'static> Outstanding<Answer> {
+    fn in_parts(
+        at: &ModelAt,
+        parts: Vec<SearchAgain<Answer>>,
+        read: fn(AnswerWork, usize) -> Result<Answer, WorkerFault>,
+        timely_for: Option<&Asker>,
+    ) -> Result<Vec<Answer>, WorkerFault> {
+        let sent = |part: SearchAgain<Answer>| at.sent(part.rows.clone().work(), read, Some(part));
+        let asked: Vec<Self> = parts.into_iter().map(sent).collect::<Result<_, _>>()?;
+        asked.into_iter().map(|part| part.waited_out(timely_for)).collect()
+    }
+
     fn waited_out(self, timely_for: Option<&Asker>) -> Result<Answer, WorkerFault> {
         let Self { receipt, read, count, at, again } = self;
         let (mut asked, mut tried, mut put_off) = (receipt, Vec::new(), None);
@@ -90,15 +110,23 @@ impl<Answer: 'static> Outstanding<Answer> {
                 Ok(work) => return read(work, count),
                 Err(lost) => lost,
             };
-            let Some(work) = again.clone() else { return Err(at.failed_bulk(&link, lost, Dispatched::Sent)) };
+            let Some(search) = &again else {
+                return Err(at.failed_bulk(&link, lost, Dispatched::Sent));
+            };
             let fault = lost.fault;
+            if fault == WorkerFault::Crowded
+                && let Some(parts) = search.cut(link.shape(at.model))
+            {
+                return Self::in_parts(&at, parts, read, timely_for).map(search.joined);
+            }
             if let (WorkerFault::NotNow(why), None) = (&fault, link.broken()) {
                 put_off.get_or_insert_with(|| WorkerFault::NotNow(named(seated(&at.agents), &link.made.agent, why)));
             } else if !declined(&link, at.model, &fault) {
                 return Err(put_off.unwrap_or(fault));
             }
             tried.push(link);
-            let measure = CallShape { size: work.units(), rows: work.pieces() };
+            let work = search.rows.clone().work();
+            let measure = CallShape::of(work.units(), work.pieces());
             let next = at.ask(work, Urgency::Search, measure, &tried);
             asked = next.map_err(|told| put_off.clone().unwrap_or(told))?;
         }
@@ -122,43 +150,6 @@ fn asked_before(tried: &[Arc<AgentLink>], link: &Arc<AgentLink>) -> bool {
 fn declined(link: &AgentLink, model: u32, fault: &WorkerFault) -> bool {
     let said = |mark: UnableHeard| !mark.stale && WorkerFault::Unserved(mark.reason) == *fault;
     link.broken().is_none() && link.unable(model).is_some_and(said)
-}
-
-fn refused(what: &str) -> WorkerFault {
-    WorkerFault::Refused(what.to_owned())
-}
-
-fn vectors(work: AnswerWork, count: usize) -> Result<Vec<Vec<f32>>, WorkerFault> {
-    let AnswerWork::Vectors { width, values } = work else { return Err(refused(UNVECTORED)) };
-    let width = usize::try_from(width).unwrap_or(0);
-    let whole = width > 0 && count.checked_mul(width) == Some(values.len());
-    whole.then(|| values.chunks(width).map(<[f32]>::to_vec).collect()).ok_or_else(|| refused(UNVECTORED))
-}
-
-fn scores(work: AnswerWork, count: usize) -> Result<Vec<f32>, WorkerFault> {
-    match work {
-        AnswerWork::Scores { values } if values.len() == count => Ok(values),
-        AnswerWork::Scores { .. }
-        | AnswerWork::Vectors { .. }
-        | AnswerWork::Outlined { .. }
-        | AnswerWork::Written { .. } => Err(refused(UNSCORED)),
-    }
-}
-
-fn outlines(work: AnswerWork, count: usize) -> Result<Vec<Vec<OutlinedRegion>>, WorkerFault> {
-    match work {
-        AnswerWork::Outlined { pages } if pages.len() == count => Ok(pages),
-        AnswerWork::Outlined { .. }
-        | AnswerWork::Vectors { .. }
-        | AnswerWork::Scores { .. }
-        | AnswerWork::Written { .. } => Err(refused(UNOUTLINED)),
-    }
-}
-
-fn written(work: AnswerWork, _count: usize) -> Result<PageText, WorkerFault> {
-    let AnswerWork::Written { texts } = work else { return Err(refused(CROP_UNWRITTEN)) };
-    let mut texts = texts.into_iter();
-    texts.next().filter(|_| texts.len() == 0).ok_or_else(|| refused(CROP_UNWRITTEN))
 }
 
 impl ModelAt {
@@ -240,25 +231,40 @@ impl ModelAt {
         let links = self.agents.links(Joins::Aside);
         let offers = self.offers(&links, None);
         let bulk = bulk_taker(&offers, 1, self.agents.owed.backlog(self.model));
-        let taker = bulk.or_else(|| search_taker(&offers, 1));
-        let link = taker.and_then(|at| links.get(at)).and_then(|link| link.as_ref().ok());
+        let searched = search_taker(&offers, 1);
+        let first = bulk.or(searched);
+        let shaped = |taker: Option<usize>| {
+            let link = taker.and_then(|at| links.get(at)).and_then(|link| link.as_ref().ok());
+            link.map_or(FIRST_SHAPE, |link| link.shape(self.model))
+        };
         ModelStanding {
-            shape: link.map_or(FIRST_SHAPE, |link| link.shape(self.model)),
+            shape: shaped(first),
+            searched: shaped(searched),
             roomy: bulk.is_some() || matches!(self.judged(&links, MarksRead::Fresh), Prospect::Never(_)),
         }
     }
 
-    fn submit<Answer: 'static>(
+    fn sent<Answer: 'static>(
         &self,
         work: CallWork,
-        urgency: Urgency,
         read: fn(AnswerWork, usize) -> Result<Answer, WorkerFault>,
-    ) -> Result<Submitted<Answer>, WorkerFault> {
-        let measure = CallShape { size: work.units(), rows: work.pieces() };
+        again: Option<SearchAgain<Answer>>,
+    ) -> Result<Outstanding<Answer>, WorkerFault> {
+        let measure = CallShape::of(work.units(), work.pieces());
         let count = usize::try_from(measure.rows).unwrap_or(usize::MAX);
-        let again = (urgency == Urgency::Search).then(|| work.clone());
+        let urgency = if again.is_some() { Urgency::Search } else { Urgency::Bulk };
         let receipt = self.ask(work, urgency, measure, &[])?;
-        Ok(Submitted::forthcoming(Outstanding { receipt, read, count, at: self.clone(), again }))
+        Ok(Outstanding { receipt, read, count, at: self.clone(), again })
+    }
+
+    fn of_rows<Item: 'static>(
+        &self,
+        rows: RowsAsked,
+        urgency: Urgency,
+        read: fn(AnswerWork, usize) -> Result<Vec<Item>, WorkerFault>,
+    ) -> Result<Submitted<Vec<Item>>, WorkerFault> {
+        let again = (urgency == Urgency::Search).then(|| SearchAgain { rows: rows.clone(), joined: flat });
+        self.sent(rows.work(), read, again).map(Submitted::forthcoming)
     }
 }
 
@@ -286,7 +292,7 @@ impl Encoder for LinkedModel<RowWords> {
     }
 
     fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault> {
-        self.at.submit(CallWork::Encode { rows }, urgency, vectors)
+        self.at.of_rows(RowsAsked::Encoded(rows), urgency, vectors)
     }
 }
 
@@ -296,13 +302,13 @@ impl Ranker for LinkedModel<RowWords> {
     }
 
     fn rank(&self, pairs: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted<Vec<f32>>, WorkerFault> {
-        self.at.submit(CallWork::Rank { pairs }, urgency, scores)
+        self.at.of_rows(RowsAsked::Ranked(pairs), urgency, scores)
     }
 }
 
 impl Outliner for LinkedModel<PageWork> {
     fn outline(&self, pages: Vec<Picture>) -> Result<Submitted<Vec<Vec<OutlinedRegion>>>, WorkerFault> {
-        self.at.submit(CallWork::Outline { pages, lines: None }, Urgency::Bulk, outlines)
+        self.at.sent(CallWork::Outline { pages, lines: None }, outlines, None).map(Submitted::forthcoming)
     }
 }
 
@@ -313,6 +319,6 @@ impl Decoder for LinkedModel<CropKind> {
         } else {
             CallWork::Read { crops: vec![crop] }
         };
-        self.at.submit(work, Urgency::Bulk, written)
+        self.at.sent(work, written, None).map(Submitted::forthcoming)
     }
 }

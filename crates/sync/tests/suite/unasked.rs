@@ -31,7 +31,7 @@ fn drawn(seeded: &mut Seeded) -> Drawn {
 
 fn shape(seeded: &mut Seeded) -> CallShape {
     let size = seeded.below(LARGEST_SIZE);
-    CallShape { size, rows: small(seeded, WIDEST_ROWS) }
+    CallShape::of(size, small(seeded, WIDEST_ROWS))
 }
 
 fn assert_admitted(shape: CallShape, call: &Controlled) {
@@ -98,7 +98,7 @@ fn whatever_shapes_follow_each_other_every_row_is_sent_once_in_order_and_every_c
 
 #[test]
 fn nothing_to_send_is_empty_from_the_start_and_a_row_longer_than_any_shape_goes_alone() {
-    let shape = CallShape { size: 1, rows: 1 };
+    let shape = CallShape::of(1, 1);
     assert!(Unasked::new(Vec::new(), None).is_empty());
     assert!(Unasked::new(Vec::new(), Some(vec![CONTROL_TOKEN])).is_empty());
     let mut unasked = Unasked::new(vec![vec![1; 9]], Some(vec![CONTROL_TOKEN]));

@@ -6,9 +6,10 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_infer::prepared_parts::row_parts;
+use sift_infer::session::provider::RtxProvider;
 use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
-use sift_model::prepared_record::{PreparedFor, PreparedRecord, libraries_hash};
+use sift_model::prepared_record::{PreparedFor, PreparedRecord, PreparingDone, libraries_hash};
 use sift_model::supplied::supplied;
 use sift_proto::worker::{ModelKind, WorkerNews};
 use sift_store::disk::Disk;
@@ -24,6 +25,10 @@ use crate::talk::{HELD, Talk, loading};
 use crate::worker::{CARD_NAMED, place_under, prepared_under, with_libraries};
 
 const BEING_MADE: &str = "what had been prepared of it for this device was being made anew: ";
+
+fn provider() -> Arc<RtxProvider> {
+    Arc::new(RtxProvider::default())
+}
 
 struct Recorded<'a> {
     package: &'a Package,
@@ -47,7 +52,8 @@ impl Recorded<'_> {
             package: self.package.name(),
             shapes: row_parts(self.package.formula(), folder).shapes(),
         };
-        PreparedRecord::of(&files, folder, made_for, deadline)?.keep(&files, folder)?;
+        PreparedRecord::of(&files, folder, PreparingDone { made_for, took: Duration::from_secs(1) }, deadline)?
+            .keep(&files, folder)?;
         Ok(context)
     }
 
@@ -88,9 +94,9 @@ fn a_runtime_with_other_providers_names_other_libraries_though_it_is_a_copy_of_o
     fs::write(provided.path().join(RTX_PROVIDER), b"a provider")?;
     let clock = Still::default();
     let deadline = Deadline::within(&clock, Duration::from_secs(60));
-    let before = shared()?.provided(bare.path());
+    let before = shared()?.provided(bare.path(), provider());
     let named = before.libraries(deadline)?;
-    let after = before.provided(provided.path()).libraries(deadline)?;
+    let after = before.provided(provided.path(), provider()).libraries(deadline)?;
     assert_eq!((after == named, before.libraries(deadline)? == named), (false, true));
     Ok(())
 }

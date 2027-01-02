@@ -10,7 +10,7 @@ use crate::reader::{ReaderFake, has_place, reading_model};
 use crate::seam::FakeSeam;
 
 const READING_LONGEST: u32 = 8192;
-const ONE_AT_A_TIME: CallShape = CallShape { size: 1, rows: 1 };
+const ONE_AT_A_TIME: CallShape = CallShape::of(1, 1);
 
 pub struct FakePageModel {
     seam: FakeSeam,

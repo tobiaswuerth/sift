@@ -17,8 +17,8 @@ use crate::watching::watched;
 const PREPARING: &str = "Preparing the models for this GPU";
 const STARTING: &str = "Starting the models";
 const NONE_TO_START: &str = "No model to start";
-const RTX_EMBEDDING: LoadingTime = LoadingTime { first: Duration::from_secs(9), later: Duration::from_secs(6) };
-const RTX_RANKING: LoadingTime = LoadingTime { first: Duration::from_secs(10), later: Duration::from_secs(6) };
+const RTX_EMBEDDING: LoadingTime = LoadingTime { first: Duration::from_secs(48), later: Duration::from_secs(6) };
+const RTX_RANKING: LoadingTime = LoadingTime { first: Duration::from_secs(42), later: Duration::from_secs(6) };
 const UNSTARTED: &str = "the engine did not start it";
 const RESTS: &str = "it is loaded once pages wait to be read";
 const RESTS_UNPREPARED: &str = "it is loaded once pages wait to be read, which takes some minutes the first time, as it \

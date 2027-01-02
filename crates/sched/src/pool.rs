@@ -235,6 +235,37 @@ pub fn alongside<T: Send, R>(
     })
 }
 
+pub struct Crew<'a, H> {
+    pub first: &'a mut H,
+    pub beside: &'a mut [H],
+}
+
+pub fn shared_out<H: Send, W: Send, R: Send>(
+    name: &str,
+    hands: Crew<'_, H>,
+    work: Vec<W>,
+    run: impl Fn(&mut H, W) -> R + Sync,
+) -> Result<Vec<R>, Lost> {
+    let Crew { first, beside } = hands;
+    let waiting = Mutex::new(work.into_iter().enumerate());
+    let taken = || locked(&waiting).next();
+    let served = |hand: &mut H| {
+        let mut done = Vec::new();
+        while let Some((place, one)) = taken() {
+            done.push((place, run(hand, one)));
+        }
+        done
+    };
+    let jobs = beside.iter_mut().map(|hand| || served(hand)).collect();
+    let Alongside { jobs, main } = alongside(name, jobs, |_unstarted| unbroken(|| served(first)));
+    let mut told = main?;
+    for job in jobs {
+        told.extend(job?);
+    }
+    told.sort_by_key(|(place, _)| *place);
+    Ok(told.into_iter().map(|(_, made)| made).collect())
+}
+
 pub type Joined = JoinHandle<()>;
 
 pub fn spawned(name: &str, run: impl FnOnce() + Send + 'static) -> std::io::Result<Joined> {

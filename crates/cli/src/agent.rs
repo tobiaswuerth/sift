@@ -8,7 +8,7 @@ use sift_agent::devices::DriverReader;
 use sift_agent::door::{AgentDoor, announce, withdraw};
 use sift_agent::greeting::{ENGINE_GREETING, EngineDoor, PackageLocator};
 use sift_agent::listening::{LoopbackDoor, TrustedDoor};
-use sift_agent::pricing::PackagePricer;
+use sift_agent::pricing::{CompilersAt, PackagePricer};
 use sift_agent::rechecking::ChecksKept;
 use sift_agent::serving::{AgentMeans, AgentStay, serve};
 use sift_agent::workers::ProgramStarter;
@@ -22,7 +22,7 @@ use sift_fetch::https::secure;
 use sift_model::checks::CheckRecords;
 use sift_model::libraries::routes_provided;
 use sift_model::provided::PROVIDED;
-use sift_model::supplied::providers_folder;
+use sift_model::supplied::{providers_folder, runtime_library};
 use sift_sched::pool::cores;
 use sift_serve::agent::holding::{AGENT_TOKEN, FolderClaim, agent_listens, claimed, ended, kept_token};
 use sift_serve::agent::joining::reached_or_started;
@@ -191,7 +191,11 @@ fn agent_means(made: &AgentMade<'_>, given: Option<PathBuf>) -> Result<AgentMean
     let SettledHome { folders: WorkerFolders { runtime, libraries }, packages } = settled(arguments, given);
     let packages = packages_folder(packages, folder)?;
     let providers = providers_folder(libraries.as_deref(), runtime.as_deref(), &program);
-    let routes = routes_provided(&home.files.list(providers)?);
+    let listed = home.files.list(providers)?;
+    let routes = routes_provided(&listed);
+    let lies = |library: &Path| library.file_name().is_some_and(|own| listed.iter().any(|name| own == name.as_str()));
+    let library = runtime_library(libraries.as_deref(), runtime.as_deref(), &program, lies);
+    let compilers = CompilersAt::new(library, providers.to_owned());
     Ok(AgentMeans {
         clock: Arc::clone(&home.clock),
         starter: Box::new(ProgramStarter {
@@ -208,6 +212,7 @@ fn agent_means(made: &AgentMade<'_>, given: Option<PathBuf>) -> Result<AgentMean
             clock: Arc::clone(&home.clock),
             threads: u32::try_from(cores()).unwrap_or(1),
             routes,
+            compilers: Arc::new(compilers),
         }),
         token: token.to_owned(),
         lying: shelf(home, packages),

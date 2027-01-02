@@ -44,7 +44,7 @@ fn asked_after_being_wrong_by(times: u32) -> Vec<Directive> {
     loads_asked(&mut planner, FIRST, Moment::at(0));
     let now = Moment::at(0).after(took);
     planner.hear(now, Happening::Loaded { hosting: FIRST });
-    planner.hear(now, Happening::Ran { hosting: FIRST, units: 1, took });
+    planner.hear(now, Happening::Ran { hosting: FIRST, units: 1, took: Some(took) });
     loads_asked(&mut planner, SECOND, now)
 }
 

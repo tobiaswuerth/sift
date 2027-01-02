@@ -2,9 +2,11 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
+use sift_model::prepared_rows::PreparedRows;
 use sift_model::priced::{DevicePriced, FormPriced, MOST_FORMS, ModelPriced, PricedFor, priced};
 use sift_model::rung::Rung;
 use sift_model::unfit::Unfit;
@@ -16,9 +18,10 @@ use sift_testkit::memory::{Memory, refuse_a_read};
 
 use crate::parts::Tested;
 
-const PACKAGE: &str = "package";
+pub(crate) const PACKAGE: &str = "package";
 pub(crate) const CARD_GRAPH: &str = "graphs.gpu/model.onnx";
-const CARD: &str = "Fictional GPU 9000";
+pub(crate) const CARD: &str = "Fictional GPU 9000";
+pub(crate) const UNPREPARED: Duration = Duration::from_secs(1);
 pub(crate) const BUILT: &str = "fictional-gpu-9000-1.0";
 pub(crate) const ROWED: [(ModelKind, Purpose); 2] =
     [(ModelKind::Embedding, Purpose::Embedding), (ModelKind::Ranking, Purpose::Ranking)];
@@ -26,8 +29,8 @@ pub(crate) const PAGED: [ModelKind; 4] =
     [ModelKind::Layout, ModelKind::Lines, ModelKind::Reading, ModelKind::Describing];
 
 pub(crate) struct Shelf {
-    files: Memory,
-    deadline: Deadline,
+    pub(crate) files: Memory,
+    pub(crate) deadline: Deadline,
 }
 
 impl Shelf {
@@ -51,7 +54,8 @@ impl Shelf {
     }
 
     fn priced_on(&self, kind: ModelKind, rows: u32, device: DevicePriced<'_>) -> Result<ModelPriced, Unfit> {
-        let model = PricedFor { package: Path::new(PACKAGE), kind, rows, longest: 4096 };
+        let model =
+            PricedFor { package: Path::new(PACKAGE), name: ContentHash::of(b"package"), kind, rows, longest: 4096 };
         priced(&self.files, &model, device, self.deadline)
     }
 
@@ -63,6 +67,10 @@ impl Shelf {
         self.priced_on(kind, 32, device(Some(CARD), 4))
     }
 
+    pub(crate) fn readied_on(&self, kind: ModelKind, number: u32) -> Result<ModelPriced, Unfit> {
+        self.priced_on(kind, 32, DevicePriced { number, ..device(Some(CARD), 4) })
+    }
+
     pub(crate) fn routed(&self, kind: ModelKind, routes: &[ModelRoute]) -> Result<ModelPriced, Unfit> {
         self.priced_on(kind, 32, DevicePriced { routes, ..device(Some(CARD), 4) })
     }
@@ -72,8 +80,10 @@ impl Shelf {
     }
 }
 
-const fn device(card: Option<&str>, threads: u32) -> DevicePriced<'_> {
-    DevicePriced { card, driver: "610.5", routes: &[ModelRoute::TensorRt, ModelRoute::Rtx], threads }
+fn device(card: Option<&str>, threads: u32) -> DevicePriced<'_> {
+    let libraries = Some(ContentHash::of(b"libraries"));
+    let routes = &[ModelRoute::TensorRt, ModelRoute::Rtx];
+    DevicePriced { card, number: 0, libraries, driver: "610.5", routes, threads }
 }
 
 fn folder(at: &str) -> String {
@@ -90,7 +100,7 @@ pub(crate) const fn begun(kind: ModelKind) -> Duration {
 }
 
 pub(crate) fn prepared_form() -> ModelForm {
-    let folder = Path::new(PACKAGE).join("engines").join("rtx").join("fictional-gpu-9000");
+    let folder = Path::new(PACKAGE).join("engines").join("rtx").join("fictional-gpu-9000").join("0");
     let device = "Fictional GPU 9000 with the driver 610.5".to_owned();
     ModelForm::Prepared { folder: folder.to_string_lossy().into_owned(), device }
 }
@@ -98,16 +108,27 @@ pub(crate) fn prepared_form() -> ModelForm {
 fn engine(kind: ModelKind, rows: u32, bytes: u64) -> FormPriced {
     let folder = folder(&format!("{rows}x4096"));
     let [each, ..] = guesses(kind);
-    FormPriced { form: ModelForm::Engine { folder }, size: rows, bytes, each, load: begun(kind) }
+    FormPriced {
+        form: ModelForm::Engine { folder },
+        size: rows,
+        bytes,
+        each,
+        load: begun(kind),
+        preparing: Duration::ZERO,
+    }
 }
 
 pub(crate) fn reckoned(rows: u32, kind: Purpose) -> u64 {
     Rung { rows, tokens: 4096 }.needs(kind)
 }
 
+fn prepared_bytes(rows: u32, purpose: Purpose) -> u64 {
+    PreparedRows::of(purpose, Rung { rows, tokens: 4096 }).needs(purpose, 1)
+}
+
 pub(crate) fn guesses(kind: ModelKind) -> [f64; 3] {
     match kind {
-        ModelKind::Embedding | ModelKind::Ranking => [1.0 / 377_695.0, 1.0 / 284_454.0, 1.0 / 1_119.0],
+        ModelKind::Embedding | ModelKind::Ranking => [1.0 / 454_000.0, 1.0 / 430_000.0, 1.0 / 1_119.0],
         ModelKind::Layout => [1.0 / 535.0, 1.0 / 48.0, 1.0],
         ModelKind::Lines => [1.0 / 127.0, 1.0 / 95.0, 2.0],
         ModelKind::Reading => [0.02, 0.02, 20.0],
@@ -172,8 +193,8 @@ fn the_prepared_form_is_added_for_a_model_that_embeds_or_ranks_and_takes_more_ro
         shelf.lay(CARD_GRAPH, b"g")?;
         let [_, guess, _] = guesses(kind);
         let prepared = |size: u32| {
-            let (form, bytes) = (prepared_form(), reckoned(size, purpose));
-            FormPriced { form, size, bytes, each: guess, load: begun(kind) }
+            let (form, bytes) = (prepared_form(), prepared_bytes(size, purpose));
+            FormPriced { form, size, bytes, each: guess, load: begun(kind), preparing: UNPREPARED }
         };
         assert_eq!(shelf.readied(kind)?.forms, [prepared(32)]);
         shelf.built(4)?;
@@ -202,7 +223,7 @@ fn no_rows_still_make_a_form_of_one_row() -> Tested {
     shelf.lay(CARD_GRAPH, b"g")?;
     let forms = shelf.priced_on(ModelKind::Embedding, 0, device(Some(CARD), 1))?.forms;
     let one: Vec<_> = forms.iter().map(|form| (form.size, form.bytes)).collect();
-    assert_eq!(one, [(1, reckoned(1, Purpose::Embedding))]);
+    assert_eq!(one, [(1, prepared_bytes(1, Purpose::Embedding))]);
     Ok(())
 }
 
@@ -244,14 +265,21 @@ fn without_a_card_the_processor_runs_the_graph_on_its_threads() -> Tested {
         for (kind, _) in ROWED {
             let [.., guess] = guesses(kind);
             let form = ModelForm::Graph { threads: used };
-            let expected = FormPriced { form, size, bytes: 100, each: guess, load: begun(kind) };
+            let expected =
+                FormPriced { form, size, bytes: 100, each: guess, load: begun(kind), preparing: Duration::ZERO };
             assert_eq!(shelf.bare(kind, rows, threads)?.forms, [expected]);
         }
     }
     for kind in PAGED {
         let [.., guess] = guesses(kind);
-        let expected =
-            FormPriced { form: ModelForm::Graph { threads: 3 }, size: 8, bytes: 100, each: guess, load: begun(kind) };
+        let expected = FormPriced {
+            form: ModelForm::Graph { threads: 3 },
+            size: 8,
+            bytes: 100,
+            each: guess,
+            load: begun(kind),
+            preparing: Duration::ZERO,
+        };
         assert_eq!(shelf.bare(kind, 1, 3)?.forms, [expected]);
     }
     Ok(())
@@ -290,8 +318,14 @@ fn a_package_without_a_processor_graph_is_unfit_there_and_still_priced_on_a_card
     }
     for kind in PAGED {
         let [.., guess] = guesses(kind);
-        let unweighed =
-            FormPriced { form: ModelForm::Graph { threads: 4 }, size: 8, bytes: 0, each: guess, load: begun(kind) };
+        let unweighed = FormPriced {
+            form: ModelForm::Graph { threads: 4 },
+            size: 8,
+            bytes: 0,
+            each: guess,
+            load: begun(kind),
+            preparing: Duration::ZERO,
+        };
         assert_eq!(shelf.bare(kind, 8, 4)?.forms, [unweighed], "{kind:?}");
     }
     let sizes: Vec<u32> = shelf.carded(ModelKind::Embedding)?.forms.iter().map(|form| form.size).collect();

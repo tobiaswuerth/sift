@@ -13,8 +13,8 @@ use crate::crowding::{NO_ROOM, out_of_memory, reader, unable};
 use crate::folders::{loads, whys};
 use crate::nowhere::{by_folder, foldered, in_folder, named_on, one_card, reading};
 use crate::rig::{
-    CARD, LOAD, Lane, Rig, Tariff, call, end, joined_with, load_order, loaded, package, quoted, rows, signed, start,
-    waits, worker,
+    CARD, LOAD, Lane, Rig, Tariff, call, called, crops, end, facts_told, joined_with, load_order, loaded, package,
+    quoted, rows, signed, start, waits, worker,
 };
 
 #[test]
@@ -43,6 +43,26 @@ fn a_layout_model_is_not_loaded_once_another_that_shares_its_lines_model_found_t
     there.store(false, Ordering::SeqCst);
     rig.ask(1, layout_beside(9, "whole"));
     assert_eq!(rig.ask(1, waits(8, 1_000)), []);
+}
+
+#[test]
+fn a_load_that_lands_once_its_folder_is_gone_and_another_still_fetched_is_told_and_serves() {
+    let there = Arc::new(AtomicBool::new(true));
+    let lying = Arc::clone(&there);
+    let tariff = Tariff(Box::new(move |package, device| {
+        if package.folder == reading().folder && !lying.load(Ordering::SeqCst) {
+            return Err(Unfit::Config("no graph".to_owned()));
+        }
+        Ok(quoted(package, device, 100, LOAD))
+    }));
+    let (mut rig, _) = named_on(one_card(1_000), tariff);
+    assert_eq!(rig.ask(1, waits(8, 1_000)), [start(reader()), load_order(reader(), 2, &reading())]);
+    there.store(false, Ordering::SeqCst);
+    let coming = in_folder("elsewhere");
+    rig.feed(AgentEvent::Fetching { package: coming.hash, folder: coming.folder.clone() });
+    assert_eq!(rig.uses(1, 8, &coming), []);
+    assert_eq!(rig.news(reader(), loaded(2, &reading())), [facts_told(1, 8, &reading(), 8)]);
+    assert_eq!(rig.ask(1, call(100, 8, Lane::Bulk, crops())), [called(reader(), 1, 2, Lane::Bulk, crops())]);
 }
 
 fn slow_when_small(package: &PackageAt, device: &DeviceRead) -> ModelPriced {

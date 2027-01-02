@@ -18,6 +18,11 @@ pub fn gpu_folder(device: &str) -> String {
 }
 
 #[must_use]
+pub fn prepared_place(engines: &Path, place: usize) -> PathBuf {
+    engines.join(place.to_string())
+}
+
+#[must_use]
 pub fn prepared_engines(package: &Path, device: &str) -> PathBuf {
     package.join(PACKAGE_ENGINES).join(PREPARED_ENGINES).join(gpu_folder(device))
 }

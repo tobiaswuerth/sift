@@ -1,4 +1,7 @@
 use std::collections::BTreeMap;
+use std::time::Duration;
+
+use sift_core::time::Moment;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct Weighting<W> {
@@ -12,15 +15,42 @@ impl<W> Weighting<W> {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct AlikeRuns<'a> {
+    pub alike: &'a dyn Fn(u64) -> u64,
+    pub span: Duration,
+}
+
+#[derive(Clone, Copy)]
+struct RunGoing<W> {
+    weight: W,
+    since: Moment,
+}
+
 pub struct Assorted<W, T> {
     turns: BTreeMap<i64, W>,
     held: BTreeMap<Weighting<W>, T>,
+    run: Option<RunGoing<W>>,
 }
 
 impl<W, T> Default for Assorted<W, T> {
     fn default() -> Self {
-        Self { turns: BTreeMap::new(), held: BTreeMap::new() }
+        Self { turns: BTreeMap::new(), held: BTreeMap::new(), run: None }
     }
+}
+
+fn alike<W: Copy + Ord + Into<u64>, T>(
+    held: &BTreeMap<Weighting<W>, T>,
+    weight: W,
+    runs: &AlikeRuns<'_>,
+) -> Vec<Weighting<W>> {
+    let class = (runs.alike)(weight.into());
+    let same = |weighting: &&Weighting<W>| (runs.alike)(weighting.weight.into()) == class;
+    let lighter = held.range(..Weighting::first(weight)).map(|(weighting, _)| weighting).rev();
+    let heavier = held.range(Weighting::first(weight)..).map(|(weighting, _)| weighting);
+    let mut found: Vec<Weighting<W>> = lighter.take_while(same).chain(heavier.take_while(same)).copied().collect();
+    found.sort_unstable_by_key(|weighting| weighting.turn);
+    found
 }
 
 impl<W: Copy + Ord + Into<u64>, T> Assorted<W, T> {
@@ -47,6 +77,36 @@ impl<W: Copy + Ord + Into<u64>, T> Assorted<W, T> {
     pub fn clear(&mut self) {
         self.turns.clear();
         self.held.clear();
+        self.run = None;
+    }
+
+    pub fn take_in_runs(&mut self, fits: impl Fn(&[T], &T) -> bool, runs: &AlikeRuns<'_>, now: Moment) -> Vec<T> {
+        let going = self.run.filter(|run| now.since(run.since) < runs.span);
+        if let Some(full) = going.and_then(|run| self.take_full(run.weight, &fits, runs)) {
+            return full;
+        }
+        self.run = self.turns.first_key_value().map(|(_, weight)| RunGoing { weight: *weight, since: now });
+        let full = self.run.and_then(|run| self.take_full(run.weight, &fits, runs));
+        full.unwrap_or_else(|| self.take(fits))
+    }
+
+    fn take_full(&mut self, weight: W, fits: &impl Fn(&[T], &T) -> bool, runs: &AlikeRuns<'_>) -> Option<Vec<T>> {
+        let (mut taken, mut places) = (Vec::new(), Vec::new());
+        for weighting in alike(&self.held, weight, runs) {
+            if !self.held.get(&weighting).is_some_and(|next| taken.is_empty() || fits(&taken, next)) {
+                break;
+            }
+            taken.extend(self.held.remove(&weighting));
+            places.push(weighting);
+        }
+        if taken.last().is_some_and(|last| !fits(&taken, last)) {
+            for weighting in places {
+                self.turns.remove(&weighting.turn);
+            }
+            return Some(taken);
+        }
+        self.held.extend(places.into_iter().zip(taken));
+        None
     }
 
     pub fn take(&mut self, fits: impl Fn(&[T], &T) -> bool) -> Vec<T> {

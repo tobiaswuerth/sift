@@ -4,6 +4,7 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::held::Asker;
 use sift_proto::calls::{CropAsked, OutlinedRegion};
+use sift_proto::lengths::RowLengths;
 use sift_proto::page::Picture;
 use sift_proto::reading::PageText;
 
@@ -32,12 +33,18 @@ pub struct ModelTold {
 pub struct CallShape {
     pub size: u64,
     pub rows: u32,
+    pub lengths: RowLengths,
 }
 
 impl CallShape {
     #[must_use]
+    pub const fn of(size: u64, rows: u32) -> Self {
+        Self { size, rows, lengths: RowLengths::every(u32::MAX) }
+    }
+
+    #[must_use]
     pub fn admits(self, rows: usize, longest: usize) -> bool {
-        let area = rows.checked_mul(longest).and_then(|area| u64::try_from(area).ok());
+        let area = rows.checked_mul(self.lengths.rung(longest)).and_then(|area| u64::try_from(area).ok());
         let within = area.is_some_and(|area| area <= self.size);
         rows == 1 || (within && u32::try_from(rows).is_ok_and(|count| count <= self.rows))
     }
@@ -124,6 +131,7 @@ impl<Answer> Submitted<Answer> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ModelStanding {
     pub shape: CallShape,
+    pub searched: CallShape,
     pub roomy: bool,
 }
 

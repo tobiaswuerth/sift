@@ -8,48 +8,70 @@ use sift_proto::calls::{CallHead, CallWork, ModelCall};
 use sift_proto::worker::WorkerOrder;
 
 use crate::asks::rebacklog;
-use crate::calls::{HeldAt, InHandCall, PicturesAhead, pictures_ahead};
-use crate::hands::Hand;
+use crate::calls::{HeldAt, InHandCall, PicturesAhead, QueuedCall, pictures_ahead};
+use crate::hands::{Hand, HandAsked, HandOn};
 use crate::known::{WorkerKey, takes_turns};
-use crate::machine::{AgentEffect, Machine, Stands, WorkerSeat};
+use crate::machine::{AgentEffect, HostedAt, Machine, Stands, WorkerSeat};
 
 struct ReadyModel {
     worker: WorkerKey,
     model: ModelId,
     turns: bool,
     each: f64,
-    waits: bool,
-    intake: ModelIntake,
+    search: bool,
+    asked: HandAsked,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ModelIntake {
-    Open,
-    Draining,
+enum SearchesHere {
+    Apart,
+    SomeWait,
 }
 
-fn is_free(machine: &Machine, device: DeviceId, worker: WorkerKey) -> bool {
-    worker.device == device && !machine.hands.stands_aside(worker)
+struct WorkerThere<'a> {
+    worker: WorkerKey,
+    seat: &'a WorkerSeat,
+    aside: bool,
+}
+
+fn on_device(machine: &Machine, device: DeviceId) -> impl Iterator<Item = WorkerThere<'_>> {
+    let there = machine.workers.iter().filter(move |(worker, _)| worker.device == device);
+    there.map(|(worker, seat)| WorkerThere { worker: *worker, seat, aside: machine.hands.stands_aside(*worker) })
+}
+
+fn asked_of(hosted: &HostedAt, call: &QueuedCall, beside: SearchesHere) -> HandAsked {
+    match (hosted.searched_apart() && call.lost == 0, call.search, beside) {
+        (true, true, _) => HandAsked::Apart,
+        (true, false, SearchesHere::Apart) => HandAsked::Ahead,
+        (true, false, SearchesHere::SomeWait) => HandAsked::Single,
+        (false, ..) => HandAsked::Alone,
+    }
+}
+
+fn searches_here(machine: &Machine, device: DeviceId) -> SearchesHere {
+    let searched =
+        |model: &ModelId| machine.registry.model(*model).is_some_and(|known| !takes_turns(known.package.kind));
+    let waits = |(model, hosted): (&ModelId, &HostedAt)| {
+        searched(model) && !hosted.searched_apart() && matches!(hosted.stands, Stands::In | Stands::Loading { .. })
+    };
+    let some = on_device(machine, device).any(|there| there.seat.hosted.iter().any(waits));
+    if some { SearchesHere::SomeWait } else { SearchesHere::Apart }
 }
 
 fn ready(machine: &Machine, device: DeviceId) -> Vec<ReadyModel> {
-    let draining = machine.planner.draining();
+    let (draining, beside) = (machine.planner.draining(), searches_here(machine, device));
     let mut found = Vec::new();
-    for (worker, seat) in machine.workers.iter().filter(|(key, _)| is_free(machine, device, **key)) {
+    for WorkerThere { worker, seat, aside } in on_device(machine, device) {
         for (model, hosted) in seat.hosted.iter().filter(|(_, hosted)| hosted.stands == Stands::In) {
-            let turns = machine.registry.model(*model).is_some_and(|known| takes_turns(known.package.kind));
-            found.push(ReadyModel {
-                worker: *worker,
-                model: *model,
-                turns,
-                each: hosted.each,
-                waits: hosted.waits,
-                intake: if draining.contains(&Hosting { model: *model, device }) {
-                    ModelIntake::Draining
-                } else {
-                    ModelIntake::Open
-                },
-            });
+            let (model, each) = (*model, hosted.each);
+            let turns = machine.registry.model(model).is_some_and(|known| takes_turns(known.package.kind));
+            let one = |search, asked| ReadyModel { worker, model, turns, each, search, asked };
+            let call = machine.calls.waiting(model).next().filter(|_| !draining.contains(&Hosting { model, device }));
+            let due = match call {
+                _ if turns => hosted.waits.then(|| one(false, HandAsked::Alone)),
+                call => call.map(|call| one(call.search, asked_of(hosted, call, beside))),
+            };
+            found.extend(due.filter(|ready| !aside || ready.asked == HandAsked::Apart));
         }
     }
     found
@@ -64,7 +86,11 @@ fn soonest(machine: &Machine, model: ModelId) -> Option<CallSending> {
         let ahead = pictures_ahead(&machine.calls, at);
         let takes = !draining.contains(&at) && ahead.admits(call, hosted.window());
         let ends = f64::from(ahead.calls.saturating_add(1)) * hosted.each;
-        takes.then_some(PlaceOffered { sending: CallSending { worker: *worker, at, place: HeldAt::Pool }, ends, ahead })
+        takes.then_some(PlaceOffered {
+            sending: CallSending { worker: *worker, at, place: HeldAt::Pool, asked: HandAsked::Alone },
+            ends,
+            ahead,
+        })
     };
     let sooner = |one: &PlaceOffered, other: &PlaceOffered| {
         one.ends.total_cmp(&other.ends).then(one.ahead.calls.cmp(&other.ahead.calls))
@@ -95,21 +121,16 @@ struct CallSending {
     worker: WorkerKey,
     at: Hosting,
     place: HeldAt,
+    asked: HandAsked,
 }
 
-struct CallHanded {
-    agent: u64,
-    search: bool,
-}
-
-fn begin(machine: &mut Machine, now: Moment, sending: &CallSending, handed: &CallHanded) {
-    let CallSending { worker, at, place } = *sending;
-    let CallHanded { agent, search } = *handed;
+fn begin(machine: &mut Machine, now: Moment, sending: &CallSending, agent: u64) {
+    let CallSending { worker, at, place, asked } = *sending;
     machine.planner.hear(now, Happening::Began { hosting: at });
     if place == HeldAt::Pool {
         return;
     }
-    machine.hands.take(at.device, Hand::Call { agent, model: at.model, search, since: now });
+    machine.hands.take(HandOn::new(worker, Hand::Call { agent, model: at.model }, asked, now));
     machine.workers.entry(worker).and_modify(|seat| seat.heard = now);
 }
 
@@ -117,10 +138,10 @@ fn send(
     machine: &mut Machine,
     now: Moment,
     sending: &CallSending,
-    call: crate::calls::QueuedCall,
+    call: QueuedCall,
     out: &mut Vec<AgentEffect>,
 ) -> bool {
-    let CallSending { worker, at, place } = *sending;
+    let CallSending { worker, at, place, .. } = *sending;
     let rowed = matches!(call.work, CallWork::Encode { .. } | CallWork::Rank { .. });
     let most = machine.hosted(at).and_then(|hosted| hosted.facts.as_ref()).map_or(u32::MAX, |facts| facts.most_rows);
     if rowed && call.work.pieces() > most {
@@ -141,7 +162,7 @@ fn send(
             return false;
         }
     };
-    begin(machine, now, sending, &CallHanded { agent, search });
+    begin(machine, now, sending, agent);
     let head = CallHead { id: agent, model: at.model.0, search };
     out.push(AgentEffect::Order { worker, order: WorkerOrder::Call(ModelCall { head, work }) });
     rebacklog(machine, now, at.model);
@@ -149,53 +170,56 @@ fn send(
 }
 
 fn sought(machine: &Machine, device: DeviceId) -> bool {
-    let free = machine.workers.iter().filter(|(key, _)| is_free(machine, device, **key));
-    let there = free.flat_map(|(_, seat)| &seat.hosted);
-    let staying = there.filter(|(_, hosted)| hosted.stands != Stands::Leaving);
-    staying.map(|(model, _)| model).any(|model| machine.calls.waiting(*model).any(|call| call.search))
+    let asked = |model: ModelId| machine.calls.waiting(model).any(|call| call.search);
+    on_device(machine, device).any(|WorkerThere { seat, aside, .. }| {
+        !aside && seat.hosted.iter().any(|(model, hosted)| hosted.stands != Stands::Leaving && asked(*model))
+    })
 }
 
 fn waits(machine: &Machine, ready: &[ReadyModel], now: Moment) -> Vec<Waits> {
     let none = Backlog { units: 0, searches: 0, worth: 0.0, head: 0.0, since: now };
-    let waiting = |one: &ReadyModel| {
-        let first = machine.calls.waiting(one.model).next();
-        let due = if one.turns { one.waits } else { first.is_some() && one.intake == ModelIntake::Open };
-        let backlog = machine.planner.situation(now).backlogs.get(&one.model).copied().unwrap_or(none);
-        due.then(|| Waits { model: one.model, search: first.is_some_and(|call| call.search), each: one.each, backlog })
+    let backlogs = machine.planner.situation(now).backlogs;
+    let waiting = |one: &ReadyModel| Waits {
+        model: one.model,
+        search: one.search,
+        each: one.each,
+        backlog: backlogs.get(&one.model).copied().unwrap_or(none),
     };
-    ready.iter().filter_map(waiting).collect()
+    ready.iter().map(waiting).collect()
 }
 
-fn run(machine: &mut Machine, now: Moment, device: DeviceId, out: &mut Vec<AgentEffect>) {
-    if machine.hands.full(device) {
-        return;
-    }
-    let ready = ready(machine, device);
-    let mut waiting = waits(machine, &ready, now);
+fn next(machine: &Machine, now: Moment, device: DeviceId) -> Option<ReadyModel> {
+    let mut ready = ready(machine, device);
+    let admitted = |one: &ReadyModel| machine.hands.admits(one.worker, one.asked);
     if sought(machine, device) {
-        waiting.retain(|call| call.search);
+        ready.retain(|one| one.search && admitted(one));
     }
-    let Some(next) = next_call(&waiting, InHand { searches: 0, bulk: 0 }, now).and_then(|at| waiting.get(at)) else {
-        return;
-    };
-    let Some(one) = ready.iter().find(|one| one.model == next.model) else { return };
-    let at = Hosting { model: one.model, device };
-    if one.turns {
+    if !ready.iter().any(admitted) {
+        return None;
+    }
+    let place = next_call(&waits(machine, &ready, now), InHand { searches: 0, bulk: 0 }, now)?;
+    Some(ready.swap_remove(place)).filter(admitted)
+}
+
+fn run(machine: &mut Machine, now: Moment, device: DeviceId, out: &mut Vec<AgentEffect>) -> bool {
+    let Some(ReadyModel { worker, model, turns, asked, .. }) = next(machine, now, device) else { return false };
+    let at = Hosting { model, device };
+    if turns {
         machine.hosted(at).into_iter().for_each(|hosted| hosted.waits = false);
-        machine.hands.take(device, Hand::Turn { model: one.model, since: now });
+        machine.hands.take(HandOn::new(worker, Hand::Turn { model }, asked, now));
         machine.planner.hear(now, Happening::Began { hosting: at });
-        machine.workers.entry(one.worker).and_modify(|seat| seat.heard = now);
-        let order = WorkerOrder::Turn { model: one.model.0 };
-        return out.push(AgentEffect::Order { worker: one.worker, order });
+        machine.workers.entry(worker).and_modify(|seat| seat.heard = now);
+        out.push(AgentEffect::Order { worker, order: WorkerOrder::Turn { model: model.0 } });
+        return true;
     }
-    let Some(call) = machine.calls.pop(one.model) else { return };
-    send(machine, now, &CallSending { worker: one.worker, at, place: HeldAt::Device }, call, out);
+    let sending = CallSending { worker, at, place: HeldAt::Device, asked };
+    machine.calls.pop(model).is_some_and(|call| send(machine, now, &sending, call, out))
 }
 
 pub(crate) fn dispatch(machine: &mut Machine, now: Moment, out: &mut Vec<AgentEffect>) {
     let devices: Vec<DeviceId> = machine.devices.keys().copied().collect();
     hand_ahead(machine, now, out);
     for device in devices {
-        run(machine, now, device, out);
+        while run(machine, now, device, out) {}
     }
 }

@@ -6,7 +6,7 @@ use sift_agent::grouping::{floats_in, floats_of, group_of};
 use sift_agent::known::WorkerKey;
 use sift_agent::machine::{AgentEffect, AgentEvent};
 use sift_core::held::locked;
-use sift_model::priced::{FormPriced, ModelPriced};
+use sift_model::priced::ModelPriced;
 use sift_plan::hosting::DevicePlace;
 use sift_proto::agent::{AgentTold, HostingStands};
 use sift_proto::asks::{EngineAsk, PackageAt};
@@ -14,9 +14,7 @@ use sift_proto::worker::{ModelForm, ModelKind, ModelLoad, WorkerNews, WorkerOrde
 use sift_start::FloatsTaken;
 use sift_testkit::seeded::Seeded;
 
-use crate::rig::{
-    CARD, CPU, LOAD, MODEL_BYTES, Rig, Tariff, card_and_processor, joined_with, loaded, loading_sign, package,
-};
+use crate::rig::{CARD, CPU, Rig, Tariff, card_and_processor, form_priced, joined_with, loaded, loading_sign, package};
 
 const SCRIPTS: u64 = 24;
 const STEPS: u32 = 120;
@@ -40,7 +38,7 @@ pub(crate) enum Lying {
 
 pub(crate) type Shelf = Arc<Mutex<BTreeMap<String, Lying>>>;
 
-fn engine() -> ModelForm {
+pub(crate) fn engine() -> ModelForm {
     ModelForm::Engine { folder: "engine".to_owned() }
 }
 
@@ -52,13 +50,12 @@ pub(crate) fn tariff(shelf: &Shelf) -> Tariff {
     let shelf = Arc::clone(shelf);
     Tariff(Box::new(move |package, device| {
         let lying = locked(&shelf).get(&package.folder).copied().unwrap_or(Lying::Prepared);
-        let form = |form, size| FormPriced { form, size, bytes: MODEL_BYTES, each: 1e-6, load: LOAD };
         let forms = match (device.place, lying) {
             (DevicePlace::Processor, _) => Vec::new(),
-            (DevicePlace::Card(_), Lying::Engine) => vec![form(engine(), ENGINE_SIZE)],
-            (DevicePlace::Card(_), Lying::Prepared) => vec![form(prepared(), PREPARED_SIZE)],
+            (DevicePlace::Card(_), Lying::Engine) => vec![form_priced(engine(), ENGINE_SIZE)],
+            (DevicePlace::Card(_), Lying::Prepared) => vec![form_priced(prepared(), PREPARED_SIZE)],
             (DevicePlace::Card(_), Lying::Both) => {
-                vec![form(engine(), ENGINE_SIZE), form(prepared(), PREPARED_SIZE)]
+                vec![form_priced(engine(), ENGINE_SIZE), form_priced(prepared(), PREPARED_SIZE)]
             }
         };
         Ok(ModelPriced { forms, withheld: None })
@@ -83,7 +80,7 @@ fn loads(effects: &[AgentEffect]) -> Vec<(WorkerKey, ModelLoad)> {
     effects.iter().filter_map(load).collect()
 }
 
-fn on_card(kind: ModelKind, form: &ModelForm) -> WorkerKey {
+pub(crate) fn on_card(kind: ModelKind, form: &ModelForm) -> WorkerKey {
     WorkerKey { group: group_of(kind, form), device: crate::rig::device(CARD, 0, 0).id() }
 }
 
@@ -165,10 +162,9 @@ fn a_model_that_loads_beside_one_of_other_floats_is_no_turn_behind_it() {
 #[test]
 fn the_largest_form_of_a_lines_model_that_runs_with_its_layout_model_is_loaded() {
     let tariff = Tariff(Box::new(|package, _device| {
-        let form = |form, size| FormPriced { form, size, bytes: MODEL_BYTES, each: 1e-6, load: LOAD };
-        let engines = [form(engine(), 8), form(engine(), 16)];
+        let engines = [form_priced(engine(), 8), form_priced(engine(), 16)];
         let lines = package.kind == ModelKind::Lines;
-        let forms = engines.into_iter().take(if lines { 2 } else { 1 }).chain([form(prepared(), 32)]).collect();
+        let forms = engines.into_iter().take(if lines { 2 } else { 1 }).chain([form_priced(prepared(), 32)]).collect();
         Ok(ModelPriced { forms, withheld: None })
     }));
     let mut rig = joined_with(vec![crate::rig::device(CARD, 10 << 30, 10 << 30)], tariff);
@@ -226,8 +222,7 @@ fn an_engine_pair_that_is_refused_alone_is_prepared_by_the_provider_in_a_worker_
 #[test]
 fn an_engine_that_is_refused_takes_no_prepared_form_of_its_size_with_it() {
     let tariff = Tariff(Box::new(|_package, _device| {
-        let form = |form| FormPriced { form, size: 8, bytes: MODEL_BYTES, each: 1e-6, load: LOAD };
-        Ok(ModelPriced { forms: vec![form(engine()), form(prepared())], withheld: None })
+        Ok(ModelPriced { forms: vec![form_priced(engine(), 8), form_priced(prepared(), 8)], withheld: None })
     }));
     let mut rig = joined_with(vec![crate::rig::device(CARD, 10 << 30, 10 << 30)], tariff);
     rig.uses(1, 7, &package(1, ModelKind::Reading));

@@ -1,9 +1,12 @@
 use std::path::Path;
 
+use ort::environment::Environment;
 use ort::session::builder::SessionBuilder;
 use sift_model::libraries::RTX_PROVIDER_FILE;
+pub use sift_model::prepared_shapes::{GraphTaken, ShapeRange};
 
-use crate::session::{Breakdown, Runtime, fault};
+use crate::session::plugged::Plugged;
+use crate::session::{Breakdown, fault};
 
 const RTX_PROVIDER: &str = "NvTensorRTRTXExecutionProvider";
 const CACHE_OPTION: &str = "nv_runtime_cache_path";
@@ -17,49 +20,49 @@ const CONTEXT_EMBED: &str = "ep.context_embed_mode";
 const CONTEXT_ON: &str = "1";
 const CONTEXT_EXTERNAL: &str = "0";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ShapeRange {
-    pub least: String,
-    pub usual: String,
-    pub most: String,
+pub struct GraphAsked<'a> {
+    pub environment: &'a Environment,
+    pub providers: &'a Path,
+    pub kernels: &'a Path,
+    pub taken: &'a GraphTaken,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum GraphTaken {
-    Between(ShapeRange),
-    Singly { side: &'static str, left: &'static str },
+pub trait GraphProvider: Send + Sync {
+    fn attached(&self, builder: SessionBuilder, asked: &GraphAsked<'_>) -> Result<SessionBuilder, Breakdown>;
 }
 
-pub(super) fn attached(
-    runtime: &Runtime,
-    builder: SessionBuilder,
-    kernels: &Path,
-    taken: &GraphTaken,
-) -> Result<SessionBuilder, Breakdown> {
-    let Runtime { environment, providers, plugged, .. } = runtime;
-    let plugin = providers.join(RTX_PROVIDER_FILE);
-    let kernels = kernels.display().to_string();
-    let mut told = vec![[CACHE_OPTION, kernels.as_str()]];
-    let builder = match taken {
-        GraphTaken::Between(ShapeRange { least, usual, most }) => {
-            told.extend([[PROFILE_MIN, least], [PROFILE_OPT, usual], [PROFILE_MAX, most]]);
-            builder
-        }
-        GraphTaken::Singly { side, left } => {
-            told.push([LEFT_OPERATORS, left]);
-            builder.with_dimension_override(side, 1).map_err(fault)?
-        }
-    };
-    let options: Vec<_> =
-        told.iter().map(|[option, value]| (format!("{RTX_PROVIDER}.{option}"), (*value).to_owned())).collect();
-    let registered = plugged.once(|| environment.register_ep_library(RTX_PROVIDER, plugin).map_err(fault));
-    let devices: Vec<_> =
-        environment.devices().filter(|device| matches!(device.ep(), Ok(name) if name == RTX_PROVIDER)).collect();
-    let absent =
-        devices.is_empty().then_some(Breakdown::Runtime(format!("the provider {RTX_PROVIDER} offers no device")));
-    let attached = builder.with_devices(devices, Some(options.as_slice())).map_err(fault);
-    let ready = absent.map_or(attached, Err::<SessionBuilder, Breakdown>);
-    registered.and(ready)
+#[derive(Default)]
+pub struct RtxProvider {
+    plugged: Plugged,
+}
+
+impl GraphProvider for RtxProvider {
+    fn attached(&self, builder: SessionBuilder, asked: &GraphAsked<'_>) -> Result<SessionBuilder, Breakdown> {
+        let GraphAsked { environment, providers, kernels, taken } = *asked;
+        let plugin = providers.join(RTX_PROVIDER_FILE);
+        let kernels = kernels.display().to_string();
+        let mut told = vec![[CACHE_OPTION, kernels.as_str()]];
+        let builder = match taken {
+            GraphTaken::Between(ShapeRange { least, usual, most }) => {
+                told.extend([[PROFILE_MIN, least], [PROFILE_OPT, usual], [PROFILE_MAX, most]]);
+                builder
+            }
+            GraphTaken::Singly { side, left } => {
+                told.push([LEFT_OPERATORS, left]);
+                builder.with_dimension_override(side, 1).map_err(fault)?
+            }
+        };
+        let options: Vec<_> =
+            told.iter().map(|[option, value]| (format!("{RTX_PROVIDER}.{option}"), (*value).to_owned())).collect();
+        let registered = self.plugged.once(|| environment.register_ep_library(RTX_PROVIDER, plugin).map_err(fault));
+        let devices: Vec<_> =
+            environment.devices().filter(|device| matches!(device.ep(), Ok(name) if name == RTX_PROVIDER)).collect();
+        let absent =
+            devices.is_empty().then_some(Breakdown::Runtime(format!("the provider {RTX_PROVIDER} offers no device")));
+        let attached = builder.with_devices(devices, Some(options.as_slice())).map_err(fault);
+        let ready = absent.map_or(attached, Err::<SessionBuilder, Breakdown>);
+        registered.and(ready)
+    }
 }
 
 pub(super) fn recording(builder: SessionBuilder, context: &Path) -> Result<SessionBuilder, Breakdown> {

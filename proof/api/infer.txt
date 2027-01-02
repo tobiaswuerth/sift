@@ -152,12 +152,13 @@ crate::lines::strips::line_strips fn line_strips (page : & GreyPage , lines : & 
 crate::lines::strips::strips_ink fn strips_ink (strips : & [LineStrip] , width : usize) -> Vec < f32 >
 crate::loaded mod
 crate::loaded::Loaded struct
+crate::loaded::Loaded::answer fn answer (& mut self , work : & RowsWork) -> Result < AnswerWork , Breakdown >
 crate::loaded::Loaded::embed fn embed (& mut self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > , Breakdown >
-crate::loaded::Loaded::meet_lone_rows fn meet_lone_rows (& mut self) -> Result < () , Breakdown >
 crate::loaded::Loaded::of fn of (session : Session , package : & Package) -> Self
-crate::loaded::Loaded::rows const fn rows (& self) -> usize
 crate::loaded::Loaded::score fn score (& mut self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > , Breakdown >
-crate::loaded::Loaded::width const fn width (& self) -> u32
+crate::loaded::Loaded::searching fn searching (sessions : SearchSessions , package : & Package) -> Self
+crate::loaded::RowsWork # [derive (Clone , Debug , PartialEq , Eq)]
+crate::loaded::RowsWork enum {Encode (Vec < Vec < u32 > >), Rank (Vec < Vec < u32 > >)}
 crate::outlines mod
 crate::outlines::PageOutliner struct
 crate::outlines::PageOutliner::checked fn checked (mut self , reference : & LayoutReference) -> Result < Self , Breakdown >
@@ -281,11 +282,13 @@ crate::patches::Raster.width field usize
 crate::patches::TAPS_EACH const usize
 crate::patches::raster fn raster (picture : & Picture) -> Raster < '_ >
 crate::places mod
+crate::places::PlaceHeld # [derive (Clone)]
 crate::places::PlaceHeld struct
 crate::places::PlaceHeld::folder fn folder (& self) -> & Path
-crate::places::first_free fn first_free (folder : & Path) -> Result < PlaceHeld , Failure >
+crate::places::first_free fn first_free (asked : & Path) -> Result < PlaceHeld , Failure >
 crate::prepared mod
 crate::prepared::PreparedOn struct < 'a >
+crate::prepared::PreparedOn.clock field & 'a dyn Clock
 crate::prepared::PreparedOn.deadline field & 'a dyn Fn () -> Deadline
 crate::prepared::PreparedOn.files field & 'a dyn Files
 crate::prepared::PreparedOn.folder field & 'a Path
@@ -294,7 +297,7 @@ crate::prepared::PreparedOpened # [derive (Debug , PartialEq , Eq)]
 crate::prepared::PreparedOpened struct < T >
 crate::prepared::PreparedOpened.notes field Vec < String >
 crate::prepared::PreparedOpened.opened field T
-crate::prepared::kept_or_anew fn kept_or_anew < T > (on : & PreparedOn < '_ > , open : impl Fn () -> Result < T , Breakdown > ,) -> Result < PreparedOpened < T > , Breakdown >
+crate::prepared::kept_or_anew fn kept_or_anew < T > (on : & PreparedOn < '_ > , open : impl Fn (Preparing) -> Result < T , Breakdown > ,) -> Result < PreparedOpened < T > , Breakdown >
 crate::prepared_parts mod
 crate::prepared_parts::layout_parts fn layout_parts (folder : & Path) -> PreparedParts
 crate::prepared_parts::line_parts fn line_parts (folder : & Path) -> PreparedParts
@@ -444,6 +447,7 @@ crate::session impl From < std :: io :: Error > for Breakdown
 crate::session impl std :: error :: Error for Breakdown
 crate::session mod
 crate::session use providers :: check_provider
+crate::session use routing :: { Preparing , RowSessions , RowsPreparing , SearchSessions , ShapesMade }
 crate::session::Breakdown # [derive (Debug)]
 crate::session::Breakdown enum {Library { path : PathBuf , cause : String }, Runtime (String), Empty, Shape (String), Reference { cosine : f64 , bound : f64 }, Score { gap : f64 , bound : f64 }, Number, Length, Long { tokens : usize , most : usize }, Unknown { id : u32 , known : u32 }, Picture { width : usize , height : usize }, Misread { word : usize }, Mislaid { place : usize }, Seating (SeatFault), Unprepared (Lost), Unrecorded (Unfit), Anew { why : String , fault : Box < Self > }, Uncompared { fault : Box < Self > , failure : Failure }, Unranked, Unembedded, Crowd { rows : usize , most : usize }}
 crate::session::Breakdown::disproves const fn disproves (& self) -> bool
@@ -453,16 +457,17 @@ crate::session::Runtime struct
 crate::session::Runtime::engine fn engine (& self , package : & Package , rung : & Path) -> Result < Session , Breakdown >
 crate::session::Runtime::libraries fn libraries (& self , deadline : Deadline) -> Result < ContentHash , Breakdown >
 crate::session::Runtime::open fn open (library : & Path) -> Result < Self , Breakdown >
-crate::session::Runtime::prepared fn prepared (& self , package : & Package , parts : & PreparedParts) -> Result < Session , Breakdown >
+crate::session::Runtime::prepared fn prepared (& self , package : & Package , asked : & RowsPreparing < '_ >) -> Result < RowSessions , Breakdown >
 crate::session::Runtime::processor fn processor (& self , package : & Package) -> Result < Session , Breakdown >
-crate::session::Runtime::provided fn provided (& self , folder : & Path) -> Self
+crate::session::Runtime::provided fn provided (& self , folder : & Path , provider : Arc < dyn GraphProvider >) -> Self
 crate::session::Runtime::staffed fn staffed (& self , threads : usize) -> Self
 crate::session::Runtime::telling fn telling (& self , told : & AsideTold) -> Self
 crate::session::Session struct
 crate::session::Session::embed fn embed (& mut self , rows : & [Vec < u32 >]) -> Result < Vec < Vec < f32 > > , Breakdown >
-crate::session::Session::meet fn meet (& mut self , lengths : & [usize]) -> Result < () , Breakdown >
+crate::session::Session::limits const fn limits (& self) -> Bounds
+crate::session::Session::make_ready fn make_ready (& mut self , told : & dyn Fn ()) -> Result < () , Breakdown >
+crate::session::Session::meet fn meet (& mut self , shape : RowsShape) -> Result < () , Breakdown >
 crate::session::Session::route const fn route (& self) -> ModelRoute
-crate::session::Session::rows const fn rows (& self) -> usize
 crate::session::Session::score fn score (& mut self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > , Breakdown >
 crate::session::decoding mod
 crate::session::decoding::Decoding struct
@@ -523,12 +528,13 @@ crate::session::lining::SpotsFound struct
 crate::session::lining::SpotsFound.dist field Vec < f32 >
 crate::session::lining::SpotsFound.seg field Vec < f32 >
 crate::session::opening mod
+crate::session::opening::BULK_PART const & str
 crate::session::opening::PreparedParts # [derive (Clone , Debug , PartialEq , Eq)]
 crate::session::opening::PreparedParts struct
+crate::session::opening::PreparedParts.ahead field Vec < RowsShape >
 crate::session::opening::PreparedParts.folder field PathBuf
 crate::session::opening::PreparedParts.parts field BTreeMap < & 'static str , GraphTaken >
 crate::session::opening::PreparedParts::shapes fn shapes (& self) -> ContentHash
-crate::session::opening::ROWS_PART const & str
 crate::session::opening::ReaderRoute # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::session::opening::ReaderRoute enum < 'a > {Processor, Engine, Prepared (& 'a PreparedParts)}
 crate::session::outlining mod
@@ -550,15 +556,17 @@ crate::session::outlining::PagesGiven struct < 'a >
 crate::session::outlining::PagesGiven.pixels field & 'a [f32]
 crate::session::outlining::PagesGiven.side field usize
 crate::session::padding mod
-crate::session::padding::Bounds # [derive (Clone , Copy)]
+crate::session::padding use sift_model :: prepared_shapes :: { CallFilling , RowsShape }
+crate::session::padding::Bounds # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::session::padding::Bounds struct
-crate::session::padding::Bounds.area field usize
 crate::session::padding::Bounds.fewest field usize
+crate::session::padding::Bounds.filled field Option < CallFilling >
 crate::session::padding::Bounds.known field u32
-crate::session::padding::Bounds.most field usize
+crate::session::padding::Bounds.lengths field RowLengths
 crate::session::padding::Bounds.rows field usize
-crate::session::padding::Bounds.shapes field Shapes
-crate::session::padding::Bounds::lone_lengths fn lone_lengths (self) -> Vec < usize >
+crate::session::padding::Bounds::most fn most (self) -> usize
+crate::session::padding::Bounds::parts fn parts (self , rows : & [Vec < u32 >]) -> Vec < & [Vec < u32 >] >
+crate::session::padding::Bounds::shapes fn shapes (self) -> Vec < RowsShape >
 crate::session::padding::Padded struct
 crate::session::padding::Padded.asked field usize
 crate::session::padding::Padded.ids field Vec < i64 >
@@ -566,24 +574,26 @@ crate::session::padding::Padded.mask field Vec < i64 >
 crate::session::padding::Padded.rows field usize
 crate::session::padding::Padded.tokens field usize
 crate::session::padding::Padded::kept fn kept < 'a > (& self , width : usize , values : & 'a [f32]) -> Option < & 'a [f32] >
-crate::session::padding::TOKEN_STEP const usize
 crate::session::padding::padded fn padded (rows : & [Vec < u32 >] , bounds : Bounds) -> Result < Padded , Breakdown >
 crate::session::padding::require_sound fn require_sound (rows : & [Vec < u32 >] , bounds : Bounds) -> Result < () , Breakdown >
-crate::session::padding::rung const fn rung (rows : usize) -> usize
 crate::session::plugged mod
 crate::session::plugged::MadeOnce # [derive (Clone , Default)]
 crate::session::plugged::MadeOnce impl < T : Copy >
 crate::session::plugged::MadeOnce struct < T >
 crate::session::plugged::MadeOnce::once fn once (& self , make : impl FnOnce () -> Result < T , Breakdown >) -> Result < T , Breakdown >
 crate::session::plugged::Plugged type = MadeOnce < () >
+crate::session::provider impl GraphProvider for RtxProvider
 crate::session::provider mod
-crate::session::provider::GraphTaken # [derive (Clone , Debug , PartialEq , Eq)]
-crate::session::provider::GraphTaken enum {Between (ShapeRange), Singly { side : & 'static str , left : & 'static str }}
-crate::session::provider::ShapeRange # [derive (Clone , Debug , PartialEq , Eq)]
-crate::session::provider::ShapeRange struct
-crate::session::provider::ShapeRange.least field String
-crate::session::provider::ShapeRange.most field String
-crate::session::provider::ShapeRange.usual field String
+crate::session::provider use sift_model :: prepared_shapes :: { GraphTaken , ShapeRange }
+crate::session::provider::GraphAsked struct < 'a >
+crate::session::provider::GraphAsked.environment field & 'a Environment
+crate::session::provider::GraphAsked.kernels field & 'a Path
+crate::session::provider::GraphAsked.providers field & 'a Path
+crate::session::provider::GraphAsked.taken field & 'a GraphTaken
+crate::session::provider::GraphProvider trait : Send + Sync
+crate::session::provider::GraphProvider::attached fn attached (& self , builder : SessionBuilder , asked : & GraphAsked < '_ >) -> Result < SessionBuilder , Breakdown >
+crate::session::provider::RtxProvider # [derive (Default)]
+crate::session::provider::RtxProvider struct
 crate::session::providers::check_provider fn check_provider (route : ModelRoute , folder : & Path) -> Result < () , Breakdown >
 crate::session::reseating mod
 crate::session::reseating::SeatsFilled struct < 'a >
@@ -593,6 +603,22 @@ crate::session::reseating::SeatsFilled.seats field & 'a [usize]
 crate::session::reseating::begin fn begin (decoding : & mut Decoding , seats : usize) -> Result < () , Breakdown >
 crate::session::reseating::fold fn fold (decoding : & mut Decoding , idle : & [usize]) -> Result < () , Breakdown >
 crate::session::reseating::reseat fn reseat (decoding : & mut Decoding , filled : & SeatsFilled < '_ >) -> Result < WordsChosen , Breakdown >
+crate::session::routing::Preparing # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::session::routing::Preparing enum {Kept, Anew}
+crate::session::routing::RowSessions enum {Together (Session), Apart { bulk : Session , searches : SearchSessions }, Searched (SearchSessions)}
+crate::session::routing::RowSessions::limits const fn limits (& self) -> Bounds
+crate::session::routing::RowsPreparing struct < 'a >
+crate::session::routing::RowsPreparing.parts field & 'a PreparedParts
+crate::session::routing::RowsPreparing.preparing field Preparing
+crate::session::routing::RowsPreparing.searched field & 'a AsideTold
+crate::session::routing::RowsPreparing.told field & 'a dyn Fn (ShapesMade)
+crate::session::routing::SearchSessions struct
+crate::session::routing::SearchSessions.beside field Vec < Session >
+crate::session::routing::SearchSessions.first field Session
+crate::session::routing::ShapesMade # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::session::routing::ShapesMade struct
+crate::session::routing::ShapesMade.made field usize
+crate::session::routing::ShapesMade.of field usize
 crate::session::rungs mod
 crate::session::seating mod
 crate::session::seating::SeatFault # [derive (Clone , Copy , Debug , PartialEq , Eq)]
@@ -675,7 +701,7 @@ crate::work::held impl From < Unfit > for WorkFault
 crate::work::held impl fmt :: Display for WorkFault
 crate::work::held impl std :: error :: Error for WorkFault
 crate::work::held mod
-crate::work::held::HeldModel enum {Rows (Loaded), Pages (Box < PageDesk >), Lines (LinesReader), Decoder (Box < DecoderDesk >)}
+crate::work::held::HeldModel enum {Rows (Box < Loaded >), Searched, Pages (Box < PageDesk >), Lines (LinesReader), Decoder (Box < DecoderDesk >)}
 crate::work::held::HeldModel::calls fn calls (& self) -> Vec < u64 >
 crate::work::held::HeldModel::waits fn waits (& self) -> bool
 crate::work::held::LoadLanded struct
@@ -688,15 +714,9 @@ crate::work::held::MOST_MODELS_HELD const usize
 crate::work::held::ModelOpened struct
 crate::work::held::ModelOpened.facts field ModelFacts
 crate::work::held::ModelOpened.notes field Vec < String >
+crate::work::held::ModelOpened.searches field Option < Box < SearchesHeld > >
 crate::work::held::ModelOpened.shelved field ModelShelved
-crate::work::held::ModelOpening struct < 'a >
-crate::work::held::ModelOpening.checks field Option < & 'a CheckRecords >
-crate::work::held::ModelOpening.clock field & 'a dyn Clock
-crate::work::held::ModelOpening.files field & 'a dyn Files
-crate::work::held::ModelOpening.providers field & 'a Path
-crate::work::held::ModelOpening.runtime field & 'a Runtime
-crate::work::held::ModelOpening.signs field & 'a WorkSigns
-crate::work::held::ModelOpening::opened fn opened (& self , load : & ModelLoad) -> Result < ModelOpened , WorkFault >
+crate::work::held::ModelOpened::shelved const fn shelved (shelved : ModelShelved , facts : ModelFacts , notes : Vec < String >) -> Self
 crate::work::held::ModelShelf # [derive (Default)]
 crate::work::held::ModelShelf struct
 crate::work::held::ModelShelf::model fn model (& mut self , model : u32) -> Option < & mut HeldModel >
@@ -705,6 +725,9 @@ crate::work::held::ModelShelf::take fn take (& mut self , model : u32) -> Option
 crate::work::held::ModelShelved struct
 crate::work::held::ModelShelved.held field HeldModel
 crate::work::held::ModelShelved.place field Option < PlaceHeld >
+crate::work::held::SearchesHeld struct
+crate::work::held::SearchesHeld.loaded field Loaded
+crate::work::held::SearchesHeld.place field Option < PlaceHeld >
 crate::work::held::WorkFault # [derive (Debug)]
 crate::work::held::WorkFault enum {Unfit (Unfit), Broke (Breakdown), Odd (String)}
 crate::work::news_out::NewsOut struct
@@ -787,6 +810,7 @@ crate::work::signs::WorkSigns # [derive (Default)]
 crate::work::signs::WorkSigns struct
 crate::work::signs::WorkSigns::advance fn advance (& self , call : u64 , done : u32)
 crate::work::signs::WorkSigns::end fn end (& self , call : u64)
+crate::work::signs::WorkSigns::prepare fn prepare (& self , model : u32)
 crate::work::signs::WorkSigns::settle fn settle (& self , model : u32)
 crate::work::signs::WorkSigns::sign fn sign (& self) -> Option < WorkerSign >
 crate::work::signs::WorkSigns::step fn step (& self , load : LoadAt)

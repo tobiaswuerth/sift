@@ -67,7 +67,7 @@ crate::hung::LONGEST_PAUSE const Duration
 crate::hung::LONGEST_WAIT_FOR_LOAD const Duration
 crate::hung::LONG_AT_USUAL_TIMES const u32
 crate::hung::LoadNews # [derive (Clone , Copy , Debug , PartialEq , Eq)]
-crate::hung::LoadNews enum {Began, Failed}
+crate::hung::LoadNews enum {Began, Prepares, Failed}
 crate::hung::LoadSeen # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::hung::LoadSeen struct
 crate::hung::LoadSeen.spent field Duration
@@ -185,7 +185,7 @@ crate::planner::FormAt struct
 crate::planner::FormAt.hosting field Hosting
 crate::planner::FormAt.size field u32
 crate::planner::Happening # [derive (Clone , Copy , Debug , PartialEq)]
-crate::planner::Happening enum {Waits { model : ModelId , backlog : Backlog }, Sought { model : ModelId , stay : Duration }, Unsought { model : ModelId }, Load { hosting : Hosting , news : LoadNews }, Loaded { hosting : Hosting }, Unloaded { hosting : Hosting }, Began { hosting : Hosting }, Over { hosting : Hosting }, Ran { hosting : Hosting , units : u64 , took : Duration }, Works { busy : bool }}
+crate::planner::Happening enum {Waits { model : ModelId , backlog : Backlog }, Sought { model : ModelId , stay : Duration }, Unsought { model : ModelId }, Load { hosting : Hosting , news : LoadNews }, Loaded { hosting : Hosting }, Unloaded { hosting : Hosting }, Began { hosting : Hosting }, Over { hosting : Hosting }, Ran { hosting : Hosting , units : u64 , took : Option < Duration > }, Works { busy : bool }}
 crate::planner::Planner # [derive (Clone , Debug , Default , PartialEq)]
 crate::planner::Planner struct
 crate::planner::Planner::direct fn direct (& mut self , now : Moment) -> Vec < Reasoned >
@@ -208,6 +208,8 @@ crate::planner::held_at fn held_at (planner : & Planner , hosting : Hosting) -> 
 crate::planner::load_began fn load_began (planner : & Planner , hosting : Hosting) -> Option < Moment >
 crate::planner::load_turn fn load_turn (planner : & Planner , hosting : Hosting) -> Option < LoadTurn >
 crate::planner::load_usual fn load_usual (planner : & Planner , hosting : Hosting) -> Option < Duration >
+crate::planner::prepares fn prepares (planner : & Planner , hosting : Hosting) -> bool
+crate::planner::preparing_usual fn preparing_usual (planner : & Planner , hosting : Hosting) -> Option < Duration >
 crate::planner::strained fn strained (planner : & Planner , device : DeviceId) -> bool
 crate::prices mod
 crate::prices::Lodged # [derive (Clone , Copy , Debug , PartialEq , Eq)]

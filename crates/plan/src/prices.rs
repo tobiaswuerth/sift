@@ -82,6 +82,7 @@ pub struct Quarters {
     unproven: Option<Moment>,
     pub(crate) weights: FormWeights,
     pub(crate) kept: bool,
+    pub(crate) prepares: bool,
     pub(crate) free_before: Option<u64>,
     pub(crate) reading: StayRead,
     pub(crate) strait: Option<Strait>,
@@ -101,8 +102,17 @@ pub(crate) const fn turn_of(quarters: &Quarters) -> Option<LoadTurn> {
     Some(LoadTurn { unbegun: began.is_none(), since, place })
 }
 
+fn price_loading(quarters: &Quarters) -> Option<&Price> {
+    let Lodged::Loading { size, .. } = quarters.lodged else { return None };
+    quarters.prices.sizes.iter().find(|price| price.size == size)
+}
+
 pub(crate) fn usual_of(quarters: &Quarters) -> Duration {
-    quarters.load.usual()
+    price_loading(quarters).map_or_else(|| quarters.load.usual(), |price| loaded_in(quarters, price))
+}
+
+pub(crate) fn build_of(quarters: &Quarters) -> Option<Duration> {
+    price_loading(quarters).filter(|price| !price.built).map(|_| quarters.prices.build)
 }
 
 pub(crate) const fn of_search(quarters: &Quarters) -> bool {
@@ -119,6 +129,10 @@ pub(crate) const fn failing_of(quarters: &Quarters) -> Option<Failing> {
 
 pub(crate) const fn unused(quarters: &Quarters) -> bool {
     matches!(quarters.lodged, Lodged::In { .. }) && quarters.unproven.is_some()
+}
+
+pub(crate) const fn prove(quarters: &mut Quarters) {
+    quarters.unproven = None;
 }
 
 pub(crate) const fn put_off(quarters: &Quarters) -> bool {
@@ -152,6 +166,7 @@ impl Quarters {
             unproven: None,
             weights,
             kept: false,
+            prepares: false,
             free_before: None,
             reading: StayRead::NotFitting,
             strait: None,
@@ -178,7 +193,7 @@ impl Quarters {
         match self.lodged {
             Lodged::In { size } if size == price.size => Duration::ZERO,
             Lodged::Loading { size, since, .. } if size == price.size => {
-                self.load.usual().saturating_sub(now.since(since))
+                loaded_in(self, price).saturating_sub(now.since(since))
             }
             Lodged::Out | Lodged::Loading { .. } | Lodged::In { .. } | Lodged::Leaving { .. } => loaded_in(self, price),
         }
@@ -215,10 +230,14 @@ impl Quarters {
     pub fn settle(&mut self, now: Moment) -> Option<f64> {
         let Lodged::Loading { size, since, began, .. } = self.lodged else { return None };
         let (took, reckoned) = (now.since(began.unwrap_or(since)), self.load.usual());
-        self.load.take(took);
         self.failing = None;
         self.lodged = Lodged::In { size };
+        self.prices.sizes.iter_mut().filter(|price| price.size == size).for_each(|price| price.built = true);
         self.unproven = Some(now);
+        if self.prepares {
+            return None;
+        }
+        self.load.take(took);
         (!reckoned.is_zero()).then(|| took.as_secs_f64() / reckoned.as_secs_f64())
     }
 

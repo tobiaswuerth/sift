@@ -40,10 +40,14 @@ fn tokens(count: usize) -> u64 {
 }
 
 fn narrowed(fake: &Arc<Fake>, rows: u32) {
-    fake.seam().reshape(CallShape { size: WIDE, rows });
+    fake.seam().reshape(CallShape::of(WIDE, rows));
 }
 
-fn encoded_once_all_wait(kit: &Kit, model: &Arc<Faltering>, owed: u64) -> Result<Report, Box<dyn std::error::Error>> {
+pub(crate) fn encoded_once_all_wait(
+    kit: &Kit,
+    model: &Arc<Faltering>,
+    owed: u64,
+) -> Result<Report, Box<dyn std::error::Error>> {
     model.inner.seam().crowd();
     let encoder: Arc<dyn Encoder> = Arc::<Faltering>::clone(model);
     let planned = Plan { encoder: Some(at_hand(encoder)), ..plan(DOCUMENTS, EVERY) };

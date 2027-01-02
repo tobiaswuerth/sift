@@ -1,22 +1,21 @@
-use crate::rounding::Shapes;
+use sift_core::num::at;
+use sift_model::prepared_shapes::CallsFilled;
+pub use sift_model::prepared_shapes::{CallFilling, RowsShape};
+use sift_proto::lengths::RowLengths;
+
 use crate::session::Breakdown;
 
 const PRESENT: i64 = 1;
 const ABSENT: i64 = 0;
 const PADDING: i64 = 0;
-pub const TOKEN_STEP: usize = 32;
-const TOKEN_PARTS: usize = 16;
-const RUNG_PARTS: usize = 4;
-const RUNG_KEPT: usize = 3;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bounds {
-    pub most: usize,
+    pub lengths: RowLengths,
     pub fewest: usize,
     pub known: u32,
     pub rows: usize,
-    pub area: usize,
-    pub shapes: Shapes,
+    pub filled: Option<CallFilling>,
 }
 
 pub struct Padded {
@@ -36,24 +35,44 @@ impl Padded {
     }
 }
 
-#[must_use]
-pub const fn rung(rows: usize) -> usize {
-    let whole = rows.next_power_of_two();
-    let between = whole.div_euclid(RUNG_PARTS).saturating_mul(RUNG_KEPT);
-    if between >= rows { between } else { whole }
-}
-
-fn stepped(tokens: usize) -> usize {
-    let step = tokens.next_power_of_two().div_euclid(TOKEN_PARTS).max(TOKEN_STEP);
-    tokens.div_ceil(step).saturating_mul(step)
-}
-
 impl Bounds {
     #[must_use]
-    pub fn lone_lengths(self) -> Vec<usize> {
-        let first = (self.shapes == Shapes::Laddered).then(|| stepped(self.fewest).min(self.most));
-        let longer = |length: &usize| (*length < self.most).then(|| stepped(length.saturating_add(1)).min(self.most));
-        std::iter::successors(first, longer).collect()
+    pub fn most(self) -> usize {
+        at(self.lengths.most)
+    }
+
+    #[must_use]
+    pub fn parts(self, rows: &[Vec<u32>]) -> Vec<&[Vec<u32>]> {
+        let Some(filling) = self.filled else { return rows.chunks(self.rows.max(1)).collect() };
+        let mut parts = Vec::new();
+        let mut left = rows;
+        while !left.is_empty() {
+            let (part, after) = left.split_at(self.fitting(filling, left));
+            parts.push(part);
+            left = after;
+        }
+        parts
+    }
+
+    fn fitting(self, filling: CallFilling, rows: &[Vec<u32>]) -> usize {
+        let mut longest = self.fewest;
+        let fits = |(count, row): &(usize, &Vec<u32>)| {
+            longest = longest.max(row.len());
+            *count <= filling.full(self.lengths.rung(longest), self.rows)
+        };
+        (1..).zip(rows).take_while(fits).count()
+    }
+
+    fn rows_at(self, tokens: usize, asked: usize) -> usize {
+        let Some(filling) = self.filled else { return asked };
+        let most = filling.full(tokens, self.rows);
+        filling.steps.into_iter().map(|step| step.min(most)).find(|step| *step >= asked).unwrap_or(asked)
+    }
+
+    #[must_use]
+    pub fn shapes(self) -> Vec<RowsShape> {
+        let Self { lengths, fewest, rows, filled, .. } = self;
+        filled.map_or_default(|filling| CallsFilled { lengths, fewest, rows, filling }.shapes())
     }
 }
 
@@ -61,8 +80,8 @@ pub fn require_sound(rows: &[Vec<u32>], bounds: Bounds) -> Result<(), Breakdown>
     if rows.iter().any(Vec::is_empty) {
         return Err(Breakdown::Empty);
     }
-    if let Some(row) = rows.iter().find(|row| row.len() > bounds.most) {
-        return Err(Breakdown::Long { tokens: row.len(), most: bounds.most });
+    if let Some(row) = rows.iter().find(|row| row.len() > bounds.most()) {
+        return Err(Breakdown::Long { tokens: row.len(), most: bounds.most() });
     }
     if let Some(id) = rows.iter().flatten().copied().find(|id| *id >= bounds.known) {
         return Err(Breakdown::Unknown { id, known: bounds.known });
@@ -72,20 +91,10 @@ pub fn require_sound(rows: &[Vec<u32>], bounds: Bounds) -> Result<(), Breakdown>
 
 pub fn padded(rows: &[Vec<u32>], bounds: Bounds) -> Result<Padded, Breakdown> {
     require_sound(rows, bounds)?;
-    let longest = rows.iter().map(Vec::len).max().unwrap_or_default().max(bounds.fewest);
-    let mut padding = match bounds.shapes {
-        Shapes::Exact => {
-            Padded { ids: Vec::new(), mask: Vec::new(), asked: rows.len(), rows: rows.len(), tokens: longest }
-        }
-        Shapes::Laddered => Padded {
-            ids: Vec::new(),
-            mask: Vec::new(),
-            asked: rows.len(),
-            rows: rung(rows.len()).min(bounds.rows).max(rows.len()),
-            tokens: stepped(longest).min(bounds.most),
-        },
-    };
-    let filling = rows.first().into_iter().cycle().take(padding.rows.saturating_sub(rows.len()));
+    let tokens = bounds.lengths.rung(rows.iter().map(Vec::len).max().unwrap_or_default().max(bounds.fewest));
+    let filled = bounds.rows_at(tokens, rows.len());
+    let mut padding = Padded { ids: Vec::new(), mask: Vec::new(), asked: rows.len(), rows: filled, tokens };
+    let filling = rows.first().into_iter().cycle().take(filled.saturating_sub(rows.len()));
     for row in rows.iter().chain(filling) {
         for column in 0..padding.tokens {
             let id = row.get(column).map(|id| i64::from(*id));

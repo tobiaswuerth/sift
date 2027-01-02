@@ -6,7 +6,7 @@ use sift_core::time::{Clock, Deadline, Moment};
 
 use crate::roster::Bells;
 use crate::signal::Signal;
-use crate::stage::{Fits, NewsUnheard, Queueing, Room, Spent, Stages, Stop, Unit};
+use crate::stage::{Leasing, NewsUnheard, Queueing, Room, Spent, Stages, Stop, Unit};
 use crate::tally::Tally;
 
 pub(crate) struct Drawn<T> {
@@ -67,10 +67,14 @@ impl<T> Lanes<T> {
         self.signal.stir();
     }
 
-    pub(crate) fn draw(&self, mut stages: MutexGuard<'_, Stages<T>>, place: usize, fits: Fits<'_, T>) -> Drawn<T> {
-        let crowded = stages.full(place);
-        let units = stages.take(place, fits);
-        let started = self.clock.now();
+    pub(crate) fn draw(
+        &self,
+        mut stages: MutexGuard<'_, Stages<T>>,
+        place: usize,
+        leasing: &Leasing<'_, T>,
+    ) -> Drawn<T> {
+        let (crowded, started) = (stages.full(place), self.clock.now());
+        let units = stages.take(place, leasing, started);
         stages.settle(started);
         let eased = crowded && !stages.full(place);
         drop(stages);

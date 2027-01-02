@@ -20,14 +20,14 @@ const RECORD_PLACE: &str = "its size";
 const MOST_RUNG_ROWS: u64 = 1 << 10;
 const MOST_RUNG_TOKENS: u64 = 1 << 16;
 const MOST_RECORD_BYTES: u64 = 1 << 10;
-const WORKER_MEMORY: u64 = 1 << 29;
+pub(crate) const WORKER_MEMORY: u64 = 1 << 29;
 const LEFT_FREE: u64 = 1 << 30;
 const EMBEDDING_MEMORY: EngineMemory = EngineMemory { empty: 700_000_000, a_token: 29_000 };
 const RANKING_MEMORY: EngineMemory = EngineMemory { empty: 670_000_000, a_token: 12_600 };
 
-struct EngineMemory {
+pub(crate) struct EngineMemory {
     empty: u64,
-    a_token: u64,
+    pub(crate) a_token: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,7 +52,7 @@ pub const fn usual(kind: Purpose) -> u32 {
     }
 }
 
-const fn memory(kind: Purpose) -> EngineMemory {
+pub(crate) const fn memory(kind: Purpose) -> EngineMemory {
     match kind {
         Purpose::Embedding => EMBEDDING_MEMORY,
         Purpose::Ranking => RANKING_MEMORY,

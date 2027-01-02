@@ -362,7 +362,7 @@ fn a_question_gets_the_same_answers_in_the_same_order_whatever_size_of_call_the_
     let mut answers = Vec::new();
     for shape in [(1, 1), (1 << 6, 20), (1 << 7, 100), (1 << 9, 20), (1 << 32, 100)] {
         let fake = FakeRanker::with("rank", Taste { swayed: true, ..Taste::default() });
-        fake.seam().reshape(CallShape { size: shape.0, rows: shape.1 });
+        fake.seam().reshape(CallShape::of(shape.0, shape.1));
         let (fake, answer) = with(&kit, fake)?;
         assert_eq!((fake.ranked(), &answer.partial), (20, &None));
         answers.push(places(&answer));

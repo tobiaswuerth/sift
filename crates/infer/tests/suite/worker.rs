@@ -6,9 +6,10 @@ use std::time::Duration;
 use sift_core::page::DecoderTask;
 use sift_core::time::{Clock, Deadline};
 use sift_infer::work::held::MOST_MODELS_HELD;
-use sift_model::engines::prepared_engines;
+use sift_model::engines::{prepared_engines, prepared_place};
 use sift_model::package::Package;
 use sift_proto::calls::{AnswerWork, CallWork, CropAsked, ModelAnswer};
+use sift_proto::lengths::RowLengths;
 use sift_proto::page::Picture;
 use sift_proto::worker::{ModelFacts, ModelForm, ModelKind, PictureWindow, VERSION, WorkerNews, WorkerOrder};
 use sift_store::disk::Disk;
@@ -48,10 +49,11 @@ fn rows_facts(package: &Package, rows: u32) -> ModelFacts {
     ModelFacts {
         package: package.name(),
         width: formula.width,
-        longest,
+        lengths: RowLengths::every(longest),
         most_rows: rows,
         sizes: doubled_from_a_kibi(u64::from(rows).saturating_mul(u64::from(longest))),
         window: PictureWindow::default(),
+        apart: false,
     }
 }
 
@@ -59,7 +61,8 @@ pub(crate) const BYTES_AHEAD: u64 = 192 << 20;
 
 fn page_facts(package: sift_core::hash::ContentHash, sizes: &[u64]) -> ModelFacts {
     let most_rows = sizes.last().copied().and_then(|most| u32::try_from(most).ok()).unwrap_or(1);
-    ModelFacts { package, width: 0, longest: 0, most_rows, sizes: sizes.to_vec(), window: PictureWindow::default() }
+    let (lengths, window) = (RowLengths::every(0), PictureWindow::default());
+    ModelFacts { package, width: 0, lengths, most_rows, sizes: sizes.to_vec(), window, apart: false }
 }
 
 #[test]
@@ -272,12 +275,13 @@ fn a_form_whose_provider_is_not_there_is_refused_with_the_way_out() -> Tested {
 pub(crate) const CARD_NAMED: &str = "Fictional GPU 9000 with the driver 610.5";
 
 pub(crate) fn prepared_under(package: &Path) -> ModelForm {
-    let folder = prepared_engines(package, "Fictional GPU 9000");
+    let folder = place_under(package, "");
     ModelForm::Prepared { folder: folder.to_string_lossy().into_owned(), device: CARD_NAMED.to_owned() }
 }
 
 pub(crate) fn place_under(package: &Path, part: &str) -> PathBuf {
-    prepared_engines(package, "Fictional GPU 9000").join("0").join(part)
+    let place = prepared_place(&prepared_engines(package, "Fictional GPU 9000"), 0);
+    if part.is_empty() { place } else { place.join(part) }
 }
 
 pub(crate) fn with_libraries(libraries: &Path, searched: &Path) -> Result<Talk, Box<dyn std::error::Error>> {
@@ -325,7 +329,7 @@ fn the_worker_holds_sixteen_models_and_says_so_of_one_more() -> Tested {
     Ok(())
 }
 
-fn named_by_contents(fixture: &crate::session::Fixture) -> Result<PathBuf, Box<dyn std::error::Error>> {
+pub(crate) fn named_by_contents(fixture: &crate::session::Fixture) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(30));
     let name = Package::identity(&Disk::from(clock), &fixture.folder, deadline)?;

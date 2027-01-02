@@ -14,26 +14,27 @@ use sift_model::formula::{Formula, MASK_INPUT, TOKEN_INPUT};
 use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
 use sift_model::prepared_record::libraries_hash;
+use sift_model::prepared_rows::{FullCalls, PreparedRows};
+use sift_model::prepared_shapes::{CallsFilled, GraphTaken, ranged};
+use sift_model::profile::{Profile, fewest_tokens};
+use sift_model::rung::Rung;
 use sift_model::unfit::Unfit;
+use sift_proto::lengths::RowLengths;
 use sift_sched::pool::Lost;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
-use crate::profile::{Compiler, Profile, fewest_tokens, profile, usual_area};
-use crate::rounding::Shapes;
-use crate::session::levels::levels;
-use crate::session::opening::{PartSession, PreparedParts, ROWS_PART};
-use crate::session::padding::{Bounds, padded, require_sound};
-use crate::session::plugged::{MadeOnce, Plugged};
-use crate::session::provider::{GraphTaken, ShapeRange, attached, recording};
+use crate::session::opening::PartSession;
+use crate::session::padding::{Bounds, RowsShape, padded, require_sound};
+use crate::session::plugged::MadeOnce;
+use crate::session::provider::{GraphAsked, GraphProvider, RtxProvider, recording};
 use crate::session::seating::SeatFault;
 use crate::session::shapes_met::AsideTold;
 use crate::session::vectors::finite;
 
 pub mod padding;
-mod levels;
 pub mod plugged;
 pub mod shapes_met;
 pub mod seating;
@@ -50,12 +51,15 @@ pub mod lining;
 pub mod rungs;
 pub mod staffing;
 mod providers;
+mod verify;
+mod levels;
+pub(crate) mod ranking;
 mod bare;
 mod routing;
-mod verify;
 
 pub(crate) use bare::bare;
 pub use providers::check_provider;
+pub use routing::{Preparing, RowSessions, RowsPreparing, SearchSessions, ShapesMade};
 pub(crate) use vectors::{meaningless, scoreless, unsound};
 pub(crate) use verify::{answers, verify};
 
@@ -135,9 +139,6 @@ struct RoutePlan {
     providers: &'static [Provider],
     optimisation: GraphOptimizationLevel,
     threads: bool,
-    shapes: Shapes,
-    tuned: Compiler,
-    rows: Option<u32>,
 }
 
 const TENSORRT_PLAN: RoutePlan = RoutePlan {
@@ -145,29 +146,16 @@ const TENSORRT_PLAN: RoutePlan = RoutePlan {
     providers: &[Provider::TensorRt, Provider::Cuda],
     optimisation: GraphOptimizationLevel::Disable,
     threads: false,
-    shapes: Shapes::Exact,
-    tuned: Compiler::TensorRt,
-    rows: None,
 };
 
-const RTX_PLAN: RoutePlan = RoutePlan {
-    route: ModelRoute::Rtx,
-    providers: &[],
-    optimisation: GraphOptimizationLevel::Level3,
-    threads: false,
-    shapes: Shapes::Laddered,
-    tuned: Compiler::Rtx,
-    rows: None,
-};
+const RTX_PLAN: RoutePlan =
+    RoutePlan { route: ModelRoute::Rtx, providers: &[], optimisation: GraphOptimizationLevel::Level3, threads: false };
 
 const CPU_PLAN: RoutePlan = RoutePlan {
     route: ModelRoute::Cpu,
     providers: &[Provider::Cpu],
     optimisation: GraphOptimizationLevel::Level3,
     threads: true,
-    shapes: Shapes::Exact,
-    tuned: Compiler::TensorRt,
-    rows: None,
 };
 
 #[derive(Clone)]
@@ -176,7 +164,7 @@ pub struct Runtime {
     library: PathBuf,
     providers: PathBuf,
     libraries: MadeOnce<ContentHash>,
-    plugged: Plugged,
+    provider: Arc<dyn GraphProvider>,
     told: AsideTold,
     threads: usize,
     files: Arc<dyn Files>,
@@ -192,9 +180,9 @@ impl Runtime {
         let files: Arc<dyn Files> = Arc::new(Disk::from(Arc::clone(&clock)));
         let providers = library.parent().unwrap_or_else(|| Path::new(".")).to_owned();
         let library = library.to_owned();
-        let (libraries, plugged, told) = (MadeOnce::default(), Plugged::default(), AsideTold::default());
-        let threads = DEFAULT_THREADS;
-        Ok(Self { environment, library, providers, libraries, plugged, told, threads, files, clock })
+        let (libraries, told, threads) = (MadeOnce::default(), AsideTold::default(), DEFAULT_THREADS);
+        let provider = Arc::new(RtxProvider::default());
+        Ok(Self { environment, library, providers, libraries, provider, told, threads, files, clock })
     }
 
     #[must_use]
@@ -208,16 +196,26 @@ impl Runtime {
     }
 
     #[must_use]
-    pub fn provided(&self, folder: &Path) -> Self {
-        Self { providers: folder.to_owned(), libraries: MadeOnce::default(), ..self.clone() }
+    pub fn provided(&self, folder: &Path, provider: Arc<dyn GraphProvider>) -> Self {
+        Self { providers: folder.to_owned(), libraries: MadeOnce::default(), provider, ..self.clone() }
+    }
+
+    fn attached(
+        &self,
+        builder: SessionBuilder,
+        kernels: &Path,
+        taken: &GraphTaken,
+    ) -> Result<SessionBuilder, Breakdown> {
+        let (environment, providers) = (&self.environment, self.providers.as_path());
+        self.provider.attached(builder, &GraphAsked { environment, providers, kernels, taken })
     }
 
     pub fn engine(&self, package: &Package, rung: &Path) -> Result<Session, Breakdown> {
         routing::engine_at(self, package, &rung.join(CONTEXT_FILE))
     }
 
-    pub fn prepared(&self, package: &Package, parts: &PreparedParts) -> Result<Session, Breakdown> {
-        routing::rtx(self, package, &parts.folder.join(ROWS_PART))
+    pub fn prepared(&self, package: &Package, asked: &RowsPreparing<'_>) -> Result<RowSessions, Breakdown> {
+        routing::rtx(self, package, asked)
     }
 
     pub fn libraries(&self, deadline: Deadline) -> Result<ContentHash, Breakdown> {
@@ -256,14 +254,12 @@ fn session_builder(runtime: &Runtime, plan: RoutePlan, shaping: Shaping<'_>) -> 
     install(runtime, builder, plan, shaping)
 }
 
-fn ranged(profile: Profile) -> ShapeRange {
-    let Profile { smallest, optimal, largest } = profile;
-    let [least, usual, most] = [smallest, optimal, largest].map(|size| size.written(TOKEN_INPUT, MASK_INPUT));
-    ShapeRange { least, usual, most }
+pub(crate) const fn largest(formula: &Formula) -> Rung {
+    Rung { rows: formula.most_rows(), tokens: formula.longest_row() }
 }
 
-pub(crate) fn prepared_range(formula: &Formula) -> ShapeRange {
-    ranged(profile(formula, Compiler::Rtx))
+pub(crate) const fn prepared_rows(formula: &Formula) -> PreparedRows {
+    PreparedRows::of(formula.kind, largest(formula))
 }
 
 fn install(
@@ -273,29 +269,26 @@ fn install(
     shaping: Shaping<'_>,
 ) -> Result<SessionBuilder, Breakdown> {
     let builder = match shaping.kernels {
-        Some(kernels) => attached(runtime, builder, kernels, &GraphTaken::Between(ranged(shaping.profile)))?,
+        Some(kernels) => runtime.attached(builder, kernels, &GraphTaken::Between(ranged(shaping.profile)))?,
         None => builder,
     };
     builder.with_execution_providers(listed(plan)).map_err(fault)
 }
 
-fn commit(package: &Package, plan: RoutePlan, inner: PartSession) -> Result<Session, Breakdown> {
-    let mut session = built(package, plan, inner);
-    verify(&mut session, package)?;
-    Ok(session)
+pub(crate) fn exact(formula: &Formula, rows: u32) -> Bounds {
+    let lengths = RowLengths::every(formula.longest_row());
+    Bounds {
+        lengths,
+        fewest: at(fewest_tokens(formula.longest_row())),
+        known: formula.vocabulary,
+        rows: at(rows),
+        filled: None,
+    }
 }
 
-fn built(package: &Package, plan: RoutePlan, inner: PartSession) -> Session {
-    let formula = package.formula();
-    let bounds = Bounds {
-        most: at(formula.longest_row()),
-        fewest: at(fewest_tokens(formula)),
-        known: formula.vocabulary,
-        rows: at(plan.rows.unwrap_or_else(|| formula.most_rows())),
-        area: usual_area(formula, plan.tuned),
-        shapes: plan.shapes,
-    };
-    Session { inner, route: plan.route, output: formula.output.clone(), bounds }
+pub(crate) fn filled(formula: &Formula, calls: &FullCalls) -> Bounds {
+    let CallsFilled { lengths, fewest, rows, filling } = CallsFilled::of(calls, formula.longest_row());
+    Bounds { lengths, fewest, known: formula.vocabulary, rows, filled: Some(filling) }
 }
 
 struct Produced {
@@ -317,8 +310,8 @@ impl Session {
     }
 
     #[must_use]
-    pub const fn rows(&self) -> usize {
-        self.bounds.rows
+    pub const fn limits(&self) -> Bounds {
+        self.bounds
     }
 
     pub fn embed(&mut self, rows: &[Vec<u32>]) -> Result<Vec<Vec<f32>>, Breakdown> {
@@ -327,20 +320,26 @@ impl Session {
     }
 
     pub(crate) fn answers(&mut self, rows: &[Vec<u32>]) -> Result<Vec<Vec<f32>>, Breakdown> {
-        if rows.is_empty() {
-            return Ok(Vec::new());
-        }
         self.admit(rows)?;
-        let Produced { width, values } = self.run(rows, self.bounds)?;
-        Ok(values.chunks_exact(width).map(<[f32]>::to_vec).collect())
+        let mut vectors = Vec::with_capacity(rows.len());
+        for part in self.bounds.parts(rows) {
+            let Produced { width, values } = self.run(part, self.bounds)?;
+            vectors.extend(values.chunks_exact(width).map(<[f32]>::to_vec));
+        }
+        Ok(vectors)
     }
 
-    pub(crate) fn lone_lengths(&self) -> Vec<usize> {
-        self.bounds.lone_lengths()
+    pub fn make_ready(&mut self, told: &dyn Fn()) -> Result<(), Breakdown> {
+        for shape in self.bounds.shapes() {
+            told();
+            self.meet(shape)?;
+        }
+        Ok(())
     }
 
-    pub fn meet(&mut self, lengths: &[usize]) -> Result<(), Breakdown> {
-        lengths.iter().try_for_each(|tokens| self.answers(&[vec![0; *tokens]]).map(|_| ()))
+    pub fn meet(&mut self, shape: RowsShape) -> Result<(), Breakdown> {
+        let RowsShape { rows, tokens } = shape;
+        self.run(&vec![vec![0; tokens]; rows], self.bounds).map(|_| ())
     }
 
     pub fn score(&mut self, rows: &[Vec<u32>]) -> Result<Vec<f32>, Breakdown> {
@@ -349,24 +348,14 @@ impl Session {
     }
 
     pub(crate) fn scores(&mut self, rows: &[Vec<u32>]) -> Result<Vec<f32>, Breakdown> {
-        self.admit(rows)?;
-        let mut scored: Vec<(usize, f32)> = Vec::with_capacity(rows.len());
-        for (tokens, level) in levels(rows, self.bounds.most) {
-            let Produced { width, values } = self.run(&level.rows, Bounds { fewest: tokens, ..self.bounds })?;
-            if width != 1 {
-                let found = format!("one score a row needs width 1, the graph answers {width}");
-                return Err(Breakdown::Shape(found));
-            }
-            scored.extend(level.places.into_iter().zip(values));
-        }
-        scored.sort_by_key(|(place, _)| *place);
-        Ok(scored.into_iter().map(|(_, score)| score).collect())
+        ranking::ranked(self, &mut [], rows)
     }
 
     fn admit(&self, rows: &[Vec<u32>]) -> Result<(), Breakdown> {
         let most = self.bounds.rows;
         require_sound(rows, self.bounds)?;
-        if rows.len() > most { Err(Breakdown::Crowd { rows: rows.len(), most }) } else { Ok(()) }
+        let crowded = self.bounds.filled.is_none() && rows.len() > most;
+        if crowded { Err(Breakdown::Crowd { rows: rows.len(), most }) } else { Ok(()) }
     }
 
     fn run(&mut self, rows: &[Vec<u32>], bounds: Bounds) -> Result<Produced, Breakdown> {

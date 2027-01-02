@@ -24,7 +24,7 @@ db33b1dd5a5ae76c9dcc27c7848fb89f tests/suite/answering.rs::AgentSide::put_off
 09d99621ea8e9a6a2dc55ea3e68a4cb4 tests/suite/answering.rs::const MODEL
 af2176b81c954b9bfe454893418c1619 tests/suite/answering.rs::const WIDTH
 3187642f3e0ebf3436255307d8b72dde tests/suite/answering.rs::const WRITTEN
-4f9a20e34f1078e27f8991b8d45cafa3 tests/suite/answering.rs::greeting
+b3044cc8aa63456bf5a5cda958034699 tests/suite/answering.rs::greeting
 72a4d818911ac0a433afa2a0365f94f0 tests/suite/answering.rs::heard_by_the_agent
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/answering.rs::impl AgentSide
 fa94b47f37dd19ea7c31b6de074a53c1 tests/suite/answering.rs::model_at
@@ -265,8 +265,8 @@ cee75052e3bd457684f8af1e7829b6e0 tests/suite/cutting.rs::a_call_that_finds_no_ro
 ff0a02c793f2ccbd5ace4e112545e490 tests/suite/cutting.rs::const DOCUMENTS
 a1b40747b95a86f7f44b16326b0ccb79 tests/suite/cutting.rs::const EVERY
 60ddf03db4daecb82e0e7303b4519520 tests/suite/cutting.rs::const WIDE
-d346a7ca285ae3660bf7338d02981611 tests/suite/cutting.rs::encoded_once_all_wait
-ece83828049489d1dbdef6ee86828b7f tests/suite/cutting.rs::narrowed
+d6ce5a8b8d13edc06d20404c35aa3c1e tests/suite/cutting.rs::encoded_once_all_wait
+ed7bd7c757a56884fbfd8572b189f8c8 tests/suite/cutting.rs::narrowed
 846d9f67067e6164b43e1627a07255e9 tests/suite/cutting.rs::text
 c50a05f713928f02378ebab770e8c673 tests/suite/cutting.rs::tokens
 1f9599e5bf24fdf3ac3642d27b3bff4c tests/suite/cutting.rs::type RowsSeen
@@ -1995,14 +1995,16 @@ b441cd2895bb91789eda05742f1c3426 tests/suite/rousing.rs::the_words_are_reported_
 d8756f3203d332da6879516938bc64c1 tests/suite/rousing.rs::the_words_of_a_sync_are_reported_while_the_model_holds_passages_of_an_earlier_one_and_the_loop_looks_thrice
 a753b054845e1f9a6ecf12fb64572a6d tests/suite/rousing.rs::told
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/rousing.rs::type Tested
-676e7cfe0d5c8c9974f55e4de3825857 tests/suite/shapes.rs::a_shape_that_changes_amid_the_encoding_cuts_the_calls_that_follow
+742bb4c8ac90cbbb9d41c5c27becb9b6 tests/suite/shapes.rs::a_model_with_a_ladder_of_lengths_gets_its_full_calls_in_runs_of_one_length_and_every_passage_its_vector
+b96232242005565a8373f6ef849f203c tests/suite/shapes.rs::a_shape_that_changes_amid_the_encoding_cuts_the_calls_that_follow
 e72a9ca8fba468ac81bd8a37b5622e0f tests/suite/shapes.rs::a_sync_whose_batches_find_the_worker_full_of_others_waits_until_they_are_taken
 8329cdd4aceba6c7ea0c3d2a3b382090 tests/suite/shapes.rs::an_encoder_that_refuses_a_submission_ends_the_run_with_its_reason
 a347f25eb7b2ec4ae5ed84877071afcb tests/suite/shapes.rs::const DOCUMENTS
 8b7ad889868c13c738b66727ed364ab2 tests/suite/shapes.rs::const EVERY
 4d837bdf76cba80aa6fe695d09b1394b tests/suite/shapes.rs::const UNBOUNDED
+f38df347a34837dd0621f83ca083b99c tests/suite/shapes.rs::short_and_long
 c79dc6da153a5bcf05b76b6eb5473794 tests/suite/shapes.rs::sound
-59c87f44c1f24ddb446978298c401bb5 tests/suite/shapes.rs::the_rows_of_a_call_are_those_the_models_shape_takes
+92c5ef21cfba125e48b3725a479fd1d8 tests/suite/shapes.rs::the_rows_of_a_call_are_those_the_models_shape_takes
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/shapes.rs::type Tested
 f1cf57c11c0ddc5a3d0cbedb3b72606d tests/suite/shapes.rs::worded
 006db7c5424d595860a9362b28181ad0 tests/suite/siblings.rs::a_bad_line_is_told_of_its_own_file_and_not_of_one_whose_name_it_begins_with
@@ -2210,10 +2212,10 @@ d6eb465976d3b12043b76371f2bdfe33 tests/suite/unanswered.rs::type Tested
 2593dcebba16b4de5e8cc30f5cc61388 tests/suite/unasked.rs::const WIDEST_ROWS
 5668f0ba819982d07832d33b4336c725 tests/suite/unasked.rs::cut_to_the_end
 c3d512108e1f0161442559d13b5d9133 tests/suite/unasked.rs::drawn
-48bb2a09030473566b6569c3e2e1dc1e tests/suite/unasked.rs::nothing_to_send_is_empty_from_the_start_and_a_row_longer_than_any_shape_goes_alone
+c746f356ce113ec376063751dd0437e0 tests/suite/unasked.rs::nothing_to_send_is_empty_from_the_start_and_a_row_longer_than_any_shape_goes_alone
 fc6e087f3d82b396c25ea36d79a9a216 tests/suite/unasked.rs::own
 78350f4de1e85294833422164f2eef29 tests/suite/unasked.rs::row
-3d607b7f3ddb046df77e0b0020ff44e4 tests/suite/unasked.rs::shape
+aed28252abda588c4d91df01d7cdf44b tests/suite/unasked.rs::shape
 fef0130b31508a704a8fc04c7d643ac2 tests/suite/unasked.rs::small
 3347e5117008cc23be8319005eca8812 tests/suite/unasked.rs::struct Drawn
 d8fa38af1f6c3315f722bbbecc8dcc93 tests/suite/unasked.rs::the_answers_are_those_of_the_rows_and_are_refused_where_a_control_is_missing_or_unsound

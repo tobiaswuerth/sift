@@ -13,7 +13,7 @@ fn a_fake_ranker_names_the_model_it_ranks_with() {
     let ranker = FakeRanker::new("rank");
     let told = ModelTold { package: ContentHash::of(b"rank"), width: 0, longest: 4096 };
     assert_eq!(ranker.told(), told);
-    assert_eq!(ranker.standing().shape, CallShape { size: 1 << 32, rows: 100 });
+    assert_eq!(ranker.standing().shape, CallShape::of(1 << 32, 100));
 }
 
 #[test]

@@ -1,8 +1,12 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use sift_infer::prepared_parts::row_parts;
-use sift_infer::session::check_provider;
+use sift_infer::session::opening::PreparedParts;
+use sift_infer::session::provider::RtxProvider;
+use sift_infer::session::shapes_met::AsideTold;
+use sift_infer::session::{Breakdown, Preparing, RowSessions, RowsPreparing, Runtime, check_provider};
 use sift_model::libraries::ModelRoute;
 use sift_model::package::Device;
 use sift_testkit::runtime::library;
@@ -19,6 +23,11 @@ pub(crate) const RTX_PROVIDER: &str = "libonnxruntime_providers_nv_tensorrt_rtx.
 pub(crate) const TENSORRT_PROVIDER: &str = "onnxruntime_providers_tensorrt.dll";
 #[cfg(unix)]
 pub(crate) const TENSORRT_PROVIDER: &str = "libonnxruntime_providers_tensorrt.so";
+
+fn prepared_on(runtime: &Runtime, fixture: &Fixture, parts: &PreparedParts) -> Result<RowSessions, Breakdown> {
+    let (told, searched) = (&|_| (), &AsideTold::default());
+    runtime.prepared(&fixture.package, &RowsPreparing { parts, preparing: Preparing::Kept, told, searched })
+}
 
 fn context_at(fixture: &Fixture, name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let at = fixture.folder.join("engines").join(name);
@@ -68,10 +77,10 @@ fn the_rtx_route_takes_its_provider_from_the_folder_of_its_libraries_or_from_bes
     let fixture = embedding()?;
     let beside = library().and_then(|library| Some(library.parent()?.to_owned())).ok_or("the runtime's folder")?;
     let brought = tempfile::tempdir()?;
-    let given = runtime()?.provided(brought.path());
+    let given = runtime()?.provided(brought.path(), Arc::new(RtxProvider::default()));
     let parts = row_parts(fixture.package.formula(), &fixture.folder.join("prepared"));
     for (runtime, folder) in [(runtime()?, beside.as_path()), (&given, brought.path())] {
-        let said = refusal(runtime.prepared(&fixture.package, &parts))?;
+        let said = refusal(prepared_on(runtime, &fixture, &parts))?;
         assert!(said.starts_with("the runtime failed: "), "{said}");
         assert!(said.contains(&folder.join(RTX_PROVIDER).display().to_string()), "{said}");
     }
@@ -102,11 +111,11 @@ fn a_model_of_rows_is_opened_from_what_was_prepared_of_it_and_else_from_the_pack
     let parts = row_parts(fixture.package.formula(), &fixture.folder.join("prepared"));
     let context = parts.folder.join("rows").join("context.onnx");
     let graph = fixture.package.files(Device::Gpu).graph;
-    let fresh = refusal(runtime()?.prepared(&fixture.package, &parts))?;
+    let fresh = refusal(prepared_on(runtime()?, &fixture, &parts))?;
     assert!(fresh.starts_with(&format!("the runtime failed: {}: ", graph.display())), "{fresh}");
     fs::create_dir_all(parts.folder.join("rows"))?;
     fs::write(&context, graph::pooled()?)?;
-    let kept = refusal(runtime()?.prepared(&fixture.package, &parts))?;
+    let kept = refusal(prepared_on(runtime()?, &fixture, &parts))?;
     assert!(kept.starts_with(&format!("the runtime failed: {}: ", context.display())), "{kept}");
     assert_eq!(fs::read(&context)?, graph::pooled()?);
     Ok(())

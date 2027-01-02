@@ -8,7 +8,7 @@ use sift_core::time::{Clock, Moment};
 use crate::lanes::{self, Drawn, Handed, Lanes, Worked};
 use crate::roster::{Bells, Bulk};
 use crate::signal::{Signal, said};
-pub use crate::stage::{Fits, Stop, Unit};
+pub use crate::stage::{Fits, Leasing, Stop, Unit};
 use crate::stage::{Queueing, Room, Spent, weight};
 pub use crate::tally::Tally;
 
@@ -119,13 +119,23 @@ impl<T: Send> Chain<T> {
 
     #[must_use]
     pub fn lease(self: &Arc<Self>, place: usize, patience: Duration, fits: Fits<'_, T>) -> Option<Lease<T>> {
-        if !self.specs.get(place).is_some_and(|spec| matches!(spec.by, By::Lease)) {
-            return None;
-        }
-        let stages = self.lanes.hold(place, patience)?;
-        let Drawn { units, started, .. } = self.lanes.draw(stages, place, fits);
-        Some(Lease { chain: Arc::clone(self), place, units, started })
+        leased(self, place, patience, &Leasing { fits, runs: None })
     }
+}
+
+#[must_use]
+pub fn leased<T: Send>(
+    chain: &Arc<Chain<T>>,
+    place: usize,
+    patience: Duration,
+    leasing: &Leasing<'_, T>,
+) -> Option<Lease<T>> {
+    if !chain.specs.get(place).is_some_and(|spec| matches!(spec.by, By::Lease)) {
+        return None;
+    }
+    let stages = chain.lanes.hold(place, patience)?;
+    let Drawn { units, started, .. } = chain.lanes.draw(stages, place, leasing);
+    Some(Lease { chain: Arc::clone(chain), place, units, started })
 }
 
 fn taken<T>(chain: &Chain<T>) -> Option<Taken<'_, T>> {
@@ -135,7 +145,8 @@ fn taken<T>(chain: &Chain<T>) -> Option<Taken<'_, T>> {
         By::Lease => None,
     });
     let (place, run) = runs.into_iter().find(|(place, _)| stages.ready(*place))?;
-    let Drawn { mut units, crowded, started } = chain.lanes.draw(stages, place, &|_, _| false);
+    let single = Leasing { fits: &|_, _| false, runs: None };
+    let Drawn { mut units, crowded, started } = chain.lanes.draw(stages, place, &single);
     let unit = units.pop()?;
     Some(Taken { place, run, unit, crowded, started })
 }

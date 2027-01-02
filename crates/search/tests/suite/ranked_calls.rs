@@ -23,7 +23,7 @@ fn more_than_a_call_of_pairs_of_several_phrasings_get_one_order_of_answers_whate
         let mut answers = Vec::new();
         for shape in [(1, 1), (1 << 6, 20), (1 << 32, 100)] {
             let fake = Arc::new(FakeRanker::with("rank", Taste { swayed: true, ..Taste::default() }));
-            fake.seam().reshape(CallShape { size: shape.0, rows: shape.1 });
+            fake.seam().reshape(CallShape::of(shape.0, shape.1));
             let ranker: Arc<dyn Ranker> = Arc::<FakeRanker>::clone(&fake);
             let learned = Learned { ranking: Offer::Ready(ranker), ..Learned::default() };
             let queries = order.map(str::to_owned).to_vec();

@@ -4,11 +4,11 @@ use sift_proto::worker::{ModelKind, WorkerNews};
 
 use sift_agent::calls::{MOST_AN_ENGINE, MOST_IN_HAND, MOST_QUEUED};
 use sift_agent::machine::MOST_ENGINES;
-use sift_model::priced::{FormPriced, ModelPriced};
+use sift_model::priced::ModelPriced;
 
 use crate::rig::{
-    CARD, GIB, LOAD, Lane, MODEL_BYTES, Rig, Tariff, answer, answered, call, called, card_and_processor, crops, device,
-    embedding_in, facts_told, form_on, joined_with, load_order, loaded, loaded_seating, package, rows, tariff, tell,
+    CARD, GIB, Lane, Rig, Tariff, answer, answered, call, called, card_and_processor, crops, device, embedding_in,
+    facts_told, form_on, form_priced, joined_with, load_order, loaded, loaded_seating, package, rows, tariff, tell,
     worker,
 };
 
@@ -143,8 +143,7 @@ const MOST_ENGINES_ASKING: u32 = 40;
 
 fn wide_pool(seats: u32) -> Tariff {
     Tariff(Box::new(move |_package, device| {
-        let form = FormPriced { form: form_on(device.place), size: seats, bytes: MODEL_BYTES, each: 1e-6, load: LOAD };
-        Ok(ModelPriced { forms: vec![form], withheld: None })
+        Ok(ModelPriced { forms: vec![form_priced(form_on(device.place), seats)], withheld: None })
     }))
 }
 

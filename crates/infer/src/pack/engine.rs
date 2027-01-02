@@ -4,9 +4,11 @@ use std::path::{Path, PathBuf};
 use sift_core::time::{Clock, Deadline};
 use sift_model::context::ContextModel;
 use sift_model::engines::{PACKAGE_ENGINES, gpu_folder};
-use sift_model::formula::{Formula, MASK_INPUT, TOKEN_INPUT};
+use sift_model::formula::Formula;
 use sift_model::onnx::{Dimension, Element, ValueInfo};
 use sift_model::package::{Device as PackageDevice, Package, Trust};
+use sift_model::prepared_shapes::{ShapeRange, ranged};
+use sift_model::profile::{Compiler, profile};
 use sift_model::rung::{ENGINE_RECORD, Rung, rungs, usual};
 use sift_start::{Consulted, Consulting, StartFault, consult};
 use sift_store::failure::Failure;
@@ -15,8 +17,7 @@ use sift_store::files::Files;
 use crate::pack::graph::PACK_GRAPH_NAME;
 use crate::pack::place::PackingPlace;
 use crate::pack::{BuilderFault, PackFault};
-use crate::profile::{Compiler, Dimensions, Profile, profile};
-use crate::session::provider::ShapeRange;
+use crate::session::largest;
 use crate::signals::GraphSignals;
 
 pub(crate) const ENGINES_FOLDER: &str = PACKAGE_ENGINES;
@@ -135,9 +136,7 @@ pub(crate) fn require_engine(files: &dyn Files, engine: &Path) -> Result<(), Pac
 }
 
 fn rows_range(formula: &Formula, rung: Rung) -> ShapeRange {
-    let Profile { smallest, optimal, largest } = profile(formula, Compiler::TensorRt).narrowed(rung.rows);
-    let shapes = |dimensions: Dimensions| dimensions.written(TOKEN_INPUT, MASK_INPUT);
-    ShapeRange { least: shapes(smallest), usual: shapes(optimal), most: shapes(largest) }
+    ranged(profile(formula.kind, largest(formula), Compiler::TensorRt).narrowed(rung.rows))
 }
 
 pub(crate) fn builder_arguments(graph: &Path, engine: &Path, range: &ShapeRange) -> Vec<OsString> {

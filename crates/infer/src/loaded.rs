@@ -1,10 +1,19 @@
 use sift_model::formula::Purpose;
 use sift_model::package::Package;
+use sift_proto::calls::AnswerWork;
 
-use crate::session::{Breakdown, Session, meaningless, scoreless};
+use crate::session::ranking::ranked;
+use crate::session::{Breakdown, SearchSessions, Session, meaningless, scoreless};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RowsWork {
+    Encode(Vec<Vec<u32>>),
+    Rank(Vec<Vec<u32>>),
+}
 
 pub struct Loaded {
     session: Session,
+    beside: Vec<Session>,
     control: Vec<Vec<u32>>,
     ranks: bool,
     width: u32,
@@ -19,22 +28,26 @@ impl Loaded {
     #[must_use]
     pub fn of(session: Session, package: &Package) -> Self {
         let formula = package.formula();
-        Self { session, control: control(package), ranks: formula.kind == Purpose::Ranking, width: formula.width }
+        Self {
+            session,
+            beside: Vec::new(),
+            control: control(package),
+            ranks: formula.kind == Purpose::Ranking,
+            width: formula.width,
+        }
     }
 
     #[must_use]
-    pub const fn rows(&self) -> usize {
-        self.session.rows()
+    pub fn searching(sessions: SearchSessions, package: &Package) -> Self {
+        let SearchSessions { first, beside } = sessions;
+        Self { beside, ..Self::of(first, package) }
     }
 
-    #[must_use]
-    pub const fn width(&self) -> u32 {
-        self.width
-    }
-
-    pub fn meet_lone_rows(&mut self) -> Result<(), Breakdown> {
-        let lengths = if self.ranks { Vec::new() } else { self.session.lone_lengths() };
-        self.session.meet(&lengths)
+    pub fn answer(&mut self, work: &RowsWork) -> Result<AnswerWork, Breakdown> {
+        match work {
+            RowsWork::Encode(rows) => Ok(AnswerWork::Vectors { width: self.width, values: self.embed(rows)? }),
+            RowsWork::Rank(pairs) => Ok(AnswerWork::Scores { values: self.score(pairs)? }),
+        }
     }
 
     pub fn embed(&mut self, rows: &[Vec<u32>]) -> Result<Vec<f32>, Breakdown> {
@@ -52,7 +65,7 @@ impl Loaded {
         if !self.ranks {
             return Err(Breakdown::Unranked);
         }
-        let scores = self.session.scores(rows)?;
+        let scores = ranked(&mut self.session, &mut self.beside, rows)?;
         if scoreless(&scores) {
             self.session.score(&self.control)?;
         }

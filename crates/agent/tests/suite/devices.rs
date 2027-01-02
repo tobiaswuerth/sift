@@ -6,7 +6,7 @@ use std::sync::Arc;
 use sift_agent::devices::{DeviceReader, DriverReader, SystemMemory, card_listed};
 use sift_agent::grouping::group_of;
 use sift_agent::known::{DeviceRead, Pricer, WorkerKey};
-use sift_agent::pricing::PackagePricer;
+use sift_agent::pricing::{CompilersAt, PackagePricer};
 use sift_agent::workers::{ProgramStarter, WorkerStarter};
 use sift_core::time::Clock;
 use sift_model::libraries::ModelRoute;
@@ -92,9 +92,13 @@ fn a_memory_that_cannot_be_read_is_taken_as_half_of_all_numbers() {
     assert_eq!(reader(None).read().devices, [processor(u64::MAX >> 1, u64::MAX >> 1)]);
 }
 
+pub(crate) fn pricing(files: Arc<dyn Files>, route: ModelRoute) -> PackagePricer {
+    let compilers = Arc::new(CompilersAt::new(PathBuf::from(RUNTIME), PathBuf::from(PROVIDERS)));
+    PackagePricer { files, clock: Arc::new(Still::default()), threads: 2, routes: vec![route], compilers }
+}
+
 fn pricer(files: Memory) -> PackagePricer {
-    let (files, clock) = (Arc::new(files), Arc::new(Still::default()));
-    PackagePricer { files, clock, threads: 2, routes: vec![ModelRoute::TensorRt] }
+    pricing(Arc::new(files), ModelRoute::TensorRt)
 }
 
 pub(crate) fn memory() -> Memory {
@@ -128,6 +132,8 @@ fn a_worker_program_that_is_not_there_cannot_be_started() {
     assert_eq!(starter.start(at).err().map(|error| error.kind()), Some(ErrorKind::Other));
 }
 
+pub(crate) const RUNTIME: &str = "libraries/runtime";
+pub(crate) const PROVIDERS: &str = "libraries";
 pub(crate) const RECIPE: &str = "{\"kind\":\"embedding\",\"width\":4,\"most_tokens\":512,\"vocabulary\":4096,\"query\":\"\",\
     \"passage\":\"\",\"inputs\":[\"input_ids\",\"attention_mask\"],\"output\":\"embedding\",\
     \"files\":{\"tokenizer\":\"tokenizer.json\",\"reference\":\"reference.bin\",\
@@ -149,9 +155,9 @@ fn a_rowed_package_is_priced_by_its_recipe_on_a_card_and_on_the_processor() -> R
     files.write(&folder.join("tokenizer.json"), tokenizer().as_bytes())?;
     files.write(&folder.join("graphs.cpu").join("weights.safetensors"), &[0; 100])?;
     files.write(&folder.join("graphs.gpu").join("model.onnx"), &[0; 10])?;
-    let pricer = PackagePricer { routes: vec![ModelRoute::Rtx], ..pricer(files) };
+    let pricer = pricing(Arc::new(files), ModelRoute::Rtx);
     let card = listed(0, "Example Card", 1_000, 1_000);
-    let folder = folder.join("engines").join("rtx").join("example-card").to_string_lossy().into_owned();
+    let folder = folder.join("engines").join("rtx").join("example-card").join("0").to_string_lossy().into_owned();
     let device = "Example Card with the driver 610.5".to_owned();
     assert_eq!(forms_of(pricer.priced(&at, &card)), Some(vec![ModelForm::Prepared { folder, device }]));
     let processor = processor(1_000, 1_000);

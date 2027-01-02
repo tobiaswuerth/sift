@@ -39,6 +39,7 @@ crate::agents::name_models fn name_models (agents : & Agents)
 crate::agents::probe_links fn probe_links (agents : & Agents)
 crate::agents::rejoin fn rejoin (agents : & Agents)
 crate::agents::states_known fn states_known (agents : & Agents) -> Vec < AgentState >
+crate::answers mod
 crate::away mod
 crate::away::Absence # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::away::Absence enum {Lasting, Unknown, Silent, PutOff, Hindered}
@@ -134,9 +135,11 @@ crate::role::ASKER_LEFT const & str
 crate::role::Bell type = Arc < dyn Fn () + Send + Sync >
 crate::role::CallShape # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::role::CallShape struct
+crate::role::CallShape.lengths field RowLengths
 crate::role::CallShape.rows field u32
 crate::role::CallShape.size field u64
 crate::role::CallShape::admits fn admits (self , rows : usize , longest : usize) -> bool
+crate::role::CallShape::of const fn of (size : u64 , rows : u32) -> Self
 crate::role::Decoder trait : ModelSeam
 crate::role::Decoder::write fn write (& self , crop : CropAsked) -> Result < Submitted < PageText > , WorkerFault >
 crate::role::Encoder trait : ModelSeam
@@ -153,6 +156,7 @@ crate::role::ModelSeam::told fn told (& self) -> ModelTold
 crate::role::ModelStanding # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::role::ModelStanding struct
 crate::role::ModelStanding.roomy field bool
+crate::role::ModelStanding.searched field CallShape
 crate::role::ModelStanding.shape field CallShape
 crate::role::ModelTold # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::role::ModelTold struct

@@ -201,8 +201,8 @@ fn an_engine_that_asks_for_the_end_ends_the_workers_and_hangs_up_on_every_engine
     Ok(())
 }
 
-fn open_gate() -> std::sync::Arc<sift_testkit::latch::Latch> {
-    let gate = std::sync::Arc::new(sift_testkit::latch::Latch::default());
+fn open_gate() -> std::sync::Arc<crate::gated::Gate> {
+    let gate = std::sync::Arc::new(crate::gated::Gate::default());
     gate.release();
     gate
 }

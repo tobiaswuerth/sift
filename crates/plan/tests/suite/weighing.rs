@@ -219,7 +219,7 @@ fn a_shortage_of_sifts_own_making_waits_for_the_first_call_of_a_model_that_lande
     assert_eq!(reasons(&mut short(), after(1)), []);
     assert_eq!(reasons(&mut short(), after(4)), reason);
     let mut served = short();
-    served.hear(after(1), Happening::Ran { hosting: held(1), units: 1, took: Duration::from_millis(1) });
+    served.hear(after(1), Happening::Ran { hosting: held(1), units: 1, took: Some(Duration::from_millis(1)) });
     assert_eq!(reasons(&mut served, after(1)), reason);
 }
 
@@ -239,7 +239,7 @@ fn sought_and_landed(planner: &mut Planner, model: u32, now: Moment) {
 }
 
 fn ran(planner: &mut Planner, model: u32, units: u64, now: Moment) {
-    planner.hear(now, Happening::Ran { hosting: held(model), units, took: Duration::from_millis(units) });
+    planner.hear(now, Happening::Ran { hosting: held(model), units, took: Some(Duration::from_millis(units)) });
 }
 
 #[test]

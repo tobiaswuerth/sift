@@ -195,7 +195,7 @@ fn a_second_copy_of_a_search_model_keeps_no_work_out_of_its_card() {
 fn a_search_puts_out_a_model_at_work_only_once_its_own_then_finds_room() {
     let mut planner = priced(&[400, 400, 400]);
     landed(&mut planner, &[1], after(1));
-    planner.hear(after(1), Happening::Ran { hosting: held(1), units: 1, took: Duration::from_millis(1) });
+    planner.hear(after(1), Happening::Ran { hosting: held(1), units: 1, took: Some(Duration::from_millis(1)) });
     reads(&mut planner, 600, after(2));
     owes(&mut planner, 2, 100, after(2));
     assert_eq!(directed(&mut planner, after(2)), [Directive::Load { hosting: held(2), size: 1 }]);
@@ -211,7 +211,7 @@ fn a_search_puts_out_a_model_at_work_only_once_its_own_then_finds_room() {
 fn small_work_does_not_take_the_room_that_a_search_waits_for_while_another_model_loads() {
     let mut planner = offered_by(2_000, &[400, 700, 800, 100]);
     landed(&mut planner, &[1], after(1));
-    planner.hear(after(1), Happening::Ran { hosting: held(1), units: 1, took: Duration::from_millis(1) });
+    planner.hear(after(1), Happening::Ran { hosting: held(1), units: 1, took: Some(Duration::from_millis(1)) });
     reads(&mut planner, 1_600, after(2));
     owes(&mut planner, 2, 100, after(2));
     assert_eq!(directed(&mut planner, after(2)), [Directive::Load { hosting: held(2), size: 1 }]);

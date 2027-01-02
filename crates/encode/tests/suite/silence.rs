@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use sift_core::held::Asker;
-use sift_encode::{ASKER_LEFT, CallShape, Encoder, LOADS_LONG, ModelSeam, Urgency, WorkerFault};
+use sift_encode::{ASKER_LEFT, Encoder, LOADS_LONG, ModelSeam, Urgency, WorkerFault};
 use sift_proto::asks::EngineAsk;
 use sift_testkit::seeded::Seeded;
 
@@ -49,7 +49,7 @@ fn a_sign_keeps_a_call_waiting() -> Tested {
     rig.clock.advance(ALMOST);
     agent.say(&loading_sign(1))?;
     agent.say(&facts(1, 8, 8, 2))?;
-    sift_testkit::clock::until(|| model.standing().shape == CallShape { size: 8, rows: 8 });
+    sift_testkit::clock::until(|| model.standing().shape == crate::rig::shaped(8, 8));
     rig.clock.advance(ALMOST);
     assert!(!pending.arrived(Duration::ZERO));
     rig.clock.advance(Duration::from_millis(1));

@@ -5,32 +5,30 @@ use ort::memory::{AllocationDevice, AllocatorType, MemoryInfo, MemoryType};
 use ort::session::builder::SessionBuilder;
 use ort::session::{Session as Inner, SessionInputValue};
 use sift_core::hash::ContentHash;
+use sift_model::prepared_shapes::{GraphTaken, RowsShape, shapes_hash};
 use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
 
-use crate::session::provider::{GraphTaken, ShapeRange, attached, recording};
+use crate::session::provider::recording;
 use crate::session::shapes_met::ShapesMet;
 use crate::session::{
     Breakdown, CONTEXT_FILE, CPU_PLAN, RTX_PLAN, RoutePlan, Runtime, TENSORRT_PLAN, fault, listed, planned,
 };
 
-pub const ROWS_PART: &str = "rows";
+pub const BULK_PART: &str = "bulk";
 const ONE_THREAD: usize = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PreparedParts {
     pub folder: PathBuf,
     pub parts: BTreeMap<&'static str, GraphTaken>,
+    pub ahead: Vec<RowsShape>,
 }
 
 impl PreparedParts {
     #[must_use]
     pub fn shapes(&self) -> ContentHash {
-        let shaped = |(part, taken): (&&str, &GraphTaken)| match taken {
-            GraphTaken::Between(ShapeRange { least, usual, most }) => format!("{part}\n{least}\n{usual}\n{most}\n"),
-            GraphTaken::Singly { side, left } => format!("{part}\n{side} 1\nwithout {left}\n"),
-        };
-        ContentHash::of(self.parts.iter().map(shaped).collect::<String>().as_bytes())
+        shapes_hash(&self.parts, &self.ahead)
     }
 }
 
@@ -107,7 +105,7 @@ fn prepared(runtime: &Runtime, parts: &PreparedParts, asked: PartGraph<'_>) -> R
     } else {
         PartOpening { builder: recording(builder, &context)?, graph: graph.to_owned() }
     };
-    let attached = attached(runtime, builder, &folder, taken).map_err(|failure| named(&graph, failure));
+    let attached = runtime.attached(builder, &folder, taken).map_err(|failure| named(&graph, failure));
     attached.map(|attached| PartOpening { builder: attached, graph })
 }
 

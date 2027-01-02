@@ -61,7 +61,7 @@ fn both_on_the_card() -> Planner {
     assert_eq!(directed(&mut planner, after(1)), [load(THERE), load(BESIDE)]);
     for hosting in [THERE, BESIDE] {
         planner.hear(after(2), Happening::Loaded { hosting });
-        planner.hear(after(2), Happening::Ran { hosting, units: 1_000, took: Duration::from_secs(1) });
+        planner.hear(after(2), Happening::Ran { hosting, units: 1_000, took: Some(Duration::from_secs(1)) });
     }
     owes(&mut planner, THERE, 0, after(2));
     planner

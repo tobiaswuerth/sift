@@ -176,20 +176,66 @@ pub(crate) fn stream_eps(builder: &Builder, eps: f32) -> Result<f32, PackFault> 
     halved(steepest).map(|_| scaled).ok_or_else(|| PackFault::HalfOverflow(String::from("the norm's epsilon")))
 }
 
-pub(crate) fn rms_norm(builder: &mut Builder, input: &str, weight: &str, eps: f32) -> String {
-    if builder.precision().is_half() {
-        return lean_rms_norm(builder, input, weight, eps);
+#[derive(Clone, Copy)]
+pub(crate) enum FedBy {
+    Half,
+    Quarter,
+}
+
+impl FedBy {
+    const fn factors(self) -> [f32; 2] {
+        match self {
+            Self::Half => [0.5, 2.0],
+            Self::Quarter => [0.25, 4.0],
+        }
     }
+}
+
+pub(crate) struct StreamNorm {
+    divided: String,
+    weight: String,
+    pub(crate) whole: String,
+}
+
+impl StreamNorm {
+    pub(crate) fn of(builder: &mut Builder, input: &str, weight: &str, eps: f32) -> Self {
+        let divided = if builder.precision().is_half() {
+            lean_divided(builder, input, eps)
+        } else {
+            divided_by_root(builder, input, eps)
+        };
+        let whole = binary(builder, "Mul", &divided, weight);
+        Self { divided, weight: weight.to_owned(), whole }
+    }
+
+    pub(crate) fn linear(&self, builder: &mut Builder, weight: &str, by: FedBy) -> Result<String, PackFault> {
+        if !builder.precision().is_half() {
+            return Ok(linear(builder, &self.whole, weight));
+        }
+        let [less, more] = by.factors();
+        let lessened = scalar_f32(builder, "fed_less", less)?;
+        let lesser = binary(builder, "Mul", &self.weight, &lessened);
+        let fed = binary(builder, "Mul", &self.divided, &lesser);
+        let made = linear(builder, &fed, weight);
+        let raised = scalar_f32(builder, "fed_more", more)?;
+        Ok(binary(builder, "Mul", &made, &raised))
+    }
+}
+
+pub(crate) fn rms_norm(builder: &mut Builder, input: &str, weight: &str, eps: f32) -> String {
+    StreamNorm::of(builder, input, weight, eps).whole
+}
+
+fn divided_by_root(builder: &mut Builder, input: &str, eps: f32) -> String {
     let squared = binary(builder, "Mul", input, input);
     let mean = reduce_mean(builder, &squared, &[-1], 1);
     let eps_name = scalar_wide(builder, "eps", eps);
     let shifted = binary(builder, "Add", &mean, &eps_name);
     let root = unary(builder, "Sqrt", &shifted);
-    let divided = binary(builder, "Div", input, &root);
-    binary(builder, "Mul", &divided, weight)
+    binary(builder, "Div", input, &root)
 }
 
-fn lean_rms_norm(builder: &mut Builder, input: &str, weight: &str, eps: f32) -> String {
+fn lean_divided(builder: &mut Builder, input: &str, eps: f32) -> String {
     let wide = cast_float(builder, input);
     let squared = binary(builder, "Mul", &wide, &wide);
     let mean = reduce_mean(builder, &squared, &[-1], 1);
@@ -198,8 +244,7 @@ fn lean_rms_norm(builder: &mut Builder, input: &str, weight: &str, eps: f32) -> 
     let root = unary(builder, "Sqrt", &shifted);
     let reciprocal = unary(builder, "Reciprocal", &root);
     let factor = cast_half(builder, &reciprocal);
-    let divided = binary(builder, "Mul", input, &factor);
-    binary(builder, "Mul", &divided, weight)
+    binary(builder, "Mul", input, &factor)
 }
 
 pub(crate) fn layer_norm(builder: &mut Builder, input: &str, weight: &str, bias: &str, eps: f32) -> String {

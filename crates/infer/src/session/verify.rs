@@ -12,7 +12,7 @@ pub(crate) fn answers(session: &mut Session, purpose: Purpose, rows: &[Vec<u32>]
     let long = |row: &Vec<u32>| row.len() > TOGETHER;
     let short: Vec<Vec<u32>> = rows.iter().filter(|row| !long(row)).cloned().collect();
     let mut together = Vec::with_capacity(short.len());
-    for part in short.chunks(session.rows().max(1)) {
+    for part in short.chunks(session.limits().rows.max(1)) {
         together.extend(answered(session, purpose, part)?);
     }
     let mut together = together.into_iter();

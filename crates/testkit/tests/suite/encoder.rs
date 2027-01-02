@@ -61,9 +61,9 @@ fn a_model_key_names_the_model_and_the_rows_encoded_are_counted() -> Tested {
 fn the_seam_of_a_fake_is_as_large_and_as_roomy_as_the_test_says_and_keeps_what_it_is_told() {
     let fake = Fake::with("a", Manner { most_rows: Some(3), ..Manner::default() });
     assert_eq!((fake.standing().shape.rows, fake.standing().roomy), (3, true));
-    fake.seam().reshape(CallShape { size: 5, rows: 2 });
+    fake.seam().reshape(CallShape::of(5, 2));
     fake.seam().crowd();
-    assert_eq!((fake.standing().shape, fake.standing().roomy), (CallShape { size: 5, rows: 2 }, false));
+    assert_eq!((fake.standing().shape, fake.standing().roomy), (CallShape::of(5, 2), false));
     fake.seam().relieve();
     assert!(fake.standing().roomy);
     let owed = WorkOwed { units: 7, worth: 1.5, head: 2.0, waited: Duration::from_secs(1), by: 3 };

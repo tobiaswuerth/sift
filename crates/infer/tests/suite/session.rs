@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_infer::session::{Breakdown, Runtime, Session};
+use sift_infer::session::{Breakdown, Runtime};
 use sift_model::libraries::ModelRoute;
 use sift_model::package::{Package, Trust};
 use sift_model::reference::{Case, Reference};
@@ -134,7 +134,7 @@ fn mismatched() -> Result<Fixture, Box<dyn std::error::Error>> {
     placed(&graph::pooled()?, &recipe("embedding", graph::WIDTH, "vectors", 0.99), &reference)
 }
 
-pub(crate) fn refusal(result: Result<Session, Breakdown>) -> Result<String, Box<dyn std::error::Error>> {
+pub(crate) fn refusal<T>(result: Result<T, Breakdown>) -> Result<String, Box<dyn std::error::Error>> {
     match result {
         Err(breakdown) => Ok(breakdown.to_string()),
         Ok(_) => Err("the session was opened".into()),

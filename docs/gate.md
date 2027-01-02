@@ -151,3 +151,8 @@ a deadline that is the largest value of its type counts as one; a result handed 
 made through a function value and a collection behind a type parameter pass; public functions that only call each other
 are not unused; and an assertion that stands inside a branch, or compares a call with itself, counts as an assertion.
 The reviewer reads for these.
+
+Whether a call can fail is told by the name of its function, and a name counts only when every function of that name
+returns a Result. So an error lost through `unwrap_or`, `unwrap_or_default`, `map_or`, `let _` or `drop` passes where
+a function of the same name elsewhere cannot fail, and a new function that cannot fail takes its name out of the check
+(#731).

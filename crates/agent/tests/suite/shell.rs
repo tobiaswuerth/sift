@@ -14,6 +14,7 @@ use sift_proto::worker::{ModelKind, VERSION, WorkerOrder};
 use sift_testkit::clock::until;
 use sift_testkit::machine::FakePricer;
 
+use crate::gated::Gate;
 use crate::links::ready;
 use crate::piped::{
     Departure, Engine, Knock, ON_THE_WAY, Peer, Program, Served, Settled, TOKEN, package_used, served, served_gated,
@@ -37,12 +38,13 @@ pub(crate) fn answered_state(engine: &mut Engine) {
     assert!(std::iter::from_fn(|| engine.told()).any(|told| matches!(told, AgentTold::State(_))));
 }
 
-fn reading_with_many_crops(served: &Served) -> io::Result<(Engine, Peer)> {
+fn reading_with_many_crops(served: &Served, gate: &Gate) -> io::Result<(Engine, Peer)> {
     let mut engine = joined_engine(served)?;
     let reading = package(2, ModelKind::Reading);
     engine.ask(&EngineAsk::Uses { model: 7, package: reading.clone(), beside: None });
     engine.ask(&EngineAsk::Sought { models: vec![7] });
     let mut worker = served.peers.recv().map_err(io::Error::other)?;
+    gate.assert_reached();
     worker.say(&loaded_seating(1, &reading, MANY_SEATS));
     assert!(std::iter::from_fn(|| engine.told()).any(|told| matches!(told, AgentTold::Facts { .. })));
     for id in 0..CALLS {
@@ -76,7 +78,7 @@ fn called_of(worker: &mut Peer, most: usize) -> usize {
 fn more_orders_than_are_queued_ahead_are_passed_on_to_a_worker_that_still_takes_them() -> io::Result<()> {
     assert!(u64::try_from(WORKER_ORDERS_AHEAD).unwrap_or(u64::MAX) < CALLS);
     let (served, gate) = served_gated(many_seats());
-    let (mut engine, mut worker) = reading_with_many_crops(&served)?;
+    let (mut engine, mut worker) = reading_with_many_crops(&served, &gate)?;
     later(&served, 5);
     answered_state(&mut engine);
     gate.release();
@@ -97,7 +99,7 @@ fn more_orders_than_are_queued_ahead_are_passed_on_to_a_worker_that_still_takes_
 #[test]
 fn a_worker_that_takes_no_order_for_ten_seconds_is_ended_once() -> io::Result<()> {
     let (served, gate) = served_gated(many_seats());
-    let (mut engine, worker) = reading_with_many_crops(&served)?;
+    let (mut engine, worker) = reading_with_many_crops(&served, &gate)?;
     later(&served, 11);
     engine.ask(&EngineAsk::Status);
     let again = served.peers.recv().map_err(io::Error::other)?;

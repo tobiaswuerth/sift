@@ -5,6 +5,7 @@ use sift_model::formula::Formula;
 use sift_model::layout_package::LayoutPackage;
 use sift_model::lines_package::LinesPackage;
 use sift_model::package::Device;
+use sift_model::prepared_shapes::{ShapesAsked, row_shapes};
 
 use crate::batching::ReaderBatching;
 use crate::line_reader::{LinesReader, require_strips};
@@ -16,32 +17,32 @@ use crate::regions::{RegionReader, seated};
 use crate::rounding::Shapes;
 use crate::seated_package::SeatedPackage;
 use crate::session::lining::{DETECTOR_PART, Lining, RECOGNISER_PART};
-use crate::session::opening::{PreparedParts, ROWS_PART, ReaderRoute};
+use crate::session::opening::{PreparedParts, ReaderRoute};
 use crate::session::outlining::{LAYOUT_PART, Outlining};
 use crate::session::provider::GraphTaken;
 use crate::session::staffing::threads;
-use crate::session::{Breakdown, Runtime, prepared_range};
+use crate::session::{Breakdown, Runtime, largest};
 
 const PAGES_SIDE: &str = "batch";
 const MISCOMPUTED_OPERATOR: &str = "MaxPool";
 
 #[must_use]
 pub fn row_parts(formula: &Formula, folder: &Path) -> PreparedParts {
-    let taken = GraphTaken::Between(prepared_range(formula));
-    PreparedParts { folder: folder.to_owned(), parts: BTreeMap::from([(ROWS_PART, taken)]) }
+    let ShapesAsked { parts, ahead } = row_shapes(formula.kind, largest(formula));
+    PreparedParts { folder: folder.to_owned(), parts, ahead }
 }
 
 #[must_use]
 pub fn layout_parts(folder: &Path) -> PreparedParts {
     let taken = GraphTaken::Singly { side: PAGES_SIDE, left: MISCOMPUTED_OPERATOR };
-    PreparedParts { folder: folder.to_owned(), parts: BTreeMap::from([(LAYOUT_PART, taken)]) }
+    PreparedParts { folder: folder.to_owned(), parts: BTreeMap::from([(LAYOUT_PART, taken)]), ahead: Vec::new() }
 }
 
 #[must_use]
 pub fn line_parts(folder: &Path) -> PreparedParts {
     let ranges = [(DETECTOR_PART, sheet_range()), (RECOGNISER_PART, strip_range())];
     let parts = ranges.into_iter().map(|(part, range)| (part, GraphTaken::Between(range))).collect();
-    PreparedParts { folder: folder.to_owned(), parts }
+    PreparedParts { folder: folder.to_owned(), parts, ahead: Vec::new() }
 }
 
 fn prepared_boxes(package: SeatedPackage<'_>, rows: u32) -> ReaderBoxes {
@@ -53,7 +54,7 @@ pub fn reader_parts(package: SeatedPackage<'_>, folder: &Path, rows: u32) -> Res
     let (graphs, boxes) = (package.graphs(), prepared_boxes(package, rows));
     let taken = |part: EnginePart| Ok((part.folder(), GraphTaken::Between(graphs.range(part, boxes)?)));
     let parts = ENGINE_PARTS.into_iter().map(taken).collect::<Result<_, Breakdown>>()?;
-    Ok(PreparedParts { folder: folder.to_owned(), parts })
+    Ok(PreparedParts { folder: folder.to_owned(), parts, ahead: Vec::new() })
 }
 
 pub fn prepared_layout(

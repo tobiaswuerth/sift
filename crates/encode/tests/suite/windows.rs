@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use sift_encode::{CROWDED, CallShape, Decoder, Encoder, MOST_PENDING, ModelSeam, Urgency, WorkOwed, WorkerFault};
+use sift_encode::{CROWDED, Decoder, Encoder, MOST_PENDING, ModelSeam, Urgency, WorkOwed, WorkerFault};
 use sift_proto::asks::{EngineAsk, WorkWaits};
 
 use crate::calls::worded;
-use crate::rig::{Tested, alone, decoder, facts, host, outliner, rig, told, used, write, written};
+use crate::rig::{Tested, alone, decoder, facts, host, outliner, rig, shaped, told, used, write, written};
 
 #[test]
 fn a_model_that_is_not_yet_told_takes_one_call_and_a_told_one_as_many_as_it_is_told() -> Tested {
@@ -20,7 +20,7 @@ fn a_model_that_is_not_yet_told_takes_one_call_and_a_told_one_as_many_as_it_is_t
     agent.say(&facts(1, 64, 4, 2))?;
     agent.answer(id, written("kelp"))?;
     first.finish()?;
-    assert_eq!(model.standing().shape, CallShape { size: 64, rows: 4 });
+    assert_eq!(model.standing().shape, shaped(64, 4));
     let second = write(&model, 2)?;
     let third = write(&model, 3)?;
     assert_eq!(model.write(crate::rig::asked_crop(4)?).err(), Some(WorkerFault::Crowded));
@@ -42,7 +42,7 @@ fn facts_of_nothing_still_leave_a_call_of_one_row() -> Tested {
     agent.say(&facts(1, 0, 0, 0))?;
     agent.answer(id, written("larch"))?;
     pending.finish()?;
-    assert_eq!(model.standing().shape, CallShape { size: 1, rows: 1 });
+    assert_eq!(model.standing().shape, shaped(1, 1));
     assert!(model.standing().roomy);
     Ok(())
 }

@@ -49,15 +49,16 @@ f757b585a0a41b14490de7018ffb1834 tests/suite/calls.rs::what_the_agent_refuses_or
 161c71f80b774f8c8561e49803a9b431 tests/suite/calls.rs::worded
 33865ca9756f02f8c36424703317909d tests/suite/checked.rs::Stub::pair
 3ffbde7ea11ac9ce2b9bec7d81fa6f15 tests/suite/checked.rs::Stub::rank
-2df0fe039daa1ca7cc171e1773c422b3 tests/suite/checked.rs::Stub::standing
+76d77899c5c5483b783eadcc528c0ce1 tests/suite/checked.rs::Stub::standing
 02f856c6c6c0d2b90daf989c32706bae tests/suite/checked.rs::Stub::submit
 425e8d0b65dd6dd3b264cd5d71b7b215 tests/suite/checked.rs::Stub::tokens
 b7b635425218202f9612c90eb13e7585 tests/suite/checked.rs::Stub::told
 c43b9256c1dd1fa48a3ab0186ac3d201 tests/suite/checked.rs::a_fault_of_a_part_is_the_fault_of_the_whole
 90db424ced66dc1c68f46ca3278a3ce6 tests/suite/checked.rs::a_model_that_cannot_be_renewed_goes_on_as_it_was
 9adb6f93847b63f6a1c41809f70367b0 tests/suite/checked.rs::a_pair_that_the_ranking_model_cannot_take_refuses_the_list_before_any_call
-aeda4113f3b26fa76fae8d098a5af25e tests/suite/checked.rs::a_row_without_a_token_or_longer_than_the_model_takes_is_refused
-407e0ee0cb583d6d0065d805f388d2e7 tests/suite/checked.rs::a_shape_admits_one_row_of_any_length_and_more_up_to_its_area_and_rows
+4927c65166b4ba0e6220f0a580651a57 tests/suite/checked.rs::a_row_without_a_token_or_longer_than_the_model_takes_is_refused
+1932606a5e7d775a00447cbc8fb624fd tests/suite/checked.rs::a_shape_admits_one_row_of_any_length_and_more_up_to_its_area_and_rows
+85fdee2fc57baed40f8ee73e3d1bce98 tests/suite/checked.rs::a_shape_of_a_model_with_a_ladder_counts_a_row_as_long_as_the_model_runs_it
 57bdb2e162c2bf5dd3ab54729e8bf7da tests/suite/checked.rs::a_vector_that_is_no_number_or_not_of_length_one_costs_its_own_row_alone
 bf21bf7b92266de267849aba225275d3 tests/suite/checked.rs::alone
 6d7f7889b169870581a68c65d3633755 tests/suite/checked.rs::an_answer_that_lacks_a_row_or_has_another_width_is_refused_whole
@@ -73,7 +74,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/checked.rs::impl Ranker for Stub
 fbb19acd09aac9d8e43b42938841d80e tests/suite/checked.rs::nothing_to_encode_is_no_call
 be34e4dbe71414daa9466f903fd8874c tests/suite/checked.rs::numbered
 a3d7be3bad23a4266be0fdbd45050ed7 tests/suite/checked.rs::rows
-3ddab1fe05666169d48af396ec69b142 tests/suite/checked.rs::rows_are_parted_by_area_and_rows_in_their_order
+8e20c79f47096a469cb0facecd01335e tests/suite/checked.rs::rows_are_parted_by_area_and_rows_in_their_order
 7915890d6517d24b8d332f3978c3588f tests/suite/checked.rs::rows_over_the_shape_go_in_parts_and_come_back_in_order
 5327218b35ca9edb3f9ffd4c8b2b77f7 tests/suite/checked.rs::rows_that_must_stay_together_go_as_one_call_however_the_model_takes_them
 0ff0d42070a1a9dceed037fad8122f40 tests/suite/checked.rs::scores_come_back_for_each_pair_in_the_order_asked
@@ -162,6 +163,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod joining
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod owing
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod paging
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pipes
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod recut
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rig
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod routing
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod serving
@@ -181,11 +183,11 @@ da1c4922a7b2dedee606ff3fa3640a80 tests/suite/owing.rs::a_pass_beyond_the_most_th
 e52233dfabf8d921441dc509c870c031 tests/suite/owing.rs::rest_tells_nothing_while_its_check_says_the_engine_works
 51773849f6d6b97ddc14e0f9a4d8e847 tests/suite/owing.rs::the_work_of_two_passes_is_told_as_their_sum_and_an_ended_pass_is_taken_out
 dfd02d4a9e3aa41ae6de6dc571343b5d tests/suite/owing.rs::waits
-02f3d850076c04aa9863181c10adac42 tests/suite/paging.rs::Deciding::standing
+09f7a7a5aeba774d1dd3ff95dd143ee6 tests/suite/paging.rs::Deciding::standing
 b7b635425218202f9612c90eb13e7585 tests/suite/paging.rs::Deciding::told
 83641636054aeb1b36235e42a85cbe96 tests/suite/paging.rs::Deciding::write
 649429a3fe48e59dec4fc87b55a59220 tests/suite/paging.rs::Outlining::outline
-02f3d850076c04aa9863181c10adac42 tests/suite/paging.rs::Outlining::standing
+09f7a7a5aeba774d1dd3ff95dd143ee6 tests/suite/paging.rs::Outlining::standing
 b7b635425218202f9612c90eb13e7585 tests/suite/paging.rs::Outlining::told
 d42ce64a221ed648c9a0f42c5fdab71a tests/suite/paging.rs::a_crop_below_the_least_side_is_not_sent_and_keeps_what_the_lines_said
 2f1f6b7b2dd64a297f6cd8bdac7293b9 tests/suite/paging.rs::a_crop_the_decoder_refuses_is_left_out_and_the_rest_are_joined
@@ -225,6 +227,24 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/pipes.rs::impl Read for Feed
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/pipes.rs::impl Write for Mouth
 ced70108e10b727bc22933daa9aa02a8 tests/suite/pipes.rs::struct Feed
 e6d140b9e4b060fa11b2dcd729dff0fd tests/suite/pipes.rs::struct Mouth
+7eed0649275e37f992bc2681b7ee7f38 tests/suite/recut.rs::a_form_that_has_shrunk_once_more_is_asked_in_still_smaller_calls
+775defdef2396a29a7791de3a870cff3 tests/suite/recut.rs::a_question_is_cut_by_the_agent_that_gets_it_and_not_by_one_that_was_never_asked
+3894cc78fde5e092a3a02cf320b90add tests/suite/recut.rs::a_question_is_ranked_though_its_model_left_for_a_form_of_fewer_rows_since_the_engine_heard_of_it
+6475f1d1c452093820313b8e1900f380 tests/suite/recut.rs::a_question_that_is_crowded_out_before_anything_is_known_of_its_model_is_told_so
+23e445df0b8a919994f951a1c12f19f9 tests/suite/recut.rs::a_question_that_is_crowded_out_by_a_full_line_is_told_so_and_not_asked_again
+7e7e64ac924365c3bf4df5a2ae4a1990 tests/suite/recut.rs::a_question_that_moves_to_another_agent_is_cut_by_what_that_one_takes
+abcfadc8fa7303be68f73bf9c3961aeb tests/suite/recut.rs::answered
+9217b0ba7d47e2a7f836dfd7ca87da6a tests/suite/recut.rs::const PAIRS
+ed6f4faddb6869ea477c88ce8877f622 tests/suite/recut.rs::const STEPPED
+1d5c92f058c6499ce765be01771fb5db tests/suite/recut.rs::const WHOLE
+0c8b1a17e65a81d925c84d25a7fd8156 tests/suite/recut.rs::directed
+e3c80b30ee740cd4b8dc279599769cea tests/suite/recut.rs::numbered
+22f2d4a34deeab0de8dd806269a206e2 tests/suite/recut.rs::of_steps
+08f3e1193d3e0ca41a774f0eab8ba1e2 tests/suite/recut.rs::pairs_are_cut_to_twenty_a_call_or_to_what_a_smaller_form_takes
+8c5293b0303cb8514ec7ada7b6d77d72 tests/suite/recut.rs::ranked
+beed2102ea34039584135da6e038e496 tests/suite/recut.rs::refused_whole
+3060f667a868e5d4c483f7b0bd199588 tests/suite/recut.rs::rows
+a7bb177bddb3910d78e329cad5000342 tests/suite/recut.rs::whoever_leaves_while_the_parts_of_a_question_are_out_is_let_go_at_once
 7114532679c1c8d011af7d1402316d93 tests/suite/rig.rs::AgentEnd::answer
 9ba204496e949611eab402bbeaa5e473 tests/suite/rig.rs::AgentEnd::asked
 e494d3a0b79f7e7534b4de8bdfd816cc tests/suite/rig.rs::AgentEnd::assert_joining
@@ -252,12 +272,13 @@ ce548e228f9409dbc80deac64d53d11d tests/suite/rig.rs::arrival
 40948572b39ec8c7e32ca776a19b31ac tests/suite/rig.rs::const GONE
 70e1b1a7321d4e2e735675bce921aa31 tests/suite/rig.rs::const HANG
 6988471e3a247c5448b9b6dcc44019df tests/suite/rig.rs::const JOINING
+c277eed14873ef07a44409cd9af93cf0 tests/suite/rig.rs::const LENGTHS
 a0de406a176cc196bb9108c163bf5c01 tests/suite/rig.rs::const SILENCE
 6577b614b6db44565d0df00acb27d1ca tests/suite/rig.rs::const SILENT
 650c8e682c08e8313653400c9cf64f5a tests/suite/rig.rs::const TOKEN
 8221c57513b3867f98a6a734c39bac76 tests/suite/rig.rs::decoder
 c358ea534b7b2ed0a25c33a67af9e916 tests/suite/rig.rs::describer
-f0fc6fe3581bab135bb93e1e1e7c5005 tests/suite/rig.rs::facts
+0b6b13dc8497b675e902cc031793b2db tests/suite/rig.rs::facts
 f21f3c00b67a99d80234398d5e613b81 tests/suite/rig.rs::far_host
 37eb00de995fa9835533d218f8ae9bd3 tests/suite/rig.rs::host
 df0a8298882ef88b6722f3c335030556 tests/suite/rig.rs::host_at
@@ -276,6 +297,7 @@ a24d94b5059f2df08ada6fc16ba00ebd tests/suite/rig.rs::outliner
 76cbf38db753e3a8491c2b3261bfd85b tests/suite/rig.rs::pages
 7850de422ae997fa06836e1ebce62ba5 tests/suite/rig.rs::picture
 2ecfc70384e3a162fb48006ab567724a tests/suite/rig.rs::rig
+a09f2bbae3adeae31920b6cdc29671da tests/suite/rig.rs::shaped
 a6759776dbd9c734955b6414f5cb8102 tests/suite/rig.rs::struct AgentEnd
 2582295ce8a2dea949bf4ed24dc32ffa tests/suite/rig.rs::struct Clocked
 2f9dea8bbb9c4fdbfc69e6224844881f tests/suite/rig.rs::struct Door
@@ -334,7 +356,7 @@ a2afcbca161baa2fc67529c34b08393f tests/suite/silence.rs::a_searchs_call_gives_up
 045b571079ae404952e34564996f6c6d tests/suite/silence.rs::a_searchs_call_waits_for_a_model_that_loads_within_twice_its_usual_time_and_other_work_waits_whatever_it_takes
 b34e03bfadcbbee2aec98ac8e62ded53 tests/suite/silence.rs::a_searchs_call_whose_asker_stays_is_answered_and_bulk_work_is_answered_though_its_asker_left
 66aa0ede01684b9c5386ad1340cca55f tests/suite/silence.rs::a_searchs_call_whose_model_loads_ends_once_its_asker_leaves_and_the_agent_is_told_to_withdraw_it
-c0e7ed41b26010df2bbc208c3defc0cc tests/suite/silence.rs::a_sign_keeps_a_call_waiting
+2d7166170f945fa20e6708844787ec21 tests/suite/silence.rs::a_sign_keeps_a_call_waiting
 e53e7e00e063f2d51e939dd2617c0250 tests/suite/silence.rs::const ALMOST
 5d2e64a17c132d76912b6d7c45db0f97 tests/suite/silence.rs::const ORDERS
 a3431c1b85a9017b4b3030ff8fe84182 tests/suite/silence.rs::const SEED
@@ -349,26 +371,27 @@ da693b673e7f35c8f22f1c98b6f92c0a tests/suite/standby.rs::a_second_caller_waits_f
 492c2c5b42c2f419d0de2a359eba6432 tests/suite/standby.rs::an_agent_that_is_gone_leaves_the_marked_one_to_be_tried_after_ten_seconds
 b7c8f8a724cd5fc3c2e2aceb7a2a640a tests/suite/standby.rs::an_unable_answer_while_the_other_agent_is_still_being_joined_is_crowded
 62dd119d514364e5b0cdd35bf837e83c tests/suite/standby.rs::both_unable
-4d9f974dc0ac36484142e3efd3ad64eb tests/suite/standby.rs::facts_of_a_model_an_agent_could_not_load_let_its_calls_through_again
+9eb91d0bf28ce62f25738790c1de2083 tests/suite/standby.rs::facts_of_a_model_an_agent_could_not_load_let_its_calls_through_again
 bad0a01b7db824a520e3314a36ffaaa2 tests/suite/standby.rs::gated
 db2b08a469190c2061e0a6cfd24a731e tests/suite/standby.rs::struct Gate
-c7b1062e20ecc8287a16cc2a456c2267 tests/suite/standby.rs::struct Pair
+c3d6bfce96000e600fd37d13c455c6ad tests/suite/standby.rs::struct Pair
 385f96142e15a1bace16cfa6e8e4542b tests/suite/standby.rs::the_states_that_are_known_leave_out_an_agent_that_is_still_being_joined_and_name_one_that_is_away
-149f0f539c397a49a5b7c95c1c525c22 tests/suite/standby.rs::two
+33e7fb38ebc2a73e11c9c30da96f8e7c tests/suite/standby.rs::two
 138dcd624290283ccf5abbb3252eedd5 tests/suite/standby.rs::two_status_asks_at_once_on_one_link_both_get_a_state
 1790e75fda1522d5ae206602ee03982c tests/suite/standby.rs::unable
 999e1f444be879baa54ef85be7b48a9e tests/suite/standby.rs::with_both_agents_unable_each_says_why_and_they_are_tried_again_after_ten_seconds
 bfe6a34ff4e46c8b95e7187ff22f1559 tests/suite/standby.rs::with_one_agent_unable_and_one_away_the_fault_names_both_until_the_away_one_is_due
 33865ca9756f02f8c36424703317909d tests/suite/steady.rs::Recorder::pair
 7438c8e71c4b841e3c21eb5ccfb9336d tests/suite/steady.rs::Recorder::rank
-02f3d850076c04aa9863181c10adac42 tests/suite/steady.rs::Recorder::standing
+09f7a7a5aeba774d1dd3ff95dd143ee6 tests/suite/steady.rs::Recorder::standing
 c308b61bafc1db0e97215efa8c039319 tests/suite/steady.rs::Recorder::told
 ec132c2448cef8a932b6f255aa72dd77 tests/suite/steady.rs::a_list_is_cut_after_every_twentieth_pair
 3836f3f90cad80a83614031fa616a338 tests/suite/steady.rs::a_pair_gets_the_same_score_in_whatever_order_the_pairs_arrive
 7cda410a2f1edfb76e97e38994aa9d45 tests/suite/steady.rs::a_pair_gets_the_same_score_whatever_size_of_call_the_model_stands_at
+0869cab7f88c4442ac4f471d66e7a46b tests/suite/steady.rs::a_worker_that_cuts_its_calls_itself_gets_the_pairs_of_a_question_at_once_and_any_other_gets_twenty
 83bfbd7f781fd06d0220852e10815b76 tests/suite/steady.rs::calls
 044d607f9910d3bfce6e8156027e6d11 tests/suite/steady.rs::const LONG
-1b5475c41533efcc2e188ec42249aebc tests/suite/steady.rs::const STANDINGS
+f3ef03ef68755bee8ba7b27e80c71e1e tests/suite/steady.rs::const STANDINGS
 c774db55edc5eb8f34cb2d80f3c706f7 tests/suite/steady.rs::drawn
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/steady.rs::impl ModelSeam for Recorder
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/steady.rs::impl Ranker for Recorder
@@ -411,10 +434,12 @@ c502b4ca75b02642c30d10608cd522e0 tests/suite/waits.rs::a_call_waiting_on_a_link_
 39895d4fc61bc9b49472e4030ef8f596 tests/suite/waits.rs::a_join_still_under_way_when_the_wait_ends_is_told_and_the_call_after_it_finds_the_agent
 5698f589caeb8e79c3dbc2410234e565 tests/suite/waits.rs::a_join_that_gets_no_thread_is_a_failed_join_with_its_reason
 ce4ea249a01f04bf67d5b6612d4e9d99 tests/suite/waits.rs::a_joined_agent_hears_of_each_model_again_and_no_agent_is_dialled_for_it
+4fcae949858465bd21d5bf3e626f5a32 tests/suite/waits.rs::a_search_goes_on_waiting_for_an_answer_that_is_not_there_when_it_looks
 58a1f25c79800b4a6d32ed0830b1b885 tests/suite/waits.rs::a_state_that_does_not_come_within_ten_seconds_of_silence_ends_the_link
 226507c901b144efcab05c58c156478a tests/suite/waits.rs::assert_both_callers_told
 9720fd14dcbced8c11260c0914b21a2b tests/suite/waits.rs::const BEING_JOINED
 76f080691ce78e907a8d6c1f2a7e6e7c tests/suite/waits.rs::const LEAVING
+2e8222a6fe6aa369ff83723198758624 tests/suite/waits.rs::const SECOND_LOOK
 d8d80783ed60caffc467f4a0a646b5ec tests/suite/waits.rs::const UNSTARTED
 3c44ec4e4620e40b10658aca2a3ce13c tests/suite/waits.rs::held_join
 d53ea5dd172d87a8bc60af075423eab5 tests/suite/waits.rs::join_ended_by_the_second_caller
@@ -425,12 +450,12 @@ d53ea5dd172d87a8bc60af075423eab5 tests/suite/waits.rs::join_ended_by_the_second_
 ee1e727a369382ec54e8e3541c2e1ff0 tests/suite/waits.rs::struct Watched
 73a728686666e77d2f269cfba83898ef tests/suite/waits.rs::watched
 46090b79f94ab439336569fedefed6fb tests/suite/windows.rs::a_batch_of_more_rows_than_the_model_is_told_to_take_has_no_room
-11c86bf12d9050ed4d8d31a0aeb4b223 tests/suite/windows.rs::a_model_that_is_not_yet_told_takes_one_call_and_a_told_one_as_many_as_it_is_told
+8ac4d7508137868897b54da0400d68b3 tests/suite/windows.rs::a_model_that_is_not_yet_told_takes_one_call_and_a_told_one_as_many_as_it_is_told
 a03737aa1ac2a810da362f05d7d6bd41 tests/suite/windows.rs::a_model_that_is_renewed_joins_no_agent_that_is_not_joined
 97433bf085d5902bc852691ccc656eda tests/suite/windows.rs::a_model_that_is_renewed_tells_every_joined_agent_its_number
 f56bfb7e065bd2446c2e0768d64fddae tests/suite/windows.rs::a_seam_tells_what_its_model_is
 7957877eb50970ebf27c2749550d9dd3 tests/suite/windows.rs::a_search_call_goes_though_the_model_takes_no_more_batches
-0431a0a7297a4c149247981eea71c4a1 tests/suite/windows.rs::facts_of_nothing_still_leave_a_call_of_one_row
+ef6cf92ae8493a34d2aa319e93aa6fdc tests/suite/windows.rs::facts_of_nothing_still_leave_a_call_of_one_row
 96421b041088ab07d53f723effb765d5 tests/suite/windows.rs::more_calls_waiting_than_the_most_pending_are_crowded
 02286d091a11c6da1e189ada2ac2e4ac tests/suite/windows.rs::what_waits_for_a_model_that_is_not_used_is_not_told
 ec09b569f45f72cbd7265b970fe60021 tests/suite/windows.rs::what_waits_is_told_again_only_when_its_units_or_worth_change

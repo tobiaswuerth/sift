@@ -59,6 +59,7 @@ crate::engines::PACKAGE_ENGINES const & str
 crate::engines::gpu_folder fn gpu_folder (device : & str) -> String
 crate::engines::has_engine fn has_engine (files : & dyn Files , package : & Path , device : & str) -> Result < bool , Failure >
 crate::engines::prepared_engines fn prepared_engines (package : & Path , device : & str) -> PathBuf
+crate::engines::prepared_place fn prepared_place (engines : & Path , place : usize) -> PathBuf
 crate::formula mod
 crate::formula::EMBEDDING_ROWS const u32
 crate::formula::EMBEDDING_TOKENS const u32
@@ -371,6 +372,11 @@ crate::package::Pieces struct
 crate::package::Pieces.graph field PathBuf
 crate::package::Pieces.weights field PathBuf
 crate::prepared_record mod
+crate::prepared_record::LoadAsked struct < 'a >
+crate::prepared_record::LoadAsked.device field & 'a str
+crate::prepared_record::LoadAsked.libraries field ContentHash
+crate::prepared_record::LoadAsked.package field ContentHash
+crate::prepared_record::LoadAsked.shapes field Option < ContentHash >
 crate::prepared_record::MOST_PREPARED_RECORD const u64
 crate::prepared_record::PREPARED_RECORD const & str
 crate::prepared_record::PreparedFor # [derive (Clone , Debug , PartialEq , Eq)]
@@ -385,20 +391,76 @@ crate::prepared_record::PreparedRecord # [derive (Clone , Debug , PartialEq , Eq
 crate::prepared_record::PreparedRecord struct
 crate::prepared_record::PreparedRecord::altered fn altered (& self , files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Option < String > , Failure >
 crate::prepared_record::PreparedRecord::keep fn keep (& self , files : & dyn Files , folder : & Path) -> Result < () , Failure >
-crate::prepared_record::PreparedRecord::of fn of (files : & dyn Files , folder : & Path , made_for : PreparedFor , deadline : Deadline) -> Result < Self , Failure >
+crate::prepared_record::PreparedRecord::of fn of (files : & dyn Files , folder : & Path , done : PreparingDone , deadline : Deadline) -> Result < Self , Failure >
 crate::prepared_record::PreparedRecord::read fn read (bytes : & [u8]) -> Result < Self , RecordFlaw >
 crate::prepared_record::PreparedRecord::written fn written (& self) -> String
+crate::prepared_record::PreparingDone # [derive (Clone , Debug , PartialEq , Eq)]
+crate::prepared_record::PreparingDone struct
+crate::prepared_record::PreparingDone.made_for field PreparedFor
+crate::prepared_record::PreparingDone.took field Duration
 crate::prepared_record::READ_AT_EACH_LOAD const u64
 crate::prepared_record::RecordFlaw # [derive (Debug , PartialEq , Eq)]
 crate::prepared_record::RecordFlaw struct
 crate::prepared_record::libraries_hash fn libraries_hash (files : & dyn Files , runtime : & Path , providers : & Path , deadline : Deadline ,) -> Result < ContentHash , Failure >
 crate::prepared_record::prepared_found fn prepared_found (files : & dyn Files , folder : & Path , made_for : & PreparedFor , deadline : Deadline ,) -> Result < PreparedFound , Failure >
+crate::prepared_record::preparing_left fn preparing_left (files : & dyn Files , folder : & Path , asked : & LoadAsked < '_ > , deadline : Deadline ,) -> Result < Option < Duration > , Failure >
+crate::prepared_rows mod
+crate::prepared_rows::FullCalls # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::prepared_rows::FullCalls struct
+crate::prepared_rows::FullCalls.area field u32
+crate::prepared_rows::FullCalls.lengths field RowLengths
+crate::prepared_rows::FullCalls.sessions field u32
+crate::prepared_rows::FullCalls.steps field [u32 ; ROW_STEPS]
+crate::prepared_rows::PreparedRows # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::prepared_rows::PreparedRows struct
+crate::prepared_rows::PreparedRows.bulk field Option < FullCalls >
+crate::prepared_rows::PreparedRows.searches field FullCalls
+crate::prepared_rows::PreparedRows::needs fn needs (& self , purpose : Purpose , weights : u64) -> u64
+crate::prepared_rows::PreparedRows::of const fn of (purpose : Purpose , largest : Rung) -> Self
+crate::prepared_rows::RANKED_STEP const u32
+crate::prepared_rows::ROW_STEPS const usize
+crate::prepared_rows::USUAL_CALL const Rung
+crate::prepared_shapes mod
+crate::prepared_shapes::CallFilling # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::prepared_shapes::CallFilling struct
+crate::prepared_shapes::CallFilling.area field usize
+crate::prepared_shapes::CallFilling.steps field [usize ; ROW_STEPS]
+crate::prepared_shapes::CallFilling::full fn full (self , tokens : usize , most : usize) -> usize
+crate::prepared_shapes::CallsFilled # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::prepared_shapes::CallsFilled struct
+crate::prepared_shapes::CallsFilled.fewest field usize
+crate::prepared_shapes::CallsFilled.filling field CallFilling
+crate::prepared_shapes::CallsFilled.lengths field RowLengths
+crate::prepared_shapes::CallsFilled.rows field usize
+crate::prepared_shapes::CallsFilled::of fn of (calls : & FullCalls , longest : u32) -> Self
+crate::prepared_shapes::CallsFilled::shapes fn shapes (self) -> Vec < RowsShape >
+crate::prepared_shapes::GraphTaken # [derive (Clone , Debug , PartialEq , Eq)]
+crate::prepared_shapes::GraphTaken enum {Between (ShapeRange), Singly { side : & 'static str , left : & 'static str }}
+crate::prepared_shapes::ROWS_PART const & str
+crate::prepared_shapes::RowsShape # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord)]
+crate::prepared_shapes::RowsShape struct
+crate::prepared_shapes::RowsShape.rows field usize
+crate::prepared_shapes::RowsShape.tokens field usize
+crate::prepared_shapes::ShapeRange # [derive (Clone , Debug , PartialEq , Eq)]
+crate::prepared_shapes::ShapeRange struct
+crate::prepared_shapes::ShapeRange.least field String
+crate::prepared_shapes::ShapeRange.most field String
+crate::prepared_shapes::ShapeRange.usual field String
+crate::prepared_shapes::ShapesAsked # [derive (Clone , Debug , PartialEq , Eq)]
+crate::prepared_shapes::ShapesAsked struct
+crate::prepared_shapes::ShapesAsked.ahead field Vec < RowsShape >
+crate::prepared_shapes::ShapesAsked.parts field BTreeMap < & 'static str , GraphTaken >
+crate::prepared_shapes::ranged fn ranged (profile : Profile) -> ShapeRange
+crate::prepared_shapes::row_shapes fn row_shapes (purpose : Purpose , most : Rung) -> ShapesAsked
+crate::prepared_shapes::shapes_hash fn shapes_hash (parts : & BTreeMap < & 'static str , GraphTaken > , ahead : & [RowsShape]) -> ContentHash
 crate::priced mod
 crate::priced::CARD_GRAPHS const & str
 crate::priced::DevicePriced # [derive (Clone , Copy , Debug)]
 crate::priced::DevicePriced struct < 'a >
 crate::priced::DevicePriced.card field Option < & 'a str >
 crate::priced::DevicePriced.driver field & 'a str
+crate::priced::DevicePriced.libraries field Option < ContentHash >
+crate::priced::DevicePriced.number field u32
 crate::priced::DevicePriced.routes field & 'a [ModelRoute]
 crate::priced::DevicePriced.threads field u32
 crate::priced::FormPriced # [derive (Clone , Debug , PartialEq)]
@@ -407,6 +469,7 @@ crate::priced::FormPriced.bytes field u64
 crate::priced::FormPriced.each field f64
 crate::priced::FormPriced.form field ModelForm
 crate::priced::FormPriced.load field Duration
+crate::priced::FormPriced.preparing field Duration
 crate::priced::FormPriced.size field u32
 crate::priced::MOST_FORMS const usize
 crate::priced::ModelPriced # [derive (Clone , Debug , PartialEq)]
@@ -417,9 +480,26 @@ crate::priced::PROCESSOR_GRAPHS const & str
 crate::priced::PricedFor struct < 'a >
 crate::priced::PricedFor.kind field ModelKind
 crate::priced::PricedFor.longest field u32
+crate::priced::PricedFor.name field ContentHash
 crate::priced::PricedFor.package field & 'a Path
 crate::priced::PricedFor.rows field u32
 crate::priced::priced fn priced (files : & dyn Files , model : & PricedFor < '_ > , device : DevicePriced < '_ > , deadline : Deadline ,) -> Result < ModelPriced , Unfit >
+crate::profile mod
+crate::profile::Compiler # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::profile::Compiler enum {Rtx, TensorRt}
+crate::profile::Dimensions # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::profile::Dimensions struct
+crate::profile::Dimensions.rows field u32
+crate::profile::Dimensions.tokens field u32
+crate::profile::Dimensions::written fn written (self , tokens_input : & str , mask_input : & str) -> String
+crate::profile::Profile # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::profile::Profile struct
+crate::profile::Profile.largest field Dimensions
+crate::profile::Profile.optimal field Dimensions
+crate::profile::Profile.smallest field Dimensions
+crate::profile::Profile::narrowed fn narrowed (self , rows : u32) -> Self
+crate::profile::fewest_tokens fn fewest_tokens (longest : u32) -> u32
+crate::profile::profile fn profile (purpose : Purpose , most : Rung , compiler : Compiler) -> Profile
 crate::protobuf mod
 crate::protobuf::Emitter # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::protobuf::Emitter struct
@@ -727,8 +807,11 @@ crate::supplied mod
 crate::supplied::CPU_SPEED const u64
 crate::supplied::HERE const System
 crate::supplied::LIBRARIES const & [Libraries]
+crate::supplied::RTX_SPEED const u64
+crate::supplied::TENSORRT_SPEED const u64
 crate::supplied::folders fn folders (route : ModelRoute) -> Vec < String >
 crate::supplied::providers_folder fn providers_folder < 'a > (libraries : Option < & 'a Path > , runtime : Option < & 'a Path > , program : & 'a Path) -> & 'a Path
+crate::supplied::runtime_library fn runtime_library (libraries : Option < & Path > , runtime : Option < & Path > , program : & Path , lies : impl Fn (& Path) -> bool ,) -> PathBuf
 crate::supplied::supplied fn supplied (route : ModelRoute) -> Option < & 'static Libraries >
 crate::tokens mod
 crate::tokens::Tokens struct

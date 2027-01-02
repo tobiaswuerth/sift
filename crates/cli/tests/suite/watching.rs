@@ -71,15 +71,15 @@ fn watched(scene: &Scene, flags: &SetupArguments, awaited: &'static str) -> Stri
 #[test]
 fn a_person_sees_how_long_the_gpu_takes_to_prepare_the_models_and_when_that_is_longer_than_usual() -> Tested {
     let scene = paced(with(SMALL)?);
-    let first = watched(&scene, &on(Hardware::Gpu), "12 s, longer than usual");
-    let looks = ["  3 s of about 9 s", "  6 s of about 9 s", "  9 s of about 9 s", "  12 s, longer than usual"];
-    let shown: String = looks.into_iter().flat_map(|look| [CLEARED, look]).collect();
+    let first = watched(&scene, &on(Hardware::Gpu), "51 s, longer than usual");
+    let looks = (3..=48).step_by(3).map(|seconds| format!("{CLEARED}  {seconds} s of about 48 s"));
+    let shown: String = looks.chain([format!("{CLEARED}  51 s, longer than usual")]).collect();
     assert!(first.contains(&format!("  Preparing the models for this GPU\n{shown}{CLEARED}")), "{first}");
     assert!(first.contains(&format!("{CLEARED}  tiny-offered runs on GPU 0\n")), "{first}");
     let again = watched(&scene, &on(Hardware::Gpu), "3 s of about 6 s");
     assert!(again.contains(&format!("  Preparing the models for this GPU\n{CLEARED}  3 s of about 6 s{CLEARED}")));
     watched(&scene, &on(Hardware::Cpu), "3 s");
-    let back = watched(&scene, &on(Hardware::Gpu), "3 s of about 9 s");
+    let back = watched(&scene, &on(Hardware::Gpu), "3 s of about 48 s");
     assert!(back.contains("\n3 of 5  Nothing to download\n"), "{back}");
     Ok(())
 }
@@ -88,8 +88,8 @@ fn a_person_sees_how_long_the_gpu_takes_to_prepare_the_models_and_when_that_is_l
 fn the_ranking_model_has_a_usual_time_of_its_own() -> Tested {
     let offered = Scene::offering(TinyModel::Ranker, ModelKind::Ranking)?;
     let scene = paced(Scene { gpu: with(SMALL)?.gpu, ..offered });
-    let shown = watched(&scene, &on(Hardware::Gpu), "3 s of about 10 s");
-    assert!(shown.contains(&format!("{CLEARED}  3 s of about 10 s{CLEARED}")), "{shown}");
+    let shown = watched(&scene, &on(Hardware::Gpu), "3 s of about 42 s");
+    assert!(shown.contains(&format!("{CLEARED}  3 s of about 42 s{CLEARED}")), "{shown}");
     Ok(())
 }
 

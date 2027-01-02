@@ -3,18 +3,19 @@ use std::sync::Mutex;
 
 use sift_core::held::{Asker, locked};
 use sift_encode::{CallShape, ModelSeam, ModelStanding, ModelTold, Ranker, Submitted, Urgency, WorkerFault, scores};
+use sift_proto::lengths::RowLengths;
 use sift_testkit::ranker::{FakeRanker, Taste};
 use sift_testkit::seeded::Seeded;
 
 use crate::rig::{Tested, told};
 
 const STANDINGS: [CallShape; 6] = [
-    CallShape { size: 1, rows: 1 },
-    CallShape { size: 1 << 10, rows: 20 },
-    CallShape { size: 1 << 11, rows: 100 },
-    CallShape { size: 1 << 12, rows: 20 },
-    CallShape { size: 1 << 13, rows: 100 },
-    CallShape { size: 1 << 32, rows: 100 },
+    CallShape::of(1, 1),
+    CallShape::of(1 << 10, 20),
+    CallShape::of(1 << 11, 100),
+    CallShape::of(1 << 12, 20),
+    CallShape::of(1 << 13, 100),
+    CallShape::of(1 << 32, 100),
 ];
 
 fn swaying() -> FakeRanker {
@@ -50,6 +51,19 @@ fn a_pair_gets_the_same_score_whatever_size_of_call_the_model_stands_at() -> Tes
 }
 
 #[test]
+fn a_worker_that_cuts_its_calls_itself_gets_the_pairs_of_a_question_at_once_and_any_other_gets_twenty() -> Tested {
+    let (pairs, lengths) = (drawn(100)?, RowLengths { most: 512, step: 128, parts: 32 });
+    let itself = CallShape { lengths, ..CallShape::of(1, 1 << 16) };
+    for (standing, calls) in [(itself, 1), (CallShape::of(1 << 32, 1 << 16), 5)] {
+        let ranker = swaying();
+        ranker.seam().reshape(standing);
+        scores(&ranker, pairs.clone(), Urgency::Search, &Asker::default())?;
+        assert_eq!(ranker.urged(), vec![Urgency::Search; calls]);
+    }
+    Ok(())
+}
+
+#[test]
 fn a_pair_gets_the_same_score_in_whatever_order_the_pairs_arrive() -> Tested {
     let pairs = drawn(57)?;
     let ranker = swaying();
@@ -77,7 +91,7 @@ impl ModelSeam for Recorder {
     }
 
     fn standing(&self) -> ModelStanding {
-        ModelStanding { shape: CallShape { size: 1, rows: 1 }, roomy: true }
+        ModelStanding { shape: CallShape::of(1, 1), searched: CallShape::of(1, 1), roomy: true }
     }
 }
 

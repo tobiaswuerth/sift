@@ -118,6 +118,10 @@ impl HostedAt {
         self.facts.as_ref().map_or_else(PictureWindow::default, |facts| facts.window)
     }
 
+    pub(crate) fn searched_apart(&self) -> bool {
+        self.facts.as_ref().is_some_and(|facts| facts.apart)
+    }
+
     pub(crate) fn serve(&mut self, engine: u32) {
         if self.served.len() < MOST_ENGINES {
             self.served.insert(engine);
@@ -140,7 +144,7 @@ pub(crate) enum Stale {
     Now,
 }
 
-const PER_CENT: u64 = 100;
+pub(crate) const PER_CENT: u64 = 100;
 pub const MOST_LINES_NOTED: usize = 5;
 const MORE_NOTED: &str = "its worker noted more of this load than is shown here";
 
@@ -342,9 +346,10 @@ pub(crate) fn begin_loads(machine: &mut Machine, now: Moment, device: DeviceId, 
     for step in signed {
         let on = built_on(&machine.registry, ModelId(step.model)).into_iter();
         let turns = on.filter_map(|model| Some((load_turn(&machine.planner, Hosting { model, device })?, model)));
-        if let Some((_, model)) = turns.min().filter(|(turn, _)| turn.unbegun) {
-            let at = Hosting { model, device };
-            machine.planner.hear(now, Happening::Load { hosting: at, news: LoadNews::Began });
+        let Some((turn, model)) = turns.min() else { continue };
+        let heard = [(turn.unbegun, LoadNews::Began), (step.prepares, LoadNews::Prepares)];
+        for (_, news) in heard.into_iter().filter(|(due, _)| *due) {
+            machine.planner.hear(now, Happening::Load { hosting: Hosting { model, device }, news });
         }
     }
 }

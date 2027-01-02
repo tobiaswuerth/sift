@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::Clock;
+use sift_infer::session::padding::RowsShape;
 use sift_infer::session::shapes_met::{AsideTold, MOST_SHAPES_MET, ShapesMet, StandsAside};
 use sift_infer::work::aside::TurnAside;
 use sift_infer::work::serving::NewsOut;
@@ -18,7 +19,7 @@ use crate::Tested;
 use crate::rig::model;
 
 #[derive(Default)]
-struct Counted {
+pub(crate) struct Counted {
     aside: AtomicU32,
     back: AtomicU32,
 }
@@ -34,7 +35,12 @@ impl StandsAside for Counted {
 }
 
 impl Counted {
-    fn told(&self) -> [u32; 2] {
+    pub(crate) fn attend(self: &Arc<Self>, told: &AsideTold) {
+        let to: Arc<dyn StandsAside> = Arc::<Self>::clone(self);
+        told.attend(&to);
+    }
+
+    pub(crate) fn told(&self) -> [u32; 2] {
         [self.aside.load(Ordering::SeqCst), self.back.load(Ordering::SeqCst)]
     }
 }
@@ -58,8 +64,7 @@ impl Watched {
     }
 
     fn attend(&self) {
-        let to: Arc<dyn StandsAside> = Arc::<Counted>::clone(&self.counted);
-        self.told.attend(&to);
+        self.counted.attend(&self.told);
     }
 
     fn run(&mut self, side: i64) -> Result<[u32; 2], String> {
@@ -115,7 +120,9 @@ fn a_session_that_met_a_length_ahead_stands_aside_at_no_row_of_that_length() -> 
     let ((_folder, package, _), watched) = (model(TinyModel::Qwen3)?, Watched::new());
     let mut session = shared()?.telling(&watched.told).processor(&package)?;
     watched.attend();
-    session.meet(&[17, 23])?;
+    for tokens in [17, 23] {
+        session.meet(RowsShape { rows: 1, tokens })?;
+    }
     for tokens in [17, 23, 17] {
         session.embed(&[vec![1; tokens]])?;
     }

@@ -16,7 +16,7 @@ fn renew(rig: &mut Rig, number: u32) -> Vec<AgentEffect> {
     rig.ask(1, EngineAsk::Renew { model: number })
 }
 
-fn hostings(rig: &mut Rig) -> Vec<(HostingStands, String)> {
+pub(crate) fn hostings(rig: &mut Rig) -> Vec<(HostingStands, String)> {
     let told = rig.ask(1, EngineAsk::Status);
     told.iter()
         .filter_map(|effect| {

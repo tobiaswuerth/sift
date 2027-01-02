@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 use sift_core::hash::{ContentHash, Hashing};
-use sift_core::time::Deadline;
+use sift_core::time::{Deadline, millis};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, replace};
 
@@ -22,6 +23,7 @@ const DEVICE: &str = "device";
 const LIBRARIES_RUN: &str = "libraries";
 const PACKAGE: &str = "package";
 const SHAPES_ASKED: &str = "shapes";
+const TOOK_MS: &str = "took_ms";
 const FILES: &str = "files";
 const BYTES: &str = "bytes";
 const HASH: &str = "hash";
@@ -34,7 +36,7 @@ const LIBRARY_ABSENT: &str = "absent";
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct FileWritten {
     bytes: u64,
-    hash: ContentHash,
+    hash: Option<ContentHash>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,8 +48,15 @@ pub struct PreparedFor {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PreparingDone {
+    pub made_for: PreparedFor,
+    pub took: Duration,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PreparedRecord {
     made_for: PreparedFor,
+    took: Duration,
     files: BTreeMap<String, FileWritten>,
 }
 
@@ -70,15 +79,27 @@ fn file_written(value: &Value) -> Result<FileWritten, RecordFlaw> {
     let map = json::object(value, "a file", &[BYTES, HASH], RecordFlaw)?;
     let bytes = json::field(map, BYTES, RecordFlaw)?.as_u64();
     let bytes = bytes.ok_or_else(|| RecordFlaw(format!("has a `{BYTES}` that is not a whole number")))?;
-    Ok(FileWritten { bytes, hash: hash_in(map, HASH)? })
+    Ok(FileWritten { bytes, hash: map.get(HASH).map(|_| hash_in(map, HASH)).transpose()? })
 }
 
-fn written_once(files: &dyn Files, folder: &Path) -> Result<Vec<String>, Failure> {
+fn grows(name: &str) -> bool {
+    !WRITTEN_ONCE.iter().any(|ending| name.ends_with(ending))
+}
+
+impl FileWritten {
+    fn lies(&self, files: &dyn Files, path: &Path, read: FilesRead) -> Result<bool, Failure> {
+        let length = files.length(path)?;
+        let Some(hash) = self.hash else {
+            return Ok(grows(&path.to_string_lossy()) && length >= self.bytes);
+        };
+        Ok(length == self.bytes && (length > read.most || hashed(files, path, read.deadline)? == hash))
+    }
+}
+
+fn lying(files: &dyn Files, folder: &Path) -> Result<Vec<String>, Failure> {
     let mut found = Vec::new();
     for part in files.list(folder)?.into_iter().filter(|name| !name.contains('.')) {
-        let names = files.list(&folder.join(&part))?;
-        let kept = names.into_iter().filter(|name| WRITTEN_ONCE.iter().any(|ending| name.ends_with(ending)));
-        found.extend(kept.map(|name| format!("{part}/{name}")));
+        found.extend(files.list(&folder.join(&part))?.into_iter().map(|name| format!("{part}/{name}")));
     }
     found.sort_unstable();
     Ok(found)
@@ -149,34 +170,38 @@ impl PreparedFor {
 }
 
 impl PreparedRecord {
-    pub fn of(files: &dyn Files, folder: &Path, made_for: PreparedFor, deadline: Deadline) -> Result<Self, Failure> {
+    pub fn of(files: &dyn Files, folder: &Path, done: PreparingDone, deadline: Deadline) -> Result<Self, Failure> {
         let mut written = BTreeMap::new();
-        for name in written_once(files, folder)? {
+        for name in lying(files, folder)? {
             let path = folder.join(&name);
-            written.insert(name, FileWritten { bytes: files.length(&path)?, hash: hashed(files, &path, deadline)? });
+            let hash = if grows(&name) { None } else { Some(hashed(files, &path, deadline)?) };
+            written.insert(name, FileWritten { bytes: files.length(&path)?, hash });
         }
-        Ok(Self { made_for, files: written })
+        Ok(Self { made_for: done.made_for, took: done.took, files: written })
     }
 
     pub fn read(bytes: &[u8]) -> Result<Self, RecordFlaw> {
         let parsed = json::parsed(bytes, RecordFlaw)?;
-        let map = json::object(&parsed, "what was prepared", &[MADE_FOR, FILES], RecordFlaw)?;
+        let map = json::object(&parsed, "what was prepared", &[MADE_FOR, TOOK_MS, FILES], RecordFlaw)?;
         let listed = json::field(map, FILES, RecordFlaw)?.as_object();
         let listed = listed.ok_or_else(|| RecordFlaw(format!("has `{FILES}` that are no JSON object")))?;
         let files = listed.iter().map(|(name, value)| Ok((name.clone(), file_written(value)?)));
-        Ok(Self {
-            made_for: PreparedFor::read(json::field(map, MADE_FOR, RecordFlaw)?)?,
-            files: files.collect::<Result<_, RecordFlaw>>()?,
-        })
+        let made_for = PreparedFor::read(json::field(map, MADE_FOR, RecordFlaw)?)?;
+        let files = files.collect::<Result<_, RecordFlaw>>()?;
+        let took = json::field(map, TOOK_MS, RecordFlaw)?.as_u64();
+        let took = took.ok_or_else(|| RecordFlaw(format!("has a `{TOOK_MS}` that is not a whole number")))?;
+        Ok(Self { made_for, took: Duration::from_millis(took), files })
     }
 
     #[must_use]
     pub fn written(&self) -> String {
         let file = |(name, FileWritten { bytes, hash }): (&String, &FileWritten)| {
-            (name.clone(), json!({ BYTES: bytes, HASH: hash.to_string() }))
+            let told =
+                hash.map_or_else(|| json!({ BYTES: bytes }), |hash| json!({ BYTES: bytes, HASH: hash.to_string() }));
+            (name.clone(), told)
         };
         let files: Map<String, Value> = self.files.iter().map(file).collect();
-        json!({ MADE_FOR: self.made_for.written(), FILES: files }).to_string()
+        json!({ MADE_FOR: self.made_for.written(), TOOK_MS: millis(self.took), FILES: files }).to_string()
     }
 
     pub fn keep(&self, files: &dyn Files, folder: &Path) -> Result<(), Failure> {
@@ -188,22 +213,62 @@ impl PreparedRecord {
     }
 
     fn unlike(&self, files: &dyn Files, folder: &Path, read: FilesRead) -> Result<Option<String>, Failure> {
-        let lying = written_once(files, folder)?;
+        let lying = lying(files, folder)?;
         if let Some(missing) = self.files.keys().find(|name| !lying.contains(name)) {
             return Ok(Some(format!("its file {} was gone", piece(missing))));
         }
         for name in lying {
-            let Some(FileWritten { bytes, hash }) = self.files.get(&name) else {
+            let written = self.files.get(&name);
+            if written.is_none() && !grows(&name) {
                 return Ok(Some(format!("a file {} lay there that sift had not written", piece(&name))));
-            };
-            let path = folder.join(&name);
-            let length = files.length(&path)?;
-            if length != *bytes || (length <= read.most && hashed(files, &path, read.deadline)? != *hash) {
+            }
+            if let Some(written) = written
+                && !written.lies(files, &folder.join(&name), read)?
+            {
                 return Ok(Some(format!("its file {} was no longer as sift had written it", piece(&name))));
             }
         }
         Ok(None)
     }
+}
+
+enum RecordNoted {
+    Absent,
+    Flawed(String),
+    Told(PreparedRecord),
+}
+
+fn noted(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<RecordNoted, Failure> {
+    let bytes = match within(files, &folder.join(PREPARED_RECORD), MOST_PREPARED_RECORD, deadline) {
+        Err(Failure::Missing(_)) => return Ok(RecordNoted::Absent),
+        bytes => bytes?,
+    };
+    let long = || RecordFlaw(format!("is larger than {MOST_PREPARED_RECORD} bytes"));
+    Ok(match bytes.ok_or_else(long).and_then(|bytes| PreparedRecord::read(&bytes)) {
+        Err(RecordFlaw(what)) => RecordNoted::Flawed(what),
+        Ok(record) => RecordNoted::Told(record),
+    })
+}
+
+pub struct LoadAsked<'a> {
+    pub device: &'a str,
+    pub libraries: ContentHash,
+    pub package: ContentHash,
+    pub shapes: Option<ContentHash>,
+}
+
+pub fn preparing_left(
+    files: &dyn Files,
+    folder: &Path,
+    asked: &LoadAsked<'_>,
+    deadline: Deadline,
+) -> Result<Option<Duration>, Failure> {
+    let RecordNoted::Told(record) = noted(files, folder, deadline)? else { return Ok(None) };
+    let LoadAsked { device, libraries, package, shapes } = *asked;
+    let shapes = shapes.unwrap_or(record.made_for.shapes);
+    let made_for = PreparedFor { device: device.to_owned(), libraries, package, shapes };
+    let whole = matches!(prepared_found(files, folder, &made_for, deadline)?, PreparedFound::Whole(_));
+    Ok(Some(if whole { Duration::ZERO } else { record.took }))
 }
 
 #[derive(Clone, Copy)]
@@ -221,14 +286,10 @@ pub fn prepared_found(
     if files.list(folder)?.is_empty() {
         return Ok(PreparedFound::Nothing);
     }
-    let noted = match within(files, &folder.join(PREPARED_RECORD), MOST_PREPARED_RECORD, deadline) {
-        Err(Failure::Missing(_)) => return Ok(PreparedFound::Amiss(UNFINISHED.to_owned())),
-        noted => noted?,
-    };
-    let long = || RecordFlaw(format!("is larger than {MOST_PREPARED_RECORD} bytes"));
-    let record = match noted.ok_or_else(long).and_then(|bytes| PreparedRecord::read(&bytes)) {
-        Err(RecordFlaw(what)) => return Ok(PreparedFound::Amiss(format!("its record {what}"))),
-        Ok(record) => record,
+    let record = match noted(files, folder, deadline)? {
+        RecordNoted::Absent => return Ok(PreparedFound::Amiss(UNFINISHED.to_owned())),
+        RecordNoted::Flawed(what) => return Ok(PreparedFound::Amiss(format!("its record {what}"))),
+        RecordNoted::Told(record) => record,
     };
     if let Some(why) = record.made_for.unlike(made_for) {
         return Ok(PreparedFound::Amiss(why));

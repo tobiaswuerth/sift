@@ -9,7 +9,7 @@ use crate::ledger::{
     DeviceRoom, FormRoom, Ledgers, MOST_DEVICES, Recount, forget_overfull, missing_now, most_together, move_at,
     moved_at, note_overfull, outdated, recount, resize, room_within, shows_nothing, taken, unread,
 };
-use crate::prices::{Lodged, Prices, Quarters, Strait, group_of, pause_over, turn_of};
+use crate::prices::{Lodged, Prices, Quarters, Strait, group_of, pause_over, prove, turn_of};
 use crate::reckoning::Directive;
 use crate::scales::{FreeRead, Stillness, accompanied, kept_beside, leaving_on, tell_each, temper, together, weigh};
 use crate::weights::{
@@ -245,6 +245,14 @@ fn place_behind(lodgings: &Lodgings, hosting: Hosting) -> u32 {
     places.max().map_or(0, |last| last.saturating_add(1))
 }
 
+pub(crate) fn work(lodgings: &mut Lodgings, hosting: Hosting, units: u64, took: Option<Duration>) -> Option<f64> {
+    if let Some(took) = took {
+        return lodgings.clock(hosting, units, took);
+    }
+    lodgings.hosted.entry(hosting).and_modify(prove);
+    None
+}
+
 pub(crate) fn pauses_over(lodgings: &mut Lodgings, now: Moment) -> bool {
     lodgings.hosted.values_mut().filter_map(|quarters| pause_over(quarters, now).then_some(())).count() > 0
 }
@@ -284,6 +292,7 @@ impl Lodgings {
         let Some(quarters) = self.hosted.get_mut(&hosting) else { return };
         match news {
             LoadNews::Began => quarters.lodge(quarters.lodged().begun(now)),
+            LoadNews::Prepares => quarters.prepares = true,
             LoadNews::Failed => quarters.fail(now),
         }
     }
@@ -346,6 +355,7 @@ impl Lodgings {
                 }
                 quarters.lodge(Lodged::Loading { size, since: now, began: None, place });
                 quarters.free_before = free;
+                quarters.prepares = false;
                 quarters.reading = StayRead::NotFitting;
                 quarters.strait = None;
                 Carry::Done

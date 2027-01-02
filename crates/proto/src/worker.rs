@@ -6,10 +6,11 @@ use sift_core::wire::{Damaged, Reader, Writer, flag};
 
 use crate::block::read_listed;
 use crate::calls::{ModelAnswer, ModelCall, read_answer, read_call, write_answer, write_call};
+use crate::lengths::{RowLengths, read_lengths, write_lengths};
 use crate::readout::{brief, hash, short};
 use crate::wired::TalkMessage;
 
-pub const VERSION: u32 = 17;
+pub const VERSION: u32 = 18;
 pub const SIGN_EVERY: Duration = Duration::from_secs(1);
 pub const MOST_PATH: usize = 4 << 10;
 pub const MOST_LADDER: u64 = 16;
@@ -96,10 +97,11 @@ pub struct PictureWindow {
 pub struct ModelFacts {
     pub package: ContentHash,
     pub width: u32,
-    pub longest: u32,
+    pub lengths: RowLengths,
     pub most_rows: u32,
     pub sizes: Vec<u64>,
     pub window: PictureWindow,
+    pub apart: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,6 +109,7 @@ pub struct LoadAt {
     pub model: u32,
     pub step: u32,
     pub steps: u32,
+    pub prepares: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -188,7 +191,8 @@ fn read_load(reader: &mut Reader<'_>) -> Result<ModelLoad, Damaged> {
 
 pub(crate) fn write_facts(writer: &mut Writer, facts: &ModelFacts) {
     writer.raw(facts.package.bytes());
-    for number in [facts.width, facts.longest, facts.most_rows] {
+    write_lengths(writer, facts.lengths);
+    for number in [facts.width, facts.most_rows] {
         writer.number(u64::from(number));
     }
     writer.number(wide(facts.sizes.len()));
@@ -197,14 +201,15 @@ pub(crate) fn write_facts(writer: &mut Writer, facts: &ModelFacts) {
     }
     writer.number(u64::from(facts.window.calls));
     writer.number(facts.window.bytes);
+    writer.byte(u8::from(facts.apart));
 }
 
 pub(crate) fn read_facts(reader: &mut Reader<'_>) -> Result<ModelFacts, Damaged> {
-    let package = hash(reader)?;
-    let (width, longest, most_rows) = (reader.small()?, reader.small()?, reader.small()?);
+    let (package, lengths) = (hash(reader)?, read_lengths(reader)?);
+    let (width, most_rows) = (reader.small()?, reader.small()?);
     let sizes = read_listed(reader, MOST_LADDER, Reader::number)?;
     let window = PictureWindow { calls: reader.small()?, bytes: reader.number()? };
-    Ok(ModelFacts { package, width, longest, most_rows, sizes, window })
+    Ok(ModelFacts { package, width, lengths, most_rows, sizes, window, apart: flag(reader)? })
 }
 
 pub(crate) fn write_calls_at(writer: &mut Writer, running: &[CallAt]) {
@@ -225,13 +230,18 @@ fn write_sign(writer: &mut Writer, sign: &WorkerSign) {
         for number in [load.model, load.step, load.steps] {
             writer.number(u64::from(number));
         }
+        writer.byte(u8::from(load.prepares));
     }
     write_calls_at(writer, &sign.running);
 }
 
+fn read_load_at(reader: &mut Reader<'_>) -> Result<LoadAt, Damaged> {
+    let (model, step, steps) = (reader.small()?, reader.small()?, reader.small()?);
+    Ok(LoadAt { model, step, steps, prepares: flag(reader)? })
+}
+
 fn read_sign(reader: &mut Reader<'_>) -> Result<WorkerSign, Damaged> {
-    let load = |held: &mut Reader<'_>| Ok(LoadAt { model: held.small()?, step: held.small()?, steps: held.small()? });
-    let loading = read_listed(reader, MOST_SIGNED, load)?;
+    let loading = read_listed(reader, MOST_SIGNED, read_load_at)?;
     Ok(WorkerSign { loading, running: read_listed(reader, MOST_SIGNED, read_call_at)? })
 }
 

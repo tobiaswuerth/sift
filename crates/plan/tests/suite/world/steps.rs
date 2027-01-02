@@ -60,7 +60,7 @@ pub(super) fn finish(world: &mut World) {
 
 fn land(world: &mut World, call: &Call) {
     let took = call.ends.since(call.began);
-    world.planner.hear(world.now, Happening::Ran { hosting: call.hosting, units: call.units, took });
+    world.planner.hear(world.now, Happening::Ran { hosting: call.hosting, units: call.units, took: Some(took) });
     if call.search {
         let asked = world.asked.entry(call.hosting.model).or_default();
         if !asked.is_empty() {

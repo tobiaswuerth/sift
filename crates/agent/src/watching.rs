@@ -18,8 +18,7 @@ const LOAD_TOO_LONG: &str = "the load took more than fifteen minutes, and the mo
 const CALL_TOO_LONG: &str = "a call took more than ten minutes, and the model worker was ended";
 
 fn at_work(machine: &Machine, worker: WorkerKey, seat: &WorkerSeat) -> bool {
-    let mut there = machine.hands.all().filter(|on| on.device == worker.device);
-    loads(seat) || there.any(|on| seat.hosted.contains_key(&on.hand.model()))
+    loads(seat) || machine.hands.all().any(|on| on.worker == worker)
 }
 
 #[derive(Clone, Copy)]
@@ -51,11 +50,8 @@ fn too_long(machine: &Machine, now: Moment) -> Vec<WorkerLost<'static>> {
         let how = WorkerEnd::TooLong { load };
         past(began, now, LONGEST_LOAD).then_some(WorkerLost { worker: *worker, how, why: LOAD_TOO_LONG })
     });
-    let calling = machine.hands.all().filter(|on| past(on.hand.since(), now, LONGEST_CALL));
-    let calling = calling.filter_map(|on| {
-        let worker = machine.key(Hosting { model: on.hand.model(), device: on.device })?;
-        Some(WorkerLost { worker, how: WorkerEnd::Aside, why: CALL_TOO_LONG })
-    });
+    let calling = machine.hands.all().filter(|on| past(on.since, now, LONGEST_CALL));
+    let calling = calling.map(|on| WorkerLost { worker: on.worker, how: WorkerEnd::Aside, why: CALL_TOO_LONG });
     loading.chain(calling).collect()
 }
 

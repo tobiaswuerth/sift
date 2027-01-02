@@ -3,7 +3,7 @@ use std::sync::{Arc, Barrier, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
-use sift_encode::{AgentSite, CallShape, Decoder, ModelSeam, Urgency, WorkerFault, states_known};
+use sift_encode::{AgentSite, Decoder, ModelSeam, Urgency, WorkerFault, states_known};
 use sift_proto::agent::{AgentTold, MachineState};
 use sift_proto::asks::EngineAsk;
 
@@ -30,13 +30,13 @@ pub(crate) fn gated(site: AgentSite) -> (Gate, AgentSite) {
     (Gate { entered, release }, AgentSite { name, place, join: Box::new(waiting) })
 }
 
-struct Pair {
-    rig: Rig,
-    one: AgentEnd,
-    other: AgentEnd,
+pub(crate) struct Pair {
+    pub(crate) rig: Rig,
+    pub(crate) one: AgentEnd,
+    pub(crate) other: AgentEnd,
 }
 
-fn two() -> Result<Pair, Box<dyn std::error::Error>> {
+pub(crate) fn two() -> Result<Pair, Box<dyn std::error::Error>> {
     let (first, desk) = host("first");
     let (second, bench) = host("second");
     let rig = rig(vec![desk, bench], vec![used(1)]);
@@ -184,7 +184,7 @@ fn facts_of_a_model_an_agent_could_not_load_let_its_calls_through_again() -> Tes
     assert_eq!(lost.finish(), Err(WorkerFault::Unserved("no room".to_owned())));
     agent.say(&facts(1, 4, 4, 2))?;
     rig.fence(&mut [agent])?;
-    assert_eq!(model.standing().shape, CallShape { size: 4, rows: 4 });
+    assert_eq!(model.standing().shape, crate::rig::shaped(4, 4));
     let again = write(&model, 2)?;
     agent.call()?;
     drop(again);

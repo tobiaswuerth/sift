@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use sift_model::priced::FormPriced;
 use sift_plan::hosting::{DeviceId, Hosting, ModelId};
 use sift_plan::prices::{Price, Prices};
@@ -67,12 +65,13 @@ pub(crate) fn prices(registry: &Registry, hosting: Hosting) -> Option<Prices> {
     let pair = PairKnown::of(registry, hosting)?;
     let floats = pair.shared()?;
     let companion = pair.lines_form(floats).map(|lines| lines.form);
-    let (more, slower, later) = companion.map_or((0, 0.0, Duration::ZERO), |form| (form.bytes, form.each, form.load));
+    let (more, slower) = companion.map_or((0, 0.0), |form| (form.bytes, form.each));
+    let (later, beside) = companion.map_or_default(|form| (form.load, form.preparing));
     let price = |form: &FormPriced| Price {
         size: form.size,
         bytes: form.bytes.saturating_add(more),
         each: form.each + slower,
-        built: true,
+        built: form.preparing.saturating_add(beside).is_zero(),
     };
     let forms = || forms_in(pair.own, hosting.device, floats);
     let kind = pair.own.package.kind;
@@ -81,7 +80,7 @@ pub(crate) fn prices(registry: &Registry, hosting: Hosting) -> Option<Prices> {
         searched: matches!(kind, ModelKind::Embedding | ModelKind::Ranking),
         sizes: forms().map(price).collect(),
         load: forms().map(|form| form.load).max().unwrap_or_default().saturating_add(later),
-        build: Duration::ZERO,
+        build: forms().map(|form| form.preparing).max().unwrap_or_default().saturating_add(beside),
     })
 }
 

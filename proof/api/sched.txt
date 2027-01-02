@@ -1,5 +1,9 @@
 crate::assorted impl < W , T > Default for Assorted < W , T >
 crate::assorted mod
+crate::assorted::AlikeRuns # [derive (Clone , Copy)]
+crate::assorted::AlikeRuns struct < 'a >
+crate::assorted::AlikeRuns.alike field & 'a dyn Fn (u64) -> u64
+crate::assorted::AlikeRuns.span field Duration
 crate::assorted::Assorted impl < W : Copy + Ord + Into < u64 > , T >
 crate::assorted::Assorted struct < W , T >
 crate::assorted::Assorted::add fn add (& mut self , weight : W , unit : T)
@@ -7,9 +11,10 @@ crate::assorted::Assorted::clear fn clear (& mut self)
 crate::assorted::Assorted::is_empty fn is_empty (& self) -> bool
 crate::assorted::Assorted::put_back fn put_back (& mut self , weight : W , unit : T)
 crate::assorted::Assorted::take fn take (& mut self , fits : impl Fn (& [T] , & T) -> bool) -> Vec < T >
+crate::assorted::Assorted::take_in_runs fn take_in_runs (& mut self , fits : impl Fn (& [T] , & T) -> bool , runs : & AlikeRuns < '_ > , now : Moment) -> Vec < T >
 crate::chain impl < T : Send > Drop for Lease < T >
 crate::chain mod
-crate::chain use crate :: stage :: { Fits , Stop , Unit }
+crate::chain use crate :: stage :: { Fits , Leasing , Stop , Unit }
 crate::chain use crate :: tally :: Tally
 crate::chain::By enum < T > {Pool (Step < T >), PoolHolding (Step < T >), Lease}
 crate::chain::Chain impl < T : Send >
@@ -40,6 +45,7 @@ crate::chain::StageReport.name field & 'static str
 crate::chain::StageReport.tally field Tally
 crate::chain::Step type < T > = Box < dyn Fn (T , & mut Emit < T >) + Send + Sync >
 crate::chain::dry fn dry < T > (chain : & Chain < T >) -> bool
+crate::chain::leased fn leased < T : Send > (chain : & Arc < Chain < T > > , place : usize , patience : Duration , leasing : & Leasing < '_ , T > ,) -> Option < Lease < T > >
 crate::chain::rouse fn rouse < T > (chain : & Chain < T >)
 crate::chain::wait_roused fn wait_roused < T > (chain : & Chain < T > , most : Duration) -> bool
 crate::pool impl Drop for Pool
@@ -54,6 +60,9 @@ crate::pool use crate :: signal :: { Job , Naps }
 crate::pool::Alongside struct < T , R >
 crate::pool::Alongside.jobs field Vec < Result < T , Lost > >
 crate::pool::Alongside.main field R
+crate::pool::Crew struct < 'a , H >
+crate::pool::Crew.beside field & 'a mut [H]
+crate::pool::Crew.first field & 'a mut H
 crate::pool::Joined type = JoinHandle < () >
 crate::pool::Lost # [derive (Clone , Debug , PartialEq , Eq)]
 crate::pool::Lost enum {Broke (String)}
@@ -79,6 +88,7 @@ crate::pool::alongside fn alongside < T : Send , R > (name : & str , jobs : Vec 
 crate::pool::broke fn broke (payload : & (dyn std :: any :: Any + Send)) -> Lost
 crate::pool::cores fn cores () -> usize
 crate::pool::detach fn detach (name : String , work : Task) -> std :: io :: Result < () >
+crate::pool::shared_out fn shared_out < H : Send , W : Send , R : Send > (name : & str , hands : Crew < '_ , H > , work : Vec < W > , run : impl Fn (& mut H , W) -> R + Sync ,) -> Result < Vec < R > , Lost >
 crate::pool::spawned fn spawned (name : & str , run : impl FnOnce () + Send + 'static) -> std :: io :: Result < Joined >
 crate::pool::threads const fn threads (pool : & Pool) -> usize
 crate::pool::unbroken fn unbroken < T > (work : impl FnOnce () -> T) -> Result < T , Lost >
@@ -95,6 +105,9 @@ crate::spare use crate :: signal :: MOST_SPARE
 crate::spare::Spare struct
 crate::stage impl fmt :: Display for Stop
 crate::stage::Fits type < 'a , T > = & 'a dyn Fn (& [Unit < T >] , & Unit < T >) -> bool
+crate::stage::Leasing struct < 'a , T >
+crate::stage::Leasing.fits field Fits < 'a , T >
+crate::stage::Leasing.runs field Option < AlikeRuns < 'a > >
 crate::stage::Stop # [derive (Clone , Debug , PartialEq , Eq)]
 crate::stage::Stop enum {Closed, Broke (String)}
 crate::stage::Unit # [derive (Clone , Debug , PartialEq , Eq)]

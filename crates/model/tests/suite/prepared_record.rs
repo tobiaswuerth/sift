@@ -8,8 +8,8 @@ use sift_core::time::{Clock, Deadline};
 use sift_model::engines::prepared_engines;
 use sift_model::libraries::{ModelRoute, RTX_PROVIDER_FILE};
 use sift_model::prepared_record::{
-    MOST_PREPARED_RECORD, PREPARED_RECORD, PreparedFor, PreparedFound, PreparedRecord, READ_AT_EACH_LOAD,
-    libraries_hash, prepared_found,
+    LoadAsked, MOST_PREPARED_RECORD, PREPARED_RECORD, PreparedFor, PreparedFound, PreparedRecord, PreparingDone,
+    READ_AT_EACH_LOAD, libraries_hash, prepared_found, preparing_left,
 };
 use sift_model::supplied::supplied;
 use sift_store::failure::Failure;
@@ -25,6 +25,7 @@ const CONTEXT: &str = "step/context.onnx";
 const ENGINE: &str = "step/first.engine";
 const KERNELS: &str = "step/first";
 const SEEDS: u64 = 400;
+const TOOK: Duration = Duration::from_millis(42_500);
 
 fn at(name: &str) -> PathBuf {
     Path::new(PLACE).join(name)
@@ -60,7 +61,12 @@ impl Prepared {
     }
 
     fn record(&self) -> Result<PreparedRecord, Failure> {
-        PreparedRecord::of(&self.files, Path::new(PLACE), asked(), self.deadline)
+        PreparedRecord::of(
+            &self.files,
+            Path::new(PLACE),
+            PreparingDone { made_for: asked(), took: TOOK },
+            self.deadline,
+        )
     }
 
     fn recorded() -> Result<Self, Failure> {
@@ -172,13 +178,15 @@ fn a_change_of_any_library_that_runs_a_prepared_model_changes_their_hash() -> Te
 #[test]
 fn a_file_that_is_gone_or_shorter_or_was_never_written_is_amiss_before_anything_is_opened() -> Tested {
     let longer = [long(), b"more".to_vec()].concat();
-    let cases: [(&str, Option<&[u8]>, &str); 6] = [
+    let cases: [(&str, Option<&[u8]>, &str); 8] = [
         (ENGINE, Some(&longer), "its file step/first.engine was no longer as sift had written it"),
         (ENGINE, None, "its file step/first.engine was gone"),
         (ENGINE, Some(b"short"), "its file step/first.engine was no longer as sift had written it"),
         (CONTEXT, Some(b"b context"), "its file step/context.onnx was no longer as sift had written it"),
         ("step/other.engine", Some(b"foreign"), "a file step/other.engine lay there that sift had not written"),
         ("fold/context.onnx", Some(b"foreign"), "a file fold/context.onnx lay there that sift had not written"),
+        (KERNELS, Some(b"kernel"), "its file step/first was no longer as sift had written it"),
+        (KERNELS, None, "its file step/first was gone"),
     ];
     for (name, bytes, why) in cases {
         let prepared = Prepared::recorded()?;
@@ -236,6 +244,56 @@ fn a_record_that_cannot_be_used_is_amiss_and_one_that_cannot_be_read_is_an_error
     let refused = prepared.found(&asked()).map_err(|failure| failure.to_string());
     let told = format!("{}: the fake files refused this read", at(PREPARED_RECORD).display());
     assert_eq!(refused, Err(told));
+    Ok(())
+}
+
+#[test]
+fn a_record_that_leaves_out_the_hash_of_an_engine_is_not_believed() -> Tested {
+    let prepared = Prepared::recorded()?;
+    let hash = format!(",\"hash\":\"{}\"", ContentHash::of(&long()));
+    let unhashed = prepared.record()?.written().replace(&hash, "");
+    assert!(unhashed.len() < prepared.record()?.written().len());
+    prepared.altered(PREPARED_RECORD, unhashed.as_bytes())?;
+    assert_eq!(prepared.amiss()?.as_deref(), Some("its file step/first.engine was no longer as sift had written it"));
+    Ok(())
+}
+
+#[test]
+fn a_record_tells_before_a_load_what_preparing_is_left_for_a_device() -> Tested {
+    let other = "Fictional GPU 9000 with the driver 611.0";
+    let of = |made_for: &PreparedFor, prepared: &Prepared| {
+        let PreparedFor { device, libraries, package, shapes } = made_for.clone();
+        let load = LoadAsked { device: &device, libraries, package, shapes: Some(shapes) };
+        preparing_left(&prepared.files, Path::new(PLACE), &load, prepared.deadline)
+    };
+    let left = |prepared: &Prepared, device: &str| of(&PreparedFor { device: device.to_owned(), ..asked() }, prepared);
+    let (whole, unfinished) = (Prepared::recorded()?, Prepared::new()?);
+    assert_eq!([left(&whole, &asked().device)?, left(&whole, other)?], [Some(Duration::ZERO), Some(TOOK)]);
+    let hash = ContentHash::of(b"another");
+    for another in [
+        PreparedFor { libraries: hash, ..asked() },
+        PreparedFor { package: hash, ..asked() },
+        PreparedFor { shapes: hash, ..asked() },
+    ] {
+        assert_eq!(of(&another, &whole)?, Some(TOOK), "{another:?}");
+    }
+    assert_eq!(left(&unfinished, other)?, None);
+    clear(&whole.files, &at(PREPARED_RECORD))?;
+    whole.files.write(&at(PREPARED_RECORD), b"{}")?;
+    assert_eq!(left(&whole, &asked().device)?, None);
+    refuse_a_read(&whole.files.faults, PREPARED_RECORD);
+    let refused = left(&whole, other).map_err(|failure| failure.to_string());
+    assert_eq!(refused, Err(format!("{}: the fake files refused this read", at(PREPARED_RECORD).display())));
+    Ok(())
+}
+
+#[test]
+fn a_record_that_does_not_say_how_long_preparing_took_is_not_believed() -> Tested {
+    let told = Prepared::recorded()?.record()?.written();
+    assert_eq!(told.matches("42500").count(), 1, "{told}");
+    let untold = told.replace("42500", "\"long\"");
+    let refused = PreparedRecord::read(untold.as_bytes()).err();
+    assert_eq!(refused.map(|flaw| format!("{flaw:?}").contains("took_ms")), Some(true));
     Ok(())
 }
 

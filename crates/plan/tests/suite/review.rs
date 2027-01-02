@@ -113,7 +113,7 @@ fn a_call_of_no_units_and_an_ended_call_leave_the_margin_as_it_was() {
     let loaded = planner.situation(now).loaded;
     for _ in 0..8 {
         planner.hear(now, Happening::Began { hosting: held(1) });
-        planner.hear(now, Happening::Ran { hosting: held(1), units: 0, took: Duration::from_secs(1) });
+        planner.hear(now, Happening::Ran { hosting: held(1), units: 0, took: Some(Duration::from_secs(1)) });
         planner.hear(now, Happening::Began { hosting: held(1) });
         planner.hear(now, Happening::Over { hosting: held(1) });
     }
@@ -287,10 +287,10 @@ fn the_wish_of_a_loaded_sought_model_ends_with_the_first_call_that_served_units(
     directed(&mut planner, after(0));
     planner.hear(after(0), Happening::Loaded { hosting: held(1) });
     planner.hear(after(1), Happening::Began { hosting: held(1) });
-    planner.hear(after(1), Happening::Ran { hosting: held(1), units: 0, took: Duration::from_secs(1) });
+    planner.hear(after(1), Happening::Ran { hosting: held(1), units: 0, took: Some(Duration::from_secs(1)) });
     assert!(wanted(&planner, after(30)));
     planner.hear(after(30), Happening::Began { hosting: held(1) });
-    planner.hear(after(30), Happening::Ran { hosting: held(1), units: 1, took: Duration::from_secs(1) });
+    planner.hear(after(30), Happening::Ran { hosting: held(1), units: 1, took: Some(Duration::from_secs(1)) });
     assert!(wanted(&planner, after(39)));
     assert!(!wanted(&planner, after(40)));
 }
@@ -324,7 +324,7 @@ fn a_copy_is_unused_from_its_landing_until_a_call_has_served_units() {
     let steps = [
         Happening::Load { hosting, news: LoadNews::Began },
         Happening::Loaded { hosting },
-        Happening::Ran { hosting, units: 0, took: Duration::from_secs(1) },
+        Happening::Ran { hosting, units: 0, took: Some(Duration::from_secs(1)) },
         Happening::Unloaded { hosting },
     ];
     for step in steps {
@@ -332,7 +332,9 @@ fn a_copy_is_unused_from_its_landing_until_a_call_has_served_units() {
         unused.push(planner.situation(now).unused.contains(&hosting));
     }
     planner.direct(now);
-    for step in [Happening::Loaded { hosting }, Happening::Ran { hosting, units: 8, took: Duration::from_secs(1) }] {
+    for step in
+        [Happening::Loaded { hosting }, Happening::Ran { hosting, units: 8, took: Some(Duration::from_secs(1)) }]
+    {
         planner.hear(now, step);
         unused.push(planner.situation(now).unused.contains(&hosting));
     }

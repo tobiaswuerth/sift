@@ -1,12 +1,13 @@
 use std::path::Path;
+use std::time::Duration;
 
-use sift_core::time::Deadline;
-use sift_model::prepared_record::{PreparedFor, PreparedFound, PreparedRecord, prepared_found};
+use sift_core::time::{Clock, Deadline};
+use sift_model::prepared_record::{PreparedFor, PreparedFound, PreparedRecord, PreparingDone, prepared_found};
 use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
-use crate::session::Breakdown;
+use crate::session::{Breakdown, Preparing};
 
 const MADE_ANEW: &str = "what had been prepared of it for this device was cleared and prepared anew";
 const UNRECORDED: &str =
@@ -16,6 +17,7 @@ pub struct PreparedOn<'a> {
     pub files: &'a dyn Files,
     pub folder: &'a Path,
     pub made_for: &'a PreparedFor,
+    pub clock: &'a dyn Clock,
     pub deadline: &'a dyn Fn() -> Deadline,
 }
 
@@ -41,9 +43,9 @@ impl PreparedOn<'_> {
         }
     }
 
-    fn record(&self) -> Result<(), Failure> {
-        let made_for = self.made_for.clone();
-        PreparedRecord::of(self.files, self.folder, made_for, (self.deadline)())?.keep(self.files, self.folder)
+    fn record(&self, took: Duration) -> Result<(), Failure> {
+        let done = PreparingDone { made_for: self.made_for.clone(), took };
+        PreparedRecord::of(self.files, self.folder, done, (self.deadline)())?.keep(self.files, self.folder)
     }
 
     fn clear(&self) -> Result<(), Breakdown> {
@@ -53,24 +55,25 @@ impl PreparedOn<'_> {
 
 pub fn kept_or_anew<T>(
     on: &PreparedOn<'_>,
-    open: impl Fn() -> Result<T, Breakdown>,
+    open: impl Fn(Preparing) -> Result<T, Breakdown>,
 ) -> Result<PreparedOpened<T>, Breakdown> {
     let why = match prepared_found(on.files, on.folder, on.made_for, (on.deadline)()).map_err(unreadable)? {
         PreparedFound::Nothing => None,
         PreparedFound::Amiss(why) => Some(why),
-        PreparedFound::Whole(record) => match open() {
+        PreparedFound::Whole(record) => match open(Preparing::Kept) {
             Ok(opened) => return Ok(PreparedOpened { opened, notes: Vec::new() }),
             Err(fault) => Some(on.blamed(&record, fault)?),
         },
     };
+    let began = on.clock.now();
     let cleared = why.as_ref().map_or(Ok(()), |_| on.clear());
-    let anew = cleared.and_then(|()| open());
+    let anew = cleared.and_then(|()| open(Preparing::Anew));
     let opened = match (anew, &why) {
         (Ok(opened), _) => opened,
         (Err(fault), None) => return Err(fault),
         (Err(fault), Some(why)) => return Err(Breakdown::Anew { why: why.clone(), fault: Box::new(fault) }),
     };
-    let unrecorded = on.record().err().map(|failure| format!("{UNRECORDED}: {failure}"));
+    let unrecorded = on.record(on.clock.now().since(began)).err().map(|failure| format!("{UNRECORDED}: {failure}"));
     let renewed = why.map(|why| format!("{MADE_ANEW}: {why}"));
     Ok(PreparedOpened { opened, notes: renewed.into_iter().chain(unrecorded).collect() })
 }

@@ -14,8 +14,13 @@ impl WorkSigns {
     pub fn step(&self, load: LoadAt) {
         let mut loading = locked(&self.loading);
         if loading.len() < usize::try_from(MOST_SIGNED).unwrap_or(usize::MAX) || loading.contains_key(&load.model) {
-            loading.insert(load.model, load);
+            let prepares = load.prepares || loading.get(&load.model).is_some_and(|before| before.prepares);
+            loading.insert(load.model, LoadAt { prepares, ..load });
         }
+    }
+
+    pub fn prepare(&self, model: u32) {
+        self.step(LoadAt { model, step: 0, steps: 0, prepares: true });
     }
 
     pub fn settle(&self, model: u32) {
