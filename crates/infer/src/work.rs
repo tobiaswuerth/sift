@@ -6,6 +6,7 @@ mod outline;
 pub mod page_desk;
 pub mod pictures;
 pub mod held;
+pub mod aside;
 mod turning;
 mod orders;
 pub mod serving;

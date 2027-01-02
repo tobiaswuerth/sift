@@ -178,6 +178,7 @@ fn lodged(machine: &Machine, now: Moment) -> Vec<HostingTold> {
             }
             said.extend(queued(machine, *key, *model).then(|| QUEUED.to_owned()));
             said.extend(hosted.unrecorded.as_ref().map(|reason| format!("{CHECK_UNRECORDED}: {reason}")));
+            said.extend(hosted.noted.iter().cloned());
             said.extend(machine.registry.altered.why(known));
             let stands = match hosted.stands {
                 Stands::Loading { .. } => HostingStands::Loading,

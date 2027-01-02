@@ -1,5 +1,3 @@
-use std::ffi::OsString;
-
 use sift_core::time::{Clock, Deadline};
 use sift_model::layout_package::LayoutPackage;
 use sift_model::package::{Device as PackageDevice, Trust};
@@ -7,13 +5,13 @@ use sift_model::rung::Rung;
 use sift_store::files::Files;
 
 use crate::pack::engine::{
-    BUILDER_LEVEL, BUILDING_FOLDER, BuilderRun, BuiltEngine, ENGINE_FILE, ENGINES_FOLDER, EngineWanted, PartAsked,
-    RungMade, build_part, settle,
+    BUILDING_FOLDER, BuilderRun, BuiltEngine, ENGINES_FOLDER, EngineWanted, PartAsked, RungMade, build_part, settle,
 };
 use crate::pack::layout::{LayoutSizes, layout_signals};
 use crate::pack::place::PackingPlace;
 use crate::pack::{BuilderFault, PackFault};
 use crate::session::outlining::{LAYOUT_PAGES, LAYOUT_PART, OUTLINE_COLOURS, PIXELS_INPUT};
+use crate::session::provider::ShapeRange;
 
 const LAYOUT_USUAL_PAGES: u32 = 4;
 
@@ -41,19 +39,9 @@ pub(crate) fn build_layout(
     place.run(|temporary| {
         let run = BuilderRun { clock, deadline, builder: wanted.builder };
         let graph = package.files(PackageDevice::Gpu).graph;
-        let made = temporary.join(LAYOUT_PART);
-        let listed = [
-            format!("--onnx={}", graph.display()),
-            String::from("--stronglyTyped"),
-            format!("--builderOptimizationLevel={BUILDER_LEVEL}"),
-            format!("--minShapes={}", shaped(1, recipe.side)),
-            format!("--optShapes={}", shaped(LAYOUT_USUAL_PAGES, recipe.side)),
-            format!("--maxShapes={}", shaped(LAYOUT_PAGES, recipe.side)),
-            format!("--saveEngine={}", made.join(ENGINE_FILE).display()),
-            String::from("--skipInference"),
-        ];
-        let arguments: Vec<OsString> = listed.into_iter().map(OsString::from).collect();
-        let asked = PartAsked { name: LAYOUT_PART, graph: &graph, signals: layout_signals(&sizes), arguments };
+        let [least, usual, most] = [1, LAYOUT_USUAL_PAGES, LAYOUT_PAGES].map(|pages| shaped(pages, recipe.side));
+        let (signals, range) = (layout_signals(&sizes), ShapeRange { least, usual, most });
+        let asked = PartAsked { name: LAYOUT_PART, graph: &graph, signals, range };
         let report = build_part(files, &run, temporary, asked)?;
         let parts = [LAYOUT_PART];
         settle(files, report, &RungMade { engines: &engines, temporary, parts: &parts, shown: LAYOUT_PART, rung })

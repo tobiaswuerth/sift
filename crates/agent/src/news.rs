@@ -1,5 +1,5 @@
 use sift_core::time::Moment;
-use sift_plan::hosting::{Hosting, ModelId};
+use sift_plan::hosting::{DeviceId, Hosting, ModelId};
 use sift_plan::hung::LoadNews;
 use sift_plan::ledger::KEPT_FREE;
 use sift_plan::lodgings::Supply;
@@ -8,13 +8,16 @@ use sift_plan::sizes::CallSizes;
 use sift_proto::agent::AgentTold;
 use sift_proto::calls::ModelAnswer;
 use sift_proto::worker::{ModelFacts, ModelKind, VERSION, WorkerNews};
+use sift_start::FloatsTaken;
 
 use crate::asks::rebacklog;
 use crate::calls::{HeldAt, InHandCall, QueuedCall};
 use crate::clocking::{Ran, TurnOver, clock, end_turn, turns_shared};
 use crate::folders::supply;
+use crate::grouping::floats_in;
+use crate::hands::Hand;
 use crate::known::{LoadTried, WorkerKey, folders_of};
-use crate::machine::{AgentEffect, Hand, LoadCompany, Machine, Stale, Stands, begin_loads, first_in_turn, note_check};
+use crate::machine::{AgentEffect, LoadCompany, Machine, Stale, Stands, begin_loads, first_in_turn, note_check};
 use crate::telling::facts_told;
 
 const WORKER_OTHER_RELEASE: &str = "the model worker is of another release of sift than its agent";
@@ -85,10 +88,7 @@ fn vacate(machine: &mut Machine, now: Moment, at: Hosting, out: &mut Vec<AgentEf
         FoldersNow::Others
     };
     machine.reasons.remove(&at);
-    if machine.hands.get(&at.device).is_some_and(|hand| matches!(hand, Hand::Turn { model, .. } if *model == at.model))
-    {
-        machine.hands.remove(&at.device);
-    }
+    machine.hands.end(at.device, |hand| matches!(hand, Hand::Turn { model, .. } if *model == at.model));
     if empty {
         machine.workers.remove(&key);
         out.push(AgentEffect::End { worker: key });
@@ -127,10 +127,7 @@ fn give_up(machine: &mut Machine, gone: CallLost<'_>, out: &mut Vec<AgentEffect>
 
 fn lose(machine: &mut Machine, now: Moment, at: Hosting, reason: &str, out: &mut Vec<AgentEffect>) -> FoldersNow {
     let lost = machine.calls.drain(|held| held.hosting == at);
-    if machine.hands.get(&at.device).is_some_and(|hand| matches!(hand, Hand::Call { model, .. } if *model == at.model))
-    {
-        machine.hands.remove(&at.device);
-    }
+    machine.hands.end(at.device, |hand| matches!(hand, Hand::Call { model, .. } if *model == at.model));
     let strained = lost.iter().any(|held| !held.sound);
     if strained {
         machine.planner.supply(now, Supply::Strained { hosting: at });
@@ -160,6 +157,7 @@ struct LoadLost<'a> {
 #[derive(Clone, Copy)]
 struct LoadHeld {
     size: u32,
+    floats: FloatsTaken,
     company: LoadCompany,
 }
 
@@ -171,7 +169,7 @@ fn held_by_others(machine: &Machine, at: Hosting) -> bool {
 
 fn judge(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, held: LoadHeld) {
     let LoadLost { at, reason, end } = *lost;
-    let LoadHeld { size, company } = held;
+    let LoadHeld { size, floats, company } = held;
     let reason = reason.to_owned();
     let tried = match (end, company) {
         (LoadEnd::CutOff, _) => return,
@@ -179,7 +177,9 @@ fn judge(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, held: LoadHeld
             machine.planner.hear(now, Happening::Load { hosting: at, news: LoadNews::Failed });
             LoadTried::Failed { reason }
         }
-        (LoadEnd::Refused, LoadCompany::Alone) if !held_by_others(machine, at) => LoadTried::Refused { size, reason },
+        (LoadEnd::Refused, LoadCompany::Alone) if !held_by_others(machine, at) => {
+            LoadTried::Refused { size, floats, reason }
+        }
         (LoadEnd::Refused, _) => {
             machine.planner.supply(now, Supply::Crowded { hosting: at, size });
             LoadTried::Crowded { reason }
@@ -190,13 +190,18 @@ fn judge(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, held: LoadHeld
 
 fn unload(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, out: &mut Vec<AgentEffect>) {
     let LoadLost { at, reason, .. } = *lost;
+    let floats = machine.key(at).map_or(FloatsTaken::Inherited, |worker| floats_in(worker.group));
     let loading = machine.hosted(at).filter(|hosted| matches!(hosted.stands, Stands::Loading { .. }));
-    let loading = loading.map(|hosted| LoadHeld { size: hosted.size, company: hosted.company });
+    let loading = loading.map(|hosted| LoadHeld { size: hosted.size, floats, company: hosted.company });
     let folders = lose(machine, now, at, reason, out);
     if let Some(held) = loading.filter(|_| folders == FoldersNow::Same) {
         judge(machine, now, lost, held);
     }
     supply(machine, now, at);
+}
+
+fn end_call(machine: &mut Machine, device: DeviceId, id: u64) {
+    machine.hands.end(device, |hand| matches!(hand, Hand::Call { agent, .. } if *agent == id));
 }
 
 fn land_answer(machine: &mut Machine, now: Moment, answer: ModelAnswer, out: &mut Vec<AgentEffect>) {
@@ -212,7 +217,7 @@ fn land_answer(machine: &mut Machine, now: Moment, answer: ModelAnswer, out: &mu
         let drained = machine.planner.draining().contains(&at);
         machine.mark(if drained { Stale::Now } else { Stale::Fresh });
     } else {
-        machine.hands.remove(&at.device);
+        end_call(machine, at.device, answer.id);
         clock(machine, now, &Ran { at, units: held.call.units, micros: answer.micros }, out);
     }
     let joined = machine.engines.contains_key(&held.call.engine);
@@ -234,7 +239,7 @@ fn land_refusal(machine: &mut Machine, now: Moment, refused: CallRefused, out: &
     let CallRefused { call, reason } = refused;
     let Some(held) = machine.calls.land(call) else { return };
     if held.place == HeldAt::Device {
-        machine.hands.remove(&held.hosting.device);
+        end_call(machine, held.hosting.device, call);
     }
     machine.planner.hear(now, Happening::Over { hosting: held.hosting });
     let drained = machine.planner.draining().contains(&held.hosting);
@@ -272,9 +277,12 @@ fn hear_aside(machine: &mut Machine, now: Moment, worker: WorkerKey, news: Worke
         | WorkerNews::Loaded { .. }
         | WorkerNews::Unloaded { .. }
         | WorkerNews::Answer(_)
+        | WorkerNews::Aside { .. }
+        | WorkerNews::Back
         | WorkerNews::Failed { .. }
         | WorkerNews::Refused { .. } => {}
         WorkerNews::Unrecorded { package, reason } => note_check(machine, worker, &package, &reason),
+        WorkerNews::Noted { model, note } => note_load(machine, worker, ModelId(model), &note),
     }
 }
 
@@ -304,12 +312,20 @@ pub(crate) fn hear(
             unload(machine, now, &LoadLost { at, reason: &reason, end: LoadEnd::Refused }, out);
         }
         WorkerNews::Refused { call, reason } => land_refusal(machine, now, CallRefused { call, reason }, out),
+        WorkerNews::Aside { model } => machine.hands.stand_aside(worker, ModelId(model)),
+        WorkerNews::Back => machine.hands.come_back(worker),
         aside @ (WorkerNews::Greeted { .. }
         | WorkerNews::Sign(_)
         | WorkerNews::Waits { .. }
         | WorkerNews::Turned { .. }
-        | WorkerNews::Unrecorded { .. }) => hear_aside(machine, now, worker, aside, out),
+        | WorkerNews::Unrecorded { .. }
+        | WorkerNews::Noted { .. }) => hear_aside(machine, now, worker, aside, out),
     }
+}
+
+fn note_load(machine: &mut Machine, worker: WorkerKey, model: ModelId, note: &str) {
+    let at = Hosting { model: owning(machine, worker, model), device: worker.device };
+    machine.hosted(at).into_iter().for_each(|hosted| hosted.note(note));
 }
 
 fn owning(machine: &Machine, worker: WorkerKey, model: ModelId) -> ModelId {

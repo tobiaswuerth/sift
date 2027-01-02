@@ -2319,3 +2319,55 @@ shares the card with the page models.
 1,000 syncs unended; the rule on refusals before the change has the same hole. Searches that overlap so that one is
 always waiting let the planner order no load for a sync: that is the order of search before sync, and it was read in
 the code, not simulated. Not run: Linux, and a machine with several cards.
+
+## 38. Pages read through the RTX provider
+
+Measured on the reference machine on 2027-01-01 and 2027-01-02 for #802, with release builds through the engine on a
+quiet machine, the builds in turn: a set of each of three kinds of page, and 70 different pages. The numbers are
+indications.
+
+**The question.** Without TensorRT engines the models that read pages ran on the processor: two seconds for a page of
+plain text and minutes for one of formulas (section 33). NVIDIA's RTX provider prepares a model on the user's machine in
+minutes and needs no engine built for each GPU.
+
+**What equal results take.** The provider compiles for each new shape of a call, so shapes are rounded up on a ladder:
+lengths to 128, patches to 256, rows to powers of two. And it computes in whole 32-bit floats only where its process was
+started that way, which an engine refuses: so these workers stand apart from those on engines ([engine.md](engine.md)
+4).
+
+**Speed and memory.** Pages a second over five rounds of two builds; the memory is the most the card held:
+
+| Pages | v4 on engines | The change on engines | Through the provider | Memory: engines, provider |
+|---|---|---|---|---|
+| Plain text | 19.7 to 20.4 | 19.5 to 20.3 | 17.3 to 18.9 | 3.5 GB, 1.0 GB |
+| Small print | 4.20 to 4.42 | 4.23 to 4.38 | 3.61 to 3.75 | 10.7 GB, 5.9 GB |
+| Maths | 3.63 to 3.94 | 3.72 to 3.94 | 3.18 to 3.32 | 12.0 to 12.3 GB, 5.5 GB |
+| 70 different pages | 1.33 to 1.54 | 1.43 to 1.67 | 1.49 to 2.13 | 21.2 to 22.5 GB, 12.8 to 13.6 GB |
+
+The engine route is as it was. Through the provider one kind of page is read at 84 to 93 % of the engines' speed, and
+mixed pages as fast or faster: all four models lie on the card together, where the engines fill it and give way to each
+other.
+
+**The texts.** Against the engines' texts, which are computed in 16-bit floats: on the maths pages no text line of 193
+and no formula of 64 differs, and 79 of 304 rows of tables and charts; on the 70 pages 147 of 4,808 text lines, 10 of
+128 formulas and 56 of 266 rows. Two runs on one route differ as well: in 0 to 2 of 71 files through the provider, in up
+to 3 on engines. Which route is nearer the page was not measured (#804).
+
+**A search beside it,** every quarter second beside the sync of the 70 pages, the model of search loaded throughout. In
+the first build 8 of 267 searches took over 400 ms, 2.9 to 10.7 s each, all of it in the question's own model call; on
+engines 3 of 393, the slowest .55 s. The cause: the provider compiles inside the call that first meets a shape, for
+seconds, a device has one call or turn in hand, and the search waited behind it. A compile does not disturb another
+process on the card: a fixed call of the embedding engine every 15 ms took 3.2 ms in the median and 6.1 ms at most
+alone, and 3.1 and 7.8 ms beside a page model's compile (7,155 calls). Compiling every shape ahead is no way out for
+these models: a sync of the 70 pages compiles for about 140 s where nothing is compiled, and a later sync of the same
+pages still met two new shapes, since pages are grouped differently each time.
+
+**The mend:** a call or turn that meets a shape its session has not run stands aside. The worker says so, the agent
+frees the device for a search and for other models, and the worker says when it is back ([engine.md](engine.md) 5,
+Order). With it, in four rounds, none of 427 searches took over 400 ms: the slowest 178 ms, the median 46 to 55 ms. On
+engines in the same sitting it was 1 of 354, at 478 ms. The sync beside the searches took 30 to 34 s through the
+provider and 49 to 58 s on engines. With nothing compiled, one round: none of 143, and the sync took 42 s.
+
+**Open.** A search for a model whose own worker compiles still waits: #809 compiles the shapes of the models that embed
+and rank when they load. The first reading on a GPU prepares each model, which takes minutes. Not tried: Linux, a second
+card, a real update of the driver.

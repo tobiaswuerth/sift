@@ -9,11 +9,12 @@ use sift_start::{Consulted, Consulting, Prober, StartFault, consult};
 
 use crate::known::{CardsRead, DeviceRead, DevicesRead, SampleTaken};
 
-const ASKED: [&str; 2] = ["--query-gpu=index,memory.total,memory.free,name", "--format=csv,noheader,nounits"];
+const ASKED: [&str; 2] =
+    ["--query-gpu=index,memory.total,memory.free,driver_version,name", "--format=csv,noheader,nounits"];
 const DRIVER_PATIENCE: Duration = Duration::from_secs(10);
 const MOST_ANSWERED: usize = 16 << 10;
 const DRIVER_UNIT: u64 = 1 << 20;
-const CARD_FIELDS: usize = 4;
+const CARD_FIELDS: usize = 5;
 const MEMORY_UNREAD: SystemMemory = SystemMemory { total: u64::MAX >> 1, free: u64::MAX >> 1 };
 const MOST_OF_A_LINE: usize = 256;
 const DRIVER_FAILED: &str = "the graphics driver failed";
@@ -79,7 +80,8 @@ pub fn card_listed(line: &str) -> Option<DeviceRead> {
     let number = u32::try_from(whole(fields.next()?)?).ok()?;
     let total = whole(fields.next()?)?.checked_mul(DRIVER_UNIT)?;
     let free = whole(fields.next()?)?.checked_mul(DRIVER_UNIT)?;
-    Some(DeviceRead { place: DevicePlace::Card(number), name: fields.next()?.trim().to_owned(), total, free })
+    let (driver, name) = (fields.next()?.trim().to_owned(), fields.next()?.trim().to_owned());
+    Some(DeviceRead { place: DevicePlace::Card(number), name, driver, total, free })
 }
 
 fn first_line(output: &[u8]) -> Option<String> {
@@ -159,7 +161,8 @@ impl DriverReader {
         }
         let unread = self.system.sample() == SampleTaken::Unread;
         let SystemMemory { total, free } = if unread { MEMORY_UNREAD } else { self.last };
-        DeviceRead { place: DevicePlace::Processor, name: PROCESSOR_NAME.to_owned(), total, free }
+        let (name, driver) = (PROCESSOR_NAME.to_owned(), String::new());
+        DeviceRead { place: DevicePlace::Processor, name, driver, total, free }
     }
 }
 

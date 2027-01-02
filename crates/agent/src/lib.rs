@@ -1,6 +1,9 @@
 pub mod opening;
+pub mod grouping;
 pub mod known;
+mod pairing;
 pub mod calls;
+mod hands;
 pub mod machine;
 pub mod able;
 pub mod telling;

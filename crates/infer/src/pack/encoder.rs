@@ -9,6 +9,7 @@ use crate::pack::ops;
 use crate::pack::ops::{binary, gelu_erf, layer_norm, linear, sliced_last, vector_f32};
 use crate::pack::precision::Precision;
 use crate::pack::{masks, output, pooling, rotary, shapes};
+use crate::signals::tokens_input;
 
 struct ModernWriter {
     far: rotary::Turning,
@@ -100,6 +101,6 @@ pub(crate) fn written(
     let states = layer_norm(&mut builder, &states, &last, &writer.zero, shape.eps);
     let pooled = pooling::mean_states(&mut builder, &states, MASK_INPUT);
     let output = output::output_value(&mut builder, &pooled, kept, published)?;
-    let inputs = vec![graph::tokens_input(TOKEN_INPUT), graph::tokens_input(MASK_INPUT)];
+    let inputs = vec![tokens_input(TOKEN_INPUT), tokens_input(MASK_INPUT)];
     builder.finish(inputs, vec![output])
 }

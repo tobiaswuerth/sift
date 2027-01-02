@@ -1,44 +1,20 @@
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use sift_core::time::{Clock, Deadline};
 use sift_model::describing_package::DescribingPackage;
-use sift_model::onnx::{Dimension, Element, ValueInfo};
-use sift_model::package::{Device as PackageDevice, Trust};
+use sift_model::package::Trust;
 use sift_model::reading_package::{ReaderPieces, ReadingPackage};
 use sift_store::files::Files;
 
 use crate::pack::engine::{
-    BUILDER_LEVEL, BUILDING_FOLDER, BuilderRun, BuiltEngine, DeviceReport, ENGINE_FILE, ENGINES_FOLDER, EngineWanted,
-    PartAsked, RungMade, build_part, settle,
+    BUILDING_FOLDER, BuilderRun, BuiltEngine, DeviceReport, ENGINES_FOLDER, EngineWanted, PartAsked, RungMade,
+    build_part, settle,
 };
 use crate::pack::place::PackingPlace;
-use crate::pack::reading::reseat::{fold_signals, seat_signals};
-use crate::pack::reading::sight::sight_signals;
-use crate::pack::reading::tower::tower_signals;
-use crate::pack::reading::{GraphSignals, ReaderDims, decoder_signals, stack_signals};
 use crate::pack::{BuilderFault, PackFault};
-use crate::reader_engines::{DESCRIBING_RUNGS, ENGINE_PARTS, EnginePart, READING_RUNGS, ReaderBoxes, rows_among};
-
-const USUAL_HELD: u32 = 512;
-const USUAL_PROMPT: u32 = 256;
-const USUAL_PATCHES: u32 = 1024;
-
-#[derive(Clone, Copy)]
-enum Corner {
-    Least,
-    Usual,
-    Most,
-}
-
-fn cornered(corner: Corner, sizes: [u32; 3]) -> u32 {
-    let [least, usual, most] = sizes;
-    match corner {
-        Corner::Least => least,
-        Corner::Usual => usual.min(most),
-        Corner::Most => most,
-    }
-}
+use crate::part_shapes::PictureSide;
+use crate::reader_engines::{ENGINE_PARTS, EnginePart, ReaderBoxes, rows_among};
+use crate::seated_package::SeatedPackage;
 
 fn graph_of(part: EnginePart, pieces: &ReaderPieces) -> PathBuf {
     match part {
@@ -50,188 +26,19 @@ fn graph_of(part: EnginePart, pieces: &ReaderPieces) -> PathBuf {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum PictureSide {
-    Tapped,
-    Towered,
-}
-
-struct EngineModel {
-    pieces: ReaderPieces,
-    dims: ReaderDims,
-    patch: usize,
-    side: PictureSide,
-}
-
-impl EngineModel {
-    fn of(pieces: ReaderPieces, sizes: [u32; 5], side: PictureSide) -> Self {
-        let [layers, hidden, kv_heads, head_dim, patch] = sizes.map(|size| usize::try_from(size).unwrap_or(usize::MAX));
-        Self { pieces, dims: ReaderDims { layers, hidden, kv_heads, head_dim }, patch, side }
-    }
-}
-
-enum SeatedPackage {
-    Reading(ReadingPackage),
-    Describing(DescribingPackage),
-}
-
-impl SeatedPackage {
-    fn open(job: &EngineJob<'_>, side: PictureSide) -> Result<Self, PackFault> {
-        let EngineJob { files, deadline, wanted, .. } = *job;
-        Ok(match side {
-            PictureSide::Tapped => {
-                Self::Reading(ReadingPackage::open(files, wanted.package, Trust::Contents, deadline)?)
-            }
-            PictureSide::Towered => {
-                Self::Describing(DescribingPackage::open(files, wanted.package, Trust::Contents, deadline)?)
-            }
-        })
-    }
-
-    fn model(&self) -> EngineModel {
-        match self {
-            Self::Reading(package) => {
-                let recipe = package.recipe();
-                let sizes = [recipe.layers, recipe.hidden, recipe.kv_heads, recipe.head_dim, recipe.patch];
-                EngineModel::of(package.files(PackageDevice::Gpu), sizes, PictureSide::Tapped)
-            }
-            Self::Describing(package) => {
-                let recipe = package.recipe();
-                let sizes = [recipe.layers, recipe.hidden, recipe.kv_heads, recipe.head_dim, recipe.patch];
-                EngineModel::of(package.files(PackageDevice::Gpu), sizes, PictureSide::Towered)
-            }
-        }
-    }
-
-    const fn rungs(&self) -> &'static [u32] {
-        match self {
-            Self::Reading(_) => &READING_RUNGS,
-            Self::Describing(_) => &DESCRIBING_RUNGS,
-        }
-    }
-
-    fn boxes(&self, prompt_rows: u32) -> ReaderBoxes {
-        match self {
-            Self::Reading(package) => ReaderBoxes::of(package.recipe(), prompt_rows),
-            Self::Describing(package) => ReaderBoxes::describing(package.recipe(), prompt_rows),
-        }
-    }
-}
-
-fn signals_of(part: EnginePart, model: &EngineModel) -> GraphSignals {
-    let dims = model.dims;
-    match part {
-        EnginePart::Sight => match model.side {
-            PictureSide::Tapped => sight_signals(model.patch, dims.hidden),
-            PictureSide::Towered => tower_signals(model.patch, dims.hidden),
-        },
-        EnginePart::Prompt | EnginePart::Step => decoder_signals(dims, Element::Float16),
-        EnginePart::Fold => fold_signals(dims, Element::Float16),
-        EnginePart::Stack => stack_signals(dims, Element::Float16),
-        EnginePart::Seat => seat_signals(dims, Element::Float16),
-    }
-}
-
-struct PartBox {
-    part: EnginePart,
-    boxes: ReaderBoxes,
-}
-
-impl PartBox {
-    fn rows(&self, corner: Corner) -> u32 {
-        let most = match self.part {
-            EnginePart::Sight => self.boxes.pictures,
-            EnginePart::Prompt | EnginePart::Stack => self.boxes.prompt_rows,
-            EnginePart::Step | EnginePart::Fold | EnginePart::Seat => self.boxes.rows,
-        };
-        cornered(corner, [1, most, most])
-    }
-
-    fn tokens(&self, corner: Corner) -> u32 {
-        match self.part {
-            EnginePart::Prompt | EnginePart::Stack | EnginePart::Seat => {
-                cornered(corner, [1, USUAL_PROMPT, self.boxes.prompt])
-            }
-            EnginePart::Sight | EnginePart::Step | EnginePart::Fold => 1,
-        }
-    }
-
-    fn old(&self, corner: Corner) -> u32 {
-        match self.part {
-            EnginePart::Step | EnginePart::Fold | EnginePart::Seat => {
-                cornered(corner, [1, USUAL_HELD, self.boxes.held])
-            }
-            EnginePart::Sight | EnginePart::Prompt | EnginePart::Stack => 1,
-        }
-    }
-
-    fn refill_side(&self, name: &str, corner: Corner) -> Option<u32> {
-        let boxes = &self.boxes;
-        let sizes = match name {
-            "fresh" => [1, boxes.prompt_rows, boxes.rows],
-            "padding_old" => [1, 1, boxes.prompt],
-            "dropped" => [1, 1, boxes.held],
-            "padding_fresh" => [1, self.old(corner).saturating_sub(self.tokens(corner)), boxes.held],
-            _ => return None,
-        };
-        Some(cornered(corner, sizes))
-    }
-
-    fn side(&self, name: &str, corner: Corner) -> u32 {
-        let boxes = &self.boxes;
-        match name {
-            "rows" => self.rows(corner),
-            "gathered" => cornered(corner, [1, boxes.rows.div_euclid(2), boxes.rows]),
-            "patches" => cornered(corner, [boxes.block, USUAL_PATCHES, boxes.patches]),
-            "tokens" => self.tokens(corner),
-            "old" => self.old(corner),
-            "held" => self.old(corner).saturating_add(self.tokens(corner)),
-            other => self.refill_side(other, corner).unwrap_or(boxes.room),
-        }
-    }
-
-    fn shapes(&self, inputs: &[ValueInfo], corner: Corner) -> String {
-        let sized = |side: &Dimension| match side {
-            Dimension::Fixed(size) => size.to_string(),
-            Dimension::Named(name) => self.side(name, corner).to_string(),
-        };
-        let written = |input: &ValueInfo| {
-            let sides: Vec<String> = input.shape.iter().map(sized).collect();
-            format!("{}:{}", input.name, sides.join("x"))
-        };
-        inputs.iter().map(written).collect::<Vec<String>>().join(",")
-    }
-
-    fn arguments(&self, graph: &Path, engine: &Path, inputs: &[ValueInfo]) -> Vec<OsString> {
-        let listed = [
-            format!("--onnx={}", graph.display()),
-            String::from("--stronglyTyped"),
-            format!("--builderOptimizationLevel={BUILDER_LEVEL}"),
-            format!("--minShapes={}", self.shapes(inputs, Corner::Least)),
-            format!("--optShapes={}", self.shapes(inputs, Corner::Usual)),
-            format!("--maxShapes={}", self.shapes(inputs, Corner::Most)),
-            format!("--saveEngine={}", engine.display()),
-            String::from("--skipInference"),
-        ];
-        listed.into_iter().map(OsString::from).collect()
-    }
-}
-
 struct ReaderEngines<'a> {
     files: &'a dyn Files,
     run: &'a BuilderRun<'a>,
-    model: &'a EngineModel,
+    package: SeatedPackage<'a>,
     temporary: &'a Path,
     boxes: ReaderBoxes,
 }
 
 impl ReaderEngines<'_> {
     fn part(&self, part: EnginePart) -> Result<DeviceReport, PackFault> {
-        let graph = graph_of(part, &self.model.pieces);
-        let engine = self.temporary.join(part.folder()).join(ENGINE_FILE);
-        let signals = signals_of(part, self.model);
-        let arguments = PartBox { part, boxes: self.boxes }.arguments(&graph, &engine, &signals.inputs);
-        let asked = PartAsked { name: part.folder(), graph: &graph, signals, arguments };
+        let (graph, graphs) = (graph_of(part, &self.package.pieces()), self.package.graphs());
+        let (signals, range) = (graphs.signals(part), graphs.range(part, self.boxes)?);
+        let asked = PartAsked { name: part.folder(), graph: &graph, signals, range };
         build_part(self.files, self.run, self.temporary, asked)
     }
 
@@ -260,13 +67,14 @@ impl EngineJob<'_> {
         rows_among(rungs, self.wanted.rows).ok_or_else(|| none().into())
     }
 
-    fn build(&self, model: &EngineModel, boxes: ReaderBoxes) -> Result<BuiltEngine, PackFault> {
+    fn build(&self, package: SeatedPackage<'_>) -> Result<BuiltEngine, PackFault> {
         let Self { files, clock, deadline, wanted } = *self;
+        let boxes = package.boxes(self.rows(package.rungs())?);
         let engines = wanted.package.join(ENGINES_FOLDER);
         let place = PackingPlace::begin(files, &engines.join(BUILDING_FOLDER))?;
         place.run(|temporary| {
             let run = BuilderRun { clock, deadline, builder: wanted.builder };
-            ReaderEngines { files, run: &run, model, temporary, boxes }.built(&engines)
+            ReaderEngines { files, run: &run, package, temporary, boxes }.built(&engines)
         })
     }
 }
@@ -279,7 +87,14 @@ pub(crate) fn build_seated(
     side: PictureSide,
 ) -> Result<BuiltEngine, PackFault> {
     let job = EngineJob { files, clock, deadline, wanted };
-    let package = SeatedPackage::open(&job, side)?;
-    let prompt_rows = job.rows(package.rungs())?;
-    job.build(&package.model(), package.boxes(prompt_rows))
+    match side {
+        PictureSide::Tapped => {
+            let package = ReadingPackage::open(files, wanted.package, Trust::Contents, deadline)?;
+            job.build(SeatedPackage::Reading(&package))
+        }
+        PictureSide::Towered => {
+            let package = DescribingPackage::open(files, wanted.package, Trust::Contents, deadline)?;
+            job.build(SeatedPackage::Describing(&package))
+        }
+    }
 }

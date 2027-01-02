@@ -1,13 +1,7 @@
 use std::fmt;
-use std::path::Path;
 
-use sift_model::gpu::Misfit;
-
+use crate::session::Breakdown;
 use crate::session::seating::SeatFault;
-use crate::session::{Breakdown, EngineRefusal};
-
-const BUILDS_ENGINES: &str =
-    "`sift setup` builds the engines of the models that are set, `sift-model engine` that of one package";
 
 impl fmt::Display for SeatFault {
     fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -69,9 +63,9 @@ fn write_request(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::
         | Breakdown::Mislaid { .. }
         | Breakdown::Seating(_)
         | Breakdown::Unprepared(_)
-        | Breakdown::Engines { .. }
         | Breakdown::Unrecorded(_)
-        | Breakdown::Roomless(_) => Ok(()),
+        | Breakdown::Anew { .. }
+        | Breakdown::Uncompared { .. } => Ok(()),
     }
 }
 
@@ -100,9 +94,9 @@ fn write_answer(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::R
         | Breakdown::Unknown { .. }
         | Breakdown::Picture { .. }
         | Breakdown::Unprepared(_)
-        | Breakdown::Engines { .. }
         | Breakdown::Unrecorded(_)
-        | Breakdown::Roomless(_)
+        | Breakdown::Anew { .. }
+        | Breakdown::Uncompared { .. }
         | Breakdown::Unranked
         | Breakdown::Unembedded
         | Breakdown::Crowd { .. } => Ok(()),
@@ -114,9 +108,13 @@ fn write_load(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::Res
         Breakdown::Library { path, cause } => {
             write!(shown, "the runtime library {} cannot be loaded: {cause}", path.display())
         }
-        Breakdown::Engines { folder, refused } => write!(shown, "{}", engines_said(folder, refused)),
         Breakdown::Unrecorded(unfit) => write!(shown, "{unfit}"),
-        Breakdown::Roomless(misfit) => write!(shown, "{misfit}"),
+        Breakdown::Uncompared { fault, failure } => {
+            write!(shown, "{fault}; whether what had been prepared of it was altered could not be read: {failure}")
+        }
+        Breakdown::Anew { why, fault } => {
+            write!(shown, "{fault}; what had been prepared of it for this device was being made anew: {why}")
+        }
         Breakdown::Unprepared(lost) => write!(shown, "the reader's pictures could not be prepared: {lost}"),
         Breakdown::Runtime(_)
         | Breakdown::Empty
@@ -135,30 +133,4 @@ fn write_load(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::Res
         | Breakdown::Unembedded
         | Breakdown::Crowd { .. } => Ok(()),
     }
-}
-
-fn engines_said(folder: &Path, refused: &[EngineRefusal]) -> String {
-    if refused.is_empty() {
-        return format!("no engine lies under {}: {BUILDS_ENGINES}", folder.display());
-    }
-    if let Some(smallest) = tightest(refused) {
-        return format!("no engine under {} fits this GPU now: of the smallest one, {smallest}", folder.display());
-    }
-    let listed: Vec<String> = refused.iter().map(|refusal| refusal_said(folder, refusal)).collect();
-    format!("every engine context under {} was refused: {}", folder.display(), listed.join("; "))
-}
-
-pub(super) fn refusal_said(folder: &Path, refusal: &EngineRefusal) -> String {
-    let named = refusal.path.strip_prefix(folder).unwrap_or(&refusal.path);
-    format!("{}: {}", named.display(), refusal.failure)
-}
-
-const fn room_needed(refusal: &EngineRefusal) -> Option<u64> {
-    let Breakdown::Roomless(Misfit::Room { needs, .. }) = &refusal.failure else { return None };
-    Some(*needs)
-}
-
-fn tightest(refused: &[EngineRefusal]) -> Option<&Breakdown> {
-    let rooms = refused.iter().map(|refusal| Some((room_needed(refusal)?, &refusal.failure)));
-    rooms.collect::<Option<Vec<_>>>()?.into_iter().min_by_key(|(needs, _)| *needs).map(|(_, failure)| failure)
 }

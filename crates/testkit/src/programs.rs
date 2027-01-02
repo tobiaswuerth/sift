@@ -5,11 +5,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sift_agent::known::{MACHINE, WorkerKey, group_of};
+use sift_agent::grouping::group_of;
+use sift_agent::known::{MACHINE, WorkerKey};
 use sift_agent::workers::{ProgramStarter, WorkerLeave, WorkerStarter, WorkerWires};
 use sift_plan::hosting::{DeviceId, DevicePlace};
 use sift_proto::stream::{receive, send};
-use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder};
+use sift_proto::worker::{ModelForm, ModelKind, WorkerNews, WorkerOrder};
 use sift_store::clock::SystemClock;
 
 const SCRIPT_ENDING: &str = if cfg!(windows) { ".cmd" } else { "" };
@@ -120,7 +121,9 @@ impl WorkerTalk {
             clock: Arc::new(SystemClock::default()),
         };
         let device = DeviceId { machine: MACHINE, place: DevicePlace::Processor };
-        starter.start(WorkerKey { group: group_of(ModelKind::Embedding), device }).map(Self::over)
+        starter
+            .start(WorkerKey { group: group_of(ModelKind::Embedding, &ModelForm::Graph { threads: 1 }), device })
+            .map(Self::over)
     }
 
     pub fn tell(&mut self, order: &WorkerOrder) -> io::Result<()> {

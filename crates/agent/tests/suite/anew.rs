@@ -48,7 +48,7 @@ fn a_layout_model_is_not_loaded_once_another_that_shares_its_lines_model_found_t
 fn slow_when_small(package: &PackageAt, device: &DeviceRead) -> ModelPriced {
     let whole = quoted(package, device, 100, LOAD);
     let small = whole.forms.iter().map(|form| FormPriced { size: 2, bytes: 50, each: 1.0, ..form.clone() });
-    ModelPriced { forms: small.chain(whole.forms.clone()).collect(), load: LOAD }
+    ModelPriced { forms: small.chain(whole.forms.clone()).collect(), withheld: None }
 }
 
 #[test]

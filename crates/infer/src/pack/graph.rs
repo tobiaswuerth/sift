@@ -236,12 +236,6 @@ pub(crate) fn output_at(builder: &mut Builder, input: &str, name: &str) -> Strin
     name.to_owned()
 }
 
-pub(crate) fn tokens_input(name: &str) -> ValueInfo {
-    let rows = Dimension::Named(String::from("rows"));
-    let tokens = Dimension::Named(String::from("tokens"));
-    ValueInfo { name: name.to_owned(), element: Element::Int64, shape: vec![rows, tokens] }
-}
-
 pub(crate) fn vectors_output(name: &str, width: u64) -> ValueInfo {
     let rows = Dimension::Named(String::from("rows"));
     ValueInfo { name: name.to_owned(), element: Element::Float, shape: vec![rows, Dimension::Fixed(width)] }

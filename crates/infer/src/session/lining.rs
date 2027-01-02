@@ -1,8 +1,8 @@
-use ort::session::Session as Inner;
 use ort::value::TensorRef;
 use sift_model::lines_package::LinesPieces;
 
-use crate::session::decoding::{CHOSEN_OUTPUT, GivenValues, ReaderRoute, SURE_OUTPUT, one, opened};
+use crate::session::decoding::{CHOSEN_OUTPUT, GivenValues, SURE_OUTPUT, one};
+use crate::session::opening::{PartGraph, PartSession, ReaderRoute, opened};
 use crate::session::vectors::sound;
 use crate::session::{Breakdown, Runtime, fault};
 
@@ -10,6 +10,8 @@ pub(crate) const PICTURE_INPUT: &str = "x";
 pub(crate) const WIDTHS_INPUT: &str = "w";
 pub(crate) const SPOTS_OUTPUT: &str = "seg";
 pub(crate) const REACH_OUTPUT: &str = "dist";
+pub(crate) const DETECTOR_PART: &str = "detector";
+pub(crate) const RECOGNISER_PART: &str = "recogniser";
 const GREY: usize = 1;
 const UNCHOOSING: &str = "the recogniser does not choose its letters, as one that this version packs does: pack the \
                           line model anew";
@@ -40,8 +42,8 @@ pub trait LineNetworks: Send {
 }
 
 pub struct Lining {
-    detector: Inner,
-    recogniser: Inner,
+    detector: PartSession,
+    recogniser: PartSession,
 }
 
 fn rows(fed: &PictureFed<'_>) -> usize {
@@ -49,9 +51,10 @@ fn rows(fed: &PictureFed<'_>) -> usize {
 }
 
 impl Lining {
-    pub fn open(runtime: &Runtime, pieces: &LinesPieces, route: ReaderRoute) -> Result<Self, Breakdown> {
-        let detector = opened(runtime, &pieces.detector, route)?;
-        Ok(Self { detector, recogniser: opened(runtime, &pieces.recogniser, route)? })
+    pub fn open(runtime: &Runtime, pieces: &LinesPieces, route: ReaderRoute<'_>) -> Result<Self, Breakdown> {
+        let held = |part: &'static str, graph| opened(runtime, PartGraph { part, graph }, route);
+        let detector = held(DETECTOR_PART, &pieces.detector)?;
+        Ok(Self { detector, recogniser: held(RECOGNISER_PART, &pieces.recogniser)? })
     }
 }
 

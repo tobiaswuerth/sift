@@ -1,3 +1,4 @@
+use crate::rounding::Shapes;
 use crate::session::Breakdown;
 
 const PRESENT: i64 = 1;
@@ -7,12 +8,6 @@ pub const TOKEN_STEP: usize = 32;
 const TOKEN_PARTS: usize = 16;
 const RUNG_PARTS: usize = 4;
 const RUNG_KEPT: usize = 3;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Shapes {
-    Exact,
-    Laddered,
-}
 
 #[derive(Clone, Copy)]
 pub struct Bounds {
@@ -51,6 +46,15 @@ pub const fn rung(rows: usize) -> usize {
 fn stepped(tokens: usize) -> usize {
     let step = tokens.next_power_of_two().div_euclid(TOKEN_PARTS).max(TOKEN_STEP);
     tokens.div_ceil(step).saturating_mul(step)
+}
+
+impl Bounds {
+    #[must_use]
+    pub fn lone_lengths(self) -> Vec<usize> {
+        let first = (self.shapes == Shapes::Laddered).then(|| stepped(self.fewest).min(self.most));
+        let longer = |length: &usize| (*length < self.most).then(|| stepped(length.saturating_add(1)).min(self.most));
+        std::iter::successors(first, longer).collect()
+    }
 }
 
 pub fn require_sound(rows: &[Vec<u32>], bounds: Bounds) -> Result<(), Breakdown> {

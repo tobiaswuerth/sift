@@ -1,6 +1,8 @@
 use sift_infer::batching::ReaderBatching;
 use sift_infer::regions::{REFERENCE_WORDS, RegionReader};
-use sift_infer::session::decoding::{Decoding, DecodingSizes, ReaderFiles, ReaderRoute};
+use sift_infer::rounding::Shapes;
+use sift_infer::session::decoding::{Decoding, DecodingSizes, ReaderFiles};
+use sift_infer::session::opening::ReaderRoute;
 use sift_model::package::Device;
 use sift_model::reading_package::ReadingReference;
 use sift_testkit::tiny_reader::{
@@ -123,7 +125,7 @@ fn the_engine_route_without_its_libraries_says_that_the_runtime_lacks_it() -> Te
     let bench = bench()?;
     let files = ReaderFiles { route: ReaderRoute::Engine, ..processor_files(&bench.half) };
     let runtime = sift_testkit::runtime::shared()?;
-    let sizes = DecodingSizes { layers: READER_LAYERS, room: 8, prompt_rows: 8 };
+    let sizes = DecodingSizes { layers: READER_LAYERS, room: 8, prompt_rows: 8, shapes: Shapes::Exact };
     let said = Decoding::open(runtime, &files, sizes).err().map(|fault| fault.to_string());
     assert_eq!(said.as_deref(), Some("the runtime failed: TensorRT execution provider is not enabled in this build."));
     Ok(())

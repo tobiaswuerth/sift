@@ -6,6 +6,7 @@ use sift_infer::patches::Raster;
 use sift_infer::prompting::{MOST_WORDS_A_ROW, PromptRow, ReadingAsk, RowWritten, RowsWriting};
 use sift_infer::reader_files::processor_files;
 use sift_infer::regions::{RegionAsked, seated};
+use sift_infer::rounding::Shapes;
 use sift_infer::session::decoding::ReaderFiles;
 use sift_model::package::Device;
 use sift_model::tokens::Tokens;
@@ -21,7 +22,8 @@ const BLOCK: usize = TOWER_PATCH * TOWER_MERGE;
 const ANSWER_ENDS: [i64; 2] = [1, 3];
 const MOST: usize = 40;
 const MISREAD: &str = "the reference check failed at place 0 of what the reader writes";
-const SEATS: ReaderBatching = ReaderBatching { rows: 2, sight_rows: 2, prompt_rows: 2, room: 8, hands: 1 };
+const SEATS: ReaderBatching =
+    ReaderBatching { rows: 2, sight_rows: 2, prompt_rows: 2, room: 8, hands: 1, shapes: Shapes::Exact };
 const SHOWN: [[usize; 2]; 5] = [[2, 3], [1, 2], [3, 1], [1, 1], [2, 2]];
 
 struct Shot {

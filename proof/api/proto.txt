@@ -238,7 +238,7 @@ crate::worker::ModelFacts.sizes field Vec < u64 >
 crate::worker::ModelFacts.width field u32
 crate::worker::ModelFacts.window field PictureWindow
 crate::worker::ModelForm # [derive (Clone , Debug , PartialEq , Eq)]
-crate::worker::ModelForm enum {Engine { folder : String }, Prepared, Graph { threads : u32 }}
+crate::worker::ModelForm enum {Engine { folder : String }, Prepared { folder : String , device : String }, Graph { threads : u32 }}
 crate::worker::ModelKind # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord , Hash)]
 crate::worker::ModelKind enum {Embedding, Ranking, Layout, Lines, Reading, Describing}
 crate::worker::ModelKind::of fn of (tag : u8) -> Result < Self , Damaged >
@@ -257,7 +257,7 @@ crate::worker::PictureWindow.calls field u32
 crate::worker::SIGN_EVERY const Duration
 crate::worker::VERSION const u32
 crate::worker::WorkerNews # [derive (Clone , Debug , PartialEq)]
-crate::worker::WorkerNews enum {Greeted { version : u32 }, Loaded { model : u32 , facts : ModelFacts , micros : u64 }, Unloaded { model : u32 }, Answer (ModelAnswer), Sign (WorkerSign), Failed { call : u64 , model : u32 , reason : String }, Refused { call : u64 , reason : String }, Waits { model : u32 }, Turned { model : u32 , micros : u64 , waits : bool }, Unrecorded { package : String , reason : String }}
+crate::worker::WorkerNews enum {Greeted { version : u32 }, Loaded { model : u32 , facts : ModelFacts , micros : u64 }, Unloaded { model : u32 }, Answer (ModelAnswer), Sign (WorkerSign), Failed { call : u64 , model : u32 , reason : String }, Refused { call : u64 , reason : String }, Waits { model : u32 }, Turned { model : u32 , micros : u64 , waits : bool }, Aside { model : u32 }, Back, Unrecorded { package : String , reason : String }, Noted { model : u32 , note : String }}
 crate::worker::WorkerOrder # [derive (Clone , Debug , PartialEq , Eq)]
 crate::worker::WorkerOrder enum {Hello { version : u32 }, Load (ModelLoad), Unload { model : u32 }, Call (ModelCall), Turn { model : u32 }, Bye}
 crate::worker::WorkerSign # [derive (Clone , Debug , Default , PartialEq , Eq)]

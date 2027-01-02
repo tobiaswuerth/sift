@@ -1,16 +1,16 @@
 use std::collections::BTreeMap;
 use std::fmt;
-use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::time::Moment;
-use sift_model::priced::{FormPriced, ModelPriced};
+use sift_model::priced::ModelPriced;
 use sift_model::unfit::Unfit;
 use sift_plan::hosting::{DeviceId, DevicePlace, Hosting, ModelGroup, ModelId};
-use sift_plan::prices::{Price, Prices};
 use sift_proto::asks::PackageAt;
-use sift_proto::worker::{ModelKind, ModelLoad};
+use sift_proto::worker::ModelKind;
+use sift_start::FloatsTaken;
 
+use crate::grouping::floats_of;
 use crate::opening::OpeningTurn;
 
 pub const MOST_MODELS: usize = 64;
@@ -29,6 +29,7 @@ pub(crate) fn anew(done: &str) -> String {
 pub struct DeviceRead {
     pub place: DevicePlace,
     pub name: String,
+    pub driver: String,
     pub total: u64,
     pub free: u64,
 }
@@ -85,16 +86,6 @@ pub struct WorkerKey {
 }
 
 #[must_use]
-pub const fn group_of(kind: ModelKind) -> ModelGroup {
-    ModelGroup(match kind {
-        ModelKind::Embedding | ModelKind::Ranking => 0,
-        ModelKind::Layout | ModelKind::Lines => 1,
-        ModelKind::Reading => 2,
-        ModelKind::Describing => 3,
-    })
-}
-
-#[must_use]
 pub const fn takes_turns(kind: ModelKind) -> bool {
     matches!(kind, ModelKind::Layout) || shares_turns(kind)
 }
@@ -106,7 +97,7 @@ pub const fn shares_turns(kind: ModelKind) -> bool {
 
 pub(crate) enum LoadTried {
     Landed,
-    Refused { size: u32, reason: String },
+    Refused { size: u32, floats: FloatsTaken, reason: String },
     Crowded { reason: String },
     Failed { reason: String },
 }
@@ -160,14 +151,6 @@ impl ModelKnown {
 
     pub(crate) fn list(&self, device: DeviceId) -> Option<&ModelPriced> {
         if let DeviceQuote::Listed(list) = &self.tried.get(&device)?.quote { Some(list) } else { None }
-    }
-
-    pub(crate) fn form(&self, device: DeviceId, size: u32) -> Option<&FormPriced> {
-        self.list(device)?.forms.iter().find(|form| form.size == size)
-    }
-
-    pub(crate) fn widest(&self, device: DeviceId) -> Option<&FormPriced> {
-        self.list(device)?.forms.iter().max_by_key(|form| form.size)
     }
 
     pub(crate) fn listed(&self) -> bool {
@@ -310,10 +293,11 @@ impl Registry {
             }
             LoadTried::Failed { reason } => there.failed = Some(reason),
             LoadTried::Crowded { reason } => there.crowded = Some(reason),
-            LoadTried::Refused { size, reason } => {
+            LoadTried::Refused { size, floats, reason } => {
                 there.struck = Some(reason);
                 if let DeviceQuote::Listed(list) = &mut there.quote {
-                    list.forms.retain(|form| form.size != size);
+                    let kind = known.package.kind;
+                    list.forms.retain(|form| form.size != size || floats_of(kind, &form.form) != floats);
                     there.crowded.take_if(|_| list.forms.is_empty());
                 }
             }
@@ -324,56 +308,5 @@ impl Registry {
         for known in self.models.values_mut() {
             known.tried.remove(&device);
         }
-    }
-
-    pub(crate) fn prices(&self, hosting: Hosting) -> Option<Prices> {
-        let known = self.models.get(&hosting.model)?;
-        let list = known.list(hosting.device)?;
-        let beside = known.beside.and_then(|beside| self.models.get(&beside));
-        let companion = beside.and_then(|beside| beside.widest(hosting.device).zip(beside.list(hosting.device)));
-        if known.beside.is_some() && companion.is_none() {
-            return None;
-        }
-        let (more, slower, later) =
-            companion.map_or((0, 0.0, Duration::ZERO), |(form, priced)| (form.bytes, form.each, priced.load));
-        let price = |form: &FormPriced| Price {
-            size: form.size,
-            bytes: form.bytes.saturating_add(more),
-            each: form.each + slower,
-            built: true,
-        };
-        let kind = known.package.kind;
-        Some(Prices {
-            group: group_of(kind),
-            searched: matches!(kind, ModelKind::Embedding | ModelKind::Ranking),
-            sizes: list.forms.iter().map(price).collect(),
-            load: list.load.saturating_add(later),
-            build: Duration::ZERO,
-        })
-    }
-
-    pub(crate) fn load(&self, hosting: Hosting, size: u32) -> Option<ModelLoad> {
-        let known = self.models.get(&hosting.model)?;
-        let form = known.form(hosting.device, size)?;
-        Some(ModelLoad {
-            model: hosting.model.0,
-            kind: known.package.kind,
-            package: known.package.folder.clone(),
-            form: form.form.clone(),
-            size,
-        })
-    }
-
-    pub(crate) fn beside(&self, hosting: Hosting) -> Option<ModelLoad> {
-        let beside = self.models.get(&hosting.model)?.beside?;
-        let known = self.models.get(&beside)?;
-        let form = known.widest(hosting.device)?;
-        Some(ModelLoad {
-            model: beside.0,
-            kind: known.package.kind,
-            package: known.package.folder.clone(),
-            form: form.form.clone(),
-            size: form.size,
-        })
     }
 }

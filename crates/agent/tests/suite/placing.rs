@@ -131,9 +131,10 @@ fn a_call_in_hand_is_signed_to_its_engine_each_tick() {
 
 fn sized(bytes_of: [u64; 2]) -> Tariff {
     Tariff(Box::new(move |package, device| {
-        let form = |size, bytes, each| FormPriced { form: form_on(device.place), size, bytes, each };
+        let load = LOAD.saturating_mul(u32::from(package.kind.tag()) + 1);
+        let form = |size, bytes, each| FormPriced { form: form_on(device.place), size, bytes, each, load };
         let forms = vec![form(16, bytes_of[0], 2e-3), form(64, bytes_of[1], 1e-6)];
-        Ok(ModelPriced { forms, load: LOAD.saturating_mul(u32::from(package.kind.tag()) + 1) })
+        Ok(ModelPriced { forms, withheld: None })
     }))
 }
 
@@ -197,9 +198,9 @@ fn facts_after(rig: &mut Rig, at: WorkerKey, units: usize, turn: u64) -> Option<
 }
 
 fn slow_seats(seats: u32) -> Tariff {
-    Tariff(Box::new(move |package, device| {
-        let form = FormPriced { form: form_on(device.place), size: seats, bytes: MODEL_BYTES, each: 1e-6 };
-        Ok(ModelPriced { forms: vec![form], load: quoted(package, device, MODEL_BYTES, LOAD).load })
+    Tariff(Box::new(move |_package, device| {
+        let form = FormPriced { form: form_on(device.place), size: seats, bytes: MODEL_BYTES, each: 1e-6, load: LOAD };
+        Ok(ModelPriced { forms: vec![form], withheld: None })
     }))
 }
 

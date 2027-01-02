@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_model::formula::RECIPE_FILE;
+use sift_model::libraries::ModelRoute;
 use sift_model::package::{PackageWords, Trust};
 use sift_model::priced::{DevicePriced, ModelPriced, PricedFor, priced};
 use sift_model::unfit::Unfit;
@@ -21,7 +22,7 @@ pub struct PackagePricer {
     pub files: Arc<dyn Files>,
     pub clock: Arc<dyn Clock>,
     pub threads: u32,
-    pub prepared: bool,
+    pub routes: Vec<ModelRoute>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -40,7 +41,7 @@ impl PackagePricer {
     fn list(&self, package: &PackageAt, rows: RowsTaken, device: &DeviceRead) -> Result<ModelPriced, Unfit> {
         let deadline = Deadline::within(self.clock.as_ref(), PRICING);
         let card = matches!(device.place, DevicePlace::Card(_)).then_some(device.name.as_str());
-        let asked = DevicePriced { card, prepared: self.prepared, threads: self.threads };
+        let asked = DevicePriced { card, driver: &device.driver, routes: &self.routes, threads: self.threads };
         let RowsTaken { most, longest } = rows;
         let model = PricedFor { package: Path::new(&package.folder), kind: package.kind, rows: most, longest };
         priced(self.files.as_ref(), &model, asked, deadline)

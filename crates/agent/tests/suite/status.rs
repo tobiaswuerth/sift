@@ -1,11 +1,11 @@
-use sift_model::priced::FormPriced;
+use sift_model::priced::{FormPriced, ModelPriced};
 use sift_model::unfit::Unfit;
 use sift_proto::agent::{AgentTold, DeviceFacts, HostingStands, HostingTold, MachineState};
 use sift_proto::asks::{EngineAsk, PackageAt};
-use sift_proto::worker::{ModelKind, WorkerNews};
+use sift_proto::worker::{ModelForm, ModelKind, WorkerNews, WorkerOrder};
 
 use sift_agent::known::{CardsRead, DeviceRead, MOST_MODELS};
-use sift_agent::machine::{AgentEffect, AgentEvent};
+use sift_agent::machine::{AgentEffect, AgentEvent, MOST_LINES_NOTED};
 use sift_core::time::Moment;
 
 use crate::rig::{
@@ -47,6 +47,61 @@ fn status_tells_a_hosting_that_loads_then_stands_in_with_why() {
     assert_eq!(rig.ask(1, EngineAsk::Status), [state(vec![hosting(HostingStands::Loading, asked)])]);
     rig.news(worker(ModelKind::Embedding, CARD), loaded(1, &package(1, ModelKind::Embedding)));
     assert_eq!(rig.ask(1, EngineAsk::Status), [state(vec![hosting(HostingStands::In, asked)])]);
+}
+
+#[test]
+fn status_says_of_a_model_what_its_worker_noted_while_it_loaded_it_and_its_lines_model() {
+    let (layout, lines) = (package(1, ModelKind::Layout), package(2, ModelKind::Lines));
+    let mut rig = joined_with(card_and_processor(), tariff());
+    rig.ask(1, EngineAsk::Uses { model: 7, package: layout.clone(), beside: Some(lines.clone()) });
+    rig.sought(1, &[7]);
+    let there = worker(ModelKind::Layout, CARD);
+    for (model, of) in [(1, &lines), (2, &layout)] {
+        rig.news(there, WorkerNews::Noted { model, note: format!("{model} was prepared anew") });
+        rig.news(there, loaded(model, of));
+    }
+    let told = rig.ask(1, EngineAsk::Status);
+    let whys: Vec<&str> = told.iter().flat_map(whys_of).collect();
+    assert_eq!(whys, ["1 was prepared anew; 2 was prepared anew"]);
+}
+
+#[test]
+fn status_says_once_what_a_worker_noted_alike_of_a_model_and_of_its_lines_model() {
+    let (layout, lines) = (package(1, ModelKind::Layout), package(2, ModelKind::Lines));
+    let mut rig = joined_with(card_and_processor(), tariff());
+    rig.ask(1, EngineAsk::Uses { model: 7, package: layout, beside: Some(lines) });
+    rig.sought(1, &[7]);
+    for (model, note) in [(1, "prepared anew"), (2, "prepared anew"), (2, "not recorded")] {
+        rig.news(worker(ModelKind::Layout, CARD), WorkerNews::Noted { model, note: note.to_owned() });
+    }
+    let told = rig.ask(1, EngineAsk::Status);
+    assert_eq!(told.iter().flat_map(whys_of).collect::<Vec<&str>>(), ["prepared anew; not recorded"]);
+}
+
+#[test]
+fn status_shows_four_notes_of_a_load_and_says_once_that_there_were_more() {
+    let text = package(1, ModelKind::Embedding);
+    let mut rig = joined_with(card_and_processor(), tariff());
+    rig.uses(1, 7, &text);
+    rig.sought(1, &[7]);
+    let there = worker(ModelKind::Embedding, CARD);
+    let mut noted = |notes: std::ops::Range<usize>| {
+        for number in notes {
+            rig.news(there, WorkerNews::Noted { model: 1, note: format!("note {number}") });
+        }
+        rig.ask(1, EngineAsk::Status).iter().flat_map(whys_of).map(str::to_owned).collect::<Vec<String>>()
+    };
+    let shown = "note 0; note 1; note 2; note 3";
+    assert_eq!((MOST_LINES_NOTED, noted(0..4)), (5, vec![shown.to_owned()]));
+    let more = format!("{shown}; its worker noted more of this load than is shown here");
+    for notes in [4..5, 5..90] {
+        assert_eq!(noted(notes), std::slice::from_ref(&more));
+    }
+}
+
+fn whys_of(effect: &AgentEffect) -> Vec<&str> {
+    let AgentEffect::Tell { told: AgentTold::State(state), .. } = effect else { return Vec::new() };
+    state.hostings.iter().map(|hosting| hosting.why.as_str()).collect()
 }
 
 #[test]
@@ -291,6 +346,33 @@ fn another_card_under_the_number_of_a_card_that_was_known_takes_none_of_its_mode
     };
     let told = rig.read(card_and_processor().into_iter().map(other).collect());
     assert!(told.contains(&AgentEffect::End { worker: worker(ModelKind::Embedding, CARD) }), "{told:?}");
+}
+
+#[test]
+fn a_card_whose_driver_changed_takes_none_of_its_models_and_is_asked_for_their_forms_anew() {
+    let named = |device: &DeviceRead| ModelForm::Prepared { folder: "f".to_owned(), device: device.driver.clone() };
+    let tariff = Tariff(Box::new(move |package, device| {
+        let whole = quoted(package, device, MODEL_BYTES, LOAD);
+        let forms = whole.forms.into_iter().map(|form| FormPriced { form: named(device), ..form }).collect();
+        Ok(ModelPriced { forms, withheld: None })
+    }));
+    let cards = |driver: &str| vec![DeviceRead { driver: driver.to_owned(), ..device(CARD, 10 * GIB, 10 * GIB) }];
+    let mut rig = joined_with(cards("610.5"), tariff);
+    rig.uses(1, 7, &package(1, ModelKind::Embedding));
+    assert_eq!(devices_ordered(&rig.sought(1, &[7])), ["610.5"]);
+    let there = worker(ModelKind::Embedding, CARD);
+    rig.news(there, loaded(1, &package(1, ModelKind::Embedding)));
+    let told = rig.read(cards("620.1"));
+    assert!(told.contains(&AgentEffect::End { worker: there }), "{told:?}");
+    assert_eq!(devices_ordered(&told), ["620.1"]);
+}
+
+fn devices_ordered(effects: &[AgentEffect]) -> Vec<&str> {
+    let orders = effects.iter().filter_map(|effect| {
+        let AgentEffect::Order { order: WorkerOrder::Load(load), .. } = effect else { return None };
+        if let ModelForm::Prepared { device, .. } = &load.form { Some(device.as_str()) } else { None }
+    });
+    orders.collect()
 }
 
 #[test]

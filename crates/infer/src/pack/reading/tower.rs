@@ -8,12 +8,12 @@ use crate::pack::ops::{
     widened,
 };
 use crate::pack::precision::Precision;
-use crate::pack::reading::GraphSignals;
 use crate::pack::reading::attending::{LayerManner, LayerSizes, attended, whole};
-use crate::pack::reading::sight::sight_signals;
 use crate::pack::reading::turns::tower_turns;
 use crate::patches::RASTER_COLOURS;
-use crate::session::decoding::{FEATURES_INPUT, PATCHES_INPUT, PLACES_INPUT, SHARES_INPUT, TAPS_INPUT};
+use crate::session::decoding::FEATURES_INPUT;
+use crate::session::viewing::{PATCHES_INPUT, PLACES_INPUT};
+use crate::signals::tower_signals;
 
 const PIXTRAL: &str = "model.vision_encoder";
 const PROJECTION: &str = "model.vision_projection";
@@ -82,12 +82,6 @@ fn projected(builder: &mut Builder, states: &str, shape: &DescriberShape) -> Res
     let risen = gelu_erf(builder, &risen);
     let fallen = applied(builder, &risen, &format!("{PROJECTION}.linear_2"))?;
     Ok(widened(builder, &fallen))
-}
-
-pub(crate) fn tower_signals(patch: usize, hidden: usize) -> GraphSignals {
-    let mut signals = sight_signals(patch, hidden);
-    signals.inputs.retain(|given| ![TAPS_INPUT, SHARES_INPUT].contains(&given.name.as_str()));
-    signals
 }
 
 pub(crate) fn tower_written(shape: &DescriberShape, layout: &Layout, precision: Precision) -> Result<Built, PackFault> {

@@ -1,6 +1,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use sift_model::supplied::providers_folder;
 use sift_start::SEARCH_PATH;
 
 #[cfg(windows)]
@@ -27,10 +28,9 @@ pub(crate) struct WorkerSurroundings {
 impl WorkerSurroundings {
     pub(crate) fn located(self, runtime: Option<&Path>, libraries: Option<&Path>) -> io::Result<RuntimePlace> {
         let Self { program, searched } = self;
-        let beside = program.parent().unwrap_or_else(|| Path::new("."));
-        let own = runtime.unwrap_or(beside).to_owned();
-        let given = |library: PathBuf, providers: PathBuf| RuntimePlace { library, providers };
-        let Some(folder) = libraries else { return Ok(given(own.join(library_name()), own)) };
+        let own = providers_folder(None, runtime, &program).join(library_name());
+        let providers = providers_folder(libraries, runtime, &program).to_owned();
+        let Some(folder) = libraries else { return Ok(RuntimePlace { library: own, providers }) };
         if !searched.iter().any(|sought| sought == folder) {
             let folder = folder.display();
             let unsought =
@@ -38,7 +38,7 @@ impl WorkerSurroundings {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, unsought));
         }
         let brought = folder.join(library_name());
-        let library = if brought.is_file() { brought } else { own.join(library_name()) };
-        Ok(given(library, folder.to_owned()))
+        let library = if brought.is_file() { brought } else { own };
+        Ok(RuntimePlace { library, providers })
     }
 }

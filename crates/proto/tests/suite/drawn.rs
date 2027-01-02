@@ -13,7 +13,7 @@ use sift_proto::worker::{
 use sift_testkit::seeded::Seeded;
 
 pub(crate) const ORDERS: u64 = 7;
-pub(crate) const NEWS: u64 = 11;
+pub(crate) const NEWS: u64 = 13;
 pub(crate) const ASKS: u64 = 12;
 pub(crate) const TELLINGS: u64 = 10;
 pub(crate) const CLOSINGS: u64 = 10;
@@ -147,7 +147,7 @@ pub(crate) fn answer(seeded: &mut Seeded) -> ModelAnswer {
 fn form(seeded: &mut Seeded) -> ModelForm {
     match seeded.below(3) {
         0 => ModelForm::Engine { folder: text(seeded) },
-        1 => ModelForm::Prepared,
+        1 => ModelForm::Prepared { folder: text(seeded), device: text(seeded) },
         _ => ModelForm::Graph { threads: small(seeded) },
     }
 }
@@ -201,6 +201,9 @@ pub(crate) fn news(seeded: &mut Seeded, kind: u64) -> WorkerNews {
         6 => WorkerNews::Refused { call: seeded.draw(), reason: text(seeded) },
         7 => WorkerNews::Waits { model: small(seeded) },
         8 => WorkerNews::Unrecorded { package: text(seeded), reason: text(seeded) },
+        9 => WorkerNews::Noted { model: small(seeded), note: text(seeded) },
+        10 => WorkerNews::Aside { model: small(seeded) },
+        11 => WorkerNews::Back,
         _ => WorkerNews::Turned { model: small(seeded), micros: seeded.draw(), waits: seeded.below(2) == 1 },
     }
 }

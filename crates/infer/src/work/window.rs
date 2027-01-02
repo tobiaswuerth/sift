@@ -17,8 +17,8 @@ pub enum PicturesTaken {
 pub fn window_of(form: &ModelForm, taken: PicturesTaken) -> PictureWindow {
     let calls = match (taken, form) {
         (PicturesTaken::Crops { seats }, _) => seats.saturating_mul(CROPS_AHEAD_OF_A_SEAT),
-        (PicturesTaken::Pages, ModelForm::Engine { .. }) => PAGES_AHEAD_OF_A_CARD,
-        (PicturesTaken::Pages, ModelForm::Graph { .. } | ModelForm::Prepared) => PAGES_AHEAD_OF_THE_PROCESSOR,
+        (PicturesTaken::Pages, ModelForm::Engine { .. } | ModelForm::Prepared { .. }) => PAGES_AHEAD_OF_A_CARD,
+        (PicturesTaken::Pages, ModelForm::Graph { .. }) => PAGES_AHEAD_OF_THE_PROCESSOR,
     };
     PictureWindow { calls: calls.min(thin(MOST_PICTURES_HELD)), bytes: MOST_BYTES_AHEAD }
 }

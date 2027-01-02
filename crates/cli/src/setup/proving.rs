@@ -21,8 +21,8 @@ const RTX_EMBEDDING: LoadingTime = LoadingTime { first: Duration::from_secs(9), 
 const RTX_RANKING: LoadingTime = LoadingTime { first: Duration::from_secs(10), later: Duration::from_secs(6) };
 const UNSTARTED: &str = "the engine did not start it";
 const RESTS: &str = "it is loaded once pages wait to be read";
-const RESTS_BESIDE_RTX: &str = "it is loaded once pages wait to be read, and runs on the processor then: the route rtx \
-                                runs no reading model on the GPU";
+const RESTS_UNPREPARED: &str = "it is loaded once pages wait to be read, which takes some minutes the first time, as it \
+                                is prepared for this GPU then";
 const AWAITS_ROOM: &str = "it waits for memory and is loaded once enough is free";
 
 #[derive(Default)]
@@ -148,20 +148,16 @@ impl ModelStarted<'_> {
         self.agents.iter().find(|agent| agent.agent == worker)
     }
 
-    fn slowed(&self, role: ModelRole) -> Option<&str> {
+    fn slowed(&self) -> Option<&str> {
         let ModelStatus::Ready { device, note } = self.status else { return None };
-        let on_a_card = match self.route {
-            ModelRoute::TensorRt => true,
-            ModelRoute::Rtx => role != ModelRole::Reader,
-            ModelRoute::Cpu => false,
-        };
+        let on_a_card = self.route != ModelRoute::Cpu;
         (on_a_card && device == PROCESSOR_WORD).then(|| note.as_deref().unwrap_or_default())
     }
 
     fn resting(&self, one: &Startable) -> Option<String> {
         let rests =
             one.role == ModelRole::Reader && matches!(self.status, ModelStatus::Unloaded | ModelStatus::Loading);
-        rests.then(|| if self.route == ModelRoute::Rtx { RESTS_BESIDE_RTX } else { RESTS }.to_owned())
+        rests.then(|| if self.route == ModelRoute::Rtx { RESTS_UNPREPARED } else { RESTS }.to_owned())
     }
 
     fn judged(&self, one: &Startable) -> StartJudged {
@@ -181,7 +177,7 @@ fn told(one: &Startable, started: &ModelStarted<'_>, console: &mut Console<'_>) 
     let package = one.package.as_str();
     let device = if let ModelStatus::Ready { device, .. } = started.status { Some(device.as_str()) } else { None };
     let StartJudged { state, why } = started.judged(one);
-    let slowed = started.slowed(one.role).filter(|note| !note.is_empty());
+    let slowed = started.slowed().filter(|note| !note.is_empty());
     let (elapsed_ms, why) = (Some(millis(started.took)), why.as_deref().or(slowed));
     console.tell(&SetupStep::Start { package, device, state, elapsed_ms, why })?;
     Ok(state != SetupState::Failed)
@@ -225,7 +221,7 @@ pub(crate) fn prove(trial: &ModelTrial<'_>, console: &mut Console<'_>, asking: A
         if !told(one, &started, console)? {
             proof.unstarted.push(one.package.clone());
         }
-        proof.slowed = proof.slowed.or_else(|| started.slowed(one.role).map(|_| PROCESSOR_WORD.to_owned()));
+        proof.slowed = proof.slowed.or_else(|| started.slowed().map(|_| PROCESSOR_WORD.to_owned()));
     }
     Ok(proof)
 }

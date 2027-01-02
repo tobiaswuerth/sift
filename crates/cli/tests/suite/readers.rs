@@ -241,16 +241,16 @@ fn the_reading_model_is_not_loaded_by_setup_and_its_line_says_when_it_is() -> Te
 }
 
 #[test]
-fn on_the_route_that_runs_no_reading_model_its_line_says_that_the_processor_will() -> Tested {
-    let why = format!("{RESTS}, and runs on the processor then: the route rtx runs no reading model on the GPU");
+fn on_the_route_that_prepares_the_models_the_reading_models_line_says_that_its_first_load_takes_minutes() -> Tested {
+    let why = format!("{RESTS}, which takes some minutes the first time, as it is prepared for this GPU then");
     let Judged { ready, start, .. } = judged(8, unloaded)?;
     assert_eq!((ready, at(&start, "/state"), at(&start, "/why")), (true, json!("awaited"), json!(why)));
     Ok(())
 }
 
 #[test]
-fn a_reading_model_at_work_on_the_processor_is_a_fault_on_the_route_of_engines_alone() -> Tested {
-    for (gigabytes, missing) in [(1, json!([])), (8, json!([])), (24, json!(["tensorrt"]))] {
+fn a_reading_model_at_work_on_the_processor_is_a_fault_on_every_route_of_the_gpu() -> Tested {
+    for (gigabytes, missing) in [(1, json!([])), (8, json!(["rtx"])), (24, json!(["tensorrt"]))] {
         let told = judged(gigabytes, at_work)?;
         assert_eq!((at(&told.start, "/device"), at(&told.start, "/state")), (json!(PROCESSOR_WORD), json!("done")));
         assert_eq!((told.ready, told.missing), (missing == json!([]), missing), "{gigabytes}");

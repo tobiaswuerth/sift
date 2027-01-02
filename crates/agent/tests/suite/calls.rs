@@ -8,8 +8,8 @@ use sift_model::priced::{FormPriced, ModelPriced};
 
 use crate::rig::{
     CARD, GIB, LOAD, Lane, MODEL_BYTES, Rig, Tariff, answer, answered, call, called, card_and_processor, crops, device,
-    embedding_in, facts_told, form_on, joined_with, load_order, loaded, loaded_seating, package, quoted, rows, tariff,
-    tell, worker,
+    embedding_in, facts_told, form_on, joined_with, load_order, loaded, loaded_seating, package, rows, tariff, tell,
+    worker,
 };
 
 fn text() -> sift_agent::known::WorkerKey {
@@ -142,9 +142,9 @@ fn every_engine_may_fill_its_share_of_the_calls_that_wait_in_all() {
 const MOST_ENGINES_ASKING: u32 = 40;
 
 fn wide_pool(seats: u32) -> Tariff {
-    Tariff(Box::new(move |package, device| {
-        let form = FormPriced { form: form_on(device.place), size: seats, bytes: MODEL_BYTES, each: 1e-6 };
-        Ok(ModelPriced { forms: vec![form], load: quoted(package, device, MODEL_BYTES, LOAD).load })
+    Tariff(Box::new(move |_package, device| {
+        let form = FormPriced { form: form_on(device.place), size: seats, bytes: MODEL_BYTES, each: 1e-6, load: LOAD };
+        Ok(ModelPriced { forms: vec![form], withheld: None })
     }))
 }
 

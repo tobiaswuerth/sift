@@ -29,8 +29,8 @@ const UNFETCHED: &str = "the model cannot be loaded on any device of this agent:
 pub(crate) fn by_folder() -> Tariff {
     Tariff(Box::new(|package, device| match package.folder.as_str() {
         WORDS_ONLY => Err(Unfit::Config("no graph".to_owned())),
-        FORMLESS => Ok(ModelPriced { forms: Vec::new(), load: LOAD }),
-        NARROW if device.place == CARD => Ok(ModelPriced { forms: Vec::new(), load: LOAD }),
+        FORMLESS => Ok(ModelPriced { forms: Vec::new(), withheld: None }),
+        NARROW if device.place == CARD => Ok(ModelPriced { forms: Vec::new(), withheld: None }),
         _ => Ok(quoted(package, device, MODEL_BYTES, LOAD)),
     }))
 }
@@ -358,7 +358,7 @@ fn a_folder_that_was_deleted_keeps_no_folder_out_that_serves_fewer_devices() {
             card_and_processor(),
             Tariff(Box::new(move |package, device| match package.folder.as_str() {
                 SHELF if !lying.load(Ordering::SeqCst) => Err(Unfit::Config("no graph".to_owned())),
-                NARROW if device.place == CARD => Ok(ModelPriced { forms: Vec::new(), load: LOAD }),
+                NARROW if device.place == CARD => Ok(ModelPriced { forms: Vec::new(), withheld: None }),
                 _ => Ok(quoted(package, device, MODEL_BYTES, LOAD)),
             })),
         );

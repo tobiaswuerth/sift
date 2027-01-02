@@ -1,6 +1,7 @@
 use ort::value::{DynValue, Tensor};
 
-use super::decoding::{Decoding, FoldSpans, GivenValues, RowSpan, TokensFed, WordsChosen, kept, names, tally};
+use super::decoding::{Decoding, DecodingSizes, GivenValues, RowSpan, TokensFed, WordsChosen, kept, names, tally};
+use super::folding::FoldSizes;
 use super::seating::SeatFault;
 use super::{Breakdown, fault};
 
@@ -39,13 +40,8 @@ fn fold_around(decoding: &mut Decoding, resting: [&[usize]; 2], fresh: usize) ->
         *held = if rests(&row) { 0 } else { held.saturating_add(gained) };
     }
     let longest = decoding.valid.iter().copied().max().unwrap_or(0);
-    let length = longest.max(room).max(fresh).saturating_add(1);
     let joined = decoding.length.saturating_add(room);
-    let padding = length.saturating_sub(joined).saturating_add(1);
-    let dropped = joined.saturating_sub(length).saturating_add(1);
-    decoding.fold_recent(FoldSpans { padding, dropped })?;
-    decoding.length = length;
-    Ok(())
+    decoding.fold_recent(FoldSizes::of(joined, longest.max(room).max(fresh), decoding.sizes.shapes))
 }
 
 pub fn fold(decoding: &mut Decoding, idle: &[usize]) -> Result<(), Breakdown> {
@@ -54,12 +50,13 @@ pub fn fold(decoding: &mut Decoding, idle: &[usize]) -> Result<(), Breakdown> {
 
 fn fresh_rows(decoding: &mut Decoding, fed: &TokensFed<'_>) -> Result<FreshRows, Breakdown> {
     let rows = fed.ids.len().checked_div(fed.tokens).unwrap_or(0);
-    let each = decoding.sizes.prompt_rows.clamp(1, rows.max(1));
+    let DecodingSizes { prompt_rows, shapes, .. } = decoding.sizes;
     let mut chosen = WordsChosen { ids: Vec::with_capacity(rows), sure: Vec::with_capacity(rows) };
     let mut caches: Vec<DynValue> = Vec::new();
-    for first in (0..rows).step_by(each) {
-        let span = RowSpan { first, count: each.min(rows.saturating_sub(first)) };
-        let made = decoding.prompt_part(fed, span)?;
+    let mut first = 0;
+    for count in shapes.parts(rows, prompt_rows) {
+        let made = decoding.prompt_part(fed, RowSpan { first, count })?;
+        first = first.saturating_add(count);
         chosen.ids.extend(made.chosen.ids);
         chosen.sure.extend(made.chosen.sure);
         caches = if caches.is_empty() { made.caches } else { decoding.stacked(&caches, &made.caches)? };

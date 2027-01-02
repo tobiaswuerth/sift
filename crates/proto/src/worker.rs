@@ -9,7 +9,7 @@ use crate::calls::{ModelAnswer, ModelCall, read_answer, read_call, write_answer,
 use crate::readout::{brief, hash, short};
 use crate::wired::TalkMessage;
 
-pub const VERSION: u32 = 16;
+pub const VERSION: u32 = 17;
 pub const SIGN_EVERY: Duration = Duration::from_secs(1);
 pub const MOST_PATH: usize = 4 << 10;
 pub const MOST_LADDER: u64 = 16;
@@ -45,6 +45,9 @@ const NEWS_REFUSED: u8 = 68;
 const NEWS_WAITS: u8 = 69;
 const NEWS_TURNED: u8 = 70;
 const NEWS_UNRECORDED: u8 = 71;
+const NEWS_NOTED: u8 = 72;
+const NEWS_ASIDE: u8 = 73;
+const NEWS_BACK: u8 = 74;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ModelKind {
@@ -70,7 +73,7 @@ impl ModelKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ModelForm {
     Engine { folder: String },
-    Prepared,
+    Prepared { folder: String, device: String },
     Graph { threads: u32 },
 }
 
@@ -139,7 +142,10 @@ pub enum WorkerNews {
     Refused { call: u64, reason: String },
     Waits { model: u32 },
     Turned { model: u32, micros: u64, waits: bool },
+    Aside { model: u32 },
+    Back,
     Unrecorded { package: String, reason: String },
+    Noted { model: u32, note: String },
 }
 
 fn path(reader: &mut Reader<'_>) -> Result<String, Damaged> {
@@ -156,7 +162,11 @@ fn write_load(writer: &mut Writer, load: &ModelLoad) {
             writer.byte(FORM_ENGINE);
             writer.text(folder);
         }
-        ModelForm::Prepared => writer.byte(FORM_PREPARED),
+        ModelForm::Prepared { folder, device } => {
+            writer.byte(FORM_PREPARED);
+            writer.text(folder);
+            writer.text(device);
+        }
         ModelForm::Graph { threads } => {
             writer.byte(FORM_GRAPH);
             writer.number(u64::from(*threads));
@@ -169,7 +179,7 @@ fn read_load(reader: &mut Reader<'_>) -> Result<ModelLoad, Damaged> {
     let (model, kind, package) = (reader.small()?, ModelKind::of(reader.byte()?)?, path(reader)?);
     let form = match reader.byte()? {
         FORM_ENGINE => ModelForm::Engine { folder: path(reader)? },
-        FORM_PREPARED => ModelForm::Prepared,
+        FORM_PREPARED => ModelForm::Prepared { folder: path(reader)?, device: path(reader)? },
         FORM_GRAPH => ModelForm::Graph { threads: reader.small()? },
         _ => return Err(Damaged),
     };
@@ -277,6 +287,11 @@ fn write_trouble(writer: &mut Writer, news: &WorkerNews) {
         writer.number(*call);
         return writer.text(brief(reason));
     }
+    if let WorkerNews::Noted { model, note } = news {
+        writer.byte(NEWS_NOTED);
+        writer.number(u64::from(*model));
+        return writer.text(brief(note));
+    }
     let WorkerNews::Unrecorded { package, reason } = news else { return };
     writer.byte(NEWS_UNRECORDED);
     writer.text(package);
@@ -317,9 +332,15 @@ fn write_news(writer: &mut Writer, news: &WorkerNews) {
             writer.number(*micros);
             writer.byte(u8::from(*waits));
         }
-        trouble @ (WorkerNews::Failed { .. } | WorkerNews::Refused { .. } | WorkerNews::Unrecorded { .. }) => {
-            write_trouble(writer, trouble);
+        WorkerNews::Aside { model } => {
+            writer.byte(NEWS_ASIDE);
+            writer.number(u64::from(*model));
         }
+        WorkerNews::Back => writer.byte(NEWS_BACK),
+        trouble @ (WorkerNews::Failed { .. }
+        | WorkerNews::Refused { .. }
+        | WorkerNews::Unrecorded { .. }
+        | WorkerNews::Noted { .. }) => write_trouble(writer, trouble),
     }
 }
 
@@ -344,7 +365,10 @@ fn read_turning(tag: u8, reader: &mut Reader<'_>) -> Result<WorkerNews, Damaged>
         NEWS_TURNED => {
             Ok(WorkerNews::Turned { model: reader.small()?, micros: reader.number()?, waits: flag(reader)? })
         }
+        NEWS_ASIDE => Ok(WorkerNews::Aside { model: reader.small()? }),
+        NEWS_BACK => Ok(WorkerNews::Back),
         NEWS_UNRECORDED => Ok(WorkerNews::Unrecorded { package: path(reader)?, reason: short(reader)? }),
+        NEWS_NOTED => Ok(WorkerNews::Noted { model: reader.small()?, note: short(reader)? }),
         _ => Err(Damaged),
     }
 }

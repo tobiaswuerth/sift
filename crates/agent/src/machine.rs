@@ -14,6 +14,7 @@ use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::worker::{LoadAt, ModelFacts, PictureWindow, WorkerNews, WorkerOrder};
 
 use crate::calls::CallQueues;
+use crate::hands::Hands;
 use crate::known::{
     CardsRead, DeviceRead, DevicesSampled, MOST_MODELS, ModelFolders, Pricer, Registry, SampleTaken, WorkerKey,
     built_on,
@@ -101,9 +102,18 @@ pub(crate) struct HostedAt {
     pub(crate) spent: u64,
     pub(crate) served: BTreeSet<u32>,
     pub(crate) unrecorded: Option<String>,
+    pub(crate) noted: Vec<String>,
 }
 
 impl HostedAt {
+    pub(crate) fn note(&mut self, note: &str) {
+        let told = self.noted.iter().any(|before| before == note);
+        if !told && self.noted.len() < MOST_LINES_NOTED {
+            let last = self.noted.len().saturating_add(1) == MOST_LINES_NOTED;
+            self.noted.push(if last { MORE_NOTED } else { note }.to_owned());
+        }
+    }
+
     pub(crate) fn window(&self) -> PictureWindow {
         self.facts.as_ref().map_or_else(PictureWindow::default, |facts| facts.window)
     }
@@ -123,26 +133,6 @@ pub(crate) struct WorkerSeat {
     pub(crate) steps: BTreeMap<u32, LoadAt>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Hand {
-    Call { agent: u64, model: ModelId, search: bool, since: Moment },
-    Turn { model: ModelId, since: Moment },
-}
-
-impl Hand {
-    pub(crate) const fn model(&self) -> ModelId {
-        match self {
-            Self::Call { model, .. } | Self::Turn { model, .. } => *model,
-        }
-    }
-
-    pub(crate) const fn since(&self) -> Moment {
-        match self {
-            Self::Call { since, .. } | Self::Turn { since, .. } => *since,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Stale {
     Fresh,
@@ -151,6 +141,8 @@ pub(crate) enum Stale {
 }
 
 const PER_CENT: u64 = 100;
+pub const MOST_LINES_NOTED: usize = 5;
+const MORE_NOTED: &str = "its worker noted more of this load than is shown here";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FilesArrived {
@@ -226,7 +218,7 @@ pub struct Machine {
     pub(crate) engines: BTreeMap<u32, EngineSeat>,
     pub(crate) workers: BTreeMap<WorkerKey, WorkerSeat>,
     pub(crate) calls: CallQueues,
-    pub(crate) hands: BTreeMap<DeviceId, Hand>,
+    pub(crate) hands: Hands,
     pub(crate) gaps: BTreeMap<ModelId, SearchGaps>,
     pub(crate) reasons: BTreeMap<Hosting, Reason>,
     pub(crate) coming: FilesComing,
@@ -247,7 +239,7 @@ impl Machine {
             engines: BTreeMap::new(),
             workers: BTreeMap::new(),
             calls: CallQueues::default(),
-            hands: BTreeMap::new(),
+            hands: Hands::default(),
             gaps: BTreeMap::new(),
             reasons: BTreeMap::new(),
             coming: FilesComing::default(),
@@ -302,8 +294,10 @@ impl Machine {
     }
 
     pub(crate) fn key(&self, hosting: Hosting) -> Option<WorkerKey> {
-        let kind = self.registry.model(hosting.model)?.package.kind;
-        Some(WorkerKey { group: crate::known::group_of(kind), device: hosting.device })
+        let holds = |(key, seat): &(&WorkerKey, &WorkerSeat)| {
+            key.device == hosting.device && seat.hosted.contains_key(&hosting.model)
+        };
+        self.workers.iter().find(holds).map(|(key, _)| *key)
     }
 
     pub(crate) fn users(&self, model: ModelId) -> Vec<UserOf> {
@@ -322,10 +316,11 @@ pub(crate) fn first_in_turn(machine: &Machine, worker: WorkerKey) -> Option<Mode
     turns.min().map(|(_, model)| model)
 }
 
-pub(crate) fn at_work(machine: &Machine) -> bool {
+#[must_use]
+pub fn at_work(machine: &Machine) -> bool {
     let loading = |hosted: &HostedAt| matches!(hosted.stands, Stands::Loading { .. });
     let loads = machine.workers.values().any(|seat| seat.hosted.values().any(loading));
-    loads || machine.owing() || !machine.hands.is_empty()
+    loads || machine.owing() || !machine.hands.empty()
 }
 
 pub(crate) fn note_check(machine: &mut Machine, worker: WorkerKey, package: &str, reason: &str) {

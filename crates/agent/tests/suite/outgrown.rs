@@ -237,7 +237,7 @@ fn in_two_sizes(small: u64, large: u64) -> Tariff {
     Tariff(Box::new(move |package, device| {
         let whole = quoted(package, device, large, LOAD);
         let lesser = whole.forms.iter().map(|form| FormPriced { size: 2, bytes: small, each: 1e-3, ..form.clone() });
-        Ok(ModelPriced { forms: lesser.chain(whole.forms.clone()).collect(), load: LOAD })
+        Ok(ModelPriced { forms: lesser.chain(whole.forms.clone()).collect(), withheld: None })
     }))
 }
 

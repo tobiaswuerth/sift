@@ -1,8 +1,10 @@
 use std::fs;
 use std::path::PathBuf;
 
+use sift_infer::prepared_parts::row_parts;
 use sift_infer::session::check_provider;
 use sift_model::libraries::ModelRoute;
+use sift_model::package::Device;
 use sift_testkit::runtime::library;
 
 use crate::Tested;
@@ -67,8 +69,9 @@ fn the_rtx_route_takes_its_provider_from_the_folder_of_its_libraries_or_from_bes
     let beside = library().and_then(|library| Some(library.parent()?.to_owned())).ok_or("the runtime's folder")?;
     let brought = tempfile::tempdir()?;
     let given = runtime()?.provided(brought.path());
+    let parts = row_parts(fixture.package.formula(), &fixture.folder.join("prepared"));
     for (runtime, folder) in [(runtime()?, beside.as_path()), (&given, brought.path())] {
-        let said = refusal(runtime.prepared(&fixture.package))?;
+        let said = refusal(runtime.prepared(&fixture.package, &parts))?;
         assert!(said.starts_with("the runtime failed: "), "{said}");
         assert!(said.contains(&folder.join(RTX_PROVIDER).display().to_string()), "{said}");
     }
@@ -94,12 +97,17 @@ fn a_route_whose_provider_is_not_in_the_folder_is_refused_before_anything_is_loa
 }
 
 #[test]
-fn an_rtx_context_is_opened_without_writing_options() -> Tested {
+fn a_model_of_rows_is_opened_from_what_was_prepared_of_it_and_else_from_the_packages_graph() -> Tested {
     let fixture = embedding()?;
-    let folder = fixture.folder.join("engines").join("rtx");
-    fs::create_dir_all(&folder)?;
-    fs::write(folder.join("context.onnx"), graph::pooled()?)?;
-    let said = refusal(runtime()?.prepared(&fixture.package))?;
-    assert!(said.starts_with("the runtime failed: "), "{said}");
+    let parts = row_parts(fixture.package.formula(), &fixture.folder.join("prepared"));
+    let context = parts.folder.join("rows").join("context.onnx");
+    let graph = fixture.package.files(Device::Gpu).graph;
+    let fresh = refusal(runtime()?.prepared(&fixture.package, &parts))?;
+    assert!(fresh.starts_with(&format!("the runtime failed: {}: ", graph.display())), "{fresh}");
+    fs::create_dir_all(parts.folder.join("rows"))?;
+    fs::write(&context, graph::pooled()?)?;
+    let kept = refusal(runtime()?.prepared(&fixture.package, &parts))?;
+    assert!(kept.starts_with(&format!("the runtime failed: {}: ", context.display())), "{kept}");
+    assert_eq!(fs::read(&context)?, graph::pooled()?);
     Ok(())
 }

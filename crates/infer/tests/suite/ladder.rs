@@ -1,5 +1,6 @@
+use sift_infer::rounding::Shapes;
 use sift_infer::session::Breakdown;
-use sift_infer::session::padding::{Bounds, Padded, Shapes, TOKEN_STEP, padded, rung};
+use sift_infer::session::padding::{Bounds, Padded, TOKEN_STEP, padded, rung};
 
 use crate::Tested;
 
@@ -129,4 +130,22 @@ fn a_long_row_steps_by_a_sixteenth_of_its_power_of_two_so_that_long_rows_make_fe
     let tight = Bounds { most: 5_100, ..roomy };
     assert_eq!(padded(&rows_of(&[5_000]), tight)?.tokens, 5_100);
     Ok(())
+}
+
+#[test]
+fn the_lone_lengths_are_those_that_one_row_is_sent_in_and_no_others() -> Tested {
+    for (most, fewest) in [(1, 1), (31, 8), (32, 1), (33, 8), (700, 64), (4_096, 8)] {
+        let model = Bounds { most, fewest, known: 9_000, rows: 1, area: usize::MAX, shapes: Shapes::Laddered };
+        let sent = |tokens: usize| padded(&rows_of(&[tokens]), model).map(|padding| padding.tokens);
+        let mut met = (1..=most).map(sent).collect::<Result<Vec<usize>, Breakdown>>()?;
+        met.dedup();
+        assert_eq!(model.lone_lengths(), met, "{most}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_route_that_takes_every_shape_has_no_lone_lengths_to_meet() {
+    assert_eq!(bounds(Shapes::Exact).lone_lengths(), Vec::<usize>::new());
+    assert_eq!(bounds(Shapes::Laddered).lone_lengths().first(), Some(&TOKEN_STEP));
 }

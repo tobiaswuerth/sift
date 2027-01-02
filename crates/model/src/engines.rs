@@ -7,6 +7,7 @@ use crate::rung::ENGINE_RECORD;
 
 pub const PACKAGE_ENGINES: &str = "engines";
 pub const ENGINE_PLAN: &str = "engine.plan";
+const PREPARED_ENGINES: &str = "rtx";
 const NAMELESS: &str = "gpu";
 
 #[must_use]
@@ -14,6 +15,11 @@ pub fn gpu_folder(device: &str) -> String {
     let words = device.split(|letter: char| !letter.is_ascii_alphanumeric()).filter(|word| !word.is_empty());
     let named = words.map(str::to_ascii_lowercase).collect::<Vec<String>>().join("-");
     if named.is_empty() { NAMELESS.to_owned() } else { named }
+}
+
+#[must_use]
+pub fn prepared_engines(package: &Path, device: &str) -> PathBuf {
+    package.join(PACKAGE_ENGINES).join(PREPARED_ENGINES).join(gpu_folder(device))
 }
 
 fn numbered(digits: &str) -> bool {

@@ -7,6 +7,7 @@ use sift_infer::prompting::{
     MOST_ROWS_WRITING, MOST_WORDS_A_ROW, PromptBatch, ReaderPrompt, ReadingAsk, RowWritten, RowsWriting, end_token,
 };
 use sift_infer::regions::{ReaderSettings, ReadingSeats, RegionAsked, RegionReader};
+use sift_infer::rounding::Shapes;
 use sift_infer::session::Breakdown;
 use sift_infer::session::decoding::ReaderFiles;
 use sift_model::tokens::Tokens;
@@ -140,7 +141,7 @@ fn a_tokenizer_without_the_picture_token_is_refused_for_a_prompt() -> Tested {
 fn prompts_of_different_lengths_are_padded_on_the_left_and_carry_their_features() -> Tested {
     let prompt = ReaderPrompt::of(&tokens()?, ReadingAsk::Text)?;
     let rows = [prompt.row([1, 2]), prompt.row([1, 1])];
-    let batch = PromptBatch::of(&rows, &[vec![1.0, 2.0, 3.0, 4.0], vec![5.0, 6.0]], 2);
+    let batch = PromptBatch::of(&rows, &[vec![1.0, 2.0, 3.0, 4.0], vec![5.0, 6.0]], 2, Shapes::Exact);
     assert_eq!(batch.tokens, 11);
     assert_eq!(batch.ids, [3, 7, 8, 4, 5, 5, 6, 9, 8, 10, 8, 0, 3, 7, 8, 4, 5, 6, 9, 8, 10, 8]);
     assert_eq!(batch.real, [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
@@ -240,7 +241,7 @@ fn regions_of_different_sizes_and_asks_are_read_as_the_reference_reads_each() ->
     };
     let runtime = sift_testkit::runtime::shared()?;
     let mut reader = RegionReader::open(runtime, &files, tokens()?, settings(ReaderBatching::whole(3)))?;
-    let parts = ReaderBatching { rows: 2, sight_rows: 2, prompt_rows: 1, room: 3, hands: 1 };
+    let parts = ReaderBatching { rows: 2, sight_rows: 2, prompt_rows: 1, room: 3, hands: 1, shapes: Shapes::Exact };
     let many_hands = ReaderBatching { hands: 3, ..ReaderBatching::whole(3) };
     let mut by_hands = RegionReader::open(runtime, &files, tokens()?, settings(many_hands))?;
     let mut by_parts = RegionReader::open(runtime, &files, tokens()?, settings(parts))?;
@@ -314,7 +315,7 @@ fn reader_with(bench: &Bench, batching: ReaderBatching) -> Result<RegionReader, 
 #[test]
 fn a_region_seated_beside_others_at_work_reads_as_it_does_alone() -> Tested {
     let bench = bench()?;
-    let few = ReaderBatching { rows: 3, sight_rows: 2, prompt_rows: 2, room: 2, hands: 1 };
+    let few = ReaderBatching { rows: 3, sight_rows: 2, prompt_rows: 2, room: 2, hands: 1, shapes: Shapes::Exact };
     let (mut reader, mut alone) = (reader_with(&bench, few)?, reader_with(&bench, ReaderBatching::whole(3))?);
     let regions = [
         Region { height: 5, width: 7, ask: ReadingAsk::Text },

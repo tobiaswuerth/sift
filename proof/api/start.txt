@@ -1,7 +1,7 @@
 crate use crate :: consulting :: { Consulted , Consulting , consult , consult_beside }
 crate use crate :: drivers :: { Prober , probers }
 crate use crate :: fault :: StartFault
-crate use crate :: launch :: { AS_THE_DRIVER_LISTS , GPU_ORDER , GPU_SHOWN , OnDevice , SystemMemory , Watched , await_end , memory , spawn , spawn_beside , spawn_on , start , watched , }
+crate use crate :: launch :: { AS_THE_DRIVER_LISTS , FloatsTaken , GPU_ORDER , GPU_SHOWN , NARROW_FLOATS , OnDevice , SystemMemory , Watched , await_end , memory , spawn , spawn_beside , spawn_on , start , watched , }
 crate use crate :: launch :: { RUNTIME_TELEMETRY , TURNED_OFF , leave }
 crate use crate :: launch :: { attempts , end }
 crate use crate :: searched :: { LibraryPath , SEARCH_PATH }
@@ -28,11 +28,15 @@ crate::fault impl std :: error :: Error for StartFault
 crate::fault::StartFault # [derive (Clone , Debug , PartialEq , Eq)]
 crate::fault::StartFault enum {Failed (String), Late, Wordy { most : usize }, Unsought { folder : PathBuf , parting : & 'static str }}
 crate::launch::AS_THE_DRIVER_LISTS const & str
+crate::launch::FloatsTaken # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::launch::FloatsTaken enum {Whole, Inherited}
 crate::launch::GPU_ORDER const & str
 crate::launch::GPU_SHOWN const & str
+crate::launch::NARROW_FLOATS const & str
 crate::launch::OnDevice # [derive (Clone , Copy , Debug)]
 crate::launch::OnDevice struct < 'a >
 crate::launch::OnDevice.card field Option < u32 >
+crate::launch::OnDevice.floats field FloatsTaken
 crate::launch::OnDevice.sought field Option < LibraryPath < 'a > >
 crate::launch::RUNTIME_TELEMETRY const & str
 crate::launch::SystemMemory # [derive (Clone , Copy , Debug , PartialEq , Eq)]

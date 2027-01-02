@@ -1,4 +1,3 @@
-use sift_model::onnx::{Dimension, Element, ValueInfo};
 use sift_model::published_reader::{ReaderShape, SightShape};
 use sift_model::unfit::Unfit;
 use sift_model::weights::Layout;
@@ -10,11 +9,11 @@ use crate::pack::ops::{
     unsqueeze, vector_i64, widened,
 };
 use crate::pack::precision::Precision;
-use crate::pack::reading::GraphSignals;
 use crate::pack::reading::attending::{LayerManner, LayerSizes, attended, whole};
 use crate::pack::reading::turns::sight_turns;
-use crate::patches::{PLACE_AXES, RASTER_COLOURS, TAPS_EACH};
-use crate::session::decoding::{FEATURES_INPUT, PATCHES_INPUT, PLACES_INPUT, REAL_INPUT, SHARES_INPUT, TAPS_INPUT};
+use crate::session::decoding::FEATURES_INPUT;
+use crate::session::viewing::{PATCHES_INPUT, PLACES_INPUT, SHARES_INPUT, TAPS_INPUT};
+use crate::signals::sight_signals;
 
 const TOWER: &str = "visual.vision_model";
 const PROJECTOR: &str = "mlp_AR";
@@ -98,28 +97,6 @@ fn projected(builder: &mut Builder, states: &str, shape: &SightShape) -> Result<
     Ok(widened(builder, &fallen))
 }
 
-fn inputs(patch: usize) -> Vec<ValueInfo> {
-    let grid = |last: usize| {
-        let last = Dimension::Fixed(u64::try_from(last).unwrap_or(u64::MAX));
-        vec![Dimension::Named("rows".to_owned()), Dimension::Named("patches".to_owned()), last]
-    };
-    let pixels = patch.saturating_mul(patch).saturating_mul(RASTER_COLOURS);
-    let given = |name: &str, element: Element, sides: Vec<Dimension>| ValueInfo {
-        name: name.to_owned(),
-        element,
-        shape: sides,
-    };
-    let mut real = grid(0);
-    real.pop();
-    vec![
-        given(PATCHES_INPUT, Element::Float, grid(pixels)),
-        given(TAPS_INPUT, Element::Int64, grid(TAPS_EACH)),
-        given(SHARES_INPUT, Element::Float, grid(TAPS_EACH)),
-        given(PLACES_INPUT, Element::Int64, grid(PLACE_AXES)),
-        given(REAL_INPUT, Element::Int64, real),
-    ]
-}
-
 pub(crate) fn written(shape: &ReaderShape, layout: &Layout, precision: Precision) -> Result<Built, PackFault> {
     let sight = &shape.sight;
     let layout = layout.narrowed(|name| USED.iter().any(|start| name.starts_with(start)));
@@ -134,11 +111,4 @@ pub(crate) fn written(shape: &ReaderShape, layout: &Layout, precision: Precision
     output_at(&mut builder, &features, FEATURES_INPUT);
     let signals = sight_signals(sight.patch, shape.hidden);
     builder.finish(signals.inputs, signals.outputs)
-}
-
-pub(crate) fn sight_signals(patch: usize, hidden: usize) -> GraphSignals {
-    let width = Dimension::Fixed(u64::try_from(hidden).unwrap_or(u64::MAX));
-    let sides = vec![Dimension::Named("rows".to_owned()), Dimension::Named("blocks".to_owned()), width];
-    let made = ValueInfo { name: FEATURES_INPUT.to_owned(), element: Element::Float, shape: sides };
-    GraphSignals { inputs: inputs(patch), outputs: vec![made] }
 }

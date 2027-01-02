@@ -426,12 +426,12 @@ b693ab74dd0505240480d4eb303247ac src/looking.rs::read_through
 a81bd328ce9b067bc7856dc0011d3f9c src/looking.rs::told
 d2b9171da70e797f0b4cfefa4616ecbb src/looking.rs::type FakeDecoder
 9a0ca2a7192328ce4c0d5e60ebb6b6ea src/looking.rs::type FakeOutliner
-79ab13cce6747ede50597cf44987dfb9 src/machine.rs::FakeDevices::default
+a62c0e61ee1b9c8a96b5249e65f5bee3 src/machine.rs::FakeDevices::default
 c18aaa29b92e842e7d71391899405693 src/machine.rs::FakeDevices::first
 2a0faeb0c6ade839d35e2a5bedbb03b7 src/machine.rs::FakeDevices::read
 4780241e8ab8cd5f47aa7d31f4340e0f src/machine.rs::FakeDevices::set
 c532eed6605356200841a862fd2c0536 src/machine.rs::FakePricer::default
-76a728e39344e7bc05dafb07b1ca432c src/machine.rs::FakePricer::priced
+7e711ed9a761f89bee0cdb33eef0f3c9 src/machine.rs::FakePricer::priced
 397316b1f63da22b2050cdab7131c659 src/machine.rs::const FAKE_LOAD
 fcb8eef2697d9629cc5a9f3b737b1ca4 src/machine.rs::const FAKE_MEMORY
 3a4112045c87934f4efef34a32d34e38 src/machine.rs::const FAKE_MODEL_BYTES
@@ -564,7 +564,7 @@ cf68e2187b965b7f60d1461abab75c65 src/pdfium.rs::library
 cc0a10ef09f7d59e28ee4445ccdaf828 src/programs.rs::WorkerTalk::drop
 bcf6e85b328b64cd51af96da0f94deb8 src/programs.rs::WorkerTalk::hear
 e33823b394f34aee24c8c57bf24847cc src/programs.rs::WorkerTalk::over
-ca6188a85e9062c2b6264f17bcf81ec6 src/programs.rs::WorkerTalk::started
+64be4b115428fd9f1573e77765e50e25 src/programs.rs::WorkerTalk::started
 2bba3c0ec92e2d702aebf2ee48ca762a src/programs.rs::WorkerTalk::tell
 70d872ca216cb5c7f28fa358e53ddbaf src/programs.rs::allow
 8e43f135c82d0b39221f79fd2b7559e8 src/programs.rs::allow#2
@@ -1276,7 +1276,7 @@ a64cb9e0da8b6734e0ad42d35f8dde56 tests/suite/kit.rs::documents_synced_in_order_l
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/kit.rs::impl Source for FirstReadLast
 9919926bdd9080b9066411bc3c6531f6 tests/suite/kit.rs::struct FirstReadLast
 e12bd993d1139783fc9b8956f6c98d17 tests/suite/machine.rs::a_fake_pricer_that_refuses_gives_its_reason_instead_of_a_price
-073b2645f08a297aa8bc318d8094f4b5 tests/suite/machine.rs::fake_devices_give_the_processor_first_and_their_cards_with_the_reading_after_it
+e0f29e7946d3c1e1506ec22e3467acc0 tests/suite/machine.rs::fake_devices_give_the_processor_first_and_their_cards_with_the_reading_after_it
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/machine.rs::type Tested
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod clock
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod converter
@@ -1388,7 +1388,7 @@ d9399f96bca097e0969725615162951b tests/suite/worker.rs::a_fake_agent_answers_row
 e0525f0b1c959f1aa2b704686345e5d4 tests/suite/worker.rs::a_fake_agent_scores_a_pair_by_its_length_unless_it_is_given_a_ranker
 49c88f3bf3f68d84e5f03427a9cdaeda tests/suite/worker.rs::a_listener_told_to_hang_up_takes_each_caller_and_lets_it_go
 ffc17a54dcb75581558233d828d67162 tests/suite/worker.rs::a_local_fake_agent_passes_on_a_refusal_and_refuses_a_wrong_token
-10720422b8ccd714a1614f26ba1b46fc tests/suite/worker.rs::a_scripted_worker_speaks_the_workers_conversation
+0a6859196cf9c488d9d644707ce92e92 tests/suite/worker.rs::a_scripted_worker_speaks_the_workers_conversation
 0778c4e2719a02c5127ad52bdd2dc7af tests/suite/worker.rs::assert_answered
 17c4540de3a3b51c2640e326dc3f5b89 tests/suite/worker.rs::const TOKEN
 4ed56e404681be382468707347fdf4df tests/suite/worker.rs::expected_vectors

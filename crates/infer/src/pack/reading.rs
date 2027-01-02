@@ -1,5 +1,4 @@
 use sift_model::formula::TOKEN_INPUT;
-use sift_model::onnx::{Dimension, Element, ValueInfo};
 use sift_model::published_reader::DecoderShape;
 use sift_model::weights::Layout;
 
@@ -11,11 +10,10 @@ use crate::pack::ops::{
 };
 use crate::pack::precision::Precision;
 use crate::pack::weights::STREAM_DIVISOR;
-use crate::prompting::PLACE_NUMBERS;
 use crate::session::decoding::{
-    AT_INPUT, CHOSEN_OUTPUT, FEATURES_INPUT, PICTURED_INPUT, POSITIONS_INPUT, REAL_INPUT, ROOM_WANTED, ROWS_WANTED,
-    SURE_OUTPUT, cache_name,
+    CHOSEN_OUTPUT, FEATURES_INPUT, PICTURED_INPUT, POSITIONS_INPUT, ROOM_WANTED, ROWS_WANTED, SURE_OUTPUT, cache_name,
 };
+use crate::signals::{ReaderDims, blank_signals, decoder_signals, stack_signals};
 
 mod turns;
 mod seen;
@@ -28,16 +26,6 @@ pub(crate) mod reseat;
 use layer::ReaderLayer;
 use seen::{CacheNames, reader_lengths, reader_seen};
 use turns::reader_turns;
-
-const ROWS_SIDE: &str = "rows";
-
-fn named(name: &str) -> Dimension {
-    Dimension::Named(name.to_owned())
-}
-
-fn fixed(size: usize) -> Dimension {
-    Dimension::Fixed(u64::try_from(size).unwrap_or(u64::MAX))
-}
 
 pub(crate) struct DecoderManner {
     body: &'static str,
@@ -63,93 +51,6 @@ impl DecoderManner {
 pub(crate) struct DecoderPlan<'a> {
     pub(crate) shape: &'a DecoderShape,
     pub(crate) manner: &'static DecoderManner,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ReaderDims {
-    pub(crate) layers: usize,
-    pub(crate) hidden: usize,
-    pub(crate) kv_heads: usize,
-    pub(crate) head_dim: usize,
-}
-
-impl ReaderDims {
-    pub(crate) const fn of(shape: &DecoderShape) -> Self {
-        Self { layers: shape.layers, hidden: shape.hidden, kv_heads: shape.kv_heads, head_dim: shape.head_dim }
-    }
-}
-
-pub(crate) struct GraphSignals {
-    pub(crate) inputs: Vec<ValueInfo>,
-    pub(crate) outputs: Vec<ValueInfo>,
-}
-
-struct CacheShapes {
-    shape: ReaderDims,
-    element: Element,
-    rows: &'static str,
-}
-
-impl CacheShapes {
-    fn keys(&self, name: String, length: &str) -> ValueInfo {
-        let (shared, dim) = (fixed(self.shape.kv_heads), fixed(self.shape.head_dim));
-        ValueInfo { name, element: self.element, shape: vec![named(self.rows), shared, dim, named(length)] }
-    }
-
-    fn values(&self, name: String, length: &str) -> ValueInfo {
-        let (shared, dim) = (fixed(self.shape.kv_heads), fixed(self.shape.head_dim));
-        ValueInfo { name, element: self.element, shape: vec![named(self.rows), shared, named(length), dim] }
-    }
-
-    fn block(&self, block: &str, ending: &str, length: &str) -> Vec<ValueInfo> {
-        let pair = |number: usize| {
-            let (keys, values) = (cache_name(block, "k", number), cache_name(block, "v", number));
-            [self.keys(format!("{keys}{ending}"), length), self.values(format!("{values}{ending}"), length)]
-        };
-        (0..self.shape.layers).flat_map(pair).collect()
-    }
-}
-
-fn inputs(shape: ReaderDims, element: Element) -> Vec<ValueInfo> {
-    let caches = CacheShapes { shape, element, rows: ROWS_SIDE };
-    let int =
-        |name: &str, sides: Vec<Dimension>| ValueInfo { name: name.to_owned(), element: Element::Int64, shape: sides };
-    let features = vec![named("rows"), named("tokens"), fixed(shape.hidden)];
-    let mut all = vec![
-        graph::tokens_input(TOKEN_INPUT),
-        ValueInfo { name: FEATURES_INPUT.to_owned(), element: Element::Float, shape: features },
-        graph::tokens_input(PICTURED_INPUT),
-        int(POSITIONS_INPUT, vec![fixed(PLACE_NUMBERS), named("rows"), named("tokens")]),
-        int(REAL_INPUT, vec![named("rows"), named("held")]),
-        int(AT_INPUT, vec![Dimension::Fixed(1)]),
-    ];
-    all.extend(caches.block("o", "", "old"));
-    all.extend(caches.block("r", "", "recent"));
-    all
-}
-
-fn outputs(shape: ReaderDims, element: Element) -> Vec<ValueInfo> {
-    let caches = CacheShapes { shape, element, rows: ROWS_SIDE };
-    let one = |name: &str, kind: Element| ValueInfo {
-        name: name.to_owned(),
-        element: kind,
-        shape: vec![named("rows"), Dimension::Fixed(1)],
-    };
-    let mut all = vec![one(CHOSEN_OUTPUT, Element::Int64), one(SURE_OUTPUT, Element::Float)];
-    all.extend(caches.block("f", "", "tokens"));
-    all.extend(caches.block("r", "_out", "recent"));
-    all
-}
-
-pub(crate) fn decoder_signals(dims: ReaderDims, element: Element) -> GraphSignals {
-    GraphSignals { inputs: inputs(dims, element), outputs: outputs(dims, element) }
-}
-
-pub(crate) fn stack_signals(dims: ReaderDims, element: Element) -> GraphSignals {
-    let sized = |rows: &'static str| CacheShapes { shape: dims, element, rows };
-    let mut given = sized("gathered").block("o", "", "tokens");
-    given.extend(sized(ROWS_SIDE).block("f", "", "tokens"));
-    GraphSignals { inputs: given, outputs: sized("stacked").block("o", "_out", "tokens") }
 }
 
 fn worded(builder: &mut Builder) -> Result<String, PackFault> {
@@ -239,10 +140,6 @@ pub(crate) fn blanked(shape: &DecoderShape, layout: &Layout, precision: Precisio
             output_at(&mut builder, &values, &cache_name(block, "v", number));
         }
     }
-    let caches = CacheShapes { shape: ReaderDims::of(shape), element: precision.element(), rows: ROWS_SIDE };
-    let count =
-        |name: &str| ValueInfo { name: name.to_owned(), element: Element::Int64, shape: vec![Dimension::Fixed(1)] };
-    let mut made = caches.block("o", "", "old");
-    made.extend(caches.block("r", "", "recent"));
-    builder.finish(vec![count(ROWS_WANTED), count(ROOM_WANTED)], made)
+    let signals = blank_signals(ReaderDims::of(shape), precision.element());
+    builder.finish(signals.inputs, signals.outputs)
 }

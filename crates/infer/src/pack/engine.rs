@@ -14,9 +14,10 @@ use sift_store::files::Files;
 
 use crate::pack::graph::PACK_GRAPH_NAME;
 use crate::pack::place::PackingPlace;
-use crate::pack::reading::GraphSignals;
 use crate::pack::{BuilderFault, PackFault};
 use crate::profile::{Compiler, Dimensions, Profile, profile};
+use crate::session::provider::ShapeRange;
+use crate::signals::GraphSignals;
 
 pub(crate) const ENGINES_FOLDER: &str = PACKAGE_ENGINES;
 pub(crate) const BUILDING_FOLDER: &str = ".building";
@@ -27,7 +28,7 @@ const CONTEXT_DRAFT: &str = "context.new";
 const MOST_QUOTED_LINES: usize = 5;
 const MOST_QUOTED_LETTERS: usize = 1 << 10;
 const MOST_REPORTED: usize = 16 << 20;
-pub(crate) const BUILDER_LEVEL: &str = "3";
+const BUILDER_LEVEL: &str = "3";
 const BANNER: &str = "[TensorRT v";
 const DEVICE_PREFIX: &str = "Selected Device: ";
 const CAPABILITY_PREFIX: &str = "Compute Capability: ";
@@ -106,7 +107,8 @@ fn attempt(building: &Building<'_>) -> Result<BuiltEngine, PackFault> {
     let package = building.package;
     let graph = package.files(PackageDevice::Gpu).graph;
     let temporary_engine = building.temporary.join(ENGINE_FILE);
-    let arguments = arguments(&graph, &temporary_engine, package.formula(), building.rung);
+    let range = rows_range(package.formula(), building.rung);
+    let arguments = builder_arguments(&graph, &temporary_engine, &range);
     let program = building.builder.display().to_string();
     let run = BuilderRun { clock: building.clock, deadline: building.deadline, builder: building.builder };
     let output = consulted(&run, &arguments)?;
@@ -132,16 +134,20 @@ pub(crate) fn require_engine(files: &dyn Files, engine: &Path) -> Result<(), Pac
     }
 }
 
-fn arguments(graph: &Path, engine: &Path, formula: &Formula, rung: Rung) -> Vec<OsString> {
+fn rows_range(formula: &Formula, rung: Rung) -> ShapeRange {
     let Profile { smallest, optimal, largest } = profile(formula, Compiler::TensorRt).narrowed(rung.rows);
     let shapes = |dimensions: Dimensions| dimensions.written(TOKEN_INPUT, MASK_INPUT);
+    ShapeRange { least: shapes(smallest), usual: shapes(optimal), most: shapes(largest) }
+}
+
+pub(crate) fn builder_arguments(graph: &Path, engine: &Path, range: &ShapeRange) -> Vec<OsString> {
     let listed = [
         format!("--onnx={}", graph.display()),
         String::from("--stronglyTyped"),
         format!("--builderOptimizationLevel={BUILDER_LEVEL}"),
-        format!("--minShapes={}", shapes(smallest)),
-        format!("--optShapes={}", shapes(optimal)),
-        format!("--maxShapes={}", shapes(largest)),
+        format!("--minShapes={}", range.least),
+        format!("--optShapes={}", range.usual),
+        format!("--maxShapes={}", range.most),
         format!("--saveEngine={}", engine.display()),
         String::from("--skipInference"),
     ];
@@ -271,7 +277,7 @@ pub(crate) struct PartAsked<'a> {
     pub(crate) name: &'a str,
     pub(crate) graph: &'a Path,
     pub(crate) signals: GraphSignals,
-    pub(crate) arguments: Vec<OsString>,
+    pub(crate) range: ShapeRange,
 }
 
 pub(crate) fn build_part(
@@ -282,9 +288,10 @@ pub(crate) fn build_part(
 ) -> Result<DeviceReport, PackFault> {
     let folder = temporary.join(asked.name);
     files.write(&folder.join(MARKER_FILE), &[])?;
-    let output = consulted(run, &asked.arguments)?;
+    let engine = folder.join(ENGINE_FILE);
+    let output = consulted(run, &builder_arguments(asked.graph, &engine, &asked.range))?;
     let report = reported(&output, &run.builder.display().to_string())?;
-    require_engine(files, &folder.join(ENGINE_FILE))?;
+    require_engine(files, &engine)?;
     let model = asked.graph.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned());
     let GraphSignals { inputs, outputs } = asked.signals;
     let context = ContextModel {

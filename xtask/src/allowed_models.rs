@@ -16,7 +16,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/pack/place.rs PackingPlace::run",
         kind: "ok",
-        hash: "682e717da8f3e1850aff630c986c3bf9",
+        hash: "4369564ee466ff8cd22457b0dc666f62",
         reason: "a staging place that cannot be erased after its run does not undo what the run made: the next run that takes the place erases it first, or passes it over",
     },
     Allowed {
@@ -70,7 +70,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "let Ok else",
-        hash: "476d3899409ac7ecb51d7cbcdc9b6977",
+        hash: "4b596f82620018114dace1cf50484ad3",
         reason: "a caller whose greeting fails, as one that does not finish the TLS greeting within ENGINE_GREETING, is let go and the door goes on: its own side of the greeting fails and says why to its person",
     },
     Allowed {
@@ -130,7 +130,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/workers.rs ProgramStarter::start",
         kind: "drop",
-        hash: "165663b3dc940a16abdb058ad655da7c",
+        hash: "8c1dc50663e64ce39f39fb808e967460",
         reason: "a process that cannot be killed has ended already, and await_end() asks right after whether it did",
     },
     Allowed {
@@ -178,19 +178,19 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/work/serving.rs load_on",
         kind: "while let Ok",
-        hash: "df21e8adbffe5c27aeaa350ff797ed27",
+        hash: "ae06d62c41f580ff5a3f89fef6b87564",
         reason: "the only error of that receive is that the WorkerLoop is gone, which is the end of the loads",
     },
     Allowed {
         place: "crates/infer/src/work/serving.rs load_on",
         kind: "recv",
-        hash: "8eba111acb76a3b439c123464d7919a7",
+        hash: "26a9dd00c697583e18f9b13dabd55caf",
         reason: "the thread of the loads waits for the next one as long as the worker serves: serve() drops the WorkerLoop, which holds the other end",
     },
     Allowed {
         place: "crates/infer/src/work/serving.rs load_on",
         kind: "send",
-        hash: "8eba111acb76a3b439c123464d7919a7",
+        hash: "26a9dd00c697583e18f9b13dabd55caf",
         reason: "the thread of the loads waits while ORDERS_AHEAD messages lie untaken: the wait ends when one is taken, or when serve() returns",
     },
     Allowed {
@@ -250,7 +250,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/work/serving.rs serve",
         kind: "recv",
-        hash: "65e096aae56349946dcc9be2d4292437",
+        hash: "e432b9307a8038dd822ab364b5418d94",
         reason: "the worker waits for what comes next for as long as the agent is there: hear() sends Closed when the input ends and Broken where it cannot be read, and obey() breaks off at Bye",
     },
     Allowed {
@@ -262,7 +262,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/model/src/checks.rs CheckRecords::make_room",
         kind: "let Ok else",
-        hash: "4f6fdd8fc97c92c1ee1165a2a129b1ad",
+        hash: "4158607457378ff65cf26a2de449d2f9",
         reason: "a folder of records that cannot be listed is not tidied: keep() writes the record all the same, and check_once() tells where that fails",
     },
     Allowed {

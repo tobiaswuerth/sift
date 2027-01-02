@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
+use sift_model::libraries::ModelRoute;
 use sift_model::priced::{DevicePriced, FormPriced, ModelPriced, PricedFor, priced};
 use sift_model::unfit::Unfit;
 use sift_proto::worker::{ModelForm, ModelKind};
@@ -24,7 +25,7 @@ fn still() -> Arc<dyn Clock> {
 
 fn priced_of(files: &dyn Files, package: &str, kind: ModelKind, card: Option<&str>) -> Result<ModelPriced, Unfit> {
     let model = PricedFor { package: Path::new(package), kind, rows: 4, longest: 4096 };
-    let device = DevicePriced { card, prepared: false, threads: 2 };
+    let device = DevicePriced { card, driver: "", routes: &[ModelRoute::TensorRt], threads: 2 };
     priced(files, &model, device, Deadline::within(still().as_ref(), Duration::from_secs(60)))
 }
 
@@ -32,7 +33,13 @@ fn priced_of(files: &dyn Files, package: &str, kind: ModelKind, card: Option<&st
 fn a_package_that_is_not_there_has_no_engine_on_a_card_and_no_graph_for_the_processor() -> Tested {
     let files = Disk::from(still());
     assert_eq!(priced_of(&files, NOWHERE, ModelKind::Layout, Some(CARD))?.forms, []);
-    let bare = FormPriced { form: ModelForm::Graph { threads: 2 }, size: 8, bytes: 0, each: 1.0 };
+    let bare = FormPriced {
+        form: ModelForm::Graph { threads: 2 },
+        size: 8,
+        bytes: 0,
+        each: 1.0,
+        load: Duration::from_secs(6),
+    };
     assert_eq!(priced_of(&files, NOWHERE, ModelKind::Layout, None)?.forms, [bare]);
     let refused = priced_of(&files, NOWHERE, ModelKind::Embedding, None);
     let what = "holds no graph on this machine, which keeps only what the engine reads of the model".to_owned();
