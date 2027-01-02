@@ -409,6 +409,12 @@ criteria = "safe-to-deploy"
 version = "1.0.6"
 notes = "Published 2026-12-15. Read for sift-convert's mail reader by sub-agents in two passes, counts checked by the reviewer: no build script; no file, process or network use outside tests; unsafe only in scan/{x86,neon,simd}.rs (SIMD scanning: loop bounds and the overlapping last block read) and store/str.rs (from_utf8_unchecked on spans validated when they are made); limits by default: depth 64, 10,000 parts, 3 encoded nestings, 65,536 header fields, 1 MiB a header block. Open: the unchecked UTF-8 holds only while each span is resolved against the buffer it was validated on, which the crate keeps by convention (builder.rs:289-353 not proven); the cfg mail_parser_checked_str switches to checked reads. Not read: parser/header_block.rs and fields/."
 
+[[audits.mail-parser]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "1.0.6 -> 1.1.2"
+notes = "Published 2026-12-26. Faster parsing, Received fields parsed only when read, a rewritten HTML to text, and mends of dates, address names and parameters; one unsafe block changed (another load intrinsic of the same contract in scan/x86.rs), and an ASCII check that an unchecked conversion rests on only without the cfg sift builds with; no build script. Every Received field now takes a slot also when empty, about as a short one did before."
+
 [[audits.maybe-owned]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -438,6 +444,12 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "0.2.17"
 notes = "Published 2026-11-26. Read for sift-index text frames: pure Rust Zstandard encoder/decoder (no C, no build script), bounds-checked decode limits, no unsafe code outside its tests, which the crate forbids; deterministic single-threaded output byte-identical to zstd 1.6.0; no network or file system use."
+
+[[audits.mzstd]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.2.17 -> 0.2.20"
+notes = "Published 2026-12-26. Faster decoding of sequences, literal tables and short matches, tuning of level 3, a mend of corrupt frames with long distance matching and the fast strategy, which sift does not use, and a stricter check of Huffman weight tables; no unsafe added or changed (the word is added in prose alone, and its count in src is the same); no build script. Frames written by 0.2.17 are read as before, by reading."
 
 [[audits.once_cell]]
 who = "sift reviewer"
@@ -528,6 +540,12 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "0.4.1"
 notes = "Published 2026-11-25. Read for the core front matter parser: pure Rust YAML event parser, no I/O, no network, no build script; scanning is bounded by the caller and parsing untrusted text returns ScanError rather than panicking."
+
+[[audits.saphyr-parser]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.4.1 -> 0.5.0"
+notes = "Published 2026-12-26. A limit of 256 on nested block collections, above sift's own of 64; anchors end with their document; escapes in tags decoded as UTF-8; a block scalar followed by a comment or a document marker is accepted; no unsafe; no build script. The interface sift uses is unchanged."
 
 [[audits.simd-adler32]]
 who = "sift reviewer"
