@@ -3,7 +3,7 @@
 **Not ready for a release.** The engine works and meets its speed bars; scans, installing it on other machines,
 and the proof and review pass are open.
 
-The branch v4 on 2027-01-02: 27 issues open, 270 closed; 107,404 lines in twenty crates, 8,354 tests. Decisions:
+The branch v4 on 2027-01-02: 25 issues open, 272 closed; 108,990 lines in twenty crates, 8,359 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ done · 🟡 partly · ❌ open
@@ -46,12 +46,12 @@ Each issue says what it needs and when it is done. 🖥 needs the GPU · 👤 wa
 
 **1 Tests and gate** · [#180](../../../issues/180) proof owed at the bar
 
-**2 Runtime** · [#195](../../../issues/195) proof of model, infer and encode · [#197](../../../issues/197) the whole gate passes · [#277](../../../issues/277) what the project prepares for the last step on a user's machine 🖥👤 · [#477](../../../issues/477) the boundary to the GPU runtime · [#498](../../../issues/498) the fast route on a Mac · [#501](../../../issues/501) the release avenues 👤 · [#562](../../../issues/562) setup offers the GPU routes that fit · [#804](../../../issues/804) the RTX route as fast as the engines 🖥 · [#809](../../../issues/809) the RTX route at the engine's speed 🖥 · [#810](../../../issues/810) the TensorRT route leaves 🖥
+**2 Runtime** · [#195](../../../issues/195) proof of model, infer and encode · [#197](../../../issues/197) the whole gate passes · [#477](../../../issues/477) the boundary to the GPU runtime · [#498](../../../issues/498) the fast route on a Mac · [#501](../../../issues/501) the release avenues 👤 · [#562](../../../issues/562) setup offers the GPU routes that fit · [#804](../../../issues/804) the RTX route as fast as the engines 🖥 · [#809](../../../issues/809) the RTX route at the engine's speed 🖥 · [#810](../../../issues/810) the TensorRT route leaves 🖥
 
 **5 A search that scales** · [#763](../../../issues/763) the search by meaning keeps its recall and its time as a store grows 🖥 · [#764](../../../issues/764) the words step of a long question at the reference size · [#781](../../../issues/781) the four sizes measured again, and the docs 🖥
 
 **6 Documents** · [#222](../../../issues/222) pages read many side by side 🖥 · [#224](../../../issues/224) scans end to end on the GPU 🖥 · [#282](../../../issues/282) pictures, charts and tables on pages 🖥 · [#773](../../../issues/773) call widths measured on the device, pages ahead of need 🖥
 
-**8 Hardening** · [#538](../../../issues/538) tests that run for most of their limit · [#599](../../../issues/599) whole crates read before their mutation run · [#730](../../../issues/730) the documentation for a release · [#731](../../../issues/731) everything questioned once · [#743](../../../issues/743) the tests read for what they prove · [#744](../../../issues/744) the gate's tests take less time · [#772](../../../issues/772) a name for the process that holds the models · [#798](../../../issues/798) the dependencies at their newest releases · [#805](../../../issues/805) what sift does when a file operation stalls
+**8 Hardening** · [#538](../../../issues/538) tests that run for most of their limit · [#599](../../../issues/599) whole crates read before their mutation run · [#730](../../../issues/730) the documentation for a release · [#731](../../../issues/731) everything questioned once · [#743](../../../issues/743) the tests read for what they prove · [#744](../../../issues/744) the gate's tests take less time · [#772](../../../issues/772) a name for the process that holds the models · [#805](../../../issues/805) what sift does when a file operation stalls
 
 No open issue: 3 Ranking; 4 A build that finishes.

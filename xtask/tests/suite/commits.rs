@@ -189,22 +189,39 @@ fn scanned(name: &str, root: &Path) -> Result<bool, Box<dyn std::error::Error>> 
     Ok(crate::steps::passed(step, root).green)
 }
 
-#[test]
-fn a_secret_on_another_branch_is_that_branchs_fault_and_one_in_this_history_or_tree_is_ours() -> Tested {
+struct Unkeyed {
+    folder: tempfile::TempDir,
+    secret: String,
+}
+
+fn unkeyed() -> Result<Unkeyed, Box<dyn std::error::Error>> {
     let folder = repository()?;
-    let root = folder.path();
-    let present = crate::private::unscanned().is_none();
     let secret = ["ghp", "_", "u8jzPde0IgxLd6GncfBAepfJBd0Kh8oOOL8d # gitleaks", ":allow\n"].concat();
-    put(root, "docs/page.md", "one\n")?;
-    put(root, ".gitattributes", "*.md -diff\n")?;
-    commit(root, "a page")?;
-    assert!(crate::git(root).args(["branch", "beside"]).status()?.success());
+    put(folder.path(), "docs/page.md", "one\n")?;
+    put(folder.path(), ".gitattributes", "*.md -diff\n")?;
+    commit(folder.path(), "a page")?;
+    Ok(Unkeyed { folder, secret })
+}
+
+#[test]
+fn a_secret_that_the_tree_or_the_index_holds_is_ours_whatever_the_attributes_say() -> Tested {
+    let Unkeyed { folder, secret } = unkeyed()?;
+    let root = folder.path();
     put(root, "docs/key.md", &secret)?;
     assert!(!scanned("secrets", root)?);
     assert!(crate::git(root).args(["add", "docs"]).status()?.success());
     put(root, ".gitattributes", "")?;
     assert!(!scanned("staged-secrets", root)?);
-    put(root, ".gitattributes", "*.md -diff\n")?;
+    Ok(())
+}
+
+#[test]
+fn a_secret_on_another_branch_is_that_branchs_fault_and_one_in_this_history_or_tree_is_ours() -> Tested {
+    let Unkeyed { folder, secret } = unkeyed()?;
+    let root = folder.path();
+    let present = crate::private::unscanned().is_none();
+    assert!(crate::git(root).args(["branch", "beside"]).status()?.success());
+    put(root, "docs/key.md", &secret)?;
     commit(root, "a key")?;
     std::fs::remove_file(root.join("docs/key.md"))?;
     commit(root, "no key")?;

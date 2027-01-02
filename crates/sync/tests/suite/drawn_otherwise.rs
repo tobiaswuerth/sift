@@ -155,12 +155,12 @@ fn what_was_read_of_a_drawn_scan_is_kept_when_its_file_changes_before_its_last_p
     for number in 2..=8 {
         rig.drawer.page("a.aa", number, DrawLot::Large);
     }
-    rig.line.outliner.seam().crowd();
+    rig.holding("a.aa", &[1])?;
     let report = scope(|scope| {
         let reading = begun(scope, &rig);
         until(|| listed(&rig) == sum(1, 8) && rig.drawer.given() == 8 || reading.is_finished());
         rig.kit.tree.put("a.aa", "other bytes, half written");
-        rig.line.outliner.seam().relieve();
+        rig.line.let_go("a.aa", 1);
         ended(reading)
     })?;
     assert_eq!(report.reading.left, left_unread("a.aa", "changed while it was read: sync again"));

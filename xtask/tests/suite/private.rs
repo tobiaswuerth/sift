@@ -200,8 +200,9 @@ fn a_commit_message_that_holds_a_secret_is_refused_even_with_the_marker_that_sil
     crate::repository(root)?;
     let secret = ["ghp", "_", "u8jzPde0IgxLd6GncfBAepfJBd0Kh8oOOL8d"].concat();
     let silenced = [secret.as_str(), " # gitleaks", ":allow"].concat();
+    let absent = unscanned();
     for (text, refused) in [("A plain title\n", false), (secret.as_str(), true), (silenced.as_str(), true)] {
-        let expected = unscanned().or_else(|| refused.then(|| SECRET.to_owned()));
+        let expected = absent.clone().or_else(|| refused.then(|| SECRET.to_owned()));
         let found = message_leaks(root, text, SCANNER);
         assert_eq!(found, expected.into_iter().collect::<Vec<_>>());
     }

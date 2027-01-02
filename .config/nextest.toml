@@ -29,3 +29,7 @@ test-group = 'spawning'
 [[profile.default.overrides]]
 filter = 'test(/^heavy::/)'
 test-group = 'long'
+
+[[profile.default.overrides]]
+filter = 'package(sift-cli) & test(/^reading::a_real_worker/)'
+threads-required = 'num-test-threads'

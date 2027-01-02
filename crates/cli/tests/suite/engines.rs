@@ -188,10 +188,16 @@ fn no_engine_is_built_on_another_route_nor_for_an_agent_on_another_machine() -> 
         let seen = scene.run(&flags, None);
         assert_eq!((seen.ready.clone(), engines(&seen)?), (Ok(true), Vec::new()), "{}", seen.told);
     }
-    let small = Scene { gpu: Ok(gpu(8, "sm89")), ..beside_a_reader()? };
-    let seen = small.run(&defaults(), None);
+    assert_eq!(scene.built.take(), Vec::<PathBuf>::new());
+    Ok(())
+}
+
+#[test]
+fn a_card_too_small_for_tensorrt_takes_the_rtx_route_and_gets_no_engine() -> Tested {
+    let scene = Scene { gpu: Ok(gpu(8, "sm89")), ..beside_a_reader()? };
+    let seen = scene.run(&defaults(), None);
     assert_eq!(at(&at_step(&seen.told, "route")?, "/route"), json!("rtx"));
-    assert_eq!((engines(&seen)?, scene.built.take(), small.built.take()), (Vec::new(), Vec::new(), Vec::new()));
+    assert_eq!((engines(&seen)?, scene.built.take()), (Vec::new(), Vec::new()));
     Ok(())
 }
 

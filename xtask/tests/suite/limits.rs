@@ -31,6 +31,10 @@ test-group = 'spawning'
 filter = 'test(/^heavy::/)'
 test-group = 'long'
 
+[[profile.default.overrides]]
+filter = 'package(sift-cli) & test(/^reading::a_real_worker/)'
+threads-required = 'num-test-threads'
+
 [profile.mutants]
 fail-fast = true
 
@@ -93,7 +97,9 @@ fn a_test_has_ten_seconds_a_leak_fails_it_and_nothing_is_run_again() -> Tested {
 
 #[test]
 fn every_word_by_which_the_runner_finds_its_heavy_tests_names_a_file_or_a_test_of_that_crate() -> Tested {
-    for (krate, words) in [("engine", ["meaning", "syncs"]), ("sync", ["merge_crash", "killed"])] {
+    for (krate, words) in
+        [("engine", ["meaning", "syncs"]), ("sync", ["merge_crash", "killed"]), ("cli", ["reading", "a_real_worker"])]
+    {
         let suite = format!("crates/{krate}/tests/suite");
         let mut names = String::new();
         for path in xtask::files::walked(real_root(), &suite)? {

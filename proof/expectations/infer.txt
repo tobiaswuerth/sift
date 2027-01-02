@@ -73,7 +73,7 @@ d2a3d18eac63c5145bdff3a87d45380f tests/suite/checked.rs::whole_length
 92da80af7dd3d2f960878e2e6bc86591 tests/suite/commands.rs::a_command_that_fails_says_nothing_on_standard_output
 2ba655d630fc4ca0fbfbb8695913af83 tests/suite/commands.rs::a_reading_error_becomes_a_runtime_breakdown
 f8d0553055f39f1e71a60e3e0e757470 tests/suite/commands.rs::a_worker_refuses_the_libraries_of_a_folder_that_the_system_does_not_search
-4e6fccf363816c5d2ee310e978eb4969 tests/suite/commands.rs::a_worker_told_no_folder_takes_the_runtime_from_beside_its_own_program
+073998f308a83de94a3046772f1513df tests/suite/commands.rs::a_worker_told_no_folder_takes_the_runtime_from_beside_its_own_program
 fc311619ee80bdae551dd4be7a79b702 tests/suite/commands.rs::a_worker_without_its_runtime_library_tells_the_agent_which_file_is_missing
 86e8ce6ce167231fac9196d918ea232b tests/suite/commands.rs::an_engine_that_cannot_be_built_says_why_on_standard_output
 82df0b916477d2f90310560d44b5624e tests/suite/commands.rs::assert_failed_to_start
@@ -1221,7 +1221,8 @@ a8d9a9d0b4ef7485e9d951aef1ae06ba tests/suite/shaped.rs::epsilons
 70683b531abd3edbb841eabd518b310b tests/suite/shaped.rs::every_norm_adds_the_epsilon_the_published_model_states
 5b9802e4291942b2292c04ba368be66c tests/suite/shaped.rs::struct Normed
 3b896ba7d86654682205801090b87e7c tests/suite/shaped.rs::widen_heads
-35d4e3d1bfc48fc895bec19163b1b4fa tests/suite/signs.rs::Paced0::begun
+124086935d3025ebe929d8dff15e959d tests/suite/signs.rs::Paced0::begun
+1d9df6eefb3c9833a7205229413a1f01 tests/suite/signs.rs::Paced0::begun_on
 7475039a28265fe34edd244c405f71f3 tests/suite/signs.rs::Paced0::ended
 b167def70dc352802ae5221236426d5c tests/suite/signs.rs::Paced0::hear
 48328f692a2809e18a41a3db9c4f4001 tests/suite/signs.rs::Paced0::hold
@@ -1232,6 +1233,7 @@ a5b43a99755bc85c97b4089c4598e6f4 tests/suite/signs.rs::a_load_in_progress_is_sig
 3f434aa7f59c3d25471ee649751c71a2 tests/suite/signs.rs::a_load_that_lands_when_its_news_cannot_be_written_ends_the_worker_with_the_error
 4d24e67d9455bc32d05c64ad124edc36 tests/suite/signs.rs::a_sign_holds_no_more_than_its_bound_of_loads_and_calls_and_moves_the_ones_it_holds
 cd941a01fea1e6543a289d289c841262 tests/suite/signs.rs::a_sign_lists_what_loads_and_runs_and_nothing_once_both_are_over
+f43b4cb60188b5677c3bd6338f61bc01 tests/suite/signs.rs::a_worker_that_ends_while_a_model_is_opened_opens_none_that_waits_behind_it
 05e6fe2f8e1e295515dd4cb9ee7c806f tests/suite/signs.rs::const LOADER_THREAD
 47d4c4aafa7957a78e232b0c208ecf94 tests/suite/signs.rs::const WAIT
 d87f4524a138b85cc30c062c5fe70551 tests/suite/signs.rs::const WORKER_THREAD
