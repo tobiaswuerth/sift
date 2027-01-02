@@ -6,10 +6,10 @@ use crate::pack::PackFault;
 use crate::pack::graph::{Builder, Built, output_at};
 use crate::pack::ops::{binary, cast_half, scalar_wide, widened};
 use crate::pack::precision::Precision;
-use crate::pack::reading::GraphSignals;
 use crate::session::outlining::{
     BOXES_OUTPUT, LOGITS_OUTPUT, PIXELS_INPUT, RELATIVE_OUTPUT, SUCCESSOR_OUTPUT, WARP_OUTPUT,
 };
+use crate::signals::GraphSignals;
 
 mod net;
 mod backbone;

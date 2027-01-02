@@ -2,7 +2,8 @@ use std::io::Read;
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 
-use sift_agent::known::{WorkerKey, group_of};
+use sift_agent::grouping::group_of;
+use sift_agent::known::WorkerKey;
 use sift_agent::workers::WorkerStarter;
 use sift_core::hash::ContentHash;
 use sift_core::page::DecoderTask;
@@ -13,7 +14,7 @@ use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::calls::{AnswerWork, CallHead, CallWork, CropAsked, ModelCall};
 use sift_proto::page::Picture;
 use sift_proto::stream::{receive, send};
-use sift_proto::worker::{ModelKind, VERSION, WorkerNews, WorkerOrder};
+use sift_proto::worker::{ModelForm, ModelKind, VERSION, WorkerNews, WorkerOrder};
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::programs::WorkerTalk;
 use sift_testkit::ranker::FakeRanker;
@@ -174,7 +175,7 @@ fn a_cutting_agent_ends_its_first_engine_at_the_answer_past_its_count_and_serves
 fn a_scripted_worker_speaks_the_workers_conversation() -> Tested {
     let workers = FakeWorkers::new(Arc::new(WorkerScript::new(Fake::new("m"))));
     let device = DeviceId { machine: 0, place: DevicePlace::Processor };
-    let key = WorkerKey { group: group_of(ModelKind::Reading), device };
+    let key = WorkerKey { group: group_of(ModelKind::Reading, &ModelForm::Graph { threads: 1 }), device };
     let mut talk = WorkerTalk::over(workers.start(key)?);
     talk.tell(&WorkerOrder::Hello { version: VERSION })?;
     assert_eq!(talk.hear()?, Some(WorkerNews::Greeted { version: VERSION }));

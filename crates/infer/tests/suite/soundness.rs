@@ -21,21 +21,6 @@ fn counting(columns: f32) -> Result<Fixture, Box<dyn std::error::Error>> {
 }
 
 #[test]
-fn an_rtx_context_that_is_refused_is_cleared_for_a_new_one() -> Tested {
-    let fixture = embedding()?;
-    let folder = fixture.folder.join("engines").join("rtx");
-    std::fs::create_dir_all(&folder)?;
-    std::fs::write(folder.join("context.onnx"), graph::pooled()?)?;
-    std::fs::write(folder.join("context.bin"), b"what the context was built from")?;
-    let said = refusal(runtime()?.prepared(&fixture.package))?;
-    assert!(said.starts_with("the runtime failed: "), "{said}");
-    assert!(!folder.exists());
-    let again = refusal(runtime()?.prepared(&fixture.package))?;
-    assert!(again.starts_with("the runtime failed: "), "{again}");
-    Ok(())
-}
-
-#[test]
 fn a_token_the_model_does_not_know_is_refused_before_the_run() -> Tested {
     let fixture = embedding()?;
     let mut session = runtime()?.processor(&fixture.package)?;

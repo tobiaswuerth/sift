@@ -7,7 +7,7 @@ use sift_model::unfit::Unfit;
 
 use crate::page_regions::{PageAnswer, PageFrame, PageRegion, USUAL_LEAST_SURE, page_regions};
 use crate::patches::Raster;
-use crate::session::decoding::ReaderRoute;
+use crate::session::opening::ReaderRoute;
 use crate::session::outlining::{LAYOUT_PART, Outlines, Outlining, PagesGiven};
 use crate::session::rungs::{context_of, engine_rung};
 use crate::session::{Breakdown, Runtime};
@@ -61,7 +61,7 @@ pub fn candidates(outlines: &Outlines, kinds: usize) -> Vec<LayoutCandidate> {
 }
 
 impl PageOutliner {
-    const fn around(outlining: Outlining, package: &LayoutPackage) -> Self {
+    pub(crate) const fn around(outlining: Outlining, package: &LayoutPackage) -> Self {
         let recipe = package.recipe();
         Self { outlining, side: recipe.side, kinds: recipe.labels.len() }
     }

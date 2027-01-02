@@ -7,36 +7,46 @@ use ort::ep::{CPU, CUDA, ExecutionProviderDispatch, TensorRT};
 use ort::session::builder::{GraphOptimizationLevel, SessionBuilder};
 use ort::value::TensorRef;
 
+use sift_core::hash::ContentHash;
 use sift_core::num::at;
-use sift_core::time::Clock;
-use sift_model::formula::{MASK_INPUT, TOKEN_INPUT};
-use sift_model::gpu::Misfit;
-use sift_model::libraries::{ModelRoute, RTX_PROVIDER_FILE};
+use sift_core::time::{Clock, Deadline};
+use sift_model::formula::{Formula, MASK_INPUT, TOKEN_INPUT};
+use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
+use sift_model::prepared_record::libraries_hash;
 use sift_model::unfit::Unfit;
 use sift_sched::pool::Lost;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
+use sift_store::failure::Failure;
 use sift_store::files::Files;
 
-use crate::profile::{Compiler, Profile, fewest_tokens, usual_area};
+use crate::profile::{Compiler, Profile, fewest_tokens, profile, usual_area};
+use crate::rounding::Shapes;
 use crate::session::levels::levels;
-use crate::session::padding::{Bounds, Shapes, padded, require_sound};
-use crate::session::plugged::Plugged;
+use crate::session::opening::{PartSession, PreparedParts, ROWS_PART};
+use crate::session::padding::{Bounds, padded, require_sound};
+use crate::session::plugged::{MadeOnce, Plugged};
+use crate::session::provider::{GraphTaken, ShapeRange, attached, recording};
 use crate::session::seating::SeatFault;
+use crate::session::shapes_met::AsideTold;
 use crate::session::vectors::finite;
 
 pub mod padding;
 mod levels;
 pub mod plugged;
+pub mod shapes_met;
 pub mod seating;
+pub mod folding;
 mod wording;
 mod vectors;
+pub mod provider;
+pub mod opening;
 pub mod decoding;
+pub mod viewing;
 pub mod reseating;
 pub mod outlining;
 pub mod lining;
-mod scanning;
 pub mod rungs;
 pub mod staffing;
 mod providers;
@@ -52,30 +62,13 @@ pub(crate) use verify::{answers, verify};
 #[derive(Clone, Copy)]
 pub(crate) struct Shaping<'a> {
     pub(crate) record: Option<&'a Path>,
-    pub(crate) kernels: &'a Path,
+    pub(crate) kernels: Option<&'a Path>,
     pub(crate) profile: Profile,
 }
 
 const ENVIRONMENT: &str = "sift";
 const DEFAULT_THREADS: usize = 1;
-const RTX_FOLDER: &str = "rtx";
 const CONTEXT_FILE: &str = "context.onnx";
-const RTX_PROVIDER: &str = "NvTensorRTRTXExecutionProvider";
-const CACHE_OPTION: &str = "nv_runtime_cache_path";
-const PROFILE_MIN: &str = "nv_profile_min_shapes";
-const PROFILE_OPT: &str = "nv_profile_opt_shapes";
-const PROFILE_MAX: &str = "nv_profile_max_shapes";
-const CONTEXT_ENABLE: &str = "ep.context_enable";
-const CONTEXT_PATH: &str = "ep.context_file_path";
-const CONTEXT_EMBED: &str = "ep.context_embed_mode";
-const CONTEXT_ON: &str = "1";
-const CONTEXT_EXTERNAL: &str = "0";
-
-#[derive(Debug)]
-pub struct EngineRefusal {
-    pub path: PathBuf,
-    pub failure: Breakdown,
-}
 
 #[derive(Debug)]
 pub enum Breakdown {
@@ -94,9 +87,9 @@ pub enum Breakdown {
     Mislaid { place: usize },
     Seating(SeatFault),
     Unprepared(Lost),
-    Engines { folder: PathBuf, refused: Vec<EngineRefusal> },
     Unrecorded(Unfit),
-    Roomless(Misfit),
+    Anew { why: String, fault: Box<Self> },
+    Uncompared { fault: Box<Self>, failure: Failure },
     Unranked,
     Unembedded,
     Crowd { rows: usize, most: usize },
@@ -109,6 +102,13 @@ impl Breakdown {
     pub const fn harmless(&self) -> bool {
         let asked = matches!(self, Self::Empty | Self::Long { .. } | Self::Unknown { .. } | Self::Picture { .. });
         asked || matches!(self, Self::Unranked | Self::Unembedded | Self::Crowd { .. })
+    }
+
+    #[must_use]
+    pub const fn disproves(&self) -> bool {
+        let compared =
+            matches!(self, Self::Reference { .. } | Self::Score { .. } | Self::Unrecorded(Unfit::Part { .. }));
+        compared || matches!(self, Self::Misread { .. } | Self::Mislaid { .. } | Self::Number | Self::Length)
     }
 }
 
@@ -173,8 +173,11 @@ const CPU_PLAN: RoutePlan = RoutePlan {
 #[derive(Clone)]
 pub struct Runtime {
     environment: Environment,
-    plugin: PathBuf,
+    library: PathBuf,
+    providers: PathBuf,
+    libraries: MadeOnce<ContentHash>,
     plugged: Plugged,
+    told: AsideTold,
     threads: usize,
     files: Arc<dyn Files>,
     clock: Arc<dyn Clock>,
@@ -187,8 +190,11 @@ impl Runtime {
         let environment = builder.with_name(ENVIRONMENT).with_telemetry(false).build().map_err(fault)?;
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
         let files: Arc<dyn Files> = Arc::new(Disk::from(Arc::clone(&clock)));
-        let plugin = library.with_file_name(RTX_PROVIDER_FILE);
-        Ok(Self { environment, plugin, plugged: Plugged::default(), threads: DEFAULT_THREADS, files, clock })
+        let providers = library.parent().unwrap_or_else(|| Path::new(".")).to_owned();
+        let library = library.to_owned();
+        let (libraries, plugged, told) = (MadeOnce::default(), Plugged::default(), AsideTold::default());
+        let threads = DEFAULT_THREADS;
+        Ok(Self { environment, library, providers, libraries, plugged, told, threads, files, clock })
     }
 
     #[must_use]
@@ -197,16 +203,28 @@ impl Runtime {
     }
 
     #[must_use]
+    pub fn telling(&self, told: &AsideTold) -> Self {
+        Self { told: told.clone(), ..self.clone() }
+    }
+
+    #[must_use]
     pub fn provided(&self, folder: &Path) -> Self {
-        Self { plugin: folder.join(RTX_PROVIDER_FILE), ..self.clone() }
+        Self { providers: folder.to_owned(), libraries: MadeOnce::default(), ..self.clone() }
     }
 
     pub fn engine(&self, package: &Package, rung: &Path) -> Result<Session, Breakdown> {
         routing::engine_at(self, package, &rung.join(CONTEXT_FILE))
     }
 
-    pub fn prepared(&self, package: &Package) -> Result<Session, Breakdown> {
-        routing::rtx(self, package)
+    pub fn prepared(&self, package: &Package, parts: &PreparedParts) -> Result<Session, Breakdown> {
+        routing::rtx(self, package, &parts.folder.join(ROWS_PART))
+    }
+
+    pub fn libraries(&self, deadline: Deadline) -> Result<ContentHash, Breakdown> {
+        self.libraries.once(|| {
+            let found = libraries_hash(self.files.as_ref(), &self.library, &self.providers, deadline);
+            found.map_err(|failure| Breakdown::Unrecorded(Unfit::Unreadable(failure)))
+        })
     }
 
     pub fn processor(&self, package: &Package) -> Result<Session, Breakdown> {
@@ -238,49 +256,36 @@ fn session_builder(runtime: &Runtime, plan: RoutePlan, shaping: Shaping<'_>) -> 
     install(runtime, builder, plan, shaping)
 }
 
+fn ranged(profile: Profile) -> ShapeRange {
+    let Profile { smallest, optimal, largest } = profile;
+    let [least, usual, most] = [smallest, optimal, largest].map(|size| size.written(TOKEN_INPUT, MASK_INPUT));
+    ShapeRange { least, usual, most }
+}
+
+pub(crate) fn prepared_range(formula: &Formula) -> ShapeRange {
+    ranged(profile(formula, Compiler::Rtx))
+}
+
 fn install(
     runtime: &Runtime,
     builder: SessionBuilder,
     plan: RoutePlan,
     shaping: Shaping<'_>,
 ) -> Result<SessionBuilder, Breakdown> {
-    let plugged = matches!(plan.route, ModelRoute::Rtx);
-    let builder = if plugged { attach_rtx(runtime, builder, shaping)? } else { builder };
+    let builder = match shaping.kernels {
+        Some(kernels) => attached(runtime, builder, kernels, &GraphTaken::Between(ranged(shaping.profile)))?,
+        None => builder,
+    };
     builder.with_execution_providers(listed(plan)).map_err(fault)
 }
 
-fn attach_rtx(runtime: &Runtime, builder: SessionBuilder, shaping: Shaping<'_>) -> Result<SessionBuilder, Breakdown> {
-    let Runtime { environment, plugin, plugged, .. } = runtime;
-    let mut options = Vec::new();
-    options.push((format!("{RTX_PROVIDER}.{CACHE_OPTION}"), shaping.kernels.display().to_string()));
-    let Profile { smallest, optimal, largest } = shaping.profile;
-    options.push((format!("{RTX_PROVIDER}.{PROFILE_MIN}"), smallest.written(TOKEN_INPUT, MASK_INPUT)));
-    options.push((format!("{RTX_PROVIDER}.{PROFILE_OPT}"), optimal.written(TOKEN_INPUT, MASK_INPUT)));
-    options.push((format!("{RTX_PROVIDER}.{PROFILE_MAX}"), largest.written(TOKEN_INPUT, MASK_INPUT)));
-    let registered = plugged.once(|| environment.register_ep_library(RTX_PROVIDER, plugin).map_err(fault));
-    let devices: Vec<_> =
-        environment.devices().filter(|device| matches!(device.ep(), Ok(name) if name == RTX_PROVIDER)).collect();
-    let absent =
-        devices.is_empty().then_some(Breakdown::Runtime(format!("the provider {RTX_PROVIDER} offers no device")));
-    let attached = builder.with_devices(devices, Some(options.as_slice())).map_err(fault);
-    let ready = absent.map_or(attached, Err::<SessionBuilder, Breakdown>);
-    registered.and(ready)
-}
-
-fn recording(builder: SessionBuilder, context: &Path) -> Result<SessionBuilder, Breakdown> {
-    let builder = builder.with_config_entry(CONTEXT_ENABLE, CONTEXT_ON).map_err(fault)?;
-    let builder = builder.with_config_entry(CONTEXT_PATH, context.to_string_lossy()).map_err(fault)?;
-    builder.with_config_entry(CONTEXT_EMBED, CONTEXT_EXTERNAL).map_err(fault)
-}
-
-fn commit(package: &Package, plan: RoutePlan, builder: SessionBuilder, graph: &Path) -> Result<Session, Breakdown> {
-    let mut session = built(package, plan, builder, graph)?;
+fn commit(package: &Package, plan: RoutePlan, inner: PartSession) -> Result<Session, Breakdown> {
+    let mut session = built(package, plan, inner);
     verify(&mut session, package)?;
     Ok(session)
 }
 
-fn built(package: &Package, plan: RoutePlan, mut builder: SessionBuilder, graph: &Path) -> Result<Session, Breakdown> {
-    let inner = builder.commit_from_file(graph).map_err(fault)?;
+fn built(package: &Package, plan: RoutePlan, inner: PartSession) -> Session {
     let formula = package.formula();
     let bounds = Bounds {
         most: at(formula.longest_row()),
@@ -290,7 +295,7 @@ fn built(package: &Package, plan: RoutePlan, mut builder: SessionBuilder, graph:
         area: usual_area(formula, plan.tuned),
         shapes: plan.shapes,
     };
-    Ok(Session { inner, route: plan.route, output: formula.output.clone(), bounds })
+    Session { inner, route: plan.route, output: formula.output.clone(), bounds }
 }
 
 struct Produced {
@@ -299,7 +304,7 @@ struct Produced {
 }
 
 pub struct Session {
-    inner: ort::session::Session,
+    inner: PartSession,
     output: String,
     route: ModelRoute,
     bounds: Bounds,
@@ -328,6 +333,14 @@ impl Session {
         self.admit(rows)?;
         let Produced { width, values } = self.run(rows, self.bounds)?;
         Ok(values.chunks_exact(width).map(<[f32]>::to_vec).collect())
+    }
+
+    pub(crate) fn lone_lengths(&self) -> Vec<usize> {
+        self.bounds.lone_lengths()
+    }
+
+    pub fn meet(&mut self, lengths: &[usize]) -> Result<(), Breakdown> {
+        lengths.iter().try_for_each(|tokens| self.answers(&[vec![0; *tokens]]).map(|_| ()))
     }
 
     pub fn score(&mut self, rows: &[Vec<u32>]) -> Result<Vec<f32>, Breakdown> {
@@ -361,7 +374,9 @@ impl Session {
         let sent = [padding.rows, padding.tokens];
         let ids = TensorRef::from_array_view((sent, padding.ids.as_slice())).map_err(fault)?;
         let mask = TensorRef::from_array_view((sent, padding.mask.as_slice())).map_err(fault)?;
-        let outputs = self.inner.run(ort::inputs![TOKEN_INPUT => ids, MASK_INPUT => mask]).map_err(fault)?;
+        let asked = sent.map(|side| i64::try_from(side).unwrap_or(i64::MAX)).to_vec();
+        let given = ort::inputs![TOKEN_INPUT => ids, MASK_INPUT => mask];
+        let outputs = self.inner.run(asked, |inner| inner.run(given).map_err(fault))?;
         let Some(vectors) = outputs.get(self.output.as_str()) else {
             return Err(Breakdown::Shape(format!("no output {}", self.output)));
         };

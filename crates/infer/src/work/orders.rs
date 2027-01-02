@@ -11,7 +11,9 @@ use sift_proto::calls::{AnswerWork, CallHead, CallWork, CropAsked, ModelAnswer, 
 use sift_proto::worker::{ModelLoad, VERSION, WorkerNews, WorkerOrder};
 
 use crate::loaded::Loaded;
-use crate::work::held::{HeldModel, MOST_MODELS_HELD, ModelOpened, ModelShelf, WorkFault};
+use crate::session::shapes_met::AsideTold;
+use crate::work::aside::TurnAside;
+use crate::work::held::{HeldModel, LoadLanded, MOST_MODELS_HELD, ModelOpened, ModelShelf, WorkFault};
 use crate::work::news_out::NewsOut;
 use crate::work::pictures::{MODEL_NOT_HELD, PictureDone, PictureFault, PictureHands, PictureJob, PictureRefused};
 use crate::work::signs::WorkSigns;
@@ -26,6 +28,7 @@ pub(crate) struct LoadDone {
     pub(crate) load: ModelLoad,
     pub(crate) opened: Result<ModelOpened, WorkFault>,
     pub(crate) micros: u64,
+    pub(crate) told: AsideTold,
 }
 
 #[derive(Default)]
@@ -57,6 +60,7 @@ pub(crate) struct WorkerLoop {
     signs: Arc<WorkSigns>,
     loads: SyncSender<ModelLoad>,
     pictures: PictureHands,
+    aside: Arc<TurnAside>,
     shelf: ModelShelf,
     opening: BTreeMap<u32, LoadsAhead>,
 }
@@ -86,7 +90,8 @@ fn held_for(worker: &mut WorkerLoop, model: u32) -> usize {
 impl WorkerLoop {
     pub(crate) fn new(tools: WorkerTools) -> Self {
         let WorkerTools { out, clock, signs, loads, pictures } = tools;
-        Self { out, clock, signs, loads, pictures, shelf: ModelShelf::default(), opening: BTreeMap::new() }
+        let aside = Arc::new(TurnAside::new(Arc::clone(&out), Arc::clone(&clock)));
+        Self { out, clock, signs, loads, pictures, aside, shelf: ModelShelf::default(), opening: BTreeMap::new() }
     }
 
     fn tell(&self, news: &WorkerNews) -> io::Result<()> {
@@ -98,7 +103,7 @@ impl WorkerLoop {
     }
 
     pub(crate) fn settle(&mut self, done: LoadDone) -> io::Result<()> {
-        let LoadDone { load, opened, micros } = done;
+        let LoadDone { load, opened, micros, told } = done;
         let model = load.model;
         let void = self.opening.get_mut(&model).is_some_and(LoadsAhead::land);
         self.opening.retain(|_, loads| loads.ahead > 0);
@@ -106,17 +111,15 @@ impl WorkerLoop {
             return Ok(());
         }
         let failed = |reason: String| WorkerNews::Failed { call: 0, model, reason };
-        match opened {
-            Ok(ModelOpened { held, facts }) => {
-                let news = if self.shelf.put(model, held) {
-                    WorkerNews::Loaded { model, facts, micros }
-                } else {
-                    failed(LOADS_FULL.to_owned())
-                };
-                self.tell(&news)
+        let news = match opened {
+            Err(fault) => vec![failed(fault.to_string())],
+            Ok(ModelOpened { shelved, facts, notes }) => {
+                self.aside.attend(&load.form, &told);
+                let landed = LoadLanded { model, facts, micros, notes };
+                if self.shelf.put(model, shelved) { landed.news() } else { vec![failed(LOADS_FULL.to_owned())] }
             }
-            Err(fault) => self.tell(&failed(fault.to_string())),
-        }
+        };
+        news.iter().try_for_each(|one| self.tell(one))
     }
 
     fn load(&mut self, load: ModelLoad) -> io::Result<()> {
@@ -132,7 +135,7 @@ impl WorkerLoop {
 
     fn unload(&mut self, model: u32) -> io::Result<()> {
         self.opening.entry(model).and_modify(|loads| loads.void = loads.ahead);
-        let mut left = self.shelf.take(model).map_or_else(Vec::new, |held| held.calls());
+        let mut left = self.shelf.take(model).map_or_else(Vec::new, |shelved| shelved.held.calls());
         left.extend(self.pictures.leave(model));
         left.into_iter().try_for_each(|call| self.refuse(call, &PUT_OUT))?;
         self.tell(&WorkerNews::Unloaded { model })
@@ -157,9 +160,10 @@ impl WorkerLoop {
     ) -> io::Result<()> {
         let CallHead { id, model, .. } = head;
         self.signs.advance(id, 0);
+        self.aside.begin(model);
         let began = self.clock.now();
         let answered = work(&mut self.shelf);
-        let took = micros(self.clock.now().since(began));
+        let took = micros(self.clock.now().since(began).saturating_sub(self.aside.end()?));
         self.signs.end(id);
         match answered {
             Ok(done) => self.tell(&WorkerNews::Answer(ModelAnswer { id, micros: took, work: done })),
@@ -178,11 +182,12 @@ impl WorkerLoop {
         for call in &held {
             self.signs.advance(*call, 0);
         }
+        self.aside.begin(model);
         let turned = turn(&mut self.shelf, model);
         for call in held {
             self.signs.end(call);
         }
-        let took = micros(self.clock.now().since(began));
+        let took = micros(self.clock.now().since(began).saturating_sub(self.aside.end()?));
         match turned {
             Some(Ok(made)) => end_turn(self, model, took, made),
             Some(Err(fault)) => put_out(self, model, &fault),

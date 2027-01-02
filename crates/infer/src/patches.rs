@@ -1,6 +1,8 @@
 use sift_core::num::at;
 use sift_proto::page::Picture;
 
+use crate::rounding::Shapes;
+
 pub const TAPS_EACH: usize = 4;
 pub const PLACE_AXES: usize = 2;
 pub const RASTER_COLOURS: usize = 3;
@@ -128,8 +130,8 @@ fn pad<T: Clone + Default>(held: &mut Vec<T>, given: &[T], each: usize, most: us
 
 impl PatchBatch {
     #[must_use]
-    pub fn of(pictures: &[Patched], grid: PatchGrid) -> Self {
-        let most = pictures.iter().map(Patched::count).max().unwrap_or(0);
+    pub fn of(pictures: &[Patched], grid: PatchGrid, shapes: Shapes) -> Self {
+        let most = shapes.patches(pictures.iter().map(Patched::count).max().unwrap_or(0));
         let pixels = grid.patch.saturating_mul(grid.patch).saturating_mul(RASTER_COLOURS);
         let merged = grid.merge.saturating_mul(grid.merge).max(1);
         let taps = if grid.side == 0 { 0 } else { TAPS_EACH };

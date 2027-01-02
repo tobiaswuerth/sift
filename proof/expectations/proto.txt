@@ -14,14 +14,14 @@ af2aaef4119347bf9d2b2899f1f5d081 tests/suite/blocks.rs::a_text_or_sheet_name_bey
 5551926d1e0b879061cf06d8b92f38fc tests/suite/blocks.rs::piece
 551de3dee07096837169bfbbcfc72884 tests/suite/blocks.rs::readouts_up_to_blocks
 6107141efeef6ea909d1cc2b16ebe7ea tests/suite/blocks.rs::too_many_blocks_do_not_fit
-e4b0cea0db455a3c904ce61a817ed213 tests/suite/bounds.rs::a_byte_that_names_no_kind_form_task_end_or_standing_is_refused
+e43d82cdff02909c71f072274920c403 tests/suite/bounds.rs::a_byte_that_names_no_kind_form_task_end_or_standing_is_refused
 7c5d53360b3bac86a40938b8d68ac20d tests/suite/bounds.rs::a_count_announced_beyond_the_bytes_is_refused_without_taking_memory_for_it
 e4e2ab949b950f8348e9026d03fdcbd6 tests/suite/bounds.rs::a_decoder_task_of_no_kind_or_a_work_or_answer_of_no_kind_is_refused
 35b654f469ee0895594ea3e7c1550700 tests/suite/bounds.rs::a_flag_that_is_neither_set_nor_clear_is_refused
 b199a59ed6f63be2b80e11f156d969f8 tests/suite/bounds.rs::a_greeting_of_an_engine_and_its_search_are_bounded
 2673eeb0ce5cb967c159f0a2db4df8fd tests/suite/bounds.rs::a_hosting_s_why_and_a_device_s_name_are_written_clipped_at_a_letter_and_read_back
 c258f8f8c8a1210b815f461e88b0df2f tests/suite/bounds.rs::a_loaded_model_admits_at_most_16_call_sizes
-9e85d34b6e6b1b09c44d363ebd559c17 tests/suite/bounds.rs::a_path_of_a_package_or_an_engine_is_taken_up_to_4096_bytes
+f4870fca316264083f8594c5f5d3aada tests/suite/bounds.rs::a_path_of_a_package_or_an_engine_is_taken_up_to_4096_bytes
 daa1eb66621e4148689fc0c7a3f6f27a tests/suite/bounds.rs::a_reason_of_several_kibibytes_is_written_clipped_at_a_letter_and_read_back
 b9f56e5f348d32f8de7db18cada99984 tests/suite/bounds.rs::a_reason_told_is_taken_up_to_1024_bytes
 ec97428f1486c4952e3fde91f8728f5d tests/suite/bounds.rs::a_region_names_a_label_and_a_text_so_long_and_corners_that_are_numbers
@@ -48,6 +48,7 @@ cfb7b2e6941fa30c21a3d518e1f5260d tests/suite/bounds.rs::hosting
 c9db68272095bd06ee34d5284effb556 tests/suite/bounds.rs::load
 35e79117e3b5ed8448868125fce49bbf tests/suite/bounds.rs::long_reasons
 ea88c68e836c83b29391e8770e7e9dfd tests/suite/bounds.rs::news_of
+738f51e4852d293f7e30c1443f373523 tests/suite/bounds.rs::prepared
 a482b1ad97ee780dd3ad08019cde8c48 tests/suite/bounds.rs::region
 4357aa6a839f35ed2525860839d22f83 tests/suite/bounds.rs::state
 d43b8c58b54c47dc90557be67206ee24 tests/suite/bounds.rs::told_of
@@ -60,7 +61,7 @@ e5174e34102bcf58de4a1fbf6ea8fd1d tests/suite/calls.rs::a_call_of_pictures_weighs
 becdaea229a741d774ca65847a572ae4 tests/suite/calls.rs::a_picture_is_cut_to_the_box_around_its_corners_widened_to_whole_pixels
 142887042e3e5a54e6ce1c8a1bc8d575 tests/suite/calls.rs::inside
 6d14dce673e64f8bb393919763cd1ef1 tests/suite/calls.rs::picture
-f5acd5ac2998f60bd1af7f504fd21b85 tests/suite/calls.rs::the_bounds_of_the_conversations_keep_their_values
+c48b1c20feaca255b40f527c41c0f39b tests/suite/calls.rs::the_bounds_of_the_conversations_keep_their_values
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/calls.rs::type Tested
 05639ec1cf8e2995a889b7f5091321b1 tests/suite/conversations.rs::a_message_of_no_known_kind_or_none_at_all_is_refused_in_every_conversation
 3e4b34a639bd331a06e05aa0c8b7c8f8 tests/suite/conversations.rs::altered
@@ -117,7 +118,7 @@ a9558d8c02e53e3cde0ff641cb5e47b8 tests/suite/drawn.rs::const ASKS
 f3d13353a07cb8d885c002a863dffcf2 tests/suite/drawn.rs::const CLOSINGS
 30845b99e60b2c3f9083428c13ffc015 tests/suite/drawn.rs::const ENDS
 a03d70e3365e472eaca466bb7af1b52e tests/suite/drawn.rs::const KINDS
-74c0fcb56f29a1b39730e50fc209e428 tests/suite/drawn.rs::const NEWS
+1abf13fe52f0b618509ef5ae3ff20a89 tests/suite/drawn.rs::const NEWS
 46113c067741438118475641d38f5828 tests/suite/drawn.rs::const ORDERS
 d1cef6fbd814c0a1ffaf22c764c4538c tests/suite/drawn.rs::const STANDS
 0091d9f4a2e305ce0c2d492d8f9f224d tests/suite/drawn.rs::const TASKS
@@ -127,12 +128,12 @@ d1cef6fbd814c0a1ffaf22c764c4538c tests/suite/drawn.rs::const STANDS
 2ceb026bfe23dd358dfe2ca9cff00321 tests/suite/drawn.rs::devices
 0d89d95559b0d930885a8e5270cc1f37 tests/suite/drawn.rs::facts
 b2b6f019df0829415514b444eea3138b tests/suite/drawn.rs::few
-6112a8c0624de9a438555b0b0a612733 tests/suite/drawn.rs::form
+57f780ea5ce48e325492c8f0af4eabf6 tests/suite/drawn.rs::form
 a173886efab856a0305e3ad9701e2b3d tests/suite/drawn.rs::hashed
 65edd728a799e49777b1543f6cc22ec2 tests/suite/drawn.rs::hosting
 25abca089d7b2a8655c9903092019dc0 tests/suite/drawn.rs::load
 462e0afdc67b95b1148b0c32128acc3c tests/suite/drawn.rs::machine_state
-005116d6d1efced53c0bd1ee000641b0 tests/suite/drawn.rs::news
+8090a22f29132a219ca90e9fa40e44d9 tests/suite/drawn.rs::news
 90030b514f1f6d3cd5124661011b5234 tests/suite/drawn.rs::one_of
 2efb79fca242c916c8799fb40a5189c2 tests/suite/drawn.rs::order
 d89dea69cec1c310e60cb844fb0779fa tests/suite/drawn.rs::package

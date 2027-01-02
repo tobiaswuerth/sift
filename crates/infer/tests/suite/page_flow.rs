@@ -5,8 +5,9 @@ use std::sync::{Arc, Mutex};
 use sift_core::held::locked;
 use sift_infer::line_reader::LinesReader;
 use sift_infer::outlines::PageOutliner;
-use sift_infer::session::decoding::ReaderRoute;
+use sift_infer::rounding::Shapes;
 use sift_infer::session::lining::{FramesRead, LineNetworks, Lining, PictureFed, SpotsFound};
+use sift_infer::session::opening::ReaderRoute;
 use sift_infer::session::{Breakdown, Runtime};
 use sift_infer::work::page_desk::{PageDesk, PageGiven, PageJob, PagesTurned};
 use sift_model::package::Device;
@@ -91,7 +92,7 @@ impl Flow {
         let runs = RunsSeen::default();
         let networks = Lining::open(runtime, &self.lines.package.pieces(), ReaderRoute::Processor)?;
         let bound = WidthBound { networks, runs: Arc::clone(&runs) };
-        Ok((LinesReader::over(Box::new(bound), &self.lines.package, 1), runs))
+        Ok((LinesReader::over(Box::new(bound), &self.lines.package, 1, Shapes::Exact), runs))
     }
 }
 

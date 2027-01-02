@@ -1,4 +1,5 @@
 mod profile;
+pub mod rounding;
 pub mod patches;
 pub mod fitting;
 pub mod prompting;
@@ -20,5 +21,11 @@ pub mod lines;
 pub mod line_reader;
 mod lined_page;
 pub mod outlines;
+mod signals;
+pub mod part_shapes;
+pub mod seated_package;
+pub mod places;
+pub mod prepared;
+pub mod prepared_parts;
 pub mod work;
 pub mod pack;

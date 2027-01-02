@@ -15,6 +15,8 @@ pub const GPU_ORDER: &str = "CUDA_DEVICE_ORDER";
 pub const AS_THE_DRIVER_LISTS: &str = "PCI_BUS_ID";
 pub const GPU_SHOWN: &str = "CUDA_VISIBLE_DEVICES";
 const NO_GPU: &str = "-1";
+pub const NARROW_FLOATS: &str = "NVIDIA_TF32_OVERRIDE";
+const NEVER: &str = "0";
 
 pub fn start(program: &Path, arguments: &[OsString]) -> Result<(), StartFault> {
     Ok(launch(&absolute(program)?, arguments)?)
@@ -24,16 +26,26 @@ pub fn spawn_beside(program: &Path, arguments: &[OsString], sought: LibraryPath<
     Ok(piped(Command::new(program), arguments).env(SEARCH_PATH, sought.path()?).spawn()?)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FloatsTaken {
+    Whole,
+    Inherited,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct OnDevice<'a> {
     pub sought: Option<LibraryPath<'a>>,
     pub card: Option<u32>,
+    pub floats: FloatsTaken,
 }
 
 pub fn spawn_on(program: &Path, arguments: &[OsString], device: &OnDevice<'_>) -> Result<Child, StartFault> {
     let mut command = piped(Command::new(program), arguments);
     if let Some(sought) = device.sought {
         command.env(SEARCH_PATH, sought.path()?);
+    }
+    if device.floats == FloatsTaken::Whole {
+        command.env(NARROW_FLOATS, NEVER);
     }
     let shown = device.card.map_or_else(|| NO_GPU.to_owned(), |card| card.to_string());
     Ok(command.env(GPU_SHOWN, shown).spawn()?)

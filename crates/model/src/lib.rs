@@ -40,4 +40,5 @@ pub mod libraries;
 mod windows_libraries;
 mod linux_libraries;
 pub mod supplied;
+pub mod prepared_record;
 pub mod priced;

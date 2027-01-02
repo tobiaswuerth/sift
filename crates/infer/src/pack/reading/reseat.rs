@@ -1,45 +1,20 @@
-use sift_model::onnx::{Dimension, Element, ValueInfo};
 use sift_model::published_reader::DecoderShape;
 use sift_model::weights::Layout;
 
-use super::{CacheShapes, GraphSignals, ROWS_SIDE, ReaderDims, named};
 use crate::pack::PackFault;
 use crate::pack::graph::{Builder, Built, OutputNode, integer, write_output};
 use crate::pack::ops::{binary, concat_values, scalar_f32, shape_of, shape_part, vector_i64};
 use crate::pack::precision::Precision;
 use crate::session::decoding::{DROPPED_INPUT, PADDING_OLD_INPUT, cache_name};
 use crate::session::reseating::{PADDING_FRESH_INPUT, SEATS_INPUT};
+use crate::signals::{ReaderDims, fold_signals, seat_signals};
 
-const FRESH_SIDE: &str = "fresh";
 const CACHE_LENGTHS: [CacheLength; 2] = [CacheLength { part: "k", axis: 3 }, CacheLength { part: "v", axis: 2 }];
 
 #[derive(Clone, Copy)]
 struct CacheLength {
     part: &'static str,
     axis: i64,
-}
-
-fn count(name: &str) -> ValueInfo {
-    ValueInfo { name: name.to_owned(), element: Element::Int64, shape: vec![named(name)] }
-}
-
-pub(crate) fn fold_signals(dims: ReaderDims, element: Element) -> GraphSignals {
-    let held = CacheShapes { shape: dims, element, rows: ROWS_SIDE };
-    let mut given = held.block("o", "", "old");
-    given.extend(held.block("r", "", "recent"));
-    given.extend([count(PADDING_OLD_INPUT), count(DROPPED_INPUT)]);
-    GraphSignals { inputs: given, outputs: held.block("o", "_out", "joined") }
-}
-
-pub(crate) fn seat_signals(dims: ReaderDims, element: Element) -> GraphSignals {
-    let held = CacheShapes { shape: dims, element, rows: ROWS_SIDE };
-    let fresh = CacheShapes { shape: dims, element, rows: FRESH_SIDE };
-    let seats = vec![named(FRESH_SIDE), Dimension::Fixed(1)];
-    let mut given = held.block("o", "", "old");
-    given.extend(fresh.block("f", "", "tokens"));
-    given.push(count(PADDING_FRESH_INPUT));
-    given.push(ValueInfo { name: SEATS_INPUT.to_owned(), element: Element::Int64, shape: seats });
-    GraphSignals { inputs: given, outputs: held.block("o", "_out", "old") }
 }
 
 struct CacheFilling {

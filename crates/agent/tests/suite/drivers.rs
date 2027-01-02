@@ -13,7 +13,9 @@ use sift_plan::hosting::DevicePlace;
 use sift_start::Prober;
 use sift_testkit::clock::Counting;
 
-const ONE_CARD: &[&str] = &["0, 8192, 4096, Example Card"];
+use crate::rig::DRIVER;
+
+const ONE_CARD: &[&str] = &["0, 8192, 4096, 610.5, Example Card"];
 const MEMORY: SystemMemory = SystemMemory { total: 1_000, free: 400 };
 const MINUTE: u64 = 60_000_000_000;
 
@@ -26,6 +28,7 @@ enum Answer {
     Nothing,
     Hangs,
     Grumbles,
+    Repeats,
 }
 
 #[cfg(windows)]
@@ -42,6 +45,7 @@ fn script(answer: Answer) -> String {
         Answer::Junk => "@echo no devices were found here\r\n".to_owned(),
         Answer::Grumbles => "@echo.\r\n@echo no devices were found here\r\n@exit /b 9\r\n".to_owned(),
         Answer::Nothing => "@exit /b 0\r\n".to_owned(),
+        Answer::Repeats => "@echo 0, 8192, 4096, 610.5, %*\r\n".to_owned(),
         Answer::Hangs => "@:again\r\n@goto again\r\n".to_owned(),
         Answer::Rambles => "@for /l %%i in (1,1,2000) do @echo 0, 1, 1, wwwwwwwwwwwwwwww\r\n".to_owned(),
     }
@@ -55,6 +59,7 @@ fn script(answer: Answer) -> String {
         Answer::Junk => "echo 'no devices were found here'".to_owned(),
         Answer::Grumbles => "echo; echo 'no devices were found here'; exit 9".to_owned(),
         Answer::Nothing => "exit 0".to_owned(),
+        Answer::Repeats => "echo \"0, 8192, 4096, 610.5, $*\"".to_owned(),
         Answer::Hangs => "while :; do :; done".to_owned(),
         Answer::Rambles => {
             "i=0; while [ $i -lt 2000 ]; do echo '0, 1, 1, wwwwwwwwwwwwwwww'; i=$((i+1)); done".to_owned()
@@ -100,12 +105,24 @@ fn reader_by(program: PathBuf, clock: Arc<dyn Clock>) -> DriverReader {
 
 fn processor() -> DeviceRead {
     let SystemMemory { total, free } = MEMORY;
-    DeviceRead { place: DevicePlace::Processor, name: "the processor".to_owned(), total, free }
+    DeviceRead { place: DevicePlace::Processor, name: "the processor".to_owned(), driver: String::new(), total, free }
 }
 
 fn card() -> DeviceRead {
     let name = "Example Card".to_owned();
-    DeviceRead { place: DevicePlace::Card(0), name, total: 8_192 << 20, free: 4_096 << 20 }
+    DeviceRead { place: DevicePlace::Card(0), name, driver: DRIVER.to_owned(), total: 8_192 << 20, free: 4_096 << 20 }
+}
+
+#[test]
+fn the_driver_is_asked_for_what_a_card_is_read_from_in_the_order_it_is_read() -> io::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let program = folder.path().join(PROGRAM);
+    write_program(&program, Answer::Repeats)?;
+    let devices = reader(program).read().devices;
+    let asked: Vec<String> = devices.iter().map(|device| device.name.replace('"', "")).collect();
+    let fields = "--query-gpu=index,memory.total,memory.free,driver_version,name --format=csv,noheader,nounits";
+    assert_eq!(asked, [fields, "the processor"]);
+    Ok(())
 }
 
 fn assert_cards_kept_after(answer: Answer) -> io::Result<()> {

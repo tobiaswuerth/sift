@@ -1,5 +1,7 @@
 use sift_infer::patches::{PatchBatch, PatchGrid, Patched, Raster};
-use sift_infer::session::decoding::{ReaderRoute, Viewing};
+use sift_infer::rounding::Shapes;
+use sift_infer::session::opening::ReaderRoute;
+use sift_infer::session::viewing::Viewing;
 use sift_testkit::recited::{PromptToken, TokenSight, recited};
 use sift_testkit::sighted::{PictureGiven, sighted};
 use sift_testkit::tiny_reader::{SIGHT_MERGE, SIGHT_PATCH, SIGHT_SIDE};
@@ -45,7 +47,7 @@ fn apart(left: &[f32], right: &[f32]) -> f32 {
 fn seen(graph: &std::path::Path, shots: &[Shot]) -> Result<Vec<Vec<f32>>, Box<dyn std::error::Error>> {
     let cut: Vec<Patched> = shots.iter().filter_map(Shot::cut).collect();
     let mut viewing = Viewing::open(sift_testkit::runtime::shared()?, graph, ReaderRoute::Processor)?;
-    Ok(viewing.look(&PatchBatch::of(&cut, GRID))?)
+    Ok(viewing.look(&PatchBatch::of(&cut, GRID, Shapes::Exact))?)
 }
 
 #[test]
@@ -83,7 +85,7 @@ fn pictures_of_different_sizes_in_one_batch_are_seen_as_the_reference_sees_each(
     let bench = bench()?;
     let shots = [shot(4, 6), shot(2, 2)];
     let cut: Vec<Patched> = shots.iter().filter_map(Shot::cut).collect();
-    let batch = PatchBatch::of(&cut, GRID);
+    let batch = PatchBatch::of(&cut, GRID, Shapes::Exact);
     assert_eq!((batch.patches, batch.blocks.clone()), (24, vec![6, 1]));
     assert_eq!(batch.real.iter().sum::<i64>(), 28);
     assert_eq!(batch.real.get(24..30), Some(&[1, 1, 1, 1, 0, 0][..]));

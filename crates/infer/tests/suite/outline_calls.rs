@@ -176,7 +176,10 @@ fn the_answer_of_a_page_says_what_its_own_turns_took_together() -> Tested {
             | WorkerNews::Sign(_)
             | WorkerNews::Failed { .. }
             | WorkerNews::Refused { .. }
-            | WorkerNews::Unrecorded { .. }) => return Err(format!("not of a page: {other:?}").into()),
+            | WorkerNews::Unrecorded { .. }
+            | WorkerNews::Aside { .. }
+            | WorkerNews::Back
+            | WorkerNews::Noted { .. }) => return Err(format!("not of a page: {other:?}").into()),
         }
     }
     assert_eq!(said, Some(turns.iter().sum()));

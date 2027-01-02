@@ -62,6 +62,11 @@ pub const SURFACES: &[Surface] = &[
     },
     Surface { package: "crates/model", test: "hostile_model_folders_are_refused", reads: "model folders" },
     Surface { package: "crates/model", test: "hostile_recipes_are_refused", reads: "package recipes" },
+    Surface {
+        package: "crates/model",
+        test: "hostile_records_are_never_believed_and_name_no_file_that_is_opened",
+        reads: "records of what was prepared of a model for a device",
+    },
     Surface { package: "crates/model", test: "hostile_weights_headers_are_refused", reads: "headers of weights files" },
     Surface { package: "crates/model", test: "hostile_references_are_refused", reads: "reference files of packages" },
     Surface {

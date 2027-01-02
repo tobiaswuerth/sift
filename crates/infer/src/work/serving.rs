@@ -13,6 +13,7 @@ use sift_sched::pool::{cores, spawned};
 use sift_store::files::Files;
 
 use crate::session::Runtime;
+use crate::session::shapes_met::AsideTold;
 use crate::work::held::{MOST_MODELS_HELD, ModelOpening};
 pub use crate::work::news_out::NewsOut;
 use crate::work::orders::{LoadDone, WorkerLoop, WorkerTools, hear_picture, micros};
@@ -56,8 +57,9 @@ fn hear(mut input: impl Read, heard: &SyncSender<WorkerHeard>) {
 fn load_on(means: &WorkerMeans, signs: &WorkSigns, loads: &Receiver<ModelLoad>, heard: &SyncSender<WorkerHeard>) {
     while let Ok(load) = loads.recv() {
         let began = means.clock.now();
+        let told = AsideTold::default();
         let opening = ModelOpening {
-            runtime: &means.runtime,
+            runtime: &means.runtime.telling(&told),
             providers: &means.providers,
             files: means.files.as_ref(),
             clock: means.clock.as_ref(),
@@ -66,7 +68,7 @@ fn load_on(means: &WorkerMeans, signs: &WorkSigns, loads: &Receiver<ModelLoad>, 
         };
         let opened = opening.opened(&load);
         let took = micros(means.clock.now().since(began));
-        if heard.send(WorkerHeard::Opened(Box::new(LoadDone { load, opened, micros: took }))).is_err() {
+        if heard.send(WorkerHeard::Opened(Box::new(LoadDone { load, opened, micros: took, told }))).is_err() {
             return;
         }
     }

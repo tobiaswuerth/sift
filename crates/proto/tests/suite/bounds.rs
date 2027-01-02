@@ -96,12 +96,21 @@ fn a_region_with_other_than_eight_corner_numbers_is_refused() {
     }
 }
 
+fn prepared() -> ModelForm {
+    ModelForm::Prepared { folder: "f".to_owned(), device: "d".to_owned() }
+}
+
 #[test]
 fn a_path_of_a_package_or_an_engine_is_taken_up_to_4096_bytes() {
     let engine = |length: usize| ModelForm::Engine { folder: "f".repeat(length) };
     assert_taken(&load(4_096, engine(4_096)));
-    assert_refused(&load(4_097, ModelForm::Prepared));
+    assert_refused(&load(4_097, prepared()));
     assert_refused(&load(1, engine(4_097)));
+    let kept =
+        |length: usize, named: usize| ModelForm::Prepared { folder: "f".repeat(length), device: "d".repeat(named) };
+    assert_taken(&load(1, kept(4_096, 4_096)));
+    assert_refused(&load(1, kept(4_097, 1)));
+    assert_refused(&load(1, kept(1, 4_097)));
     let uses = |length: usize| {
         let package = PackageAt { hash: ContentHash::of(b"p"), kind: ModelKind::Lines, folder: "f".repeat(length) };
         EngineAsk::Uses { model: 1, beside: Some(package.clone()), package }
@@ -344,12 +353,12 @@ fn assert_code_refused<M: Wired + PartialEq + Debug>(one: &M, other: &M, code: u
 #[test]
 fn a_byte_that_names_no_kind_form_task_end_or_standing_is_refused() -> Tested {
     let kinded = |kind| {
-        let load = ModelLoad { model: 1, kind, package: "p".to_owned(), form: ModelForm::Prepared, size: 1 };
+        let load = ModelLoad { model: 1, kind, package: "p".to_owned(), form: prepared(), size: 1 };
         WorkerOrder::Load(load)
     };
     assert_code_refused(&kinded(ModelKind::Embedding), &kinded(ModelKind::Ranking), 6)?;
     let formed = |form| load(1, form);
-    assert_code_refused(&formed(ModelForm::Prepared), &formed(ModelForm::Engine { folder: String::new() }), 3)?;
+    assert_code_refused(&formed(prepared()), &formed(ModelForm::Engine { folder: String::new() }), 3)?;
     let ended = |end| {
         answered(AnswerWork::Written { texts: vec![sift_proto::reading::PageText { text: "a".to_owned(), end }] })
     };

@@ -10,6 +10,7 @@ pub const JSON: &[&str] = &[
     "crates/model/src/reading_recipe.rs",
     "crates/model/src/layout_recipe.rs",
     "crates/model/src/package.rs",
+    "crates/model/src/prepared_record.rs",
     "crates/model/src/formula.rs",
     "crates/model/src/json.rs",
     "crates/model/src/weights.rs",
@@ -19,8 +20,11 @@ pub const RUNTIME_SEAM: &[&str] = &[
     "crates/infer/src/session.rs",
     "crates/infer/src/session/decoding.rs",
     "crates/infer/src/session/lining.rs",
+    "crates/infer/src/session/opening.rs",
     "crates/infer/src/session/outlining.rs",
+    "crates/infer/src/session/provider.rs",
     "crates/infer/src/session/reseating.rs",
+    "crates/infer/src/session/viewing.rs",
 ];
 
 pub const DISK_OWNERS: &[&str] = &[
@@ -71,7 +75,6 @@ pub const PATH_ASKERS: &[&str] = &[
     "crates/engine/src/door.rs",
     "crates/infer/src/place.rs",
     "crates/infer/src/session/providers.rs",
-    "crates/infer/src/session/routing.rs",
     "crates/start/src/launch.rs",
     "crates/store/src/disk.rs",
     "crates/sync/src/folder.rs",

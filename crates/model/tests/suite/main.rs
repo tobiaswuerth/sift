@@ -37,3 +37,6 @@ mod refused;
 mod stated;
 mod tokens;
 mod priced;
+mod load_guesses;
+mod page_priced;
+mod prepared_record;

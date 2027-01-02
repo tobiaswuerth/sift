@@ -54,11 +54,16 @@ crate::greeting::Spawning type = Arc < dyn Fn (String , Task) -> io :: Result < 
 crate::greeting::TOLD_AHEAD const usize
 crate::greeting::Vicinity # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::greeting::Vicinity enum {Near, Far}
+crate::grouping mod
+crate::grouping::floats_in const fn floats_in (group : ModelGroup) -> FloatsTaken
+crate::grouping::floats_of const fn floats_of (kind : ModelKind , form : & ModelForm) -> FloatsTaken
+crate::grouping::group_of const fn group_of (kind : ModelKind , form : & ModelForm) -> ModelGroup
 crate::known mod
 crate::known::CardsRead # [derive (Clone , Debug , PartialEq , Eq)]
 crate::known::CardsRead enum {Awaited, Done, Missed, Unanswered { why : String }}
 crate::known::DeviceRead # [derive (Clone , Debug , PartialEq , Eq)]
 crate::known::DeviceRead struct
+crate::known::DeviceRead.driver field String
 crate::known::DeviceRead.free field u64
 crate::known::DeviceRead.name field String
 crate::known::DeviceRead.place field DevicePlace
@@ -87,7 +92,6 @@ crate::known::WorkerKey # [derive (Clone , Copy , Debug , PartialEq , Eq , Parti
 crate::known::WorkerKey struct
 crate::known::WorkerKey.device field DeviceId
 crate::known::WorkerKey.group field ModelGroup
-crate::known::group_of const fn group_of (kind : ModelKind) -> ModelGroup
 crate::known::shares_turns const fn shares_turns (kind : ModelKind) -> bool
 crate::known::takes_turns const fn takes_turns (kind : ModelKind) -> bool
 crate::listening impl < L : Link > LinkAtGreeting for L
@@ -111,10 +115,12 @@ crate::machine::FilesArrived.held field u64
 crate::machine::FilesArrived.length field u64
 crate::machine::FilesArrived::share fn share (& self) -> u64
 crate::machine::MOST_ENGINES const usize
+crate::machine::MOST_LINES_NOTED const usize
 crate::machine::MOST_WORKERS const usize
 crate::machine::Machine struct
 crate::machine::Machine::idle fn idle (& self) -> bool
 crate::machine::Machine::new fn new (pricer : Box < dyn Pricer >) -> Self
+crate::machine::at_work fn at_work (machine : & Machine) -> bool
 crate::news mod
 crate::opening mod
 crate::pricing impl Pricer for PackagePricer
@@ -123,7 +129,7 @@ crate::pricing::PackagePricer # [derive (Clone)]
 crate::pricing::PackagePricer struct
 crate::pricing::PackagePricer.clock field Arc < dyn Clock >
 crate::pricing::PackagePricer.files field Arc < dyn Files >
-crate::pricing::PackagePricer.prepared field bool
+crate::pricing::PackagePricer.routes field Vec < ModelRoute >
 crate::pricing::PackagePricer.threads field u32
 crate::reading mod
 crate::reading::MOST_DEVICES_READ const usize

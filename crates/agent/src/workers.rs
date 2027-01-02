@@ -7,6 +7,7 @@ use sift_core::time::Clock;
 use sift_plan::hosting::DevicePlace;
 use sift_start::{LibraryPath, OnDevice, Watched, await_end, spawn_on, watched};
 
+use crate::grouping::floats_in;
 use crate::known::WorkerKey;
 
 const PIPELESS: &str = "the model worker was started without its pipes";
@@ -52,7 +53,8 @@ impl WorkerStarter for ProgramStarter {
         };
         let sought =
             self.libraries.as_deref().map(|folder| LibraryPath { folder, inherited: self.searched.as_deref() });
-        let mut child = spawn_on(&self.program, &arguments, &OnDevice { sought, card }).map_err(io::Error::other)?;
+        let on = OnDevice { sought, card, floats: floats_in(worker.group) };
+        let mut child = spawn_on(&self.program, &arguments, &on).map_err(io::Error::other)?;
         let seen = watched(&child);
         let used = move || seen.as_ref().and_then(Watched::worked);
         let pipes = child.stdin.take().zip(child.stdout.take());

@@ -118,7 +118,7 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/calls.rs AnswerWork",
         kind: "Written.texts",
-        hash: "d300d46c447d9043275ec86dec2588ef",
+        hash: "329ca62ec1b1417951ba1d67a6fe3830",
         reason: "read_answer() refuses more than MOST_CROPS texts, each at most MOST_PAGE_TEXT",
     },
     Allowed {
@@ -130,7 +130,7 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/worker.rs ModelFacts",
         kind: "sizes",
-        hash: "adbc18e85152ea2bbc4f8ef34b1497d5",
+        hash: "80d8172c22a9adab996660327839ad90",
         reason: "read_facts() refuses more than MOST_LADDER sizes",
     },
     Allowed {
@@ -160,7 +160,7 @@ pub const BOUNDS_OF_TALKS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/agent.rs AgentTold",
         kind: "Joined.devices",
-        hash: "43ceeda52e997dce55d53c6eeca2c6f7",
+        hash: "f26ec7591a6767320aa0488a0c605bb8",
         reason: "read_told() refuses more than MOST_DEVICES_TOLD devices",
     },
 ];

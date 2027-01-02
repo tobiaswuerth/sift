@@ -39,7 +39,7 @@ fn priced(package: &PackageAt, device: &DeviceRead) -> Result<ModelPriced, Unfit
         "gone" if device.place == CPU => return Err(Unfit::Config("no graph".to_owned())),
         _ => sized(32, 300),
     };
-    Ok(ModelPriced { forms, load: LOAD })
+    Ok(ModelPriced { forms, withheld: None })
 }
 
 fn named(number: u32) -> PackageAt {

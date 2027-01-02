@@ -1,30 +1,22 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use sift_store::failure::Failure;
 use sift_store::files::Files;
-use sift_store::lock::Lock;
 
 use crate::pack::PackFault;
-
-pub(crate) const MOST_AT_ONCE: usize = 16;
+use crate::places::{PlaceHeld, free_places};
 
 pub(crate) struct PackingPlace<'a> {
     files: &'a dyn Files,
-    folder: PathBuf,
-    _lock: Lock,
+    place: PlaceHeld,
 }
 
 impl<'a> PackingPlace<'a> {
     pub(crate) fn begin(files: &'a dyn Files, staging: &Path) -> Result<Self, PackFault> {
         let mut in_the_way = None;
-        for place in 0..MOST_AT_ONCE {
-            let lock = match Lock::file(&staging.join(format!("{place}.lock"))) {
-                Err(Failure::Owned(_)) => continue,
-                taken => taken?,
-            };
-            let folder = staging.join(place.to_string());
-            match files.erase(&folder) {
-                Ok(()) => return Ok(Self { files, folder, _lock: lock }),
+        for free in free_places(staging) {
+            let place = free?;
+            match files.erase(place.folder()) {
+                Ok(()) => return Ok(Self { files, place }),
                 Err(failure) => in_the_way = in_the_way.or(Some(failure)),
             }
         }
@@ -32,8 +24,8 @@ impl<'a> PackingPlace<'a> {
     }
 
     pub(crate) fn run<T>(self, work: impl FnOnce(&Path) -> Result<T, PackFault>) -> Result<T, PackFault> {
-        let done = work(&self.folder);
-        self.files.erase(&self.folder).ok();
+        let done = work(self.place.folder());
+        self.files.erase(self.place.folder()).ok();
         done
     }
 }

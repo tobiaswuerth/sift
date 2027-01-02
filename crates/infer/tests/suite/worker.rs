@@ -6,6 +6,7 @@ use std::time::Duration;
 use sift_core::page::DecoderTask;
 use sift_core::time::{Clock, Deadline};
 use sift_infer::work::held::MOST_MODELS_HELD;
+use sift_model::engines::prepared_engines;
 use sift_model::package::Package;
 use sift_proto::calls::{AnswerWork, CallWork, CropAsked, ModelAnswer};
 use sift_proto::page::Picture;
@@ -260,12 +261,23 @@ fn a_form_whose_provider_is_not_there_is_refused_with_the_way_out() -> Tested {
     let path = model_folder(&folder, &package);
     let mut talk = greeted()?;
     let engine = ModelForm::Engine { folder: "nowhere".to_owned() };
-    for (form, provider) in [(engine, TENSORRT_PROVIDER), (ModelForm::Prepared, RTX_PROVIDER)] {
+    for (form, provider) in [(engine, TENSORRT_PROVIDER), (prepared_under(&path), RTX_PROVIDER)] {
         let answered = talk.asked(&loading(HELD, ModelKind::Embedding, &path, form, 0))?;
         let WorkerNews::Failed { reason, .. } = answered else { return Err("not failed".into()) };
         assert!(reason.contains(provider) && reason.contains("it is not there: `sift setup` brings"), "{reason}");
     }
     Ok(())
+}
+
+pub(crate) const CARD_NAMED: &str = "Fictional GPU 9000 with the driver 610.5";
+
+pub(crate) fn prepared_under(package: &Path) -> ModelForm {
+    let folder = prepared_engines(package, "Fictional GPU 9000");
+    ModelForm::Prepared { folder: folder.to_string_lossy().into_owned(), device: CARD_NAMED.to_owned() }
+}
+
+pub(crate) fn place_under(package: &Path, part: &str) -> PathBuf {
+    prepared_engines(package, "Fictional GPU 9000").join("0").join(part)
 }
 
 pub(crate) fn with_libraries(libraries: &Path, searched: &Path) -> Result<Talk, Box<dyn std::error::Error>> {
@@ -274,33 +286,25 @@ pub(crate) fn with_libraries(libraries: &Path, searched: &Path) -> Result<Talk, 
     Talk::of(command)
 }
 
+pub(crate) const MADE_ANEW: &str = "; what had been prepared of it for this device was being made anew: preparing it \
+                                   had not been finished";
+
 #[test]
 fn the_rtx_provider_is_taken_from_the_folder_of_the_libraries_and_what_it_had_prepared_is_prepared_anew() -> Tested {
     let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
     let path = model_folder(&folder, &package);
-    let prepared = path.join("engines").join("rtx");
+    let prepared = place_under(&path, "rows");
     fs::create_dir_all(&prepared)?;
     fs::write(prepared.join("context.onnx"), graph::pooled()?)?;
     let libraries = tempfile::tempdir()?;
     let plugin = libraries.path().join(RTX_PROVIDER);
     fs::write(&plugin, b"no library")?;
     let mut talk = with_libraries(libraries.path(), libraries.path())?;
-    let answered = talk.asked(&loading(HELD, ModelKind::Embedding, &path, ModelForm::Prepared, 0))?;
+    let answered = talk.asked(&loading(HELD, ModelKind::Embedding, &path, prepared_under(&path), 0))?;
     let WorkerNews::Failed { reason, .. } = answered else { return Err("not failed".into()) };
     assert!(reason.starts_with("the runtime failed: ") && reason.contains(&plugin.display().to_string()), "{reason}");
+    assert!(reason.ends_with(MADE_ANEW), "{reason}");
     assert!(!prepared.exists());
-    Ok(())
-}
-
-#[test]
-fn only_a_model_that_embeds_or_ranks_runs_prepared() -> Tested {
-    let layout = layout_bench(PLAN_SIDE, CellScores::Varied)?;
-    let libraries = tempfile::tempdir()?;
-    fs::write(libraries.path().join(RTX_PROVIDER), b"no library")?;
-    let mut talk = with_libraries(libraries.path(), libraries.path())?;
-    let answered = talk.asked(&loading(HELD, ModelKind::Layout, &layout.folder(), ModelForm::Prepared, 0))?;
-    let reason = "only a model that embeds or ranks runs on the RTX provider".to_owned();
-    assert_eq!(answered, WorkerNews::Failed { call: 0, model: HELD, reason });
     Ok(())
 }
 

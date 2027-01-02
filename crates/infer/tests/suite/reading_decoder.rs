@@ -3,8 +3,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
+use sift_infer::rounding::Shapes;
 use sift_infer::session::Breakdown;
-use sift_infer::session::decoding::{Decoding, DecodingSizes, ReaderFiles, ReaderRoute, TokensFed, WordsChosen};
+use sift_infer::session::decoding::{Decoding, DecodingSizes, ReaderFiles, TokensFed, WordsChosen};
+use sift_infer::session::opening::ReaderRoute;
 use sift_infer::session::reseating::{SeatsFilled, begin, fold, reseat};
 use sift_model::package::{Device, Trust};
 use sift_model::reading_package::{ReaderPieces, ReadingPackage};
@@ -121,7 +123,11 @@ pub(crate) fn written(
     prompts: &[Vec<PromptToken>],
     room: usize,
 ) -> Result<Vec<Vec<u32>>, Box<dyn std::error::Error>> {
-    written_in(graphs, prompts, DecodingSizes { layers: READER_LAYERS, room, prompt_rows: usize::MAX })
+    written_in(
+        graphs,
+        prompts,
+        DecodingSizes { layers: READER_LAYERS, room, prompt_rows: usize::MAX, shapes: Shapes::Exact },
+    )
 }
 
 fn written_in(
@@ -177,7 +183,7 @@ fn the_packed_decoder_writes_what_the_reference_decoder_writes_for_rows_of_diffe
 #[test]
 fn the_packed_decoder_is_as_sure_of_its_first_words_as_the_reference_in_both_precisions() -> Tested {
     let bench = bench()?;
-    let sizes = DecodingSizes { layers: READER_LAYERS, room: 3, prompt_rows: 1 };
+    let sizes = DecodingSizes { layers: READER_LAYERS, room: 3, prompt_rows: 1, shapes: Shapes::Exact };
     for (graphs, near) in [(&bench.single, 1.0e-5), (&bench.half, 2.0e-3)] {
         let mut decoding = Decoding::open(sift_testkit::runtime::shared()?, &processor_files(graphs), sizes)?;
         for prompt in prompts() {
@@ -222,11 +228,11 @@ fn a_prompt_taken_a_few_rows_at_a_time_and_stacked_writes_what_one_taken_whole_w
     let wanted = recited_all(&bench);
     for prompt_rows in [1, 2] {
         for graphs in [&bench.single, &bench.half] {
-            let sizes = DecodingSizes { layers: READER_LAYERS, room: 3, prompt_rows };
+            let sizes = DecodingSizes { layers: READER_LAYERS, room: 3, prompt_rows, shapes: Shapes::Exact };
             let whole = written(graphs, &prompts(), 3)?;
             assert_eq!(written_in(graphs, &prompts(), sizes)?, whole, "parts of {prompt_rows}");
         }
-        let sizes = DecodingSizes { layers: READER_LAYERS, room: 3, prompt_rows };
+        let sizes = DecodingSizes { layers: READER_LAYERS, room: 3, prompt_rows, shapes: Shapes::Exact };
         assert_eq!(written_in(&bench.single, &prompts(), sizes)?, wanted, "parts of {prompt_rows}");
     }
     Ok(())
@@ -237,7 +243,8 @@ fn a_session_opened_for_more_layers_than_the_graphs_hold_says_which_output_is_mi
     let bench = bench()?;
     let runtime = sift_testkit::runtime::shared()?;
     let graphs = &bench.single;
-    let sizes = DecodingSizes { layers: READER_LAYERS.saturating_add(1), room: 3, prompt_rows: 8 };
+    let sizes =
+        DecodingSizes { layers: READER_LAYERS.saturating_add(1), room: 3, prompt_rows: 8, shapes: Shapes::Exact };
     let mut decoding = Decoding::open(runtime, &processor_files(graphs), sizes)?;
     let mut batch = Batch::default();
     batch.push(Some(&word(5, 0)));
@@ -252,7 +259,7 @@ const MISSING: &str = "the graph answered a shape sift cannot read: no output ok
 fn rows_are_not_seated_anew_between_two_joins_while_a_row_is_at_work() -> Tested {
     let bench = bench()?;
     let runtime = sift_testkit::runtime::shared()?;
-    let sizes = DecodingSizes { layers: READER_LAYERS, room: 3, prompt_rows: 8 };
+    let sizes = DecodingSizes { layers: READER_LAYERS, room: 3, prompt_rows: 8, shapes: Shapes::Exact };
     let mut decoding = Decoding::open(runtime, &processor_files(&bench.single), sizes)?;
     let mut batch = Batch::default();
     batch.push(Some(&word(5, 0)));
@@ -279,7 +286,7 @@ fn rows_are_not_seated_anew_between_two_joins_while_a_row_is_at_work() -> Tested
 fn a_word_is_not_written_while_the_newest_words_wait_to_be_joined_to_the_older_ones() -> Tested {
     let bench = bench()?;
     let runtime = sift_testkit::runtime::shared()?;
-    let sizes = DecodingSizes { layers: READER_LAYERS, room: 1, prompt_rows: 8 };
+    let sizes = DecodingSizes { layers: READER_LAYERS, room: 1, prompt_rows: 8, shapes: Shapes::Exact };
     let mut decoding = Decoding::open(runtime, &processor_files(&bench.single), sizes)?;
     let mut batch = Batch::default();
     batch.push(Some(&word(5, 0)));

@@ -5,6 +5,7 @@ use sift_core::time::Moment;
 use sift_plan::hosting::{Hosting, ModelId};
 use sift_plan::planner::Happening;
 
+use crate::hands::Hand;
 use crate::known::shares_turns;
 use crate::machine::{AgentEffect, Machine, Stale};
 use crate::telling::facts_told;
@@ -45,7 +46,7 @@ pub(crate) struct TurnOver {
 
 pub(crate) fn end_turn(machine: &mut Machine, now: Moment, over: &TurnOver, out: &mut Vec<AgentEffect>) {
     let TurnOver { at, micros, waits } = *over;
-    machine.hands.remove(&at.device);
+    machine.hands.end(at.device, |hand| matches!(hand, Hand::Turn { model, .. } if *model == at.model));
     let shared = if turns_shared(machine, at.model) { micros } else { 0 };
     let Some(hosted) = machine.hosted(at) else { return };
     hosted.waits = waits;

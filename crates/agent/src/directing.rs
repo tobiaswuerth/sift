@@ -6,8 +6,9 @@ use sift_plan::planner::Reasoned;
 use sift_plan::reckoning::Directive;
 use sift_proto::worker::WorkerOrder;
 
-use crate::known::folders_of;
+use crate::known::{WorkerKey, folders_of};
 use crate::machine::{AgentEffect, HostedAt, LoadCompany, MOST_WORKERS, Machine, Stands, WorkerSeat, loads};
+use crate::pairing::{LoadOrdered, ordered};
 
 fn accompany(machine: &mut Machine, device: DeviceId) -> LoadCompany {
     let mut company = LoadCompany::Alone;
@@ -19,18 +20,18 @@ fn accompany(machine: &mut Machine, device: DeviceId) -> LoadCompany {
     company
 }
 
+fn has_room(machine: &Machine, worker: WorkerKey) -> bool {
+    machine.workers.contains_key(&worker) || machine.workers.len() < MOST_WORKERS
+}
+
 fn load(machine: &mut Machine, now: Moment, at: Hosting, size: u32, out: &mut Vec<AgentEffect>) {
-    let Some(worker) = machine.key(at) else { return };
-    let known = machine.workers.contains_key(&worker);
-    let room = known || machine.workers.len() < MOST_WORKERS;
-    let Some(order) = machine.registry.load(at, size).filter(|_| room) else { return };
-    if !known {
+    let ordered = ordered(&machine.registry, at, size).filter(|ordered| has_room(machine, ordered.worker));
+    let Some(LoadOrdered { worker, own, beside, each }) = ordered else { return };
+    if !machine.workers.contains_key(&worker) {
         out.push(AgentEffect::Start { worker });
     }
     let shared = machine.sharing(worker, at.model);
-    let beside = machine.registry.beside(at).filter(|_| shared.is_none());
-    let each =
-        machine.registry.model(at.model).and_then(|model| model.form(at.device, size)).map_or(0.0, |form| form.each);
+    let beside = beside.filter(|_| shared.is_none());
     let queued = machine.workers.get(&worker).is_some_and(loads);
     let company = if queued { LoadCompany::Beside } else { accompany(machine, at.device) };
     let folders = folders_of(&machine.registry, at.model);
@@ -58,12 +59,13 @@ fn load(machine: &mut Machine, now: Moment, at: Hosting, size: u32, out: &mut Ve
             spent: 0,
             served: BTreeSet::new(),
             unrecorded: None,
+            noted: Vec::new(),
         },
     );
     if let Some(companion) = beside {
         out.push(AgentEffect::Order { worker, order: WorkerOrder::Load(companion) });
     }
-    out.push(AgentEffect::Order { worker, order: WorkerOrder::Load(order) });
+    out.push(AgentEffect::Order { worker, order: WorkerOrder::Load(own) });
 }
 
 pub(crate) fn direct(machine: &mut Machine, now: Moment, out: &mut Vec<AgentEffect>) {

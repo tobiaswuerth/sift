@@ -3,24 +3,21 @@ use std::path::Path;
 
 use sift_core::num::at;
 use sift_model::lines_package::{LinesPackage, LinesPieces, LinesReference};
-use sift_model::rung::Rung;
 use sift_model::unfit::Unfit;
 
 use crate::lines::letters::{LineAlphabet, LineFrames, LineRead, surest};
 use crate::lines::looks::{LinesCut, LinesLook, LinesRead, LinesSheet};
 use crate::lines::strips::{LineStrip, STRIP_HEIGHT, strips_ink};
 use crate::patches::Raster;
-use crate::session::decoding::ReaderRoute;
-use crate::session::lining::{LineNetworks, Lining, PictureFed, SpotsFound};
+use crate::reader_engines::LINE_RUNG;
+use crate::rounding::Shapes;
+use crate::session::lining::{DETECTOR_PART, LineNetworks, Lining, PictureFed, RECOGNISER_PART, SpotsFound};
+use crate::session::opening::ReaderRoute;
 use crate::session::rungs::{context_of, engine_rung};
 use crate::session::staffing::threads;
 use crate::session::{Breakdown, Runtime};
 
-pub(crate) const DETECTOR_PART: &str = "detector";
-pub(crate) const RECOGNISER_PART: &str = "recogniser";
-const RUN_STRIPS: u32 = 16;
-pub(crate) const LINE_RUNG: Rung = Rung { rows: RUN_STRIPS, tokens: 8192 };
-const MOST_BATCH_WIDTH: usize = 8192;
+pub const MOST_BATCH_WIDTH: usize = 8192;
 const FRAME_STEP: usize = 4;
 
 pub struct LinesReader {
@@ -28,10 +25,11 @@ pub struct LinesReader {
     alphabet: LineAlphabet,
     classes: usize,
     hands: usize,
+    shapes: Shapes,
 }
 
 #[must_use]
-pub fn line_runs(widths: &[usize]) -> Vec<Vec<usize>> {
+pub fn line_runs(widths: &[usize], shapes: Shapes) -> Vec<Vec<usize>> {
     let mut order: Vec<usize> = (0..widths.len()).collect();
     let width = |place: usize| widths.get(place).copied().unwrap_or(0);
     order.sort_by_key(|place| width(*place));
@@ -39,7 +37,8 @@ pub fn line_runs(widths: &[usize]) -> Vec<Vec<usize>> {
     for place in order {
         let fits = |run: &&mut Vec<usize>| {
             let rows = run.len().saturating_add(1);
-            rows <= at(RUN_STRIPS) && rows.saturating_mul(width(place)) <= MOST_BATCH_WIDTH
+            let dots = shapes.rows(rows).saturating_mul(shapes.tokens(width(place)));
+            rows <= at(LINE_RUNG.rows) && dots <= MOST_BATCH_WIDTH
         };
         match runs.last_mut().filter(fits) {
             Some(run) => run.push(place),
@@ -49,22 +48,26 @@ pub fn line_runs(widths: &[usize]) -> Vec<Vec<usize>> {
     runs
 }
 
+pub(crate) fn require_strips(package: &LinesPackage) -> Result<(), Breakdown> {
+    let strip = package.recipe().strip;
+    if at(strip) == STRIP_HEIGHT {
+        return Ok(());
+    }
+    let what = format!("the recogniser reads lines {strip} pixels high, where sift cuts {STRIP_HEIGHT}");
+    Err(Breakdown::Shape(what))
+}
+
 impl LinesReader {
     #[must_use]
-    pub fn over(networks: Box<dyn LineNetworks>, package: &LinesPackage, hands: usize) -> Self {
+    pub fn over(networks: Box<dyn LineNetworks>, package: &LinesPackage, hands: usize, shapes: Shapes) -> Self {
         let alphabet = LineAlphabet::new(package.letters().to_vec());
-        Self { networks, alphabet, classes: at(package.recipe().classes), hands }
+        Self { networks, alphabet, classes: at(package.recipe().classes), hands, shapes }
     }
 
     pub fn of(runtime: &Runtime, package: &LinesPackage) -> Result<Self, Breakdown> {
-        let recipe = package.recipe();
-        if at(recipe.strip) != STRIP_HEIGHT {
-            let what =
-                format!("the recogniser reads lines {} pixels high, where sift cuts {STRIP_HEIGHT}", recipe.strip);
-            return Err(Breakdown::Shape(what));
-        }
+        require_strips(package)?;
         let lining = Lining::open(runtime, &package.pieces(), ReaderRoute::Processor)?;
-        Ok(Self::over(Box::new(lining), package, threads(runtime)))
+        Ok(Self::over(Box::new(lining), package, threads(runtime), Shapes::Exact))
     }
 
     pub fn on_engines(runtime: &Runtime, package: &LinesPackage, rung: &Path) -> Result<Self, Breakdown> {
@@ -79,7 +82,7 @@ impl LinesReader {
         let pieces =
             LinesPieces { detector: context_of(rung, DETECTOR_PART), recogniser: context_of(rung, RECOGNISER_PART) };
         let opened = Lining::open(runtime, &pieces, ReaderRoute::Engine);
-        opened.map(|lining| Self::over(Box::new(lining), package, threads(runtime)))
+        opened.map(|lining| Self::over(Box::new(lining), package, threads(runtime), Shapes::Exact))
     }
 
     pub fn spots(&mut self, laid: &LinesSheet) -> Result<SpotsFound, Breakdown> {
@@ -89,8 +92,13 @@ impl LinesReader {
 
     fn batch(&mut self, strips: &[LineStrip]) -> Result<Vec<LineRead>, Breakdown> {
         let widest = strips.iter().map(|strip| strip.width).max().unwrap_or(0).next_multiple_of(FRAME_STEP);
-        let own: Vec<i64> = strips.iter().map(|strip| i64::try_from(strip.width).unwrap_or(i64::MAX)).collect();
-        let fed = PictureFed { height: STRIP_HEIGHT, width: widest, ink: &strips_ink(strips, widest) };
+        let (widest, filled) = (self.shapes.tokens(widest), self.shapes.rows(strips.len()));
+        let long = |width: usize| i64::try_from(width).unwrap_or(i64::MAX);
+        let mut own: Vec<i64> = strips.iter().map(|strip| long(strip.width)).collect();
+        own.resize(filled, long(widest));
+        let mut ink = strips_ink(strips, widest);
+        ink.resize(filled.saturating_mul(STRIP_HEIGHT).saturating_mul(widest), 0.0);
+        let fed = PictureFed { height: STRIP_HEIGHT, width: widest, ink: &ink };
         let read = self.networks.frames(&fed, &own, self.classes)?;
         let each = read.frames.max(1);
         let rows = read.classes.chunks(each).zip(read.sure.chunks(each)).zip(strips);
@@ -103,7 +111,7 @@ impl LinesReader {
     fn letters(&mut self, strips: &[LineStrip]) -> Result<Vec<LineRead>, Breakdown> {
         let widths: Vec<usize> = strips.iter().map(|strip| strip.width).collect();
         let mut reads: BTreeMap<usize, LineRead> = BTreeMap::new();
-        for places in line_runs(&widths) {
+        for places in line_runs(&widths, self.shapes) {
             let held: Vec<LineStrip> = places.iter().filter_map(|place| strips.get(*place).cloned()).collect();
             reads.extend(places.into_iter().zip(self.batch(&held)?));
         }

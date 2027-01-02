@@ -7,8 +7,10 @@ use sift_infer::describer::{DescriptionRead, PictureDescriber};
 use sift_infer::describing::{DescriberPrompt, laid_by_row};
 use sift_infer::fitting::edged;
 use sift_infer::patches::{PatchBatch, PatchGrid, Patched, Raster};
+use sift_infer::rounding::Shapes;
 use sift_infer::session::Breakdown;
-use sift_infer::session::decoding::{ReaderRoute, Viewing};
+use sift_infer::session::opening::ReaderRoute;
+use sift_infer::session::viewing::Viewing;
 use sift_model::describing_package::DescribingPackage;
 use sift_model::package::{Device, Trust};
 use sift_model::tokens::Tokens;
@@ -117,7 +119,7 @@ fn seen(
     let cut: Vec<Patched> = shots.iter().filter_map(|shot| Patched::cut(&shot.raster(), GRID)).collect();
     let runtime = sift_testkit::runtime::shared()?;
     let mut viewing = Viewing::open(runtime, &package.files(device).sight, ReaderRoute::Processor)?;
-    Ok(viewing.look(&PatchBatch::of(&cut, GRID))?)
+    Ok(viewing.look(&PatchBatch::of(&cut, GRID, Shapes::Exact))?)
 }
 
 fn apart(one: &[f32], other: &[f32]) -> f32 {

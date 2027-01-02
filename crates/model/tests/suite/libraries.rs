@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use sift_core::hash::ContentHash;
-use sift_model::libraries::{Libraries, Library, ModelRoute, Needed, Packing, System, Wheel, folder};
+use sift_model::libraries::{Libraries, Library, ModelRoute, Needed, Packing, System, Wheel, folder, routes_provided};
 use sift_model::provided::PROVIDED;
-use sift_model::supplied::{LIBRARIES, folders, supplied};
+use sift_model::supplied::{LIBRARIES, folders, providers_folder, supplied};
 
 const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const ENGINE: Library = Library {
@@ -252,4 +252,25 @@ fn a_folder_of_libraries_is_named_anew_where_an_address_a_name_a_length_or_a_dig
 fn a_route_with_engines_of_a_size_says_the_size_beside_its_name() {
     let said = [ModelRoute::TensorRt, ModelRoute::Rtx, ModelRoute::Cpu].map(|route| route.sized(16));
     assert_eq!(said, ["tensorrt, 16 rows at once", "rtx", "cpu"]);
+}
+
+#[test]
+fn a_folder_provides_the_routes_whose_provider_lies_in_it() -> Result<(), Box<dyn std::error::Error>> {
+    let provider = |route: ModelRoute| route.provider().map(str::to_owned).ok_or("no provider");
+    let (engines, prepared) = (provider(ModelRoute::TensorRt)?, provider(ModelRoute::Rtx)?);
+    let other = "onnxruntime.dll".to_owned();
+    assert_eq!(routes_provided(&[]), []);
+    assert_eq!(routes_provided(std::slice::from_ref(&other)), []);
+    assert_eq!(routes_provided(&[other, prepared.clone()]), [ModelRoute::Rtx]);
+    assert_eq!(routes_provided(&[prepared, engines]), [ModelRoute::TensorRt, ModelRoute::Rtx]);
+    Ok(())
+}
+
+#[test]
+fn providers_lie_in_the_folder_of_the_libraries_else_of_the_runtime_else_beside_the_program() {
+    let (libraries, runtime) = (Some(Path::new("libraries")), Some(Path::new("runtime")));
+    let program = Path::new("programs").join("sift-model");
+    assert_eq!(providers_folder(libraries, runtime, &program), Path::new("libraries"));
+    assert_eq!(providers_folder(None, runtime, &program), Path::new("runtime"));
+    assert_eq!(providers_folder(None, None, &program), Path::new("programs"));
 }

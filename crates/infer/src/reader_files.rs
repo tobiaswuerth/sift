@@ -1,6 +1,7 @@
 use sift_model::reading_package::ReaderPieces;
 
-use crate::session::decoding::{ReaderFiles, ReaderRoute};
+use crate::session::decoding::ReaderFiles;
+use crate::session::opening::{PreparedParts, ReaderRoute};
 
 #[must_use]
 pub fn processor_files(pieces: &ReaderPieces) -> ReaderFiles<'_> {
@@ -14,4 +15,9 @@ pub fn processor_files(pieces: &ReaderPieces) -> ReaderFiles<'_> {
         sight: &pieces.sight,
         route: ReaderRoute::Processor,
     }
+}
+
+#[must_use]
+pub fn prepared_files<'a>(pieces: &'a ReaderPieces, parts: &'a PreparedParts) -> ReaderFiles<'a> {
+    ReaderFiles { prompter: Some(&pieces.decoder), route: ReaderRoute::Prepared(parts), ..processor_files(pieces) }
 }

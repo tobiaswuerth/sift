@@ -22,7 +22,8 @@ fn a_fake_pricer_that_refuses_gives_its_reason_instead_of_a_price() -> Tested {
 
 #[test]
 fn fake_devices_give_the_processor_first_and_their_cards_with_the_reading_after_it() {
-    let named = |place, name: &str| DeviceRead { place, name: name.to_owned(), total: 10, free: 5 };
+    let named =
+        |place, name: &str| DeviceRead { place, name: name.to_owned(), driver: String::new(), total: 10, free: 5 };
     let (card, processor) = (named(DevicePlace::Card(0), "a card"), named(DevicePlace::Processor, "a processor"));
     let mut devices = FakeDevices::default();
     devices.set(vec![card.clone(), processor.clone()]);

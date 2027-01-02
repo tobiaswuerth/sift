@@ -20,8 +20,9 @@ use sift_engine::runtimes::{WorkerFolders, worker_folders};
 use sift_engine::starter::threaded;
 use sift_fetch::https::secure;
 use sift_model::checks::CheckRecords;
-use sift_model::libraries::RTX_PROVIDER_FILE;
+use sift_model::libraries::routes_provided;
 use sift_model::provided::PROVIDED;
+use sift_model::supplied::providers_folder;
 use sift_sched::pool::cores;
 use sift_serve::agent::holding::{AGENT_TOKEN, FolderClaim, agent_listens, claimed, ended, kept_token};
 use sift_serve::agent::joining::reached_or_started;
@@ -189,8 +190,8 @@ fn agent_means(made: &AgentMade<'_>, given: Option<PathBuf>) -> Result<AgentMean
     let program = std::env::current_exe().map_err(Fault::failed)?;
     let SettledHome { folders: WorkerFolders { runtime, libraries }, packages } = settled(arguments, given);
     let packages = packages_folder(packages, folder)?;
-    let lying = libraries.as_deref().map(|kept| home.files.list(kept)).transpose()?.unwrap_or_default();
-    let prepared = lying.iter().any(|name| name == RTX_PROVIDER_FILE);
+    let providers = providers_folder(libraries.as_deref(), runtime.as_deref(), &program);
+    let routes = routes_provided(&home.files.list(providers)?);
     Ok(AgentMeans {
         clock: Arc::clone(&home.clock),
         starter: Box::new(ProgramStarter {
@@ -206,7 +207,7 @@ fn agent_means(made: &AgentMade<'_>, given: Option<PathBuf>) -> Result<AgentMean
             files: Arc::clone(&home.files),
             clock: Arc::clone(&home.clock),
             threads: u32::try_from(cores()).unwrap_or(1),
-            prepared,
+            routes,
         }),
         token: token.to_owned(),
         lying: shelf(home, packages),

@@ -199,14 +199,15 @@ fn a_card_that_takes_the_place_of_another_in_one_reading_leaves_no_model_unable(
 pub(crate) fn by_folder(package: &PackageAt, device: &DeviceRead) -> Result<ModelPriced, Unfit> {
     let whole = quoted(package, device, 100, LOAD);
     let narrow = |form: &FormPriced| FormPriced { size: form.size / 2, bytes: form.bytes / 2, ..form.clone() };
+    let withheld = (package.folder == "withheld").then_some("provider.library");
     let forms = match package.folder.as_str() {
-        "formless" => Vec::new(),
+        "formless" | "withheld" => Vec::new(),
         "small" => whole.forms.iter().map(narrow).collect(),
         "ladder" => whole.forms.iter().map(narrow).chain(whole.forms.clone()).collect(),
         "gone" => return Err(Unfit::Config("no graph".to_owned())),
         _ => whole.forms,
     };
-    Ok(ModelPriced { forms, load: LOAD })
+    Ok(ModelPriced { forms, withheld })
 }
 
 pub(crate) fn in_folder(folder: &str) -> PackageAt {
@@ -224,6 +225,14 @@ pub(crate) fn foldered(total: u64, folder: &str) -> (Rig, Vec<AgentEffect>) {
 fn a_model_of_which_no_device_has_a_form_is_unable_and_says_so() {
     let (mut rig, told) = foldered(1_000, "formless");
     let why = "there is no form of it for card 0";
+    assert_eq!(told, [unable(0, why)]);
+    assert_eq!(nowhere_and_why(&mut rig), out(why));
+}
+
+#[test]
+fn a_model_whose_form_waits_for_a_library_is_unable_and_says_which_and_what_to_do() {
+    let (mut rig, told) = foldered(1_000, "withheld");
+    let why = "card 0 cannot run it: provider.library does not lie among the libraries, and `sift setup` brings them";
     assert_eq!(told, [unable(0, why)]);
     assert_eq!(nowhere_and_why(&mut rig), out(why));
 }

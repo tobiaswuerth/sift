@@ -1,4 +1,5 @@
 use sift_infer::batching::ReaderBatching;
+use sift_infer::rounding::Shapes;
 use sift_infer::session::decoding::ReaderFiles;
 use sift_model::onnx::{
     Attribute, Contents, Dimension, Element, Graph, NetworkModel, Node, Opset, Setting, Tensor, ValueInfo,
@@ -138,4 +139,56 @@ fn the_reference_a_reader_gives_back_is_the_reading_that_sat_first() -> Tested {
     assert_eq!(read, first);
     assert_eq!(first.words.len(), 16);
     Ok(())
+}
+
+const PARTED: ReaderBatching =
+    ReaderBatching { rows: 5, sight_rows: 3, prompt_rows: 4, room: FEW_STEPS, hands: 1, shapes: Shapes::Laddered };
+
+fn blanking_stack(blanked: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let (mut nodes, mut inputs, mut outputs) = (Vec::new(), Vec::new(), Vec::new());
+    for layer in 0..READER_LAYERS {
+        for part in ["k", "v"] {
+            let named = |block: &str| format!("{block}{part}{layer}");
+            let (own, blank, stacked) = (named(blanked), named("blank_"), named("o") + "_out");
+            nodes.push(node("Sub", &[&own, &own], &blank));
+            let taken = ["o", "f"].map(|block| if block == blanked { blank.clone() } else { named(block) });
+            nodes.push(joined(&[&taken[0], &taken[1]], &stacked));
+            inputs.extend(["o", "f"].map(|block| sized(&named(block), Element::Float, &[block, "a", "b", "c"])));
+            outputs.push(sized(&stacked, Element::Float, &["rows", "a", "b", "c"]));
+        }
+    }
+    let graph = Graph { name: "blanking_stack".to_owned(), nodes, tensors: Vec::new(), inputs, outputs };
+    let opsets = vec![Opset { domain: String::new(), version: OPERATORS }];
+    Ok(NetworkModel { ir_version: GRAPH_VERSION, opsets, graph }.encoded()?)
+}
+
+#[test]
+fn a_reader_that_stacks_its_prompts_wrongly_is_refused_by_the_reference_check() -> Tested {
+    let bench = bench()?;
+    let (reference, sound) = (bench.package.reference(), processor_files(&bench.single));
+    let said = |files: &ReaderFiles<'_>, batching| -> Result<Option<String>, Box<dyn std::error::Error>> {
+        Ok(reader_on(files, batching)?.checked(reference).err().map(|fault| fault.to_string()))
+    };
+    assert_eq!(said(&sound, PARTED)?, None);
+    let folder = tempfile::tempdir()?;
+    let stack = folder.path().join("stack.onnx");
+    for blanked in ["o", "f"] {
+        std::fs::write(&stack, blanking_stack(blanked)?)?;
+        let flawed = ReaderFiles { stack: &stack, ..sound };
+        assert_eq!(said(&flawed, PARTED)?.as_deref(), Some(REFUSED_BESIDE), "{blanked}");
+        assert_eq!(said(&flawed, ReaderBatching { shapes: Shapes::Exact, ..PARTED })?, None, "{blanked}");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_fewest_prompts_that_are_made_in_parts_are_known_where_a_seat_is_left_beside_them() {
+    let parted = |shapes, rows, prompt_rows| ReaderBatching { shapes, rows, prompt_rows, ..PARTED }.parted();
+    let (on, off) = (Shapes::Laddered, Shapes::Exact);
+    assert_eq!(
+        [parted(on, 16, 8), parted(on, 4, 4), parted(on, 3, 4), parted(on, 2, 2)],
+        [Some(3), Some(3), None, None]
+    );
+    assert_eq!([parted(off, 16, 8), parted(off, 9, 8), parted(off, 2, 2)], [Some(9), None, None]);
+    assert_eq!(ReaderBatching::whole(FEW_STEPS).parted(), None);
 }

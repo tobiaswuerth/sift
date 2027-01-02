@@ -9,6 +9,7 @@ use sift_proto::worker::ModelKind;
 
 use crate::known::{DeviceRead, FolderTaken, ModelKnown, Pricer, Unpriced, built_on, known_in};
 use crate::machine::{AgentEffect, Machine, Stale};
+use crate::pairing::prices;
 
 #[derive(Clone, Copy)]
 struct PackageOn<'a> {
@@ -60,7 +61,7 @@ pub(crate) fn supply(machine: &mut Machine, now: Moment, hosting: Hosting) {
     if !alone {
         return;
     }
-    let priced = machine.registry.prices(hosting);
+    let priced = prices(&machine.registry, hosting);
     let supplied = priced.map_or(Supply::Unpriced { hosting }, |prices| Supply::Priced { hosting, prices });
     machine.planner.supply(now, supplied);
 }

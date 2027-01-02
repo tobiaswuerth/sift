@@ -9,8 +9,9 @@ use sift_proto::worker::WorkerOrder;
 
 use crate::asks::rebacklog;
 use crate::calls::{HeldAt, InHandCall, PicturesAhead, pictures_ahead};
+use crate::hands::Hand;
 use crate::known::{WorkerKey, takes_turns};
-use crate::machine::{AgentEffect, Hand, Machine, Stands, WorkerSeat};
+use crate::machine::{AgentEffect, Machine, Stands, WorkerSeat};
 
 struct ReadyModel {
     worker: WorkerKey,
@@ -27,10 +28,14 @@ enum ModelIntake {
     Draining,
 }
 
+fn is_free(machine: &Machine, device: DeviceId, worker: WorkerKey) -> bool {
+    worker.device == device && !machine.hands.stands_aside(worker)
+}
+
 fn ready(machine: &Machine, device: DeviceId) -> Vec<ReadyModel> {
     let draining = machine.planner.draining();
     let mut found = Vec::new();
-    for (worker, seat) in machine.workers.iter().filter(|(key, _)| key.device == device) {
+    for (worker, seat) in machine.workers.iter().filter(|(key, _)| is_free(machine, device, **key)) {
         for (model, hosted) in seat.hosted.iter().filter(|(_, hosted)| hosted.stands == Stands::In) {
             let turns = machine.registry.model(*model).is_some_and(|known| takes_turns(known.package.kind));
             found.push(ReadyModel {
@@ -104,7 +109,7 @@ fn begin(machine: &mut Machine, now: Moment, sending: &CallSending, handed: &Cal
     if place == HeldAt::Pool {
         return;
     }
-    machine.hands.insert(at.device, Hand::Call { agent, model: at.model, search, since: now });
+    machine.hands.take(at.device, Hand::Call { agent, model: at.model, search, since: now });
     machine.workers.entry(worker).and_modify(|seat| seat.heard = now);
 }
 
@@ -144,7 +149,8 @@ fn send(
 }
 
 fn sought(machine: &Machine, device: DeviceId) -> bool {
-    let there = machine.workers.iter().filter(|(key, _)| key.device == device).flat_map(|(_, seat)| &seat.hosted);
+    let free = machine.workers.iter().filter(|(key, _)| is_free(machine, device, **key));
+    let there = free.flat_map(|(_, seat)| &seat.hosted);
     let staying = there.filter(|(_, hosted)| hosted.stands != Stands::Leaving);
     staying.map(|(model, _)| model).any(|model| machine.calls.waiting(*model).any(|call| call.search))
 }
@@ -161,7 +167,7 @@ fn waits(machine: &Machine, ready: &[ReadyModel], now: Moment) -> Vec<Waits> {
 }
 
 fn run(machine: &mut Machine, now: Moment, device: DeviceId, out: &mut Vec<AgentEffect>) {
-    if machine.hands.contains_key(&device) {
+    if machine.hands.full(device) {
         return;
     }
     let ready = ready(machine, device);
@@ -176,7 +182,7 @@ fn run(machine: &mut Machine, now: Moment, device: DeviceId, out: &mut Vec<Agent
     let at = Hosting { model: one.model, device };
     if one.turns {
         machine.hosted(at).into_iter().for_each(|hosted| hosted.waits = false);
-        machine.hands.insert(device, Hand::Turn { model: one.model, since: now });
+        machine.hands.take(device, Hand::Turn { model: one.model, since: now });
         machine.planner.hear(now, Happening::Began { hosting: at });
         machine.workers.entry(one.worker).and_modify(|seat| seat.heard = now);
         let order = WorkerOrder::Turn { model: one.model.0 };

@@ -1,6 +1,9 @@
+use sift_core::num::{at, thin};
 use sift_model::describing_recipe::DescribingRecipe;
 use sift_model::reading_recipe::ReadingRecipe;
 use sift_model::rung::Rung;
+
+use crate::rounding::Shapes;
 
 const USUAL_PROMPT_ROWS: u32 = 8;
 pub const READING_RUNGS: [u32; 4] = [1, 2, 4, USUAL_PROMPT_ROWS];
@@ -13,6 +16,8 @@ pub const DESCRIBING_RUNGS: [u32; 2] = [1, USUAL_DESCRIBED_ROWS];
 pub const DESCRIBING_ROWS: u32 = 2;
 pub const DESCRIBING_PICTURES: u32 = 1;
 pub const DESCRIBED_MOST: u32 = 1024;
+const STRIPS_TOGETHER: u32 = 16;
+pub(crate) const LINE_RUNG: Rung = Rung { rows: STRIPS_TOGETHER, tokens: 8192 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EnginePart {
@@ -88,6 +93,15 @@ impl ReaderBoxes {
             patches: blocks.saturating_mul(block),
             block,
         }
+    }
+
+    #[must_use]
+    pub fn laddered(self) -> Self {
+        let tokens = |tokens: u32| thin(Shapes::Laddered.tokens(at(tokens)));
+        let longer = |held: u32| tokens(held.saturating_add(1));
+        let prompt = longer(tokens(self.prompt));
+        let patches = thin(Shapes::Laddered.patches(at(self.patches)));
+        Self { prompt, held: longer(self.held).max(prompt), patches, ..self }
     }
 
     #[must_use]

@@ -1,5 +1,5 @@
 use sift_infer::session::Breakdown;
-use sift_infer::session::plugged::Plugged;
+use sift_infer::session::plugged::{MadeOnce, Plugged};
 
 use crate::Tested;
 
@@ -28,5 +28,19 @@ fn a_plugging_that_failed_is_told_and_tried_again_at_the_next_session() -> Teste
         Ok(())
     })?;
     assert_eq!(times, 1);
+    Ok(())
+}
+
+#[test]
+fn what_was_made_once_is_given_back_at_every_later_asking() -> Tested {
+    let made = MadeOnce::<u32>::default();
+    let mut next = 6_u32;
+    let mut asked = || {
+        made.once(|| {
+            next = next.saturating_add(1);
+            Ok(next)
+        })
+    };
+    assert_eq!([asked()?, asked()?, asked()?], [7, 7, 7]);
     Ok(())
 }

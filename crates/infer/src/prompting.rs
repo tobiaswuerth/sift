@@ -1,6 +1,8 @@
 use sift_model::tokens::Tokens;
 use sift_model::unfit::Unfit;
 
+use crate::rounding::Shapes;
+
 const OPENING_WORDS: &str = "<|begin_of_sentence|>User: <|IMAGE_START|>";
 const PICTURE_END: &str = "<|IMAGE_END|>";
 const ANSWER_OPENING: &str = "\nAssistant:\n";
@@ -103,8 +105,8 @@ pub struct PromptBatch {
 
 impl PromptBatch {
     #[must_use]
-    pub fn of(rows: &[PromptRow], seen: &[Vec<f32>], hidden: usize) -> Self {
-        let tokens = rows.iter().map(|row| row.ids.len()).max().unwrap_or(0);
+    pub fn of(rows: &[PromptRow], seen: &[Vec<f32>], hidden: usize, shapes: Shapes) -> Self {
+        let tokens = shapes.tokens(rows.iter().map(|row| row.ids.len()).max().unwrap_or(0));
         let mut batch = Self { tokens, ..Self::default() };
         let mut numbers: [Vec<i64>; PLACE_NUMBERS] = Default::default();
         for (row, features) in rows.iter().zip(seen) {

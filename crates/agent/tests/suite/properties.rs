@@ -9,7 +9,10 @@ use sift_proto::calls::{CallWork, ModelAnswer};
 use sift_proto::worker::WorkerNews;
 use sift_testkit::seeded::Seeded;
 
-use crate::bench::{Bench, Card, Move, TIGHT_BUDGET, TIGHT_TOTAL, Tally, bytes_held, engine_of, oldest, packaged};
+use crate::bench::{
+    Bench, Card, Move, TIGHT_BUDGET, TIGHT_TOTAL, Tally, bytes_held, come_back, engine_of, oldest, packaged, release,
+    stand_aside,
+};
 use crate::rig::{
     CARD, LOAD, Lane, Rig, Tariff, call, card_and_processor, crops, device, loaded, quoted, rows, vectors, waits,
 };
@@ -159,7 +162,7 @@ fn answer_one(play: &mut Play) {
     let Some(at) = play.picked_place(play.bench.calls.len()) else { return };
     let (worker, call) = play.bench.calls.remove(at);
     if !matches!(call.work, CallWork::Read { .. }) {
-        play.bench.hands.remove(&worker.device);
+        release(&mut play.bench, worker);
     }
     let micros = play.far_longer().saturating_mul(2);
     let work = vectors();
@@ -169,7 +172,7 @@ fn answer_one(play: &mut Play) {
 fn turn_end(play: &mut Play) {
     let Some(at) = play.picked_place(play.bench.turns.len()) else { return };
     let (worker, model) = play.bench.turns.remove(at);
-    play.bench.hands.remove(&worker.device);
+    release(&mut play.bench, worker);
     let more = play.bench.calls.iter().any(|(held, call)| *held == worker && call.head.model == model);
     play.news(worker, WorkerNews::Turned { model, micros: 100, waits: more });
 }
@@ -236,8 +239,22 @@ fn end_one(play: &mut Play) {
     play.feed(AgentEvent::Ended { worker, why: "gone".to_owned() });
 }
 
+fn stand_aside_one(play: &mut Play) {
+    let working: Vec<WorkerKey> = play.bench.hands.values().copied().collect();
+    let Some(worker) = play.picked(&working) else { return };
+    let Some(model) = stand_aside(&mut play.bench, worker) else { return };
+    play.news(worker, WorkerNews::Aside { model });
+}
+
+fn come_back_one(play: &mut Play) {
+    let aside: Vec<WorkerKey> = play.bench.aside.iter().copied().collect();
+    let Some(worker) = play.picked(&aside) else { return };
+    come_back(&mut play.bench, worker);
+    play.news(worker, WorkerNews::Back);
+}
+
 fn step(play: &mut Play) {
-    match play.seeded.below(14) {
+    match play.seeded.below(16) {
         0..=2 => call_one(play),
         4 | 5 => land_move(play),
         6 => turn_end(play),
@@ -247,6 +264,8 @@ fn step(play: &mut Play) {
         10 => say_one(play),
         11 if play.seeded.below(5) == 0 => leave_one(play),
         12 if play.seeded.below(3) == 0 => end_one(play),
+        13 => stand_aside_one(play),
+        14 => come_back_one(play),
         _ => answer_one(play),
     }
 }

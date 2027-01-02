@@ -3,11 +3,12 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sift_agent::known::MOST_MODELS;
+use sift_agent::grouping::group_of;
+use sift_agent::known::{MOST_MODELS, WorkerKey};
 use sift_agent::workers::{ProgramStarter, WorkerLeave, WorkerStarter, WorkerWires};
 use sift_model::checks::MOST_CHECK_RECORDS;
 use sift_plan::hosting::DevicePlace;
-use sift_proto::worker::ModelKind;
+use sift_proto::worker::{ModelForm, ModelKind};
 use sift_testkit::clock::Counting;
 
 use crate::rig::{CPU, worker};
@@ -36,6 +37,12 @@ fn allow(place: &Path) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(place, fs::Permissions::from_mode(0o755))
 }
+
+#[cfg(windows)]
+const NARROWED: [&str; 2] = ["narrowed.cmd", "@echo [%NVIDIA_TF32_OVERRIDE%]\r\n"];
+
+#[cfg(unix)]
+const NARROWED: [&str; 2] = ["narrowed", "#!/bin/sh\necho \"[$NVIDIA_TF32_OVERRIDE]\"\n"];
 
 fn written(folder: &Path, script: [&str; 2]) -> io::Result<PathBuf> {
     let [name, text] = script;
@@ -76,6 +83,27 @@ fn a_worker_program_for_the_processor_sees_no_card() -> io::Result<()> {
     let folder = tempfile::tempdir()?;
     let bare = starter(written(folder.path(), TELLS)?);
     assert_eq!(said(bare.start(worker(ModelKind::Reading, CPU))?)?, ["[]", "-1"]);
+    Ok(())
+}
+
+#[test]
+fn a_worker_of_prepared_page_models_computes_in_whole_floats_and_any_other_as_its_starter_does() -> io::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let starter = starter(written(folder.path(), NARROWED)?);
+    let device = worker(ModelKind::Reading, THIRD_CARD).device;
+    let told = |kind: ModelKind, form: &ModelForm| {
+        let told = said(starter.start(WorkerKey { group: group_of(kind, form), device })?)?;
+        Ok::<String, io::Error>(told.concat())
+    };
+    let prepared = ModelForm::Prepared { folder: String::new(), device: String::new() };
+    let inherited = format!("[{}]", std::env::var("NVIDIA_TF32_OVERRIDE").unwrap_or_default());
+    for kind in [ModelKind::Layout, ModelKind::Lines, ModelKind::Reading, ModelKind::Describing] {
+        assert_eq!(told(kind, &prepared)?, "[0]", "{kind:?}");
+        assert_eq!(told(kind, &ModelForm::Engine { folder: String::new() })?, inherited, "{kind:?}");
+    }
+    for kind in [ModelKind::Embedding, ModelKind::Ranking] {
+        assert_eq!(told(kind, &prepared)?, inherited, "{kind:?}");
+    }
     Ok(())
 }
 

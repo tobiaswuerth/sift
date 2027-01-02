@@ -10,6 +10,7 @@ use sift_agent::machine::{AgentEffect, AgentEvent, Machine};
 use sift_agent::pricing::PackagePricer;
 use sift_core::time::Moment;
 use sift_model::formula::{Formula, Purpose};
+use sift_model::libraries::ModelRoute;
 use sift_model::priced::{FormPriced, ModelPriced};
 use sift_model::rung::Rung;
 use sift_model::unfit::Unfit;
@@ -62,7 +63,7 @@ fn packaged(files: &Memory, number: u8) -> Result<PackageAt, Failure> {
 
 fn priced_from(files: &Arc<Memory>) -> Box<dyn Pricer> {
     let files: Arc<dyn Files> = Arc::<Memory>::clone(files);
-    Box::new(PackagePricer { files, clock: Arc::new(Still::default()), threads: 2, prepared: true })
+    Box::new(PackagePricer { files, clock: Arc::new(Still::default()), threads: 2, routes: vec![ModelRoute::Rtx] })
 }
 
 fn served_from(files: &Arc<Memory>) -> Served {

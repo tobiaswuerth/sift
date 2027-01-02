@@ -193,7 +193,7 @@ fn crates_of(list: &'static [Allowed]) -> Vec<&'static str> {
 #[test]
 fn the_lists_of_bounds_below_the_sync_are_kept_by_what_they_hold() {
     assert_eq!(crates_of(BOUNDS_OF_TALKS), ["proto"]);
-    assert_eq!(crates_of(BOUNDS_OF_MODELS), ["agent", "encode", "infer", "model", "plan"]);
+    assert_eq!(crates_of(BOUNDS_OF_MODELS), ["agent", "encode", "infer", "plan"]);
     assert_eq!(crates_of(BOUNDS), ["core", "index", "reach", "sched", "store", "tls"]);
 }
 

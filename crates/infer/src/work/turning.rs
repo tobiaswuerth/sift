@@ -94,12 +94,13 @@ pub(crate) fn turn(shelf: &mut ModelShelf, model: u32) -> Option<Result<TurnMade
         }
         HeldModel::Rows(_) | HeldModel::Lines(_) => return None,
     };
-    let mut lining = wanted.and_then(|lines| shelf.take(lines).map(|held| (lines, held)));
-    let reader =
-        lining.as_mut().and_then(|(_, held)| if let HeldModel::Lines(reader) = held { Some(reader) } else { None });
+    let mut lining = wanted.and_then(|lines| shelf.take(lines).map(|shelved| (lines, shelved)));
+    let reader = lining
+        .as_mut()
+        .and_then(|(_, shelved)| if let HeldModel::Lines(reader) = &mut shelved.held { Some(reader) } else { None });
     let turned = if let Some(HeldModel::Pages(desk)) = shelf.model(model) { Some(desk.turn(reader)) } else { None };
-    if let Some((lines, held)) = lining {
-        shelf.put(lines, held);
+    if let Some((lines, shelved)) = lining {
+        shelf.put(lines, shelved);
     }
     turned.map(|turned| turned.map(outlined))
 }

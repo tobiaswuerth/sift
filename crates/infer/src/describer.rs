@@ -16,8 +16,10 @@ use crate::prompting::{PLACE_NUMBERS, PromptBatch};
 use crate::reader_engines::{DESCRIBED_MOST, ReaderBoxes};
 use crate::reader_files::processor_files;
 use crate::regions::{ReaderSettings, RegionReader, RungOpening, SeatedParts, seated};
-use crate::session::decoding::{Decoding, DecodingSizes, TokensFed, Viewing, WordsChosen};
+use crate::rounding::Shapes;
+use crate::session::decoding::{Decoding, DecodingSizes, TokensFed, WordsChosen};
 use crate::session::reseating::{SeatsFilled, begin, fold, reseat};
+use crate::session::viewing::Viewing;
 use crate::session::{Breakdown, Runtime};
 
 const DESCRIBER_ROOM: usize = 16;
@@ -64,7 +66,8 @@ impl PictureDescriber {
         let tokens = Tokens::load(package.tokenizer(), recipe.most_words).map_err(Breakdown::Unrecorded)?;
         let pieces = package.files(device);
         let files = processor_files(&pieces);
-        let sizes = DecodingSizes { layers: at(recipe.layers), room: DESCRIBER_ROOM, prompt_rows: 1 };
+        let sizes =
+            DecodingSizes { layers: at(recipe.layers), room: DESCRIBER_ROOM, prompt_rows: 1, shapes: Shapes::Exact };
         Ok(Self {
             viewing: Viewing::open(runtime, files.sight, files.route)?,
             decoding: Decoding::open(runtime, &files, sizes)?,
@@ -85,10 +88,11 @@ impl PictureDescriber {
         let pixels = resampled(picture, height, width);
         let cut = Patched::cut(&Raster { height, width, pixels: &pixels }, grid).ok_or_else(unfit)?;
         let blocks = [height, width].map(|side| side.checked_div(block).unwrap_or(0));
-        let seen = self.viewing.look(&PatchBatch::of(&[cut], grid))?;
+        let seen = self.viewing.look(&PatchBatch::of(&[cut], grid, Shapes::Exact))?;
         let laid: Vec<Vec<f32>> = seen.iter().map(|features| laid_by_row(features, blocks[1], hidden)).collect();
         let row = self.prompt.row(blocks);
-        Ok(PromptMade { batch: PromptBatch::of(std::slice::from_ref(&row), &laid, hidden), next: row.next })
+        let batch = PromptBatch::of(std::slice::from_ref(&row), &laid, hidden, Shapes::Exact);
+        Ok(PromptMade { batch, next: row.next })
     }
 
     fn after(&mut self, word: i64, fed: usize, place: i64) -> Result<WordsChosen, Breakdown> {

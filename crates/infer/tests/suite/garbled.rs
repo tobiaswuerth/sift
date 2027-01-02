@@ -3,10 +3,13 @@ use std::path::Path;
 
 use sift_infer::outlines::PageOutliner;
 use sift_infer::patches::{PatchBatch, PatchGrid, Patched, Raster};
+use sift_infer::rounding::Shapes;
 use sift_infer::session::Breakdown;
-use sift_infer::session::decoding::{Decoding, DecodingSizes, ReaderRoute, TokensFed, Viewing};
+use sift_infer::session::decoding::{Decoding, DecodingSizes, TokensFed};
 use sift_infer::session::lining::{LineNetworks, Lining, PictureFed};
+use sift_infer::session::opening::ReaderRoute;
 use sift_infer::session::reseating::{SeatsFilled, begin, reseat};
+use sift_infer::session::viewing::Viewing;
 use sift_infer::work::page_desk::PageDesk;
 use sift_model::package::Device;
 use sift_proto::page::Picture;
@@ -70,11 +73,11 @@ fn a_reading_model_whose_sight_or_words_are_no_numbers_has_failed() -> Tested {
     let pixels = vec![7_u8; side * side * 3];
     let cut = Patched::cut(&Raster { height: side, width: side, pixels: &pixels }, grid).ok_or("not cut")?;
     let mut viewing = Viewing::open(shared()?, &bench.single.sight, ReaderRoute::Processor)?;
-    let mut batch = PatchBatch::of(&[cut], grid);
+    let mut batch = PatchBatch::of(&[cut], grid, Shapes::Exact);
     assert_eq!(told(viewing.look(&batch)), None);
     batch.values.fill(f32::NAN);
     assert_eq!(told(viewing.look(&batch)).as_deref(), Some(NO_NUMBER));
-    let sizes = DecodingSizes { layers: READER_LAYERS, room: 3, prompt_rows: 1 };
+    let sizes = DecodingSizes { layers: READER_LAYERS, room: 3, prompt_rows: 1, shapes: Shapes::Exact };
     let mut decoding = Decoding::open(shared()?, &processor_files(&bench.single), sizes)?;
     for (tone, wanted) in [(0.5, None), (f32::NAN, Some(NO_NUMBER))] {
         let features = vec![tone; READER_HIDDEN];

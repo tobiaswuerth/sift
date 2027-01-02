@@ -22,7 +22,8 @@ use sift_store::files::Files;
 
 use crate::pack::drawing::PartsSource;
 use crate::pack::output::PROJECTION_WEIGHT;
-use crate::pack::place::MOST_AT_ONCE;
+use crate::part_shapes::PictureSide;
+use crate::places::MOST_AT_ONCE;
 use crate::session::{Breakdown, Runtime};
 
 mod maths;
@@ -275,13 +276,13 @@ pub fn build_engine(
     wanted: &EngineWanted<'_>,
 ) -> Result<BuiltEngine, PackFault> {
     if ReadingPackage::is_one(files, wanted.package, deadline)? {
-        return reader_engine::build_seated(files, clock, deadline, wanted, reader_engine::PictureSide::Tapped);
+        return reader_engine::build_seated(files, clock, deadline, wanted, PictureSide::Tapped);
     }
     if LayoutPackage::is_one(files, wanted.package, deadline)? {
         return layout_engine::build_layout(files, clock, deadline, wanted);
     }
     if DescribingPackage::is_one(files, wanted.package, deadline)? {
-        return reader_engine::build_seated(files, clock, deadline, wanted, reader_engine::PictureSide::Towered);
+        return reader_engine::build_seated(files, clock, deadline, wanted, PictureSide::Towered);
     }
     if LinesPackage::is_one(files, wanted.package, deadline)? {
         return lines_engine::build_lines(files, clock, deadline, wanted);

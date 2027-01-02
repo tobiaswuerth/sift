@@ -32,6 +32,11 @@ impl Loaded {
         self.width
     }
 
+    pub fn meet_lone_rows(&mut self) -> Result<(), Breakdown> {
+        let lengths = if self.ranks { Vec::new() } else { self.session.lone_lengths() };
+        self.session.meet(&lengths)
+    }
+
     pub fn embed(&mut self, rows: &[Vec<u32>]) -> Result<Vec<f32>, Breakdown> {
         if self.ranks {
             return Err(Breakdown::Unembedded);

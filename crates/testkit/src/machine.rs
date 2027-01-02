@@ -26,6 +26,7 @@ impl Default for FakeDevices {
         let processor = DeviceRead {
             place: DevicePlace::Processor,
             name: FAKE_PROCESSOR.to_owned(),
+            driver: String::new(),
             total: FAKE_MEMORY,
             free: FAKE_MEMORY,
         };
@@ -82,7 +83,7 @@ impl Pricer for FakePricer {
         }
         let size = if takes_turns(package.kind) { self.seats } else { ROWED_SIZE };
         let form = ModelForm::Graph { threads: 1 };
-        let priced = FormPriced { form, size, bytes: self.bytes, each: self.each };
-        Ok(ModelPriced { forms: vec![priced], load: self.load })
+        let priced = FormPriced { form, size, bytes: self.bytes, each: self.each, load: self.load };
+        Ok(ModelPriced { forms: vec![priced], withheld: None })
     }
 }

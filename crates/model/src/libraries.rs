@@ -137,6 +137,12 @@ impl Libraries {
 }
 
 #[must_use]
+pub fn routes_provided(lying: &[String]) -> Vec<ModelRoute> {
+    let lies = |route: &ModelRoute| route.provider().is_some_and(|file| lying.iter().any(|name| name == file));
+    FASTEST_FIRST.into_iter().filter(lies).collect()
+}
+
+#[must_use]
 pub fn folder(route: ModelRoute, needed: &[Needed]) -> String {
     let mut hashing = Hashing::default();
     for Needed { address, library, .. } in needed {

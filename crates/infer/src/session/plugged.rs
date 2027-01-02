@@ -5,17 +5,20 @@ use sift_core::held::locked;
 use crate::session::Breakdown;
 
 #[derive(Clone, Default)]
-pub struct Plugged {
-    done: Arc<Mutex<bool>>,
+pub struct MadeOnce<T> {
+    held: Arc<Mutex<Option<T>>>,
 }
 
-impl Plugged {
-    pub fn once(&self, plug: impl FnOnce() -> Result<(), Breakdown>) -> Result<(), Breakdown> {
-        let mut done = locked(&self.done);
-        if !*done {
-            plug()?;
-            *done = true;
+pub type Plugged = MadeOnce<()>;
+
+impl<T: Copy> MadeOnce<T> {
+    pub fn once(&self, make: impl FnOnce() -> Result<T, Breakdown>) -> Result<T, Breakdown> {
+        let mut held = locked(&self.held);
+        if let Some(known) = *held {
+            return Ok(known);
         }
-        Ok(())
+        let fresh = make()?;
+        *held = Some(fresh);
+        Ok(fresh)
     }
 }

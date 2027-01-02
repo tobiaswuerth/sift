@@ -11,6 +11,7 @@ use sift_plan::situation::Situation;
 
 use crate::known::{CardsRead, DeviceQuote, DeviceRead, ModelKnown, SampleTaken, Unpriced, anew};
 use crate::machine::{Machine, Stands};
+use crate::pairing::{apart, prices};
 
 pub(crate) const AND: &str = "; ";
 const NO_CARD_KNOWN: &str = "no card is known";
@@ -41,7 +42,8 @@ impl ModelPart {
 
 enum Hindrance<'a> {
     Unpriced { part: ModelPart, why: &'a Unpriced },
-    Formless { part: ModelPart },
+    Formless { part: ModelPart, withheld: Option<&'static str> },
+    Apart,
     Struck,
     PutOff,
     Large { least: u64, most: u64 },
@@ -54,7 +56,7 @@ fn unlisted(known: &ModelKnown, device: DeviceId, part: ModelPart) -> Option<Hin
         DeviceQuote::Unpriced(why) => Some(Hindrance::Unpriced { part, why }),
         DeviceQuote::Listed(list) if !list.forms.is_empty() => None,
         DeviceQuote::Listed(_) if there.struck.is_some() => Some(Hindrance::Struck),
-        DeviceQuote::Listed(_) => Some(Hindrance::Formless { part }),
+        DeviceQuote::Listed(list) => Some(Hindrance::Formless { part, withheld: list.withheld }),
     }
 }
 
@@ -80,7 +82,7 @@ const fn lacking(found: FormRoom) -> Option<RoomLacking> {
 
 fn sized(machine: &Machine, at: Hosting, device: &DeviceRead, now: Moment) -> Option<ModelThere<'static>> {
     let most = device.total.saturating_sub(device.total / KEPT_FREE);
-    let prices = machine.registry.prices(at)?.sizes;
+    let prices = prices(&machine.registry, at)?.sizes;
     let least = prices.iter().map(|price| price.bytes).min()?;
     if least > most {
         return Some(ModelThere::Hindered(Hindrance::Large { least, most }));
@@ -116,7 +118,9 @@ fn judge_there<'a>(machine: &'a Machine, model: ModelId, device: &'a DeviceRead,
     let failure = known.and_then(|known| failure(machine, known, at));
     let lines = || machine.registry.model(known?.beside?);
     let own = known.and_then(|known| unlisted(known, at.device, ModelPart::Itself));
-    let hindrance = own.or_else(|| unlisted(lines()?, at.device, ModelPart::Lines)).or_else(|| put_off(machine, at));
+    let of_lines = own.or_else(|| unlisted(lines()?, at.device, ModelPart::Lines));
+    let parted = || lines().filter(|_| apart(&machine.registry, at)).map(|_| Hindrance::Apart);
+    let hindrance = of_lines.or_else(parted).or_else(|| put_off(machine, at));
     let there = hindrance.map_or_else(|| sized(machine, at, device, now), |one| Some(ModelThere::Hindered(one)));
     let silent = matches!((device.place, &machine.cards), (DevicePlace::Card(_), CardsRead::Unanswered { .. }));
     let there = match there {
@@ -206,7 +210,14 @@ fn hindered(one: &DeviceJudged<'_>) -> Option<String> {
         Hindrance::Unpriced { part: ModelPart::Lines, why } => {
             Some(format!("{name} cannot run its lines model: {why}"))
         }
-        Hindrance::Formless { part } => Some(format!("there is no form of {} for {name}", part.named())),
+        Hindrance::Formless { part, withheld: None } => {
+            Some(format!("there is no form of {} for {name}", part.named()))
+        }
+        Hindrance::Formless { part, withheld: Some(file) } => Some(format!(
+            "{name} cannot run {}: {file} does not lie among the libraries, and `sift setup` brings them",
+            part.named()
+        )),
+        Hindrance::Apart => Some(format!("{name} has no forms of it and of its lines model that run together")),
         Hindrance::Struck | Hindrance::PutOff => None,
         Hindrance::Large { least, most } => Some(format!(
             "{name} is too small for it: it takes at least {}, and beyond the tenth kept free {name} has {}",

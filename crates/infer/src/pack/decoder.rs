@@ -8,6 +8,7 @@ use crate::pack::graph::{self, Builder, Built};
 use crate::pack::ops;
 use crate::pack::precision::Precision;
 use crate::pack::{masks, output, pooling, rotary, shapes};
+use crate::signals::tokens_input;
 
 struct DecoderWriter {
     mask: String,
@@ -90,6 +91,6 @@ pub(crate) fn written(
     let states = ops::rms_norm(&mut builder, &states, &last, stream_eps);
     let pooled = pooling::mean_states(&mut builder, &states, MASK_INPUT);
     let output = output::output_value(&mut builder, &pooled, width, published)?;
-    let inputs = vec![graph::tokens_input(TOKEN_INPUT), graph::tokens_input(MASK_INPUT)];
+    let inputs = vec![tokens_input(TOKEN_INPUT), tokens_input(MASK_INPUT)];
     builder.finish(inputs, vec![output])
 }

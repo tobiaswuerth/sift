@@ -1,9 +1,9 @@
 use std::path::Path;
 
-use ort::session::Session as Inner;
 use ort::value::TensorRef;
 
-use crate::session::decoding::{GivenValues, ReaderRoute, one, opened};
+use crate::session::decoding::{GivenValues, one};
+use crate::session::opening::{PartGraph, PartSession, ReaderRoute, opened};
 use crate::session::vectors::sound;
 use crate::session::{Breakdown, Runtime, fault};
 
@@ -33,12 +33,12 @@ pub struct Outlines {
 }
 
 pub struct Outlining {
-    graph: Inner,
+    graph: PartSession,
 }
 
 impl Outlining {
-    pub fn open(runtime: &Runtime, graph: &Path, route: ReaderRoute) -> Result<Self, Breakdown> {
-        Ok(Self { graph: opened(runtime, graph, route)? })
+    pub fn open(runtime: &Runtime, graph: &Path, route: ReaderRoute<'_>) -> Result<Self, Breakdown> {
+        Ok(Self { graph: opened(runtime, PartGraph { part: LAYOUT_PART, graph }, route)? })
     }
 
     pub fn outline(&mut self, given: &PagesGiven<'_>) -> Result<Outlines, Breakdown> {

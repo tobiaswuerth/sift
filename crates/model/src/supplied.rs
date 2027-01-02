@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use crate::libraries::{Libraries, ModelRoute, System, folder};
 use crate::linux_libraries::{LINUX_RUNTIME_WHEEL, RTX_ON_LINUX, TENSORRT_ON_LINUX};
 use crate::windows_libraries::{RTX_ON_WINDOWS, TENSORRT_ON_WINDOWS, WINDOWS_RUNTIME_WHEEL};
@@ -70,4 +72,9 @@ pub fn supplied(route: ModelRoute) -> Option<&'static Libraries> {
 pub fn folders(route: ModelRoute) -> Vec<String> {
     let kinds = supplied(route).map_or_default(Libraries::kinds);
     kinds.iter().map(|needed| folder(route, needed)).collect()
+}
+
+#[must_use]
+pub fn providers_folder<'a>(libraries: Option<&'a Path>, runtime: Option<&'a Path>, program: &'a Path) -> &'a Path {
+    libraries.or(runtime).or_else(|| program.parent()).unwrap_or_else(|| Path::new("."))
 }

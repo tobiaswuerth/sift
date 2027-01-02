@@ -28,7 +28,7 @@ fn go(machine: &mut Machine, now: Moment, device: DeviceId, out: &mut Vec<AgentE
     for worker in there {
         end(machine, now, &WorkerLost { worker, how: WorkerEnd::Aside, why: DEVICE_GONE }, out);
     }
-    machine.hands.remove(&device);
+    machine.hands.end(device, |_| true);
     machine.reasons.retain(|at, _| at.device != device);
     machine.devices.remove(&device);
     machine.registry.forget(device);
@@ -80,7 +80,9 @@ fn take_device(machine: &mut Machine, now: Moment, device: &DeviceRead, news: &D
 
 pub(crate) fn read(machine: &mut Machine, now: Moment, mut news: DevicesSampled, out: &mut Vec<AgentEffect>) {
     news.read.devices.truncate(MOST_DEVICES_READ);
-    let same = |known: &DeviceRead, read: &DeviceRead| read.id() == known.id() && read.name == known.name;
+    let same = |known: &DeviceRead, read: &DeviceRead| {
+        read.id() == known.id() && read.name == known.name && read.driver == known.driver
+    };
     let there = |known: &DeviceRead| news.read.devices.iter().any(|read| same(known, read));
     let gone: Vec<DeviceId> = machine.devices.values().filter(|known| !there(known)).map(DeviceRead::id).collect();
     for device in gone {

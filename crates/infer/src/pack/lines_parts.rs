@@ -6,7 +6,7 @@ use sift_core::time::Deadline;
 use sift_model::grafted::{Graft, PublishedNetwork};
 use sift_model::lines_package::{CLASSES_BESIDE_SIGNS, LinesPackage, LinesReference, letters_text};
 use sift_model::lines_recipe::{LinesNames, LinesRecipe};
-use sift_model::onnx::{Attribute, Dimension, Element, Node, Setting, ValueInfo};
+use sift_model::onnx::{Attribute, Node, Setting};
 use sift_model::package::Trust;
 use sift_model::published_lines::PublishedLines;
 use sift_model::unfit::Unfit;
@@ -20,6 +20,7 @@ use crate::pack::package::PACK_RECIPE;
 use crate::session::Runtime;
 use crate::session::decoding::{CHOSEN_OUTPUT, SURE_OUTPUT};
 use crate::session::lining::{REACH_OUTPUT, SPOTS_OUTPUT};
+use crate::signals::frame_signals;
 
 const LETTERS_FILE: &str = "letters.json";
 const DETECTOR_FILE: &str = "detector.onnx";
@@ -52,14 +53,6 @@ fn choosing() -> [Node; 3] {
         told("Softmax", [LETTERS_OUTPUT, ""], SHARES, vec![last()]),
         told("GatherElements", [SHARES, CHOSEN_OUTPUT], SURE_OUTPUT, vec![last()]),
     ]
-}
-
-pub(crate) fn frame_signals() -> [ValueInfo; 2] {
-    [(CHOSEN_OUTPUT, Element::Int64), (SURE_OUTPUT, Element::Float)].map(|(name, element)| ValueInfo {
-        name: name.to_owned(),
-        element,
-        shape: vec![Dimension::Named("strips".to_owned()), Dimension::Named("frames".to_owned()), Dimension::Fixed(1)],
-    })
 }
 
 impl LinesMaking<'_> {

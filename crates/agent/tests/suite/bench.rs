@@ -94,6 +94,7 @@ pub(crate) struct Bench {
     pub(crate) turns: Vec<(WorkerKey, u32)>,
     pub(crate) held: BTreeMap<(WorkerKey, u32), u64>,
     pub(crate) hands: BTreeMap<DeviceId, WorkerKey>,
+    pub(crate) aside: BTreeSet<WorkerKey>,
 }
 
 impl Bench {
@@ -105,12 +106,14 @@ impl Bench {
             turns: Vec::new(),
             held: BTreeMap::new(),
             hands: BTreeMap::new(),
+            aside: BTreeSet::new(),
         }
     }
 
     fn occupy(&mut self, worker: WorkerKey) {
         let before = self.hands.insert(worker.device, worker);
         assert_eq!(before, None, "a device with a call in hand was given another");
+        assert!(!self.aside.contains(&worker), "a worker that stands aside was given more");
     }
 
     pub(crate) fn ordered(&mut self, worker: WorkerKey, order: WorkerOrder) {
@@ -146,6 +149,7 @@ impl Bench {
         self.turns.retain(|(at, _)| *at != worker);
         self.held.retain(|(at, _), _| *at != worker);
         self.hands.retain(|_, at| *at != worker);
+        self.aside.remove(&worker);
     }
 
     pub(crate) fn put_out(&mut self, worker: WorkerKey, model: u32) -> Vec<u64> {
@@ -183,4 +187,25 @@ pub(crate) fn oldest(moves: &[(WorkerKey, Move)]) -> Vec<usize> {
         !moves.iter().take(*place).any(|(worker, _)| Some(*worker) == at)
     };
     (0..moves.len()).filter(first).collect()
+}
+
+pub(crate) fn release(bench: &mut Bench, worker: WorkerKey) {
+    if !bench.aside.remove(&worker) {
+        bench.hands.retain(|_, at| *at != worker);
+    }
+}
+
+pub(crate) fn stand_aside(bench: &mut Bench, worker: WorkerKey) -> Option<u32> {
+    let turned = bench.turns.iter().find(|(at, _)| *at == worker).map(|(_, model)| *model);
+    let rowed = |(at, call): &&(WorkerKey, ModelCall)| *at == worker && !matches!(call.work, CallWork::Read { .. });
+    let model = turned.or_else(|| bench.calls.iter().find(rowed).map(|(_, call)| call.head.model));
+    release(bench, worker);
+    bench.aside.insert(worker);
+    model
+}
+
+pub(crate) fn come_back(bench: &mut Bench, worker: WorkerKey) {
+    if !bench.hands.contains_key(&worker.device) && bench.aside.remove(&worker) {
+        bench.hands.insert(worker.device, worker);
+    }
 }

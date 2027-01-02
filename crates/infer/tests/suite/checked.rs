@@ -20,7 +20,7 @@ use sift_model::reading_package::ReadingPackage;
 use sift_model::rechecks::{RECHECK_AFTER, Rechecking};
 use sift_model::unfit::Unfit;
 use sift_proto::stream::{receive, send};
-use sift_proto::worker::{ModelForm, ModelKind, WorkerNews, WorkerOrder};
+use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder};
 use sift_store::clock::machine_calendar;
 use sift_store::disk::Disk;
 use sift_store::failure::Failure;
@@ -39,6 +39,7 @@ use crate::rig::{model, model_folder};
 use crate::routes::RTX_PROVIDER;
 use crate::session::runtime;
 use crate::talk::{HELD, Talk, graph_form, loading, program};
+use crate::worker::prepared_under;
 
 const FAR_LATER: Duration = Duration::from_hours(24 * 365 * 200);
 
@@ -270,7 +271,7 @@ fn a_load_that_fails_though_its_record_vouched_has_the_next_one_say_that_the_pac
     let records = kept.path().join("checks");
     let mut worker = Serving::begun(&records)?;
     worker.loaded(ModelKind::Embedding, &path)??;
-    let elsewhere = worker.asked(&loading(HELD, ModelKind::Embedding, &path, ModelForm::Prepared, 1))?;
+    let elsewhere = worker.asked(&loading(HELD, ModelKind::Embedding, &path, prepared_under(&path), 1))?;
     let refused = elsewhere.err().ok_or("a form ran whose provider is not there")?;
     assert!(refused.contains(RTX_PROVIDER), "{refused}");
     assert_eq!(names(&records)?.len(), 1, "a load that opened no package took its record");

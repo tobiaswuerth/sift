@@ -4,18 +4,20 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_infer::line_reader::{LinesReader, line_runs};
+use sift_infer::line_reader::{LinesReader, MOST_BATCH_WIDTH, line_runs};
 use sift_infer::lines::region_texts::RegionText;
 use sift_infer::pack::pack;
 use sift_infer::page_regions::PageRegion;
 use sift_infer::patches::Raster;
-use sift_infer::session::decoding::ReaderRoute;
+use sift_infer::rounding::Shapes;
 use sift_infer::session::lining::{LineNetworks, Lining, PictureFed};
+use sift_infer::session::opening::ReaderRoute;
 use sift_model::lines_package::LinesPackage;
 use sift_model::package::Trust;
 use sift_model::protobuf::fields;
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
+use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny_lines::{
     LINE_REACH, LinePut, TINY_CLASSES, TINY_LETTERS, TONES_A_CLASS, lined_page, publish_lines,
 };
@@ -153,7 +155,12 @@ fn the_lines_of_a_page_are_read_into_its_regions() -> Tested {
     Ok(())
 }
 
-fn exchanged(bench: &LinesBench, file: &str, from: &str, to: &str) -> Result<LinesPackage, Box<dyn std::error::Error>> {
+pub(crate) fn exchanged(
+    bench: &LinesBench,
+    file: &str,
+    from: &str,
+    to: &str,
+) -> Result<LinesPackage, Box<dyn std::error::Error>> {
     let pieces = bench.package.pieces();
     let path = pieces.detector.with_file_name(file);
     let text = fs::read_to_string(&path)?;
@@ -217,15 +224,48 @@ fn a_page_with_more_lines_than_one_batch_takes_keeps_every_line_at_its_place() -
 #[test]
 fn lines_are_read_in_runs_of_at_most_sixteen_whose_widths_together_fit_the_engine() {
     let run = |places: std::ops::Range<usize>| places.collect::<Vec<usize>>();
-    assert_eq!(line_runs(&[]), Vec::<Vec<usize>>::new());
-    assert_eq!(line_runs(&[101; 40]), [run(0..16), run(16..32), run(32..40)]);
+    assert_eq!(line_runs(&[], Shapes::Exact), Vec::<Vec<usize>>::new());
+    assert_eq!(line_runs(&[101; 40], Shapes::Exact), [run(0..16), run(16..32), run(32..40)]);
     let mut mixed = vec![4_000];
     mixed.extend([90; 17]);
     mixed.extend([5_000, 8_192, 4_096, 4_097]);
-    assert_eq!(line_runs(&mixed), [run(1..17), vec![17, 0], vec![20], vec![21], vec![18], vec![19]]);
-    let halves = line_runs(&[512; 33]);
+    assert_eq!(line_runs(&mixed, Shapes::Exact), [run(1..17), vec![17, 0], vec![20], vec![21], vec![18], vec![19]]);
+    let halves = line_runs(&[512; 33], Shapes::Exact);
     assert_eq!(halves, [run(0..16), run(16..32), run(32..33)]);
-    assert_eq!(line_runs(&[513; 32]).len(), 3);
+    assert_eq!(line_runs(&[513; 32], Shapes::Exact).len(), 3);
+}
+
+#[test]
+fn lines_on_the_ladder_are_put_in_runs_that_fit_the_engine_once_they_are_filled_up() {
+    let lengths = |widths: &[usize]| line_runs(widths, Shapes::Laddered).iter().map(Vec::len).collect::<Vec<_>>();
+    assert_eq!(lengths(&[900; 9]), [8, 1]);
+    assert_eq!(lengths(&[513; 32]), [8; 4]);
+    assert_eq!(lengths(&[512; 33]), [16, 16, 1]);
+    assert_eq!(lengths(&[8_192, 4_096, 4_096, 4_097]), [2, 1, 1]);
+}
+
+#[test]
+fn every_run_of_drawn_lines_holds_each_line_once_and_fits_the_engine_as_it_is_sent() -> Tested {
+    let mut seeded = Seeded::new(802);
+    for _ in 0..200 {
+        let count = usize::try_from(seeded.below(90))?;
+        let narrow = 1_u64 << seeded.below(14);
+        let widths: Vec<usize> =
+            (0..count).map(|_| usize::try_from(4 + seeded.below(narrow.min(8_189)))).collect::<Result<_, _>>()?;
+        for shapes in [Shapes::Exact, Shapes::Laddered] {
+            let runs = line_runs(&widths, shapes);
+            for run in &runs {
+                let widest = run.iter().filter_map(|place| widths.get(*place)).max().copied().unwrap_or(0);
+                let (rows, width) = (shapes.rows(run.len()), shapes.tokens(widest));
+                assert!(rows <= 16 && width <= 8_192, "{shapes:?}: {rows} of {width}");
+                assert!(rows * width <= MOST_BATCH_WIDTH, "{shapes:?}: {rows} of {width}");
+            }
+            let mut places = runs.concat();
+            places.sort_unstable();
+            assert_eq!(places, (0..count).collect::<Vec<_>>());
+        }
+    }
+    Ok(())
 }
 
 #[test]

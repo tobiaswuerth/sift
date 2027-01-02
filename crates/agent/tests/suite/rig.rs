@@ -1,8 +1,9 @@
 use std::time::Duration;
 
 use sift_agent::driving::take;
+use sift_agent::grouping::group_of;
 use sift_agent::known::{
-    CardsRead, DeviceRead, DevicesRead, DevicesSampled, Pricer, SampleTaken, WorkerKey, group_of, takes_turns,
+    CardsRead, DeviceRead, DevicesRead, DevicesSampled, Pricer, SampleTaken, WorkerKey, takes_turns,
 };
 use sift_agent::machine::{AgentEffect, AgentEvent, Machine};
 use sift_core::hash::ContentHash;
@@ -42,7 +43,7 @@ impl Pricer for Tariff {
 
 pub(crate) const fn form_on(place: DevicePlace) -> ModelForm {
     match place {
-        DevicePlace::Card(_) => ModelForm::Prepared,
+        DevicePlace::Card(_) => ModelForm::Prepared { folder: String::new(), device: String::new() },
         DevicePlace::Processor => ModelForm::Graph { threads: 1 },
     }
 }
@@ -53,8 +54,8 @@ pub(crate) const fn size_of(kind: ModelKind) -> u32 {
 
 pub(crate) fn quoted(package: &PackageAt, device: &DeviceRead, bytes: u64, load: Duration) -> ModelPriced {
     let each = if device.place == CPU { 1e-3 } else { 1e-6 };
-    let form = FormPriced { form: form_on(device.place), size: size_of(package.kind), bytes, each };
-    ModelPriced { forms: vec![form], load }
+    let form = FormPriced { form: form_on(device.place), size: size_of(package.kind), bytes, each, load };
+    ModelPriced { forms: vec![form], withheld: None }
 }
 
 pub(crate) fn tariff() -> Tariff {
@@ -62,11 +63,11 @@ pub(crate) fn tariff() -> Tariff {
 }
 
 pub(crate) fn device(place: DevicePlace, total: u64, free: u64) -> DeviceRead {
-    let name = match place {
-        DevicePlace::Card(number) => format!("card {number}"),
-        DevicePlace::Processor => "the processor".to_owned(),
+    let (name, driver) = match place {
+        DevicePlace::Card(number) => (format!("card {number}"), DRIVER),
+        DevicePlace::Processor => ("the processor".to_owned(), ""),
     };
-    DeviceRead { place, name, total, free }
+    DeviceRead { place, name, driver: driver.to_owned(), total, free }
 }
 
 pub(crate) fn card_and_processor() -> Vec<DeviceRead> {
@@ -82,6 +83,7 @@ pub(crate) fn package(number: u8, kind: ModelKind) -> PackageAt {
 }
 
 pub(crate) const MOST_ROWS: u32 = 16;
+pub(crate) const DRIVER: &str = "610.5";
 
 pub(crate) const fn ahead(calls: u32) -> PictureWindow {
     PictureWindow { calls, bytes: WINDOW }
@@ -114,7 +116,7 @@ pub(crate) fn loading_sign(model: u32) -> WorkerNews {
 }
 
 pub(crate) fn worker(kind: ModelKind, place: DevicePlace) -> WorkerKey {
-    WorkerKey { group: group_of(kind), device: device(place, 0, 0).id() }
+    WorkerKey { group: group_of(kind, &form_on(place)), device: device(place, 0, 0).id() }
 }
 
 pub(crate) fn load_order(at: WorkerKey, model: u32, package: &PackageAt) -> AgentEffect {

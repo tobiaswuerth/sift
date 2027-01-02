@@ -4,10 +4,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sift_agent::devices::{DeviceReader, DriverReader, SystemMemory, card_listed};
+use sift_agent::grouping::group_of;
 use sift_agent::known::{DeviceRead, Pricer, WorkerKey};
 use sift_agent::pricing::PackagePricer;
 use sift_agent::workers::{ProgramStarter, WorkerStarter};
 use sift_core::time::Clock;
+use sift_model::libraries::ModelRoute;
 use sift_plan::hosting::DevicePlace;
 use sift_proto::asks::PackageAt;
 use sift_proto::worker::{ModelForm, ModelKind};
@@ -17,46 +19,50 @@ use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
 use sift_testkit::tiny::tokenizer;
 
-use crate::rig::{CARD, CPU, Tariff, card_and_processor, joined_with, package, start, worker};
+use crate::rig::{CARD, CPU, DRIVER, Tariff, card_and_processor, joined_with, package, start, worker};
 
 fn listed(number: u32, name: &str, total: u64, free: u64) -> DeviceRead {
     let (total, free) = (total << 20, free << 20);
-    DeviceRead { place: DevicePlace::Card(number), name: name.to_owned(), total, free }
+    DeviceRead { place: DevicePlace::Card(number), name: name.to_owned(), driver: DRIVER.to_owned(), total, free }
 }
 
 #[test]
 fn a_drivers_line_is_a_card_with_its_memory_in_bytes() {
-    assert_eq!(card_listed("0, 24564, 23000, Example Card 9"), Some(listed(0, "Example Card 9", 24_564, 23_000)));
+    assert_eq!(
+        card_listed("0, 24564, 23000, 610.5, Example Card 9"),
+        Some(listed(0, "Example Card 9", 24_564, 23_000))
+    );
 }
 
 #[test]
 fn a_name_with_commas_and_padding_is_kept_whole() {
-    assert_eq!(card_listed(" 1 ,8192,0,  Example, Rev. B  "), Some(listed(1, "Example, Rev. B", 8_192, 0)));
+    assert_eq!(card_listed(" 1 ,8192,0,  610.5 ,  Example, Rev. B  "), Some(listed(1, "Example, Rev. B", 8_192, 0)));
 }
 
 #[test]
 fn a_line_at_the_bounds_of_the_numbers_is_read() {
-    let line = format!("{}, 0, 0, x", u32::MAX);
+    let line = format!("{}, 0, 0, 610.5, x", u32::MAX);
     assert_eq!(card_listed(&line), Some(listed(u32::MAX, "x", 0, 0)));
     let most = u64::MAX >> 20;
-    assert_eq!(card_listed(&format!("0, {most}, {most}, x")), Some(listed(0, "x", most, most)));
+    assert_eq!(card_listed(&format!("0, {most}, {most}, 610.5, x")), Some(listed(0, "x", most, most)));
 }
 
 #[test]
 fn a_malformed_line_is_no_card() {
-    let past_cards = format!("{}, 1, 1, x", u64::from(u32::MAX) + 1);
-    let past_bytes = format!("0, {}, 1, x", (u64::MAX >> 20) + 1);
-    let past_free = format!("0, 1, {}, x", (u64::MAX >> 20) + 1);
+    let past_cards = format!("{}, 1, 1, 610.5, x", u64::from(u32::MAX) + 1);
+    let past_bytes = format!("0, {}, 1, 610.5, x", (u64::MAX >> 20) + 1);
+    let past_free = format!("0, 1, {}, 610.5, x", (u64::MAX >> 20) + 1);
     let lines = [
         "",
         "0",
         "0, 8192",
         "0, 8192, 100",
-        "x, 8192, 100, name",
-        "-1, 8192, 100, name",
-        "0, [N/A], 100, name",
-        "0, 8192, 1.5, name",
-        "index, memory.total [MiB], memory.free [MiB], name",
+        "0, 8192, 100, 610.5",
+        "x, 8192, 100, 610.5, name",
+        "-1, 8192, 100, 610.5, name",
+        "0, [N/A], 100, 610.5, name",
+        "0, 8192, 1.5, 610.5, name",
+        "index, memory.total [MiB], memory.free [MiB], driver_version, name",
         &past_cards,
         &past_bytes,
         &past_free,
@@ -72,7 +78,7 @@ fn reader(memory: Option<SystemMemory>) -> DriverReader {
 }
 
 fn processor(total: u64, free: u64) -> DeviceRead {
-    DeviceRead { place: DevicePlace::Processor, name: "the processor".to_owned(), total, free }
+    DeviceRead { place: DevicePlace::Processor, name: "the processor".to_owned(), driver: String::new(), total, free }
 }
 
 #[test]
@@ -87,7 +93,8 @@ fn a_memory_that_cannot_be_read_is_taken_as_half_of_all_numbers() {
 }
 
 fn pricer(files: Memory) -> PackagePricer {
-    PackagePricer { files: Arc::new(files), clock: Arc::new(Still::default()), threads: 2, prepared: false }
+    let (files, clock) = (Arc::new(files), Arc::new(Still::default()));
+    PackagePricer { files, clock, threads: 2, routes: vec![ModelRoute::TensorRt] }
 }
 
 pub(crate) fn memory() -> Memory {
@@ -114,7 +121,10 @@ fn a_worker_program_that_is_not_there_cannot_be_started() {
         searched: None,
         clock: Arc::new(Still::default()),
     };
-    let at = WorkerKey { group: sift_agent::known::group_of(ModelKind::Reading), device: processor(1, 1).id() };
+    let at = WorkerKey {
+        group: group_of(ModelKind::Reading, &ModelForm::Graph { threads: 1 }),
+        device: processor(1, 1).id(),
+    };
     assert_eq!(starter.start(at).err().map(|error| error.kind()), Some(ErrorKind::Other));
 }
 
@@ -139,9 +149,11 @@ fn a_rowed_package_is_priced_by_its_recipe_on_a_card_and_on_the_processor() -> R
     files.write(&folder.join("tokenizer.json"), tokenizer().as_bytes())?;
     files.write(&folder.join("graphs.cpu").join("weights.safetensors"), &[0; 100])?;
     files.write(&folder.join("graphs.gpu").join("model.onnx"), &[0; 10])?;
-    let pricer = PackagePricer { prepared: true, ..pricer(files) };
+    let pricer = PackagePricer { routes: vec![ModelRoute::Rtx], ..pricer(files) };
     let card = listed(0, "Example Card", 1_000, 1_000);
-    assert_eq!(forms_of(pricer.priced(&at, &card)), Some(vec![ModelForm::Prepared]));
+    let folder = folder.join("engines").join("rtx").join("example-card").to_string_lossy().into_owned();
+    let device = "Example Card with the driver 610.5".to_owned();
+    assert_eq!(forms_of(pricer.priced(&at, &card)), Some(vec![ModelForm::Prepared { folder, device }]));
     let processor = processor(1_000, 1_000);
     assert_eq!(forms_of(pricer.priced(&at, &processor)), Some(vec![ModelForm::Graph { threads: 2 }]));
     Ok(())
