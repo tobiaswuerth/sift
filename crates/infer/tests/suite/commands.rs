@@ -42,10 +42,10 @@ fn a_worker_without_its_runtime_library_tells_the_agent_which_file_is_missing() 
 
 #[test]
 fn a_worker_told_no_folder_takes_the_runtime_from_beside_its_own_program() -> Tested {
-    let own = tempfile::tempdir()?;
-    let copy = own.path().join(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
-    std::fs::copy(env!("CARGO_BIN_EXE_sift-model"), &copy)?;
-    let ended = Talk::of(Command::new(copy))?.finish()?;
+    let own = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR"))?;
+    let linked = own.path().join(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
+    std::fs::hard_link(env!("CARGO_BIN_EXE_sift-model"), &linked)?;
+    let ended = Talk::of(Command::new(linked))?.finish()?;
     let name = library().ok_or("a runtime")?;
     let beside = own.path().join(name.file_name().ok_or("the runtime's name")?);
     assert_failed_to_start(&ended, &format!("sift-model: the runtime library {} cannot be loaded: ", beside.display()));

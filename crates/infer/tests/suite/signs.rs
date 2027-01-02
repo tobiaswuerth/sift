@@ -1,21 +1,25 @@
 use std::io::{self, PipeReader, PipeWriter};
-use std::path::PathBuf;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::time::{Clock, Moment};
 use sift_infer::work::pictures::PictureMeans;
 use sift_infer::work::serving::{NewsOut, WorkerMeans, serve};
 use sift_infer::work::signs::WorkSigns;
+use sift_model::formula::RECIPE_FILE;
 use sift_proto::calls::CallWork;
 use sift_proto::stream::{receive, send};
 use sift_proto::worker::{CallAt, LoadAt, MOST_SIGNED, ModelKind, WorkerNews, WorkerOrder, WorkerSign};
 use sift_store::disk::Disk;
+use sift_store::files::Files;
 use sift_testkit::clock::Still;
 use sift_testkit::latch::Latch;
+use sift_testkit::memory::{Memory, stalled_read};
 use sift_testkit::tiny::TinyModel;
 
 use crate::Tested;
@@ -79,6 +83,10 @@ pub(crate) struct Paced0 {
 
 impl Paced0 {
     pub(crate) fn begun() -> Result<Self, Box<dyn std::error::Error>> {
+        Self::begun_on(Arc::new(Disk::from(still())))
+    }
+
+    fn begun_on(files: Arc<dyn Files>) -> Result<Self, Box<dyn std::error::Error>> {
         let (ticks, ticked) = channel();
         let (reached, told) = channel();
         let clock = Arc::new(Paced {
@@ -94,7 +102,7 @@ impl Paced0 {
         let means = WorkerMeans {
             runtime: runtime()?.clone(),
             providers: PathBuf::from("providers"),
-            files: Arc::new(Disk::from(still())),
+            files,
             clock: shared,
             checks: None,
             out: Arc::new(NewsOut::new(Box::new(output))),
@@ -227,5 +235,34 @@ fn a_load_that_lands_when_its_news_cannot_be_written_ends_the_worker_with_the_er
     let ended = served.join().map_err(|_broke| "the worker broke off")?;
     assert_eq!(ended.map_err(|error| error.kind()), Err(io::ErrorKind::BrokenPipe));
     drop(ticks);
+    Ok(())
+}
+
+#[test]
+fn a_worker_that_ends_while_a_model_is_opened_opens_none_that_waits_behind_it() -> Tested {
+    let files = Memory::from(still());
+    let name = ContentHash::of(b"a package").to_string();
+    let folders = ["first", "second"].map(|one| Path::new(one).join(&name));
+    for folder in &folders {
+        files.write(&folder.join(RECIPE_FILE), b"no recipe")?;
+    }
+    let read = ["first", "second"].map(|one| stalled_read(&files.faults, one));
+    for one in &read {
+        one.end();
+    }
+    let worker = Paced0::begun_on(Arc::new(files))?;
+    worker.hold(LOADER_THREAD, 1);
+    let Paced0 { clock, ticks, reached, mut to, served, .. } = worker;
+    for (model, folder) in (HELD..).zip(&folders) {
+        send(&mut to, &loading(model, ModelKind::Embedding, folder, graph_form(), 0))?;
+    }
+    reached.recv_timeout(WAIT)?;
+    drop(to);
+    served.join().map_err(|_broke| "the worker broke off")??;
+    drop(ticks);
+    clock.release.release();
+    drop(clock);
+    assert_eq!(reached.recv_timeout(WAIT), Err(RecvTimeoutError::Disconnected), "a thread of the worker stays");
+    assert_eq!(read.map(|one| one.met()), [true, false]);
     Ok(())
 }

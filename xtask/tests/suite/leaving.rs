@@ -45,25 +45,42 @@ fn a_secret_in_a_message_or_in_the_text_of_a_tag_is_handed_to_the_scan() -> Test
     Ok(())
 }
 
-#[test]
-fn a_tag_behind_a_tag_is_read_and_a_chain_longer_than_is_followed_is_refused() -> Tested {
+fn found_behind(deeper: usize) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let folder = repository()?;
     let root = folder.path();
     put(root, "docs/page.md", "one\n")?;
     commit(root, "a page")?;
     barred(root)?;
     tagged(root, "inner", "by Hidden Name", "HEAD")?;
-    let mut lines = vec![tagged(root, "outer", "nothing to see", "inner")?];
-    for depth in 0..7 {
-        let behind = if depth == 0 { "outer".to_owned() } else { format!("deep{}", depth - 1) };
-        lines.push(tagged(root, &format!("deep{depth}"), "nothing to see", &behind)?);
+    let (mut outermost, mut line) = ("outer".to_owned(), tagged(root, "outer", "nothing to see", "inner")?);
+    for depth in 0..deeper {
+        let name = format!("deep{depth}");
+        line = tagged(root, &name, "nothing to see", &outermost)?;
+        outermost = name;
     }
-    let holds = |name: &str| vec![format!("the tag refs/tags/{name} holds private word 1 {LISTED}")];
-    let found = |at: usize| pushed_faults(root, lines.get(at).map_or("", String::as_str), "git");
-    assert_eq!(found(0), holds("outer"));
-    assert_eq!(found(6), holds("deep5"));
+    Ok(pushed_faults(root, &line, "git"))
+}
+
+fn held_by(name: &str) -> [String; 1] {
+    [format!("the tag refs/tags/{name} holds private word 1 {LISTED}")]
+}
+
+#[test]
+fn a_tag_behind_a_tag_is_read() -> Tested {
+    assert_eq!(found_behind(0)?, held_by("outer"));
+    Ok(())
+}
+
+#[test]
+fn a_chain_of_tags_as_long_as_is_followed_is_read_to_its_end() -> Tested {
+    assert_eq!(found_behind(6)?, held_by("deep5"));
+    Ok(())
+}
+
+#[test]
+fn a_chain_of_tags_longer_than_is_followed_is_refused() -> Tested {
     let unread = format!("what is pushed cannot be read, so it was not checked: refs/tags/deep6 {DEEP_TAG}");
-    assert_eq!(found(7), [unread]);
+    assert_eq!(found_behind(7)?, [unread]);
     Ok(())
 }
 
@@ -86,8 +103,11 @@ fn a_merge_of_more_than_two_parents_is_refused_by_its_name() -> Tested {
     let two = pushed("refs/heads/main", &named(root, "HEAD")?);
     assert_eq!(pushed_faults(root, &two, "git"), std::slice::from_ref(&unbarred));
     assert!(made(root).args(["reset", "--quiet", "--hard", &own]).status()?.success());
-    assert!(made(root).args(["merge", "--quiet", "--no-edit", "left", "right"]).status()?.success());
-    let merged = named(root, "HEAD")?;
+    let parents = ["-p", "HEAD", "-p", "left", "-p", "right", "-m", "three in one"];
+    let tree = named(root, "HEAD:")?;
+    let joined = made(root).arg("commit-tree").args(parents).arg(tree).output()?;
+    let merged = String::from_utf8(joined.stdout)?.trim().to_owned();
+    assert!(made(root).args(["update-ref", "HEAD", &merged]).status()?.success());
     let found = pushed_faults(root, &pushed("refs/heads/main", &merged), "git");
     assert_eq!(found, [format!("commit {merged} {MANY_PARENTS}"), unbarred]);
     Ok(())
