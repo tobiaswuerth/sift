@@ -13,6 +13,7 @@ use sift_encode::models::CropKind;
 use sift_encode::{Decoder, WorkerFault};
 use sift_proto::calls::{CallWork, ModelCall, OutlinedRegion};
 use sift_proto::worker::ModelKind;
+use sift_sched::pool::Pool;
 use sift_testkit::clock::{Occurrence, Still, until};
 use sift_testkit::drawer::DrawLot;
 use sift_testkit::memory::stalled_write;
@@ -35,6 +36,8 @@ const A_SECOND: Duration = Duration::from_secs(1);
 const A_LOOK: Duration = Duration::from_millis(1);
 const LOOKS_WAITED: usize = 100;
 const MOST_LOOKS: usize = 5_000;
+const HOUR: Duration = Duration::from_secs(3_600);
+const ROUNDS_OF_THE_READER: usize = 3;
 const CONTROL_SIDE: u32 = 64;
 
 struct WrittenByAnAgent {
@@ -46,7 +49,8 @@ fn is_draft(path: &Path) -> bool {
     path.file_name().is_some_and(|name| name.to_string_lossy().starts_with(DRAFTS))
 }
 
-fn by_an_agent(rig: ReadingRig) -> Tested<WrittenByAnAgent> {
+fn by_an_agent(mut rig: ReadingRig) -> Tested<WrittenByAnAgent> {
+    rig.kit.pool = Pool::start(1, Arc::clone(&rig.kit.clock))?;
     let (site, agent) = agent(ModelKind::Reading)?;
     let decoder = Arc::new(model_at(site, ModelKind::Reading).doing(CropKind { describes: false }));
     let line = Arc::new(ModelHandles::of(PLACES).writing_through(decoder));
@@ -290,5 +294,22 @@ fn a_page_whose_answer_is_met_by_the_recall_is_kept_and_told_as_read() -> Tested
         Ok::<_, Box<dyn std::error::Error>>(ended(reading)?)
     })?;
     assert_eq!((told.reading.held, stored(&rig, "a.aa", 1..=2)?.len()), (back(1, 1), 1));
+    Ok(())
+}
+
+#[test]
+fn a_sync_ends_once_the_page_of_a_document_that_was_left_is_answered_though_it_does_not_look_for_it() -> Tested {
+    let WrittenByAnAgent { rig, mut agent } = drawn_anew_soon(&Arc::new(Still::default()))?;
+    let rig = ReadingRig { every: HOUR, ..rig };
+    let report = scope(|scope| {
+        let reading = begun(scope, &rig);
+        let first = changed_while_the_first_page_is_written(&rig, &agent)?;
+        let before = rig.line.recall().looks();
+        until(|| rig.line.recall().looks() > before + ROUNDS_OF_THE_READER || reading.is_finished());
+        agent.answer(&first)?;
+        answer_the_rest(&mut agent, &reading)?;
+        Ok::<_, Box<dyn std::error::Error>>(ended(reading)?)
+    })?;
+    assert_eq!(report.reading.left, left_unread("a.aa", CHANGED));
     Ok(())
 }

@@ -1,7 +1,9 @@
 use std::collections::VecDeque;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use sift_encode::WorkerFault;
+use sift_sched::chain::rouse;
 use sift_store::failure::Failure;
 
 use super::doubts::{BlamedPicture, Doubts, NextProof, weigh_loss};
@@ -14,6 +16,7 @@ use super::wanted::{PictureTurn, none_drawn};
 use super::witness::{WordsSeen, WrittenPage};
 use crate::drawing_news::DrawnNews;
 use crate::gained::COUNTED_AT_ONCE;
+use crate::hold_queue::came_to_rest;
 use crate::holding::count_pages;
 use crate::page_reading::PageReading;
 use crate::report::ReadingEnd;
@@ -47,7 +50,10 @@ impl<'a> PageReader<'a> {
             let stepped = self.step(news);
             self.telling.tell_losses(self.at_model.most_lost());
             match stepped {
-                Ok(()) => self.telling.tell_pages(),
+                Ok(()) => {
+                    self.telling.tell_pages();
+                    tell_the_sync(&mut self);
+                }
                 Err(ReadingHalt::Store(failure)) => {
                     self.hand.run.stop(failure);
                     return None;
@@ -71,7 +77,7 @@ impl<'a> PageReader<'a> {
         count_pages(self.hand.run, reading, COUNTED_AT_ONCE)?;
         self.go_on()?;
         self.collect()?;
-        reading.calls_out.note(self.at_model.calls_out());
+        reading.holds.note_calls_out(self.at_model.calls_out());
         weigh_doubts(self)?;
         if self.undrawn.is_some() || self.unserved.is_some() {
             return nothing_comes(self).map_or(Ok(()), |why| Err(ReadingHalt::Said(why)));
@@ -185,6 +191,15 @@ impl<'a> PageReader<'a> {
             self.hand.reading.mailbox.ring();
         }
         Ok(())
+    }
+}
+
+fn tell_the_sync(reader: &mut PageReader<'_>) {
+    let reading = reader.hand.reading;
+    let (asks, rests) = (reader.telling.asks_to_write(), came_to_rest(&reading.holds));
+    reading.asks_to_write.fetch_or(asks, Ordering::SeqCst);
+    if asks || rests && reading.mailbox.files_met() {
+        rouse(reader.hand.hand_over.chain);
     }
 }
 

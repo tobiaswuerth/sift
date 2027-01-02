@@ -23,6 +23,7 @@ use crate::done::{Done, Pending};
 use crate::gaps::Gaps;
 use crate::held_paths::HeldPaths;
 use crate::hold_batch::HoldBatch;
+use crate::hold_queue::at_rest;
 use crate::lent::Lent;
 use crate::marks::Marks;
 use crate::merge::Fold;
@@ -222,6 +223,7 @@ impl Run {
 
     pub(crate) fn stop(&self, failure: Failure) {
         locked(&self.fault).get_or_insert(failure);
+        self.encoding.iter().for_each(|pass| pass.abandon());
     }
 
     pub(crate) fn stopped(&self) -> bool {
@@ -296,9 +298,18 @@ pub(crate) fn resend(run: &Run, emit: &mut Emit<Work>, work: Word, weight: u64) 
 
 pub(crate) fn finish_work(run: &Run, emit: &mut Emit<Work>) {
     let last = run.worded.fetch_sub(1, Ordering::SeqCst) == 1;
-    if last || run.reading.as_ref().is_some_and(|reading| reading.first.tell()) {
+    let first_pages = run.reading.as_ref().is_some_and(|reading| reading.first.tell());
+    if first_pages || last && wakes_the_sync(run) {
         emit.rouse();
     }
+}
+
+fn wakes_the_sync(run: &Run) -> bool {
+    let waits_its_span = |reading: &PageReading| {
+        let asked = reading.asks_to_write.load(Ordering::SeqCst);
+        reading.mailbox.files_met() && !asked && !at_rest(&reading.holds) && locked(&run.done).sealed.is_empty()
+    };
+    !run.reading.as_ref().is_some_and(waits_its_span)
 }
 
 pub(crate) fn anything_met(run: &Run) -> bool {

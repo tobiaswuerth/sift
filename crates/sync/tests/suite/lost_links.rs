@@ -30,7 +30,7 @@ const MANY: u32 = 7;
 const MANY_LOOKS: usize = 5;
 const ONE_OF_TWO: PagesEntered = PagesEntered { read: 1, cut: 0, refused: 1 };
 const CONTROL_SIDE: u32 = 64;
-const EVERY: Duration = Duration::from_millis(1);
+const HOUR: Duration = Duration::from_secs(3_600);
 
 fn lost(link: u64) -> WorkerFault {
     WorkerFault::Lost(LinkLost { agent: AGENT.to_owned(), link })
@@ -58,7 +58,7 @@ fn not_now() -> WorkerFault {
 
 fn listened(kit: &Kit, model: &Arc<Faltering>, heard: &LossesHeard) -> Result<Report, Failure> {
     let encoder: Arc<dyn Encoder> = Arc::<Faltering>::clone(model);
-    let planned = Plan { encoder: Some(at_hand(encoder)), ..plan(3, EVERY) };
+    let planned = Plan { encoder: Some(at_hand(encoder)), ..plan(3, HOUR) };
     let hear = |one: Heard| {
         if let Heard::Losses(losses) = one {
             locked(heard).push(losses);

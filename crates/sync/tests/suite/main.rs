@@ -101,6 +101,7 @@ mod held_kills;
 mod held_twins;
 mod holds_ended;
 mod reading_orders;
+mod reading_pace;
 mod reading_pages;
 mod reading_troubles;
 mod reading_unfit;

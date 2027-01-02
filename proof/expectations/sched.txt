@@ -211,9 +211,18 @@ e201dd09094720c5a9d8d6f260d656b5 tests/suite/reckoning.rs::the_end_of_the_last_r
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/reckoning.rs::type Tested
 65de446282919cce795fdbb06701c5bb tests/suite/reckoning.rs::units
 8b509de3554ab06ba23a035709bbd53f tests/suite/reckoning.rs::units_dropped_by_a_halt_are_not_counted_as_done
+223bd389380409b703c18374ae53fec8 tests/suite/rousing.rs::a_chain_roused_from_outside_ends_a_wait_for_it_to_run_dry
+075ef22f52928d888898fbcebdf2b6c9 tests/suite/rousing.rs::a_chain_roused_from_outside_ends_one_wait_though_it_is_dry_and_the_next_lasts_its_span
+eddbaa11094e84a845b3995b51fc1c46 tests/suite/rousing.rs::a_chain_that_ran_dry_or_stopped_while_nobody_waited_says_so_to_the_next_who_waits_to_be_roused
 c134652bdf783d03bba055816b9c275d tests/suite/rousing.rs::a_step_that_rouses_ends_one_wait_and_the_next_lasts_until_the_chain_is_dry
+eb75dda0fc6075b04317732f5e4e5620 tests/suite/rousing.rs::const CALLERS
+90936c3be3241f89d0277ee3683dd6bd tests/suite/rousing.rs::const CALLS
 be33e2c5aac8a8ebc9f05ba9ed32f633 tests/suite/rousing.rs::const HOUR
+434a85e85dba4a4ee17ad3ed4b5efc72 tests/suite/rousing.rs::const LONG
 852c460e1fec0728dc10da9d26020892 tests/suite/rousing.rs::const MILLI
+30d2098d13cfd0a344c572a56f77032f tests/suite/rousing.rs::const ROUNDS
+a2d19a1f0dc2f6514877f818567d3e59 tests/suite/rousing.rs::idle
+86bd265071c704402349a4310eb4a8fe tests/suite/rousing.rs::no_rouse_is_lost_however_it_falls_against_the_wait_and_the_work
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/rousing.rs::type Tested
 8fe7c77bd812266a30b5fbb6ef970aac tests/suite/spare.rs::Breaking::drop
 fc47c575b062cbb1dcff29ac8d315cc0 tests/suite/spare.rs::Lingering::drop

@@ -11,7 +11,7 @@ use sift_sync::report::RecallCause;
 use sift_sync::source::Source;
 use sift_sync::{Plan, Report, sync};
 use sift_testkit::clock::until;
-use sift_testkit::encoder::{Fake, Manner};
+use sift_testkit::encoder::{Fake, Manner, times};
 use sift_testkit::gated::Gated;
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::meant;
@@ -274,4 +274,16 @@ fn a_withheld_segment_is_written_in_a_bounded_number_of_pieces_however_its_rows_
         assert_eq!(pieces.iter().map(|piece| u64::from(piece.rows)).sum::<u64>(), u64::from(rows));
         assert!(pieces.len() <= usize::try_from(PIECES_A_SEGMENT).unwrap_or(0), "{rows} rows: {}", pieces.len());
     }
+}
+
+#[test]
+fn a_passage_that_arrives_once_the_round_is_called_back_is_not_encoded() -> Tested {
+    let (kit, fake) = (Kit::new()?, Arc::new(Fake::new("m")));
+    let lending = Lending::of(Arc::<Fake>::clone(&fake));
+    put(&kit, 0, 8);
+    let Amid { ended, .. } =
+        amid(&kit, &lending, || vectors(&kit) >= 6, || drop(lending.recalled.set(GONE.to_owned())));
+    assert_eq!(ended?.meaning.as_deref(), Some(GONE));
+    assert_eq!(times(&fake, "a last cargo")?, 0);
+    Ok(())
 }

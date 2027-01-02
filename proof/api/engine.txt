@@ -138,6 +138,7 @@ crate::engine::Options struct
 crate::engine::Options.agent field OwnAgent
 crate::engine::Options.calendar field Calendar
 crate::engine::Options.converter field PathBuf
+crate::engine::Options.look field Duration
 crate::engine::Options.naps field Naps
 crate::engine::Options.pulse field Arc < dyn Clock >
 crate::engine::Options.starter field Starter

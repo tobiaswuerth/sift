@@ -118,7 +118,7 @@ fn drive(draining: Draining<'_>, chain: &Arc<Chain<Work>>, run: &Arc<Run>, erran
         };
         refused.map_or_else(|| carry_on(draining, chain, run, errand), unstarted)
     };
-    alongside(&working("encode", errand.collection), vec![|| encode(pass, chain)], main).main
+    alongside(&working("encode", errand.collection), vec![|| encode(pass, chain, errand.hear)], main).main
 }
 
 type ReadingJob<'a> = Box<dyn FnOnce() + Send + 'a>;

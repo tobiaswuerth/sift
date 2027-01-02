@@ -10,7 +10,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "dimensions",
-        hash: "fbbcad22307d7d6d2070145aeb99f808",
+        hash: "90b0b9ce82dace0fc92810c0708227a6",
         reason: "at most one entry per collection in sift.toml, read from that collection's own section",
     },
     Allowed {
@@ -22,7 +22,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/jobs.rs Jobs",
         kind: "held",
-        hash: "2debc17f6175404707012f3895c33d27",
+        hash: "bcaff8cb673196df1eddf546f88110b7",
         reason: "one job per collection a sync named since the engine began, at most the names sift.toml held, reused across syncs",
     },
     Allowed {

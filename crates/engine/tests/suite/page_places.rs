@@ -7,7 +7,7 @@ use sift_testkit::clock::until;
 use sift_testkit::reader::{PageLot, whole};
 
 use crate::rig::{Tested, Wait, answered, read, searching};
-use crate::scans::{A_SECOND, Scans, detail, drawing_pdf, only, pdf_of, waits, whole_pages};
+use crate::scans::{A_SECOND, Scans, detail, drawing_pdf, looking_soon, only, pdf_of, waits, whole_pages};
 use sift_sync::HeldBack;
 
 const ROOM: usize = 1 << 12;
@@ -54,7 +54,7 @@ fn a_scan_enters_as_soon_as_it_is_read_while_others_of_its_collection_are_still_
     scans.collection("scans", &["a.bmp", "b.bmp"])?;
     scans.hold("b.bmp")?;
     scans.reader()?;
-    let engine = scans.engine()?;
+    let engine = looking_soon(&scans)?;
     only(&engine, "scans", Wait::Meaning)?;
     until(|| found(&engine, "text").is_ok_and(|found| found.len() == 1));
     let left = HeldBack { documents: 1, pages_left: 1 };

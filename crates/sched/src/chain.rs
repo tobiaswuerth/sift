@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_core::num::wide;
 use sift_core::time::{Clock, Moment};
 
-use crate::lanes::{Drawn, Handed, Lanes, Worked};
+use crate::lanes::{self, Drawn, Handed, Lanes, Worked};
 use crate::roster::{Bells, Bulk};
 use crate::signal::{Signal, said};
 pub use crate::stage::{Fits, Stop, Unit};
@@ -142,6 +142,14 @@ fn taken<T>(chain: &Chain<T>) -> Option<Taken<'_, T>> {
 
 pub fn dry<T>(chain: &Chain<T>) -> bool {
     chain.lanes.stages().idle()
+}
+
+pub fn rouse<T>(chain: &Chain<T>) {
+    lanes::rouse(&chain.lanes);
+}
+
+pub fn wait_roused<T>(chain: &Chain<T>, most: Duration) -> bool {
+    lanes::wait_roused(&chain.lanes, most)
 }
 
 impl<T: Send> Bulk for Chain<T> {

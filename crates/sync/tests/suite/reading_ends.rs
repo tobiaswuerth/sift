@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::Clock;
+use sift_sched::pool::Pool;
 use sift_sync::{HeldBack, PagesAtWork, ReadingTold};
 use sift_testkit::clock::{Occurrence, Still, until};
 use sift_testkit::drawer::DrawLot;
@@ -227,7 +228,8 @@ fn every_page_is_drawn_and_its_scan_held_though_the_room_for_pictures_is_full() 
 
 #[test]
 fn every_scan_is_held_though_the_model_is_stuck_and_the_room_for_pictures_is_full() -> Tested {
-    let rig = rig(1, 12, &[1])?;
+    let mut rig = rig(1, 12, &[1])?;
+    rig.kit.pool = Pool::start(1, Arc::clone(&rig.kit.clock))?;
     rig.scanned("b.aa", 13)?;
     for name in ["a.aa", "b.aa"] {
         rig.drawer.at_page(name, 1, until_all_arrived(&rig));

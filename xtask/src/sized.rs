@@ -196,7 +196,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/done.rs Pending",
         kind: "ready",
-        hash: "e4b0a969790af31415854fbc7698dd50",
+        hash: "1a69f7624f14c40845bdba66c4d2ad98",
         reason: "ready documents waiting for one segment batch, handed on by sealing() once their passages reach plan.segment_rows, up to 64 times that while segments crowd, or their bytes plan.segment_bytes: input size",
     },
     Allowed {
@@ -232,13 +232,13 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "fixed",
-        hash: "4a04c72d4f07f62715f05ffb57468784",
+        hash: "a9b3081a8b41db9354cba49d9966c886",
         reason: "segment ids fixed by forbidden folds during one sync, bounded by the snapshot's segments: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folders",
-        hash: "0611029af31904ce1d42e28e540dfb22",
+        hash: "746f809c95e3d7ed41a8586141947cc2",
         reason: "folder hashes visited during one sync, bounded by the source tree's folders: input size",
     },
     Allowed {

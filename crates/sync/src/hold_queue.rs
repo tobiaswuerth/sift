@@ -1,9 +1,8 @@
 use std::collections::{BTreeSet, HashMap};
-use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
 
 use sift_core::hash::ContentHash;
-use sift_core::held::{awaited, locked};
+use sift_core::held::locked;
 use sift_store::failure::Failure;
 
 use crate::reader_mailbox::ReaderMailbox;
@@ -45,12 +44,13 @@ struct HoldTurns {
     waiting: BTreeSet<Rank>,
     uncounted: BTreeSet<ContentHash>,
     finished: u64,
+    calls_out: usize,
+    came_to_rest: bool,
     closed: bool,
 }
 
 pub(crate) struct HoldQueue {
     turns: Mutex<HoldTurns>,
-    changed: Condvar,
     reader: Arc<ReaderMailbox>,
 }
 
@@ -67,7 +67,14 @@ pub(crate) struct TakenHold<'a> {
 impl HoldTurns {
     fn busy(&self) -> bool {
         let in_hand = |one: &PagesAndTurn| matches!(one.turn, HoldTurn::InHand { .. });
-        !self.closed && (!self.waiting.is_empty() || self.holds.values().any(in_hand))
+        !self.closed && (self.calls_out > 0 || !self.waiting.is_empty() || self.holds.values().any(in_hand))
+    }
+
+    fn watched<T>(&mut self, change: impl FnOnce(&mut Self) -> T) -> T {
+        let before = self.busy();
+        let changed = change(self);
+        self.came_to_rest |= before && !self.busy();
+        changed
     }
 
     fn turn(&self, content: &ContentHash) -> Option<HoldTurn> {
@@ -114,7 +121,7 @@ impl HoldTurns {
 
 impl HoldQueue {
     pub(crate) fn beside(reader: &Arc<ReaderMailbox>) -> Self {
-        Self { turns: Mutex::default(), changed: Condvar::new(), reader: Arc::clone(reader) }
+        Self { turns: Mutex::default(), reader: Arc::clone(reader) }
     }
 
     pub(crate) const fn of(&self, content: ContentHash) -> OneHold<'_> {
@@ -122,8 +129,7 @@ impl HoldQueue {
     }
 
     fn change<T>(&self, change: impl FnOnce(&mut HoldTurns) -> T) -> T {
-        let changed = change(&mut locked(&self.turns));
-        self.changed.notify_all();
+        let changed = locked(&self.turns).watched(change);
         self.reader.ring();
         changed
     }
@@ -170,13 +176,21 @@ impl HoldQueue {
         !locked(&self.turns).waiting.is_empty()
     }
 
-    pub(crate) fn rest(&self, most: Duration) -> bool {
-        !awaited(&self.changed, locked(&self.turns), most, |turns| turns.busy()).busy()
+    pub(crate) fn note_calls_out(&self, out: usize) {
+        locked(&self.turns).watched(|turns| turns.calls_out = out);
     }
 
     pub(crate) fn close(&self) {
         self.change(|turns| turns.closed = true);
     }
+}
+
+pub(crate) fn at_rest(queue: &HoldQueue) -> bool {
+    !locked(&queue.turns).busy()
+}
+
+pub(crate) fn came_to_rest(queue: &HoldQueue) -> bool {
+    std::mem::take(&mut locked(&queue.turns).came_to_rest)
 }
 
 impl OneHold<'_> {

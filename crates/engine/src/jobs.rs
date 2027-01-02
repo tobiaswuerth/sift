@@ -29,7 +29,6 @@ use crate::round_heard::{LossesHeld, RoundPlan};
 use crate::starter::Starter;
 
 const SEGMENT_ROWS: usize = 1 << 15;
-const EVERY: Duration = Duration::from_secs(2);
 const THREADS_END: Duration = Duration::from_millis(500);
 const FOLLOW_LOOK: Duration = Duration::from_millis(50);
 
@@ -41,11 +40,12 @@ pub(crate) struct Jobs {
     stopped: AtomicBool,
     clock: Arc<dyn Clock>,
     starter: Starter,
+    look: Duration,
 }
 
 impl Jobs {
-    pub(crate) fn new(clock: Arc<dyn Clock>, starter: Starter) -> Self {
-        Self { held: Mutex::default(), changed: Condvar::new(), stopped: AtomicBool::new(false), clock, starter }
+    pub(crate) fn new(clock: Arc<dyn Clock>, starter: Starter, look: Duration) -> Self {
+        Self { held: Mutex::default(), changed: Condvar::new(), stopped: AtomicBool::new(false), clock, starter, look }
     }
 
     pub(crate) fn stop(&self) {
@@ -230,7 +230,7 @@ impl SyncRound<'_> {
             policy: Policy::STANDARD,
             segment_rows: SEGMENT_ROWS,
             segment_bytes: SEGMENT_BYTES,
-            every: EVERY,
+            every: self.jobs.look,
             rooms: ROOMS,
             source: order.folder.to_string_lossy().into_owned(),
             converter: Some(Arc::clone(&order.converter)),

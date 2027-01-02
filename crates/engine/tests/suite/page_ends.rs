@@ -24,8 +24,8 @@ use sift_testkit::withheld::Withheld;
 use crate::remote::remote;
 use crate::rig::{Gate, Tested, Unplugged, Wait, gated, options, settled, status, syncing, unhost};
 use crate::scans::{
-    A_SECOND, Remembered, Scans, detail, held_scans, only, read_out, readers_loaded, reading_alone, remembered, waits,
-    whole_pages,
+    A_SECOND, Remembered, Scans, detail, held_scans, only, read_out, readers_loaded, reading_alone, remembered,
+    until_pages_are_written, waits, whole_pages,
 };
 use sift_sync::HeldBack;
 
@@ -248,6 +248,7 @@ fn a_scan_whose_last_page_was_read_as_the_stop_came_still_enters_and_the_close_n
     let engine = scans.engine()?;
     only(&engine, "scans", Wait::Meaning)?;
     assert_eq!(scans.fake.asked(1), ["a.bmp page 1"]);
+    until_pages_are_written(&files);
     let keeping = stalled_write(&files.faults, "pages-");
     scans.fake.let_go("a.bmp", 1);
     until(|| keeping.met());

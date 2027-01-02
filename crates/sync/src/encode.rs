@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use sift_core::held::{locked, nap};
+use sift_core::held::nap;
 use sift_core::num::{at, far, wide};
 use sift_encode::{Encoder, Encoding, LinkLost, Urgency, WorkerFault, undivided, unwhole};
 use sift_sched::chain::{By, Chain, Lease, Spec, Unit};
@@ -12,10 +12,11 @@ use sift_sched::pool::unbroken;
 use crate::asked_again::Asks;
 use crate::control::{CallCut, Judged, Unasked, control, vouched};
 use crate::deposit::{JudgedRows, deposit, leave_out};
-use crate::losses::{MOST_RUNS, WorkRuns, several};
+use crate::losses::{LossesTold, MOST_RUNS, WorkRuns, several};
 use crate::naming::LeftOutFor;
 use crate::pass::{Pass, Stopped, count_restart, finished, heed_recall, kept_width};
 use crate::plan::WORD_COUNT;
+use crate::report::Heard;
 use crate::unencoded::{cut, read};
 use crate::work::{Chunk, Work};
 
@@ -102,9 +103,11 @@ struct Flights<'a> {
     again: VecDeque<Batch>,
     suspects: VecDeque<Batch>,
     lost_with: Option<LinkLost>,
+    losses: LossesTold,
+    hear: &'a (dyn Fn(Heard) + Sync),
 }
 
-pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>) {
+pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>, hear: &(dyn Fn(Heard) + Sync)) {
     let mut lent = None;
     let encoded = unbroken(|| {
         let encoder = lent.insert(run.encoder()?);
@@ -117,6 +120,8 @@ pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>) {
             again: VecDeque::new(),
             suspects: VecDeque::new(),
             lost_with: None,
+            losses: LossesTold::default(),
+            hear,
         };
         while !run.stopped() {
             flights.turn();
@@ -158,7 +163,8 @@ impl Flights<'_> {
     fn stock(&mut self) {
         while self.flight.len() < MOST_FLIGHTS && self.encoder.standing().roomy && !self.run.stopped() {
             let Some(partway) = self.halted.pop_front().or_else(|| self.begun()) else { return };
-            if !self.launch(partway) {
+            heed_recall(self.run);
+            if self.run.stopped() || !self.launch(partway) {
                 return;
             }
         }
@@ -348,11 +354,12 @@ fn go_on(flights: &mut Flights<'_>, mut batch: Batch) {
     }
 }
 
-fn tell_losses(flights: &Flights<'_>) {
+fn tell_losses(flights: &mut Flights<'_>) {
     let partway = flights.flight.iter().map(|one| &one.partway).chain(&flights.halted).map(|one| &one.batch);
     let held = partway.chain(&flights.again).chain(&flights.suspects).map(|batch| batch.runs.lost()).max();
     let losses = flights.lost_with.as_ref().and_then(|lost| several(&lost.agent, held?));
-    locked(&flights.run.losses).note(losses);
+    flights.losses.note(losses);
+    flights.losses.fresh(Heard::Losses).into_iter().for_each(flights.hear);
 }
 
 struct Unsent {

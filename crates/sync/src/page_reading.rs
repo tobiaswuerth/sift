@@ -1,13 +1,11 @@
 use std::collections::HashSet;
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_store::records::ReadBy;
 
-use crate::calls_out::CallsOut;
 use crate::drawing_desk::DrawingDesk;
 use crate::first_pages::FirstPages;
 use crate::hold_queue::HoldQueue;
@@ -21,8 +19,8 @@ pub(crate) struct PageReading {
     pub(crate) mailbox: Arc<ReaderMailbox>,
     pub(crate) desk: DrawingDesk,
     pub(crate) holds: HoldQueue,
+    pub(crate) asks_to_write: AtomicBool,
     pub(crate) first: FirstPages,
-    pub(crate) calls_out: CallsOut,
     pub(crate) room: PictureRoom,
     pub(crate) told: Mutex<ReadingTold>,
     named: Mutex<HashSet<ContentHash>>,
@@ -39,8 +37,8 @@ impl PageReading {
             mailbox,
             desk,
             holds,
+            asks_to_write: AtomicBool::new(false),
             first,
-            calls_out: CallsOut::default(),
             room: PictureRoom::default(),
             told: Mutex::default(),
             named: Mutex::default(),
@@ -61,11 +59,6 @@ impl PageReading {
         self.mailbox.close();
         self.desk.close();
         self.holds.close();
-        self.calls_out.note(0);
-    }
-
-    pub(crate) fn rests(&self, most: Duration) -> bool {
-        self.holds.rest(most) && self.calls_out.none(most)
     }
 
     pub(crate) fn tally_pages(&self, entered: PagesEntered) {
