@@ -20,7 +20,9 @@ use sift_testkit::scan::scanned;
 use sift_testkit::stall::Stall;
 
 use crate::rig::{Tested, Wait};
-use crate::scans::{A_SECOND, Remembered, Scans, detail, drawing_pdf, only, pdf_of, read_out, remembered};
+use crate::scans::{
+    A_SECOND, LOOKED_SOON, Remembered, Scans, detail, drawing_pdf, looking_soon, only, pdf_of, read_out, remembered,
+};
 
 const LAYERS_OF_A_HOLD_DRAWN_WHOLE: usize = 3;
 const LOOKS_A_SECOND: usize = 50;
@@ -38,7 +40,7 @@ fn held_layers(files: &Memory) -> usize {
 fn killed_after_its_last_page_was_read() -> Result<Remembered, Box<dyn Error>> {
     let Remembered { mut scans, files } = remembered()?;
     let laid = scans.collection("scans", &["a.bmp"])?;
-    let engine = scans.engine()?;
+    let engine = looking_soon(&scans)?;
     only(&engine, "scans", Wait::Pages)?;
     fs::write(laid.join("again.bmp"), [scanned("a.bmp")?, vec![0]].concat())?;
     let entering = stalled_write(&files.faults, ".lex");
@@ -132,7 +134,7 @@ fn stopped_with_a_page_read_behind_a_store_that_is_written(
         scans.hold(scan)?;
     }
     let naps = Naps { patience, ..Naps::default() };
-    let engine = scans.engine_with(Options { naps, ..scans.options()? })?;
+    let engine = scans.engine_with(Options { naps, look: LOOKED_SOON, ..scans.options()? })?;
     only(&engine, "scans", Wait::Meaning)?;
     assert_eq!(scans.fake.asked(3).len(), 3);
     let writing = stalled_write(&files.faults, "pages-");

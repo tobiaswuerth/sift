@@ -18,7 +18,6 @@ use sift_store::failure::Failure;
 
 use crate::asked_again::LeftOutAsked;
 use crate::lent::{CalledBack, Lent};
-use crate::losses::LossesTold;
 use crate::naming::VectorlessNotes;
 use crate::numberless::{MOST_NUMBERLESS, Numberless};
 use crate::plan::Plan;
@@ -93,7 +92,6 @@ pub(crate) struct Pass {
     pub(crate) encoded: AtomicU64,
     restarts: AtomicU64,
     pub(crate) retaken: AtomicU64,
-    pub(crate) losses: Mutex<LossesTold>,
     pub(crate) dimensions: Option<u32>,
     pub(crate) asked: Mutex<LeftOutAsked>,
 }
@@ -180,7 +178,6 @@ impl Pass {
             life: AtomicU8::new(Life::Running.rank()),
             encoded: AtomicU64::new(0),
             restarts: AtomicU64::new(0),
-            losses: Mutex::default(),
             retaken: AtomicU64::new(0),
             dimensions: plan.dimensions,
             asked: Mutex::new(LeftOutAsked::of(donors)),

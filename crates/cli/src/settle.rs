@@ -34,6 +34,7 @@ const OPENS_LATER: &str =
     "the engine that runs opens no other door before it ends: stop it, and the next one opens this door";
 const CLOSES_LATER: &str = "the engine that runs keeps its door open until it ends";
 const UPKEEP: Duration = Duration::from_secs(5);
+const SYNC_LOOK: Duration = Duration::from_secs(2);
 const ADDED_ANEW: &str = "no: the name was added again meanwhile, and its store is in use";
 const NONE_STORED: &str = "there was none: the collection was never synced here";
 const NO_TOKEN: &str = "`--token` is empty: give the token that the other sift printed when it was made";
@@ -45,7 +46,8 @@ pub(crate) fn beside(name: &str) -> std::io::Result<PathBuf> {
 fn options(home: &Home) -> Result<Options, Box<dyn Error>> {
     let (agent, converter, starter) = (own_agent(home), beside("sift-convert")?, threaded());
     let (threads, calendar, naps) = (cores(), machine_calendar(), Naps::default());
-    Ok(Options { agent, converter, threads, starter, calendar, naps, pulse: Arc::clone(&home.clock) })
+    let pulse = Arc::clone(&home.clock);
+    Ok(Options { agent, converter, threads, starter, calendar, naps, look: SYNC_LOOK, pulse })
 }
 
 pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outcome, Box<dyn Error>> {

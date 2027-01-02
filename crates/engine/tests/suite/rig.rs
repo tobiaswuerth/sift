@@ -40,6 +40,7 @@ pub(crate) type Tested = Result<(), Box<dyn Error>>;
 
 pub(crate) const PATIENCE: Duration = Duration::from_secs(30);
 pub(crate) const NOW: Duration = Duration::from_secs(2_000_000_000);
+const NO_LOOK: Duration = Duration::from_hours(1);
 
 fn widened(folder: &Path) -> Result<(), Box<dyn Error>> {
     let recipe = folder.join("package.json");
@@ -186,6 +187,7 @@ pub(crate) fn options(rig: &Rig) -> Options {
         starter: threaded(),
         calendar: Arc::new(|| NOW),
         naps: Naps::default(),
+        look: NO_LOOK,
         pulse,
     }
 }

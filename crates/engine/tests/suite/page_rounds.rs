@@ -23,7 +23,8 @@ use crate::asking::taking_up;
 use crate::relay::Relay;
 use crate::rig::{Tested, Wait, listed, status};
 use crate::scans::{
-    Remembered, Scans, detail, held_scans, only, read_out, reading_alone, remembering, scans_on, text_of, waits,
+    Remembered, Scans, detail, held_scans, only, read_out, reading_alone, remembering, scans_on, text_of,
+    until_pages_are_written, waits,
 };
 use crate::toldagent::ToldAgent;
 use crate::twin::package_of;
@@ -73,8 +74,7 @@ fn half_read_before(remembered: &Remembered) -> Result<PathBuf, Box<dyn Error>> 
     scans.hold("a.bmp")?;
     let engine = scans.engine()?;
     only(&engine, "scans", Wait::Meaning)?;
-    let laid_out = |path: &PathBuf| path.parent().is_some_and(|layers| layers.ends_with("pages"));
-    until(|| files.faults.paths().iter().any(laid_out));
+    until_pages_are_written(files);
     engine.close()?;
     read_out(scans);
     Ok(folder)

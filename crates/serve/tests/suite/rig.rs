@@ -34,6 +34,7 @@ pub(crate) type Tested = Result<(), Box<dyn Error>>;
 const NO_AGENT: &str = "no agent in this test";
 pub(crate) const NOW: Duration = Duration::from_secs(2_000_000_000);
 const WORKER_THREADS: usize = 2;
+const NO_LOOK: Duration = Duration::from_hours(1);
 
 pub(crate) fn options() -> Options {
     Options {
@@ -43,6 +44,7 @@ pub(crate) fn options() -> Options {
         starter: threaded(),
         calendar: Arc::new(|| NOW),
         naps: Naps::default(),
+        look: NO_LOOK,
         pulse: Arc::new(sift_testkit::clock::Still::default()),
     }
 }

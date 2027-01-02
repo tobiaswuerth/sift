@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use sift_sched::chain::Chain;
+use sift_sched::chain::{Chain, rouse};
 use sift_sched::pool::{Lost, unbroken};
 
 use crate::drawing_news::DrawnNews;
@@ -86,4 +86,5 @@ pub(crate) fn read(run: &Run, beside: &ReadBeside<'_>, chain: &Arc<Chain<Work>>,
         Some(end) => reading.end(end),
         None => reading.close(),
     }
+    rouse(chain);
 }

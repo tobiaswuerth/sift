@@ -1,11 +1,10 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::num::wide;
-use sift_sched::chain::{Chain, dry};
+use sift_sched::chain::{Chain, dry, wait_roused};
 use sift_store::failure::Failure;
 
 use crate::asked_again::Asks;
@@ -13,8 +12,10 @@ use crate::attach::{attach, forget_withheld, name_withheld};
 use crate::changes::Round;
 use crate::feed::{AHEAD, Due, feed_due, owing};
 use crate::folding::{Flying, begin_folds, flying};
+use crate::hold_queue::at_rest;
 use crate::holding::note_other_holds;
 use crate::merge::{Fold, joins};
+use crate::page_reading::PageReading;
 use crate::pass::{Pass, release, unattached};
 use crate::publish::publish;
 use crate::report::{Heard, ReadingsSoFar, Skipped};
@@ -29,6 +30,7 @@ pub(crate) struct Draining<'a> {
     run: &'a Arc<Run>,
     telling: SyncTelling<'a>,
     step: Phased,
+    woken: Woken,
     flying: Flying,
     reads: bool,
     pages_alone: bool,
@@ -47,6 +49,12 @@ enum Phased {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum Woken {
+    ByNews,
+    ByTheSpan,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum ReadingLeft {
     Nothing,
     Pages,
@@ -55,8 +63,8 @@ enum ReadingLeft {
 
 impl<'a> Draining<'a> {
     pub(crate) const fn of(chain: &'a Arc<Chain<Work>>, run: &'a Arc<Run>, telling: SyncTelling<'a>) -> Self {
-        let (step, flying) = (Phased::Waiting, Flying::Nothing);
-        Self { chain, run, telling, step, flying, reads: false, pages_alone: false }
+        let (step, woken, flying) = (Phased::Waiting, Woken::ByNews, Flying::Nothing);
+        Self { chain, run, telling, step, woken, flying, reads: false, pages_alone: false }
     }
 
     pub(crate) const fn begin_reading(&mut self) {
@@ -65,7 +73,7 @@ impl<'a> Draining<'a> {
 
     pub(crate) fn carry(&mut self) -> Result<Carried, Failure> {
         while !pages_wait(self) {
-            await_work(self);
+            self.woken = await_work(self);
             if broke(self.chain, self.run) {
                 return Ok(Carried::ToTheEnd);
             }
@@ -91,24 +99,20 @@ impl<'a> Draining<'a> {
     fn read_on(&self) -> Result<ReadingLeft, Failure> {
         let reading = self.run.reading.as_ref().filter(|_| self.reads && self.step != Phased::Waiting);
         let Some(reading) = reading.filter(|_| !self.run.stopped()) else { return Ok(ReadingLeft::Nothing) };
-        let over = reading.rests(Duration::ZERO) && quiet(self.run);
-        if feed_rest(self.chain, self.run) {
+        let over = read_out(self.run, reading);
+        let due = span_is_over(self, reading) || over;
+        if due && feed_rest(self.chain, self.run) {
             return Ok(ReadingLeft::Fed);
         }
-        self.publish(Round::Late)?;
-        Ok(if over && reading.rests(Duration::ZERO) { ReadingLeft::Nothing } else { ReadingLeft::Pages })
+        if due || !locked(&self.run.done).sealed.is_empty() {
+            self.publish(Round::Late)?;
+        }
+        Ok(if over && at_rest(&reading.holds) { ReadingLeft::Nothing } else { ReadingLeft::Pages })
     }
 
     fn tend(&self) -> Result<(), Failure> {
         self.telling.hear(Heard::Stages(self.chain.report()));
         let Some(pass) = &self.run.encoding else { return Ok(()) };
-        let losses = locked(&pass.losses).fresh(Heard::Losses);
-        if let Some(losses) = losses {
-            self.telling.hear(losses);
-        }
-        if self.run.stopped() {
-            pass.abandon();
-        }
         let landed = dry(self.chain);
         let complete = attach(pass)?;
         release(pass, &if landed && !pass.stopped() { unattached(pass) } else { complete });
@@ -211,12 +215,25 @@ fn pages_wait(draining: &Draining<'_>) -> bool {
     !reads && !run.stopped() && run.reading.as_ref().is_some_and(|reading| reading.holds.any_waits())
 }
 
-fn await_work(draining: &Draining<'_>) {
-    let Draining { chain, run, pages_alone, .. } = draining;
-    chain.wait_dry(run.plan.every);
-    if let Some(reading) = run.reading.as_ref().filter(|_| *pages_alone && dry(chain)) {
-        reading.rests(run.plan.every);
+fn read_out(run: &Run, reading: &PageReading) -> bool {
+    at_rest(&reading.holds) && quiet(run)
+}
+
+fn span_is_over(draining: &Draining<'_>, reading: &PageReading) -> bool {
+    let asked = quiet(draining.run) && reading.asks_to_write.swap(false, Ordering::SeqCst);
+    asked || draining.woken == Woken::ByTheSpan
+}
+
+fn await_work(draining: &Draining<'_>) -> Woken {
+    let Draining { chain, run, step, reads, pages_alone, .. } = draining;
+    let beside_the_reading = *reads && *step == Phased::Settled && (*pages_alone || !dry(chain));
+    if beside_the_reading && !wait_roused(chain, run.plan.every) {
+        return Woken::ByTheSpan;
     }
+    if !beside_the_reading {
+        chain.wait_dry(run.plan.every);
+    }
+    Woken::ByNews
 }
 
 pub(crate) fn unlisted(failed: &Failed) -> Option<&Skipped> {

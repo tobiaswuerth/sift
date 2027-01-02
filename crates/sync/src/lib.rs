@@ -37,7 +37,6 @@ mod drawing_news;
 mod reader_mailbox;
 mod drawing_desk;
 mod hold_queue;
-mod calls_out;
 mod picture_room;
 mod first_pages;
 mod page_reading;

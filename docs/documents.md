@@ -95,7 +95,10 @@ of what a file already holds, and none for a page that a model read.
 
 **Kept.** What was read is stored under its picture, never before a document that awaits it lists or shows the picture.
 So what is read while the rest of a document is still drawn for the first time is stored as it comes. Once every page is
-read or refused, the document enters whole, in one manifest; its pages are counted as entered then, once. If what was
+read or refused, the document enters whole, in one manifest; its pages are counted as entered then, once. While more is
+being read, the documents read within a span of two seconds enter together, as one segment under one manifest, and one
+read while nothing else is in flight enters at once: a segment for each scan would only make the sync merge its own
+work. If what was
 read of a picture turns out damaged as the document is put together, the document is named, and the sync has those pages
 read once more itself.
 

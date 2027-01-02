@@ -112,7 +112,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/stage.rs Stages",
         kind: "each",
-        hash: "0fe1f91dc49f60f310cea783b1dec407",
+        hash: "32514036c08fde4503943e56182e8641",
         reason: "one stage per spec of its chain, fixed when the chain is built: at most the nine of WORD_STAGES and MEANING_STAGES",
     },
     Allowed {

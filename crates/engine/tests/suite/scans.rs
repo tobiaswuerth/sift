@@ -187,6 +187,16 @@ pub(crate) fn reading_alone(engine: &Engine) {
 }
 
 pub(crate) const A_SECOND: Duration = Duration::from_secs(1);
+pub(crate) const LOOKED_SOON: Duration = Duration::from_millis(20);
+
+pub(crate) fn looking_soon(scans: &Scans) -> Result<Engine, Box<dyn Error>> {
+    scans.engine_with(Options { look: LOOKED_SOON, ..scans.options()? })
+}
+
+pub(crate) fn until_pages_are_written(files: &Memory) {
+    let layer = |path: &PathBuf| path.parent().is_some_and(|layers| layers.ends_with("pages"));
+    until(|| files.faults.paths().iter().any(layer));
+}
 
 pub(crate) fn whole_pages(read: u64) -> PagesTold {
     PagesTold { entered: PagesEntered { read, cut: 0, refused: 0 }, ..PagesTold::default() }

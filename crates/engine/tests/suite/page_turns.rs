@@ -21,8 +21,8 @@ use crate::agents::told_model;
 use crate::asking::taking_up;
 use crate::rig::{Gate, NO_OWN_AGENT, Tested, Wait, listed, status, sync, syncing, unhost};
 use crate::scans::{
-    A_SECOND, ModelOrder, Scans, detail, folder_of, held_scans, let_go, model_orders, only, read_out, readers_loaded,
-    text_of, waits, whole_pages,
+    A_SECOND, ModelOrder, Scans, detail, folder_of, held_scans, let_go, looking_soon, model_orders, only, read_out,
+    readers_loaded, text_of, waits, whole_pages,
 };
 use crate::tokens::scoped;
 use crate::toldagent::ToldAgent;
@@ -111,7 +111,7 @@ fn a_sync_asked_while_pages_are_read_finds_what_is_new_and_goes_on_with_what_is_
     let folder = scans.collection("scans", &TWO_SCANS)?;
     scans.hold("b.bmp")?;
     scans.reader()?;
-    let engine = scans.engine()?;
+    let engine = looking_soon(&scans)?;
     assert!(!only(&engine, "scans", Wait::Words)?.pages.taken_up);
     until(|| detail(&engine, "scans").is_ok_and(|seen| seen.pages.read == 1));
     assert_eq!(scans.fake.asked(2).len(), 2);

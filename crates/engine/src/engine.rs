@@ -39,6 +39,7 @@ pub struct Options {
     pub starter: Starter,
     pub calendar: Calendar,
     pub naps: Naps,
+    pub look: Duration,
     pub pulse: Arc<dyn Clock>,
 }
 
@@ -68,7 +69,7 @@ impl Engine {
             .map_err(|error| Fault::Failed(format!("the engine's threads could not be started: {error}")))?;
         let helpers = pool.spare();
         let setup = Arc::new(Mutex::new(Arc::new(Setup::build(&home, &outfit(&options, &helpers), loaded, None))));
-        let jobs = Arc::new(Jobs::new(Arc::clone(&home.clock), Arc::clone(&options.starter)));
+        let jobs = Arc::new(Jobs::new(Arc::clone(&home.clock), Arc::clone(&options.starter), options.look));
         let orders = Arc::new(Orders { live: setup, pool: Arc::new(pool) });
         let usage = Mutex::new(Usage { underway: 0, last: home.clock.now() });
         let syncs_ended = OnceLock::new();

@@ -40,13 +40,13 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/pass.rs Pass",
         kind: "done",
-        hash: "13dd13b1db4bfe596e71e34357f46a95",
+        hash: "602b5cfa9f900bac68f4122db7e62755",
         reason: "one entry per passage that one sync encoded or took over from an older vector file and that no vector file of its segment holds yet, bounded by the rows of the snapshot without vectors: call life",
     },
     Allowed {
         place: "crates/sync/src/done.rs Done",
         kind: "sealed",
-        hash: "16a93262b3abaf913628c909f8d2eb57",
+        hash: "eb697f54829156a627939f0dcc14598b",
         reason: "the segments sealed during one sync, bounded by the input source: call life",
     },
     Allowed {
@@ -58,7 +58,7 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/done.rs Done",
         kind: "holds",
-        hash: "be2898ae0f4a0a9d733e2842af5d117a",
+        hash: "72e74b05bcf7c2d4fa3e822d2f4d3a69",
         reason: "one for each batch of holds written since the last publish, in which entrants() takes them all: call life",
     },
     Allowed {
@@ -94,19 +94,19 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folding",
-        hash: "08978564f3c24cd2f2961e2c494db6aa",
+        hash: "41e14420276c3ada28e3af0b5646a687",
         reason: "folds in flight, held to MOST_FOLDS by next() and most_folds() in folding.rs: call life",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "skipped",
-        hash: "33442f111a12ccb06eae3bcd7944deef",
+        hash: "d1ef1f0a784b5a59a4251456bed58012",
         reason: "held to MOST_NAMED entries by remember() in report.rs, through which skip() in run.rs adds; the count carries the total",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "long_files",
-        hash: "21ad7ee44b9926c863e321fa7388b4b7",
+        hash: "d7e9ca9e23c9c2307617f46a194592c3",
         reason: "held to MOST_NAMED entries by note_turns() in run.rs",
     },
     Allowed {
@@ -178,19 +178,19 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/hold_queue.rs HoldTurns",
         kind: "holds",
-        hash: "b8e0fda3d4a9155bba0b7961bea980fc",
+        hash: "f97591d3059f783759d07634c1094220",
         reason: "one entry for each content of the store that is held with pages, taken out once its document has entered: call life",
     },
     Allowed {
         place: "crates/sync/src/hold_queue.rs HoldTurns",
         kind: "waiting",
-        hash: "e50486d690f40b7bba8931ab55d91e32",
+        hash: "06b1e04e7711fa986e5fc671b6eb1793",
         reason: "one rank for each held content that waits for its turn, kept in step by lay(), so at most one for each entry beside it: call life",
     },
     Allowed {
         place: "crates/sync/src/hold_queue.rs HoldTurns",
         kind: "uncounted",
-        hash: "383dbbcaf74ecf2adc3caeeff535444e",
+        hash: "fde9591da60969633ff5d2bebf0f1d8b",
         reason: "the held contents whose pages are not counted yet, each one of the entries beside it, taken out by count_each(), by take_next() or with its entry: call life",
     },
     Allowed {
@@ -202,7 +202,7 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/page_reading.rs PageReading",
         kind: "named",
-        hash: "9e4f42b07abd265db01252ff5b1b250f",
+        hash: "4ea7a239a98cddf1508279d3ad0d8543",
         reason: "one hash for each file or content that one sync tells of as left or lost, so that each is told once: call life",
     },
     Allowed {
@@ -304,7 +304,7 @@ pub const BOUNDS_OF_SYNC: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/report.rs Heard",
         kind: "Stages.0",
-        hash: "23fc9538b07b20aefb6f8bb8f7342f58",
+        hash: "cd8b60f0d1983e6302957317868c523f",
         reason: "one for each stage of the fixed tables WORD_STAGES and MEANING_STAGES",
     },
 ];

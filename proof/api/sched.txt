@@ -40,6 +40,8 @@ crate::chain::StageReport.name field & 'static str
 crate::chain::StageReport.tally field Tally
 crate::chain::Step type < T > = Box < dyn Fn (T , & mut Emit < T >) + Send + Sync >
 crate::chain::dry fn dry < T > (chain : & Chain < T >) -> bool
+crate::chain::rouse fn rouse < T > (chain : & Chain < T >)
+crate::chain::wait_roused fn wait_roused < T > (chain : & Chain < T > , most : Duration) -> bool
 crate::pool impl Drop for Pool
 crate::pool impl fmt :: Display for Lost
 crate::pool impl fmt :: Display for Stuck

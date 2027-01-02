@@ -449,7 +449,7 @@ ae54734eb21a4ebe56ae3a258b127135 tests/suite/page_documents.rs::struct Held
 a082828660720c0fc2194a3851e036e6 tests/suite/page_ends.rs::a_collection_that_moves_to_another_engine_while_it_is_read_is_read_no_further
 1f59fa929488de7aa2de6ac7fcc6aa0a tests/suite/page_ends.rs::a_page_still_at_the_model_at_a_stop_is_let_go_and_counts_as_left
 0b92193dd4e5536a19d9c9d033d6091b tests/suite/page_ends.rs::a_reading_model_taken_away_before_a_sync_begins_is_not_started_and_the_scan_enters_with_its_text
-3275d7cbfb710f3edb9b8cb5fbf1babf tests/suite/page_ends.rs::a_scan_whose_last_page_was_read_as_the_stop_came_still_enters_and_the_close_names_nothing_left
+6c4a0633e2f0b9c10a8752f5e11b2deb tests/suite/page_ends.rs::a_scan_whose_last_page_was_read_as_the_stop_came_still_enters_and_the_close_names_nothing_left
 67c7936b66e03092bc93fa668375f11a tests/suite/page_ends.rs::a_stop_and_a_close_that_cut_off_a_sync_and_a_page_tell_of_both
 6efc7f7e49e712efec28c6edeb8cd054 tests/suite/page_ends.rs::a_stop_does_not_wait_for_a_model_that_is_asked_whether_it_reads_a_blank_page
 eb964cfa735fd655dcd4514300d1d952 tests/suite/page_ends.rs::a_stop_is_answered_with_its_note_while_another_call_still_opens_a_collection
@@ -467,7 +467,7 @@ e39acb4bd02add793f9783d83cda811b tests/suite/page_ends.rs::the_pages_of_each_mod
 be0288576b5e5fe88c603d45e28d6e4e tests/suite/page_parts.rs::a_reading_model_with_a_line_model_and_a_describer_tells_the_agent_of_each_of_them
 41baf6843b02084c17589b6776182519 tests/suite/page_parts.rs::at
 998dfdf8753f8b6807fc699be8e81476 tests/suite/page_parts.rs::named
-5f9d0504226d6ebf07082ddbb4be8c7d tests/suite/page_places.rs::a_scan_enters_as_soon_as_it_is_read_while_others_of_its_collection_are_still_read
+b5276d0fdda0875d8aa3f7b24e16d1dd tests/suite/page_places.rs::a_scan_enters_as_soon_as_it_is_read_while_others_of_its_collection_are_still_read
 f33654f17b01a332332dfc88240192e4 tests/suite/page_places.rs::a_scan_in_which_the_model_found_only_a_picture_is_read_and_gives_no_passage
 91eae2655afd82bcd456f228f076c651 tests/suite/page_places.rs::const BARS
 19970a871fb26b3288a5d65f6cc4c4eb tests/suite/page_places.rs::const REPORT
@@ -482,7 +482,7 @@ be546fc68782b7f5ebbedc7dba70d4d7 tests/suite/page_rounds.rs::a_reading_model_tak
 70e07a0020137d23bf344cc75fb23c8e tests/suite/page_rounds.rs::a_sync_that_gives_way_once_its_text_is_in_is_not_said_to_read_its_pages_and_the_later_one_reads_them
 185468648767797538b2141019fae83d tests/suite/page_rounds.rs::const CUT
 a4bb8f62c8fd60d74df3b3351452a39d tests/suite/page_rounds.rs::const LOOKS_WHILE_THE_READER_IS_HELD
-0cd67b40f32a161791347ec0a6c75723 tests/suite/page_rounds.rs::half_read_before
+9c7d47fad8845cf8f0bdca83cab27b7f tests/suite/page_rounds.rs::half_read_before
 7217af9234cc1ceb633bdaeae15142d4 tests/suite/page_rounds.rs::heard
 d84df6b9afa2c458ffa8cdd5b6db5b53 tests/suite/page_rounds.rs::served_elsewhere
 301ff3936e0088817641ab0d4566e8ab tests/suite/page_rounds.rs::type Waiter
@@ -503,15 +503,15 @@ ab5fa1d6cb50164d442dd348dfdf50d9 tests/suite/page_stops.rs::const SHAPES_THAT_TA
 534a3e9efb9d5a0be24f54d73d48ae19 tests/suite/page_stops.rs::const SLOWER_THAN_THREADS_END
 3a7ac6f06549f076823c3a18974b4dab tests/suite/page_stops.rs::const SOON_GIVEN_UP
 f6f1471e77723c884376ec312b57d3a6 tests/suite/page_stops.rs::held_layers
-825e234add9e2a8cd032c73932dc6f71 tests/suite/page_stops.rs::killed_after_its_last_page_was_read
+e8681cd183ba74714fc87c629e28dff3 tests/suite/page_stops.rs::killed_after_its_last_page_was_read
 ee40f9130d58ae81471378889d15b0ba tests/suite/page_stops.rs::long_scan
-1223c3330dd0f16bb2e670a8d9313d8c tests/suite/page_stops.rs::stopped_with_a_page_read_behind_a_store_that_is_written
+e35f402c256249ffe3b2241a804c317d tests/suite/page_stops.rs::stopped_with_a_page_read_behind_a_store_that_is_written
 edcacddff217202d666914d8ecb73353 tests/suite/page_stops.rs::struct StoppedBehind
 86b55f6aff2c56d30ea4b70020a6689e tests/suite/page_stops.rs::what_is_held_and_read_whole_is_let_in_by_the_sync_under_way_also_before_that_has_told_its_words
 0dc2a6fb976285abe3580b069afcde95 tests/suite/page_turns.rs::a_collection_removed_while_it_is_read_asks_the_reader_for_nothing_more
 9af9dd87f6c31723d64bec0ddab0d75f tests/suite/page_turns.rs::a_reader_that_cannot_start_ends_the_wait_with_its_reason
 1e7f5cd4bf79bbaade70a0bdb3e56dd5 tests/suite/page_turns.rs::a_reading_that_waits_for_room_for_its_model_says_so
-a3b6d9fa5b34971aae733383ae90dbf3 tests/suite/page_turns.rs::a_sync_asked_while_pages_are_read_finds_what_is_new_and_goes_on_with_what_is_left
+f18b50a09470734c85031492f59aa479 tests/suite/page_turns.rs::a_sync_asked_while_pages_are_read_finds_what_is_new_and_goes_on_with_what_is_left
 b48647a095c37cd34e9aaaf2aa3142c5 tests/suite/page_turns.rs::an_engine_that_is_stopped_begins_no_page_more_and_the_next_one_reads_what_is_left
 6688b0b36452370ec705e3946a6873ff tests/suite/page_turns.rs::another_reading_model_set_meanwhile_calls_the_reading_back_and_reads_what_is_left_with_the_next_sync
 4504bbd4aed8f9bab804af6e67e86de2 tests/suite/page_turns.rs::const TWO_SCANS
@@ -680,6 +680,7 @@ d190e8f8f034cb6469a75705e24d31ff tests/suite/rig.rs::abandoned
 3ce60ed49b833612ba3f53b2338e295d tests/suite/rig.rs::agent_of
 9fe54e7c8278ea404ae5802d773a0731 tests/suite/rig.rs::answered
 1315d8e62804b5e2d29deeccb2fc9fb6 tests/suite/rig.rs::const NOW
+d7c601c44dce7ac27171a771307bbbe5 tests/suite/rig.rs::const NO_LOOK
 c8160e89bfebe42f067738fe24629136 tests/suite/rig.rs::const NO_OWN_AGENT
 da3d1693202553981b17120e1f430a0e tests/suite/rig.rs::const PATIENCE
 188afe9fefd300616e6ebb45d2bc9a7e tests/suite/rig.rs::const STOPPED_SYNC
@@ -697,7 +698,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/rig.rs::impl Rig
 92a14f0899f0a15a0092e4c814d24ae9 tests/suite/rig.rs::modelled
 25b32225c72ebe8d49c1e0e39b2f3152 tests/suite/rig.rs::modelled_ranker
 90108bf01479bb0dc26dcd2c2155e24a tests/suite/rig.rs::no_agent
-24af0ccbdd874e89f88646e01f59d994 tests/suite/rig.rs::options
+a3a1f022dca239b667b94153e1be3c5b tests/suite/rig.rs::options
 c69e42b8d21d667290c882bdcd6826ac tests/suite/rig.rs::owned
 d25e55ce9cf73f09add8dbe52fcad4b0 tests/suite/rig.rs::places
 0329dbf1e310ab36b8d8894eb6ad2b31 tests/suite/rig.rs::read
@@ -727,6 +728,7 @@ cbf20ff4582ec05775061df6002ef83b tests/suite/scans.rs::Scans::new
 e6708576df0203a1403311d1462517a3 tests/suite/scans.rs::Scans::reader
 f33744df3715dd73a74b91e4c19cfa94 tests/suite/scans.rs::Scans::reader_of
 d50b16786ed1751c1abddeba50d74465 tests/suite/scans.rs::const A_SECOND
+ec5c9f1d9e84b38f11cb9f1be0952052 tests/suite/scans.rs::const LOOKED_SOON
 c8374ab9bdfc0b5c5d9969a553ea9e34 tests/suite/scans.rs::detail
 f0bcad430b804fbb25e8c413bbc8b176 tests/suite/scans.rs::drawing_pdf
 9bf37d1ba10b625d8524da09a5abface tests/suite/scans.rs::enum ModelOrder
@@ -734,6 +736,7 @@ f0bcad430b804fbb25e8c413bbc8b176 tests/suite/scans.rs::drawing_pdf
 e418a9247ab9a2cd514ca4986ed582fb tests/suite/scans.rs::held_scans
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/scans.rs::impl Scans
 53b4a2ffb6511bdefe0153f3965b1db3 tests/suite/scans.rs::let_go
+e9ae7cd7aa59c29fde405ad879292565 tests/suite/scans.rs::looking_soon
 e648279c29b6fe44938a74d7c39b1f10 tests/suite/scans.rs::model_orders
 efc65826db2ccd088849eff8d36e898e tests/suite/scans.rs::only
 e2ff03e00d16fa0b3c6830a7c32d7cfd tests/suite/scans.rs::pdf_of
@@ -747,6 +750,7 @@ ef134f31054ee328c62048dec3307c82 tests/suite/scans.rs::scans_on
 a3ff083737d7aac31e0deffb47166a03 tests/suite/scans.rs::struct Remembered
 2415ae8d057073f1d3db39a7863c6924 tests/suite/scans.rs::struct Scans
 315d8534d50e269a87520ae47e18df22 tests/suite/scans.rs::text_of
+0613b8bffc115ff7ade57106b3d4fce6 tests/suite/scans.rs::until_pages_are_written
 bd70891154c8482b17a9c7902f27937b tests/suite/scans.rs::waits
 7ce960942df98bb782260d6844bf6aa1 tests/suite/scans.rs::whole_pages
 f785a2fb26df175f0d3d8eec92c787eb tests/suite/secrets.rs::a_fresh_secret_is_forty_eight_hex_digits_and_never_the_same_twice

@@ -109,10 +109,17 @@ struct Stage<T> {
     since: Moment,
 }
 
+#[derive(Clone, Copy, Default)]
+pub(crate) struct NewsUnheard {
+    pub(crate) roused: bool,
+    pub(crate) ran_dry: bool,
+}
+
 pub(crate) struct Stages<T> {
     each: Vec<Stage<T>>,
     halted: bool,
     pub(crate) stopped: Option<Stop>,
+    pub(crate) news: NewsUnheard,
 }
 
 impl<T> Stages<T> {
@@ -127,7 +134,7 @@ impl<T> Stages<T> {
             phase: Phase::Starved,
             since,
         };
-        Self { each: rooms.map(stage).collect(), halted: false, stopped: None }
+        Self { each: rooms.map(stage).collect(), halted: false, stopped: None, news: NewsUnheard::default() }
     }
 
     pub(crate) fn queue(&mut self, place: usize, units: Vec<Unit<T>>, queueing: Queueing) {
