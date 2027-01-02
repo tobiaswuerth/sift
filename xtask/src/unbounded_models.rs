@@ -22,13 +22,13 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/known.rs Registry",
         kind: "named",
-        hash: "7bc2336de87f1e323b13a0d735655ca1",
+        hash: "533163cb6404e5ff4ee6471c48c14bbc",
         reason: "one name per model, inserted by know() beside it, which refuses past MOST_MODELS",
     },
     Allowed {
         place: "crates/agent/src/known.rs DevicesRead",
         kind: "devices",
-        hash: "eb1e8a0f76f5bf0cbaa2c50aa3d95871",
+        hash: "bc98fc40a2b578e426684492cbb34b05",
         reason: "DriverReader reads at most MOST_ANSWERED bytes of the driver's answer, a card a line, and read() truncates to MOST_DEVICES_READ",
     },
     Allowed {
@@ -46,44 +46,62 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs WorkerSeat",
         kind: "hosted",
-        hash: "0cf009aba0a4bfe201432e40ae7c2377",
+        hash: "36dbe7854596bb81b30d90300fbd5def",
         reason: "one entry per model of the registry, at most MOST_MODELS; vacate() takes it out",
     },
     Allowed {
         place: "crates/agent/src/machine.rs WorkerSeat",
         kind: "steps",
-        hash: "364407b6e804157bd2a4ddaa0636d1f2",
+        hash: "0ee16d4fe06129741d5f1254ba93cef5",
         reason: "replaced by each sign of the worker, whose steps read_sign() refuses past MOST_SIGNED",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "devices",
-        hash: "3d7cd1dc4864d305542c884ef19802e7",
+        hash: "6f475aac7fd4b2a076d990a20e92aebe",
         reason: "read() truncates a reading to MOST_DEVICES_READ and takes out what it lacks before it adds",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "engines",
-        hash: "e67d17ceab7029276d4e74a4a58991b8",
+        hash: "e7354f3b23ff82f5d471c67d659a8414",
         reason: "join() seats no engine once MOST_ENGINES sit, and leave() takes one out",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "workers",
-        hash: "ac674347118ddb66e3f30c46dffa01e5",
+        hash: "4258c35ac47c5491df6ba13a2b586a65",
         reason: "load() starts no worker past MOST_WORKERS",
     },
     Allowed {
         place: "crates/agent/src/hands.rs Hands",
         kind: "held",
-        hash: "f64b7f0c630cb4b0ee106a35bf9db185",
-        reason: "one hand per device of the machine, at most MOST_DEVICES_READ, taken out by end() or when its worker stands aside",
+        hash: "967907afb0b6b5bc0e53a751b6e3c279",
+        reason: "one hand for each call or turn in hand: admits() lets a worker have MOST_IN_ONE_WORKER bulk calls and one search, for at most the MOST_WORKERS that load() admits; end() takes it out",
     },
     Allowed {
-        place: "crates/agent/src/hands.rs Hands",
-        kind: "aside",
-        hash: "c20b75c22ba14f0ac00db48d3ef8e138",
-        reason: "one hand per worker that stands aside, so at most the MOST_WORKERS that load() admits, taken out by come_back() or end()",
+        place: "crates/infer/src/loaded.rs RowsWork",
+        kind: "Encode.0",
+        hash: "18644b5caddbbf94f7e1787325b18057",
+        reason: "the rows of one call as the worker read them, which read_call() holds to MOST_ROWS of MOST_ROW_TOKENS each: call life",
+    },
+    Allowed {
+        place: "crates/infer/src/loaded.rs RowsWork",
+        kind: "Rank.0",
+        hash: "18644b5caddbbf94f7e1787325b18057",
+        reason: "the pairs of one call as the worker read them, which read_call() holds to MOST_ROWS of MOST_ROW_TOKENS each: call life",
+    },
+    Allowed {
+        place: "crates/infer/src/loaded.rs Loaded",
+        kind: "beside",
+        hash: "b0f37796c76b423b56d917f468dfdf15",
+        reason: "the sessions beside the first, one fewer than the sessions a kind of call gets, which RANKING_SESSIONS sets to 2",
+    },
+    Allowed {
+        place: "crates/infer/src/work/search_lane.rs SearchLane",
+        kind: "held",
+        hash: "534f16625152640d30a3b81d89e8eb08",
+        reason: "a number for each model on the shelf whose searches the lane serves, at most MOST_MODELS_HELD; leave() takes it out",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
@@ -106,31 +124,31 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/serving.rs Shell",
         kind: "owed",
-        hash: "ddcbe38d8f9fd2bc096f9a0799ffd59c",
+        hash: "2b675970511c92ea3582cec4f6a36b18",
         reason: "emptied by take() before it returns; beside the event taken it holds only what the failed sends and starts since the last take put there",
     },
     Allowed {
         place: "crates/encode/src/agents.rs Agents",
         kind: "seats",
-        hash: "4e44a9f12209980cf682580cd2b5a346",
+        hash: "ccdecfcfd6904dd6f25dc0ee6db7209c",
         reason: "new() truncates the sites to MOST_AGENTS",
     },
     Allowed {
         place: "crates/encode/src/agents.rs Agents",
         kind: "uses",
-        hash: "18968312ba428fdd78e22c145801fd39",
+        hash: "453ed93b08253abc4e0f80486e118e16",
         reason: "new() truncates the models to MOST_USED",
     },
     Allowed {
         place: "crates/encode/src/linked.rs LinkHeld",
         kind: "asked",
-        hash: "5b93672ef253e12d0fa07a69618f4baf",
+        hash: "821e7dda550b5c5b8b3c38f83d861167",
         reason: "ask() answers Crowded once MOST_PENDING are held; taken() and a receipt's drop take one out",
     },
     Allowed {
         place: "crates/encode/src/linked.rs LinkHeld",
         kind: "models",
-        hash: "f27857923dad2149e57a65f6beb36e8c",
+        hash: "0e393e1261c3f47e799d7edb33781197",
         reason: "made by joined() from at most MOST_USED models and never grown",
     },
     Allowed {
@@ -154,13 +172,13 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/loaded.rs Loaded",
         kind: "control",
-        hash: "60d5626480a623c2ff74f750e34e0a1b",
+        hash: "e5f33a45cfb73cdad667844d6dbc7ceb",
         reason: "control() keeps the one shortest row of the package's reference",
     },
     Allowed {
         place: "crates/infer/src/prompting.rs SeatWriting",
         kind: "words",
-        hash: "c50899efd05932de4645ec733e0d27bf",
+        hash: "6ae7f2d43fa14aea43476b40242d7a8a",
         reason: "hear() ends a row at most words, which seats() holds to MOST_WORDS_A_ROW",
     },
     Allowed {
@@ -208,25 +226,25 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/work/desk.rs DecoderDesk",
         kind: "seated",
-        hash: "16c7abbc361aef0cc082d6c4271b42ac",
+        hash: "d49872754d90a94e18f5cdad26e9e3b3",
         reason: "turn() seats no more crops than seats are free, at most MOST_ROWS_WRITING, and a desk whose turn failed is put out",
     },
     Allowed {
         place: "crates/infer/src/work/signs.rs WorkSigns",
         kind: "loading",
-        hash: "a7cd7d59702e575d7c75a9041f44ad9f",
+        hash: "8f7495231258aeac968271e95077c26d",
         reason: "step() takes a new load only while fewer than MOST_SIGNED are held",
     },
     Allowed {
         place: "crates/infer/src/work/signs.rs WorkSigns",
         kind: "running",
-        hash: "54c75211dfec14273e716e80dda051fa",
+        hash: "006d30820c5b78e3ff64d5c8c61c79ea",
         reason: "advance() takes a new call only while fewer than MOST_SIGNED are held; end() takes it out",
     },
     Allowed {
         place: "crates/plan/src/prices.rs Quarters",
         kind: "clocks",
-        hash: "741b78773ead994d12132f23f06eab14",
+        hash: "f9f7607f5c50ff99d8b5143d83a0845d",
         reason: "one clock per size of the prices, which priced() and reprice() truncate to MOST_PRICES",
     },
     Allowed {
@@ -334,13 +352,13 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/work/pictures.rs PictureHands",
         kind: "waiting",
-        hash: "dd5c7dba28938a999d6fef5b9b06c9bd",
+        hash: "bb2cf9c1fc4d21824cbfa96f243f369c",
         reason: "the pictures of calls that the worker's loop admitted and that wait for a thread: it refuses a call once held_for() counts MOST_PICTURES_HELD pictures for the call's model, those that are prepared and those on its desk together, and a worker holds at most MOST_MODELS_HELD models",
     },
     Allowed {
         place: "crates/infer/src/work/pictures.rs PictureHands",
         kind: "making",
-        hash: "c20442166505d80182505554e9bdb715",
+        hash: "2a673420450fb56a6a7d32155e8fb272",
         reason: "one entry for each picture that is prepared, of calls that the worker's loop admitted: it refuses a call once held_for() counts MOST_PICTURES_HELD pictures for the call's model, those that are prepared and those on its desk together, and a worker holds at most MOST_MODELS_HELD models",
     },
 ];

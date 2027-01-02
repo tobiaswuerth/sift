@@ -56,6 +56,7 @@ crate::convert::drafted_as fn drafted_as (hash : ContentHash , converted : Conve
 crate::encode mod
 crate::encode::MEANING_STAGES const [& str ; 3]
 crate::encode::MOST_FLIGHTS const usize
+crate::encode::RUN_OF_ONE_LENGTH const Duration
 crate::fold::Fold # [derive (Clone , Debug , PartialEq , Eq)]
 crate::fold::Fold enum {Merge (Vec < u64 >), Join { segment : u64 , files : Vec < u64 > }}
 crate::fold::Fold::segments fn segments (& self) -> & [u64]

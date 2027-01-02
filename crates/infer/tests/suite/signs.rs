@@ -8,6 +8,7 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::time::{Clock, Moment};
+use sift_infer::session::Runtime;
 use sift_infer::work::pictures::PictureMeans;
 use sift_infer::work::serving::{NewsOut, WorkerMeans, serve};
 use sift_infer::work::signs::WorkSigns;
@@ -17,7 +18,7 @@ use sift_proto::stream::{receive, send};
 use sift_proto::worker::{CallAt, LoadAt, MOST_SIGNED, ModelKind, WorkerNews, WorkerOrder, WorkerSign};
 use sift_store::disk::Disk;
 use sift_store::files::Files;
-use sift_testkit::clock::Still;
+use sift_testkit::clock::{Still, until};
 use sift_testkit::latch::Latch;
 use sift_testkit::memory::{Memory, stalled_read};
 use sift_testkit::tiny::TinyModel;
@@ -30,6 +31,7 @@ use crate::talk::{HELD, called, graph_form, loading};
 pub(crate) const WAIT: Duration = Duration::from_secs(8);
 pub(crate) const WORKER_THREAD: &str = "worker-under-test";
 pub(crate) const LOADER_THREAD: &str = "sift-model-loads";
+const PROVIDERS: &str = "providers";
 
 fn still() -> Arc<dyn Clock> {
     Arc::new(Still::default())
@@ -66,6 +68,10 @@ impl Clock for Paced {
     }
 
     fn rest(&self, _span: Duration) {
+        if std::thread::current().name() == Some(WORKER_THREAD) {
+            self.release.release();
+            return std::thread::yield_now();
+        }
         if locked(&self.ticks).recv().is_err() {
             std::thread::yield_now();
         }
@@ -81,12 +87,26 @@ pub(crate) struct Paced0 {
     served: JoinHandle<io::Result<()>>,
 }
 
+pub(crate) struct WorkerEnd {
+    pub(crate) told: Vec<WorkerNews>,
+    pub(crate) served: io::Result<()>,
+}
+
+pub(crate) struct UnheardEnd {
+    pub(crate) reached: Receiver<()>,
+    pub(crate) served: io::Result<()>,
+}
+
 impl Paced0 {
     pub(crate) fn begun() -> Result<Self, Box<dyn std::error::Error>> {
-        Self::begun_on(Arc::new(Disk::from(still())))
+        Self::over(runtime()?.clone(), PathBuf::from(PROVIDERS))
     }
 
-    fn begun_on(files: Arc<dyn Files>) -> Result<Self, Box<dyn std::error::Error>> {
+    pub(crate) fn over(runtime: Runtime, providers: PathBuf) -> Result<Self, Box<dyn std::error::Error>> {
+        Self::on(runtime, providers, Arc::new(Disk::from(still())))
+    }
+
+    fn on(runtime: Runtime, providers: PathBuf, files: Arc<dyn Files>) -> Result<Self, Box<dyn std::error::Error>> {
         let (ticks, ticked) = channel();
         let (reached, told) = channel();
         let clock = Arc::new(Paced {
@@ -100,8 +120,8 @@ impl Paced0 {
         let (from, output) = io::pipe()?;
         let shared: Arc<dyn Clock> = Arc::<Paced>::clone(&clock);
         let means = WorkerMeans {
-            runtime: runtime()?.clone(),
-            providers: PathBuf::from("providers"),
+            runtime,
+            providers,
             files,
             clock: shared,
             checks: None,
@@ -120,14 +140,41 @@ impl Paced0 {
         Ok(receive(&mut self.from)?.ok_or("no news")?)
     }
 
-    pub(crate) fn ended(self) -> Tested {
+    pub(crate) fn told_until_its_end(self) -> Result<Vec<WorkerNews>, Box<dyn std::error::Error>> {
         let Self { ticks, to, served, mut from, .. } = self;
         drop(to);
         served.join().map_err(|_broke| "the worker broke off")??;
         drop(ticks);
-        let mut rest = Vec::new();
-        io::Read::read_to_end(&mut from, &mut rest)?;
-        Ok(())
+        let mut told = Vec::new();
+        while let Some(news) = receive(&mut from)? {
+            told.push(news);
+        }
+        Ok(told)
+    }
+
+    pub(crate) fn heard_until_it_ends_by_itself(self) -> Result<WorkerEnd, Box<dyn std::error::Error>> {
+        let Self { ticks, to, served, mut from, .. } = self;
+        let hearing = std::thread::spawn(move || {
+            let heard = || receive::<WorkerNews>(&mut from).ok().flatten();
+            std::iter::from_fn(heard).collect::<Vec<_>>()
+        });
+        until(|| served.is_finished());
+        let served = served.join().map_err(|_broke| "the worker broke off")?;
+        drop((ticks, to));
+        Ok(WorkerEnd { told: hearing.join().map_err(|_broke| "the hearing broke off")?, served })
+    }
+
+    pub(crate) fn unheard_until_it_ends_by_itself(self) -> Result<UnheardEnd, Box<dyn std::error::Error>> {
+        let Self { clock, ticks, to, served, from, reached } = self;
+        drop(from);
+        clock.release.release();
+        until(|| served.is_finished());
+        drop((ticks, to));
+        Ok(UnheardEnd { reached, served: served.join().map_err(|_broke| "the worker broke off")? })
+    }
+
+    pub(crate) fn ended(self) -> Tested {
+        self.told_until_its_end().map(drop)
     }
 }
 
@@ -139,7 +186,7 @@ fn a_load_in_progress_is_signed_with_its_step_of_three() -> Tested {
     send(&mut worker.to, &loading(4, ModelKind::Embedding, &model_folder(&folder, &package), graph_form(), 0))?;
     worker.reached.recv_timeout(WAIT)?;
     worker.ticks.send(())?;
-    let loading_at = vec![LoadAt { model: 4, step: 1, steps: 3 }];
+    let loading_at = vec![LoadAt { model: 4, step: 1, steps: 3, prepares: false }];
     assert_eq!(worker.hear()?, WorkerNews::Sign(WorkerSign { loading: loading_at, running: Vec::new() }));
     worker.clock.release.release();
     assert!(matches!(worker.hear()?, WorkerNews::Loaded { model: 4, .. }));
@@ -189,10 +236,10 @@ fn news_that_cannot_be_written_ends_the_worker_with_the_error() -> Tested {
 fn a_sign_lists_what_loads_and_runs_and_nothing_once_both_are_over() {
     let signs = WorkSigns::default();
     assert_eq!(signs.sign(), None);
-    signs.step(LoadAt { model: 2, step: 1, steps: 3 });
-    signs.step(LoadAt { model: 2, step: 2, steps: 3 });
+    signs.step(LoadAt { model: 2, step: 1, steps: 3, prepares: false });
+    signs.step(LoadAt { model: 2, step: 2, steps: 3, prepares: false });
     signs.advance(7, 4);
-    let loading = vec![LoadAt { model: 2, step: 2, steps: 3 }];
+    let loading = vec![LoadAt { model: 2, step: 2, steps: 3, prepares: false }];
     let running = vec![CallAt { id: 7, done: 4 }];
     assert_eq!(signs.sign(), Some(WorkerSign { loading: loading.clone(), running }));
     signs.end(7);
@@ -202,14 +249,28 @@ fn a_sign_lists_what_loads_and_runs_and_nothing_once_both_are_over() {
 }
 
 #[test]
+fn a_load_that_prepares_is_signed_so_at_each_later_step_until_it_is_over() {
+    let signs = WorkSigns::default();
+    let signed = || signs.sign().map(|sign| sign.loading);
+    signs.step(LoadAt { model: 4, step: 1, steps: 3, prepares: false });
+    signs.prepare(4);
+    assert_eq!(signed(), Some(vec![LoadAt { model: 4, step: 0, steps: 0, prepares: true }]));
+    signs.step(LoadAt { model: 4, step: 3, steps: 3, prepares: false });
+    assert_eq!(signed(), Some(vec![LoadAt { model: 4, step: 3, steps: 3, prepares: true }]));
+    signs.settle(4);
+    signs.step(LoadAt { model: 4, step: 1, steps: 3, prepares: false });
+    assert_eq!(signed(), Some(vec![LoadAt { model: 4, step: 1, steps: 3, prepares: false }]));
+}
+
+#[test]
 fn a_sign_holds_no_more_than_its_bound_of_loads_and_calls_and_moves_the_ones_it_holds() -> Tested {
     let signs = WorkSigns::default();
     let most = u32::try_from(MOST_SIGNED)?;
     for each in 0..=most {
-        signs.step(LoadAt { model: each, step: 1, steps: 3 });
+        signs.step(LoadAt { model: each, step: 1, steps: 3, prepares: false });
         signs.advance(u64::from(each), 0);
     }
-    signs.step(LoadAt { model: 0, step: 3, steps: 3 });
+    signs.step(LoadAt { model: 0, step: 3, steps: 3, prepares: false });
     signs.advance(0, 9);
     let sign = signs.sign().ok_or("a sign")?;
     let length = usize::try_from(most)?;
@@ -250,7 +311,7 @@ fn a_worker_that_ends_while_a_model_is_opened_opens_none_that_waits_behind_it() 
     for one in &read {
         one.end();
     }
-    let worker = Paced0::begun_on(Arc::new(files))?;
+    let worker = Paced0::on(runtime()?.clone(), PathBuf::from(PROVIDERS), Arc::new(files))?;
     worker.hold(LOADER_THREAD, 1);
     let Paced0 { clock, ticks, reached, mut to, served, .. } = worker;
     for (model, folder) in (HELD..).zip(&folders) {

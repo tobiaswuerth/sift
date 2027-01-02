@@ -83,7 +83,8 @@ impl Pricer for FakePricer {
         }
         let size = if takes_turns(package.kind) { self.seats } else { ROWED_SIZE };
         let form = ModelForm::Graph { threads: 1 };
-        let priced = FormPriced { form, size, bytes: self.bytes, each: self.each, load: self.load };
+        let priced =
+            FormPriced { form, size, bytes: self.bytes, each: self.each, load: self.load, preparing: Duration::ZERO };
         Ok(ModelPriced { forms: vec![priced], withheld: None })
     }
 }

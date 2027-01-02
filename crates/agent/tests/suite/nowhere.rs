@@ -5,7 +5,10 @@ use std::time::Duration;
 use sift_agent::known::{DeviceRead, WorkerKey};
 use sift_agent::machine::{AgentEffect, AgentEvent};
 use sift_agent::reading::MOST_DEVICES_READ;
+use sift_model::formula::Purpose;
+use sift_model::prepared_rows::PreparedRows;
 use sift_model::priced::{FormPriced, ModelPriced};
+use sift_model::rung::Rung;
 use sift_model::unfit::Unfit;
 use sift_plan::hosting::DevicePlace;
 use sift_proto::agent::HostingStands;
@@ -17,6 +20,7 @@ use crate::crowding::{
     sized, unable,
 };
 use crate::folders::loads;
+use crate::renewal::hostings;
 use crate::rig::{
     CARD, CPU, GIB, HUNDREDTH, LOAD, Lane, Rig, Tariff, call, called, crops, device, end, facts_told, joined_with,
     load_order, loaded, package, quoted, rows, signed, start, waits, worker,
@@ -122,6 +126,20 @@ pub(crate) fn weighing(bytes: u64) -> Tariff {
 fn a_model_that_fills_the_empty_device_but_a_tenth_is_able_and_one_byte_more_is_not() {
     let counted = |bytes| named_on(one_card(1_000), weighing(bytes)).1.len();
     assert_eq!([counted(900), counted(901)], [0, 1]);
+}
+
+#[test]
+fn a_model_that_a_small_card_cannot_hold_is_served_by_the_processor_and_the_status_says_why_no_card_does() {
+    let (text, small) = (package(1, ModelKind::Embedding), 2_400_000_000);
+    let of_rows = PreparedRows::of(Purpose::Embedding, Rung { rows: 64, tokens: 4_096 });
+    let needed = of_rows.needs(Purpose::Embedding, 692_918_971);
+    let mut rig = joined_with(vec![device(CARD, small, small), device(CPU, 64 * GIB, 64 * GIB)], weighing(needed));
+    rig.uses(1, 9, &text);
+    rig.ask(1, waits(9, 1 << 20));
+    rig.tick();
+    rig.news(worker(ModelKind::Embedding, CPU), loaded(1, &text));
+    let why = "card 0 is too small for it: it takes at least 2.2 GB, and beyond the tenth kept free card 0 has 2.1 GB";
+    assert_eq!(hostings(&mut rig), [(HostingStands::In, why.to_owned())]);
 }
 
 fn layout_with_lines() -> EngineAsk {

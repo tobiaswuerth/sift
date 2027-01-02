@@ -8,6 +8,7 @@ use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_encode::{Encoder, Ranker, Submitted, Urgency, WorkerFault};
 use sift_proto::calls::{AnswerWork, CallWork, CropAsked, ModelAnswer, ModelCall, OutlinedRegion};
+use sift_proto::lengths::RowLengths;
 use sift_proto::page::Picture;
 use sift_proto::stream::{receive, send};
 use sift_proto::worker::{ModelFacts, ModelKind, ModelLoad, PictureWindow, VERSION, WorkerNews, WorkerOrder};
@@ -110,7 +111,7 @@ fn facts(load: &ModelLoad) -> ModelFacts {
         ModelKind::Reading | ModelKind::Describing => (0, load.size.max(1), vec![seats]),
     };
     let window = PictureWindow { calls: load.size.max(1).saturating_mul(SCRIPT_AHEAD), bytes: SCRIPT_BYTES };
-    ModelFacts { package, width, longest: FAKE_LONGEST, most_rows, sizes, window }
+    ModelFacts { package, width, lengths: RowLengths::every(FAKE_LONGEST), most_rows, sizes, window, apart: false }
 }
 
 enum PendingWork {

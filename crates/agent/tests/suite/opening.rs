@@ -7,10 +7,10 @@ use std::time::Duration;
 use sift_agent::devices::DeviceReader;
 use sift_agent::known::{CardsRead, DeviceRead, DevicesRead, PackageOpening, Pricer, SampleTaken, WorkerKey};
 use sift_agent::machine::{AgentEffect, AgentEvent, Machine};
-use sift_agent::pricing::PackagePricer;
 use sift_core::time::Moment;
 use sift_model::formula::{Formula, Purpose};
 use sift_model::libraries::ModelRoute;
+use sift_model::prepared_rows::PreparedRows;
 use sift_model::priced::{FormPriced, ModelPriced};
 use sift_model::rung::Rung;
 use sift_model::unfit::Unfit;
@@ -20,11 +20,11 @@ use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::worker::{ModelKind, WorkerOrder};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
-use sift_testkit::clock::{Still, until};
+use sift_testkit::clock::until;
 use sift_testkit::memory::{Memory, stalled_read};
 use sift_testkit::tiny::tokenizer;
 
-use crate::devices::{RECIPE, memory};
+use crate::devices::{RECIPE, memory, pricing};
 use crate::piped::{Engine, Peer, Served, Setting, served_as, usual};
 use crate::rig::{
     CARD, Lane, Rig, answer, call, card_and_processor, load_order, loaded, package, processor_only, rows, start,
@@ -63,7 +63,7 @@ fn packaged(files: &Memory, number: u8) -> Result<PackageAt, Failure> {
 
 fn priced_from(files: &Arc<Memory>) -> Box<dyn Pricer> {
     let files: Arc<dyn Files> = Arc::<Memory>::clone(files);
-    Box::new(PackagePricer { files, clock: Arc::new(Still::default()), threads: 2, routes: vec![ModelRoute::Rtx] })
+    Box::new(pricing(files, ModelRoute::Rtx))
 }
 
 fn served_from(files: &Arc<Memory>) -> Served {
@@ -366,7 +366,8 @@ fn an_opened_package_is_priced_without_a_read_wherever_its_words_lie_and_nowhere
     let formula = Formula::read(RECIPE.as_bytes()).map_err(|_unfit| Failure::Damaged(PathBuf::from("package.json")))?;
     let largest = Rung { rows: formula.most_rows(), tokens: formula.longest_row() };
     let sizes = |lists: Vec<Vec<FormPriced>>| lists.concat().iter().map(|form| (form.size, form.bytes)).collect();
-    let expected = vec![(largest.rows, largest.needs(Purpose::Embedding)), (8, 100)];
+    let expected =
+        vec![(largest.rows, PreparedRows::of(Purpose::Embedding, largest).needs(Purpose::Embedding, 100)), (8, 100)];
     assert_eq!(forms(&one).map(sizes), Ok(expected));
     for missing in ["package.json", "tokenizer.json"] {
         let elsewhere = PathBuf::from("elsewhere").join(missing);
@@ -383,16 +384,12 @@ fn an_opened_package_is_priced_without_a_read_wherever_its_words_lie_and_nowhere
 }
 
 #[test]
-fn only_a_package_of_rows_has_to_be_opened_before_it_is_priced() {
-    let pricer = priced_from(&Arc::new(memory()));
-    let opens = |kind: &ModelKind| pricer.opening(&package(1, *kind)).is_some();
-    let kinds = [
-        ModelKind::Embedding,
-        ModelKind::Ranking,
-        ModelKind::Layout,
-        ModelKind::Lines,
-        ModelKind::Reading,
-        ModelKind::Describing,
-    ];
-    assert_eq!(kinds.each_ref().map(opens), [true, true, false, false, false, false]);
+fn a_package_is_opened_before_it_is_priced_where_its_words_or_the_libraries_that_prepare_it_have_to_be_read() {
+    let files = Arc::new(memory());
+    let kinds = [ModelKind::Embedding, ModelKind::Ranking, ModelKind::Layout, ModelKind::Lines, ModelKind::Reading];
+    for (route, wanted) in [(ModelRoute::TensorRt, [true, true, false, false, false]), (ModelRoute::Rtx, [true; 5])] {
+        let pricer = pricing(Arc::<Memory>::clone(&files), route);
+        let opens = |kind: &ModelKind| pricer.opening(&package(1, *kind)).is_some();
+        assert_eq!(kinds.each_ref().map(opens), wanted, "{route:?}");
+    }
 }

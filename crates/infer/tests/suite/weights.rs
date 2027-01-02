@@ -71,7 +71,7 @@ const fn bf16_bytes(value: f32) -> [u8; 2] {
     [bits[2], bits[3]]
 }
 
-fn f16_bytes(value: f32) -> Result<[u8; 2], Box<dyn Error>> {
+pub(crate) fn f16_bytes(value: f32) -> Result<[u8; 2], Box<dyn Error>> {
     let bits = value.to_bits();
     let sign = u16::try_from((bits >> 16) & 0x8000)?;
     let exponent = i32::try_from((bits >> 23) & 0xff)?.checked_sub(112).ok_or("an exponent")?;

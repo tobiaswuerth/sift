@@ -2,7 +2,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
-use sift_sched::pool::{Alongside, Lost, alongside};
+use sift_sched::pool::{Alongside, Crew, Lost, alongside, shared_out};
+use sift_testkit::latch::Latch;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -50,4 +51,50 @@ fn a_job_that_panics_says_why_in_its_slot_and_the_others_answer() {
         vec![Box::new(|| 1), Box::new(|| std::panic::resume_unwind(Box::new("a job failed"))), Box::new(|| 3)];
     let Alongside { jobs: done, main: kept } = alongside("sift-beside", jobs, |_refused| "main");
     assert_eq!((done, kept), (vec![Ok(1), Err(Lost::Broke("a job failed".to_owned())), Ok(3)], "main"));
+}
+
+const MET: Duration = Duration::from_secs(5);
+
+#[test]
+fn work_that_is_shared_out_is_done_side_by_side_and_told_in_its_own_order() -> Tested {
+    let (mut first, mut beside) = (0_u32, [0_u32]);
+    let begun = [Latch::default(), Latch::default()];
+    let hands = Crew { first: &mut first, beside: &mut beside };
+    let told = shared_out("sift-shared", hands, (0_usize..20).collect(), |done, number| {
+        *done = done.saturating_add(1);
+        if let (Some(own), Some(other)) = (begun.get(number), begun.get(1_usize.wrapping_sub(number))) {
+            own.release();
+            return (number, !other.closed_after(MET));
+        }
+        (number, true)
+    })?;
+    assert_eq!(told, (0..20).map(|number| (number, true)).collect::<Vec<_>>());
+    assert_eq!((first.saturating_add(beside[0]), first > 0, beside[0] > 0), (20, true, true));
+    Ok(())
+}
+
+#[test]
+fn one_hand_alone_does_all_the_work_and_no_work_is_no_fault() -> Tested {
+    for (work, told) in [(vec![1, 2], vec![3, 6]), (Vec::new(), Vec::new())] {
+        let hands = Crew { first: &mut 3_u32, beside: &mut [] };
+        assert_eq!(shared_out("sift-shared", hands, work, |own, one: u32| *own * one)?, told);
+    }
+    Ok(())
+}
+
+#[test]
+fn work_that_breaks_off_on_any_hand_is_told_as_lost() {
+    for broken in [0_usize, 1] {
+        let (mut first, mut beside) = (0_usize, [1_usize]);
+        let begun = [Latch::default(), Latch::default()];
+        let hands = Crew { first: &mut first, beside: &mut beside };
+        let told = shared_out("sift-shared", hands, vec![0_usize, 1], |own, number| {
+            if let (Some(mine), Some(other)) = (begun.get(number), begun.get(1_usize.wrapping_sub(number))) {
+                mine.release();
+                assert!(!other.closed_after(MET), "the other hand did not begin");
+            }
+            assert!(*own != broken, "hand {own} broke");
+        });
+        assert_eq!(told, Err(Lost::Broke(format!("hand {broken} broke"))));
+    }
 }

@@ -12,6 +12,7 @@ use crate::calls::{QueuedCall, pop_search};
 use crate::folders::place;
 use crate::known::{takes_turns, tell};
 use crate::machine::{AgentEffect, EngineSeat, MOST_ENGINES, Machine, Stale, UserOf};
+use crate::preparing::awaited_preparing;
 use crate::telling::{devices_told, facts_told, state};
 
 const FULL: &str = "the agent serves as many engines as it can: end one of them first";
@@ -104,6 +105,9 @@ fn tell_users(machine: &Machine, model: ModelId, reason: &str, out: &mut Vec<Age
 pub(crate) fn settle(machine: &mut Machine, now: Moment, out: &mut Vec<AgentEffect>) {
     let models: Vec<ModelId> = machine.registry.models().collect();
     for model in models {
+        if let Some(said) = awaited_preparing(machine, model) {
+            put_off_searches(machine, now, model, &said, out);
+        }
         let judged = judge_unserved(machine, model, now);
         let verdict = judged.as_ref().map_or(Verdict::Open, |judged| judged.verdict);
         let said =

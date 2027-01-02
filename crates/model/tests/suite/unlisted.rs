@@ -2,6 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_model::libraries::ModelRoute;
 use sift_model::priced::{DevicePriced, FormPriced, ModelPriced, PricedFor, priced};
@@ -24,8 +25,10 @@ fn still() -> Arc<dyn Clock> {
 }
 
 fn priced_of(files: &dyn Files, package: &str, kind: ModelKind, card: Option<&str>) -> Result<ModelPriced, Unfit> {
-    let model = PricedFor { package: Path::new(package), kind, rows: 4, longest: 4096 };
-    let device = DevicePriced { card, driver: "", routes: &[ModelRoute::TensorRt], threads: 2 };
+    let model =
+        PricedFor { package: Path::new(package), name: ContentHash::of(b"package"), kind, rows: 4, longest: 4096 };
+    let device =
+        DevicePriced { card, number: 0, libraries: None, driver: "", routes: &[ModelRoute::TensorRt], threads: 2 };
     priced(files, &model, device, Deadline::within(still().as_ref(), Duration::from_secs(60)))
 }
 
@@ -39,6 +42,7 @@ fn a_package_that_is_not_there_has_no_engine_on_a_card_and_no_graph_for_the_proc
         bytes: 0,
         each: 1.0,
         load: Duration::from_secs(6),
+        preparing: Duration::ZERO,
     };
     assert_eq!(priced_of(&files, NOWHERE, ModelKind::Layout, None)?.forms, [bare]);
     let refused = priced_of(&files, NOWHERE, ModelKind::Embedding, None);

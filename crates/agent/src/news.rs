@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use sift_core::time::Moment;
 use sift_plan::hosting::{DeviceId, Hosting, ModelId};
 use sift_plan::hung::LoadNews;
@@ -16,7 +18,7 @@ use crate::clocking::{Ran, TurnOver, clock, end_turn, turns_shared};
 use crate::folders::supply;
 use crate::grouping::floats_in;
 use crate::hands::Hand;
-use crate::known::{LoadTried, WorkerKey, folders_of};
+use crate::known::{FormLanded, LoadTried, WorkerKey, folders_of};
 use crate::machine::{AgentEffect, LoadCompany, Machine, Stale, Stands, begin_loads, first_in_turn, note_check};
 use crate::telling::facts_told;
 
@@ -50,6 +52,8 @@ fn land_load(machine: &mut Machine, now: Moment, news: LoadedNews, out: &mut Vec
     let own = hosting(worker, model);
     let lines = machine.registry.model(own.model).is_some_and(|known| known.package.kind == ModelKind::Lines);
     let Some(seat) = machine.workers.get_mut(&worker) else { return };
+    let size = seat.hosted.get(&own.model).map(|hosted| hosted.size);
+    machine.registry.land(own, FormLanded { floats: floats_in(worker.group), size });
     if !lines {
         seat.hosted.entry(own.model).and_modify(|hosted| {
             hosted.sizes = Some(CallSizes::new(facts.sizes.clone()));
@@ -217,8 +221,9 @@ fn land_answer(machine: &mut Machine, now: Moment, answer: ModelAnswer, out: &mu
         let drained = machine.planner.draining().contains(&at);
         machine.mark(if drained { Stale::Now } else { Stale::Fresh });
     } else {
+        let took = (!machine.hands.stood_aside(answer.id)).then(|| Duration::from_micros(answer.micros));
         end_call(machine, at.device, answer.id);
-        clock(machine, now, &Ran { at, units: held.call.units, micros: answer.micros }, out);
+        clock(machine, now, &Ran { at, units: held.call.units, took }, out);
     }
     let joined = machine.engines.contains_key(&held.call.engine);
     if let Some(hosted) = machine.hosted(at).filter(|_| joined) {

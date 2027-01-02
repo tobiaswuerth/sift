@@ -239,7 +239,7 @@ fn a_sign_that_still_names_a_load_that_landed_begins_the_time_of_the_load_it_nam
     rig.uses(1, 8, &ranking());
     rig.sought(1, &[7, 8]);
     rig.news(on_processor(), loaded(EMBEDDING, &text()));
-    let loading = [EMBEDDING, RANKING].map(|model| LoadAt { model, step: 1, steps: 3 }).to_vec();
+    let loading = [EMBEDDING, RANKING].map(|model| LoadAt { model, step: 1, steps: 3, prepares: false }).to_vec();
     rig.news(on_processor(), WorkerNews::Sign(WorkerSign { loading, running: Vec::new() }));
     busy_for(&mut rig, on_processor(), &|| loading_sign(EMBEDDING), LONGEST_LOAD);
     rig.pass(Duration::from_nanos(1));

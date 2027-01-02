@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 use std::fmt;
+use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::time::Moment;
-use sift_model::priced::ModelPriced;
+use sift_model::priced::{FormPriced, ModelPriced};
 use sift_model::unfit::Unfit;
 use sift_plan::hosting::{DeviceId, DevicePlace, Hosting, ModelGroup, ModelId};
 use sift_proto::asks::PackageAt;
@@ -93,6 +94,12 @@ pub const fn takes_turns(kind: ModelKind) -> bool {
 #[must_use]
 pub const fn shares_turns(kind: ModelKind) -> bool {
     matches!(kind, ModelKind::Reading | ModelKind::Describing)
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct FormLanded {
+    pub(crate) floats: FloatsTaken,
+    pub(crate) size: Option<u32>,
 }
 
 pub(crate) enum LoadTried {
@@ -276,6 +283,17 @@ impl Registry {
             Err(why) => DeviceTried { quote: DeviceQuote::Unpriced(why), struck: None, crowded: None, failed: None },
         };
         known.tried.extend(room.then_some((hosting.device, tried)));
+    }
+
+    pub(crate) fn land(&mut self, hosting: Hosting, landed: FormLanded) {
+        let Some(known) = self.models.get_mut(&hosting.model) else { return };
+        let kind = known.package.kind;
+        let FormLanded { floats, size } = landed;
+        let same =
+            |form: &&mut FormPriced| floats_of(kind, &form.form) == floats && size.is_none_or(|size| size == form.size);
+        if let Some(DeviceTried { quote: DeviceQuote::Listed(list), .. }) = known.tried.get_mut(&hosting.device) {
+            list.forms.iter_mut().filter(same).for_each(|form| form.preparing = Duration::ZERO);
+        }
     }
 
     pub(crate) fn record(&mut self, hosting: Hosting, tried: LoadTried) {

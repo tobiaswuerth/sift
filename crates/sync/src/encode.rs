@@ -6,7 +6,8 @@ use std::time::Duration;
 use sift_core::held::nap;
 use sift_core::num::{at, far, wide};
 use sift_encode::{Encoder, Encoding, LinkLost, Urgency, WorkerFault, undivided, unwhole};
-use sift_sched::chain::{By, Chain, Lease, Spec, Unit};
+use sift_sched::assorted::AlikeRuns;
+use sift_sched::chain::{By, Chain, Lease, Leasing, Spec, Unit, leased};
 use sift_sched::pool::unbroken;
 
 use crate::asked_again::Asks;
@@ -25,6 +26,7 @@ const ENCODE_ROOMS: [u64; 3] = [1 << 20, 64 << 20, 1 << 22];
 const ENCODE: usize = WORD_COUNT.saturating_add(MEANING_STAGES.len()).saturating_sub(1);
 const LEASE_PATIENCE: Duration = Duration::from_millis(20);
 const FLIGHT_LOOK: Duration = Duration::from_millis(20);
+pub const RUN_OF_ONE_LENGTH: Duration = Duration::from_millis(250);
 pub const MOST_FLIGHTS: usize = 64;
 
 pub(crate) fn specs(run: &Arc<Pass>) -> Vec<Spec<Work>> {
@@ -231,7 +233,9 @@ impl Flights<'_> {
             let alone = asks_again(next) || taken.first().is_some_and(asks_again);
             !alone && shape.admits(taken.len().saturating_add(1), far(longest))
         };
-        let lease = self.chain.lease(ENCODE, LEASE_PATIENCE, &fits)?;
+        let alike = |tokens: u64| wide(shape.lengths.rung(far(tokens)));
+        let runs = shape.lengths.stepped().then_some(AlikeRuns { alike: &alike, span: RUN_OF_ONE_LENGTH });
+        let lease = leased(self.chain, ENCODE, LEASE_PATIENCE, &Leasing { fits: &fits, runs })?;
         let tokens = lease.units().iter().map(|unit| unit.weight).fold(0, u64::saturating_add);
         self.run.tally.lease(wide(lease.units().len()), tokens);
         if lease.units().first().is_some_and(asks_again) {

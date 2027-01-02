@@ -137,6 +137,16 @@ crate::inside::ReadTerms # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::inside::ReadTerms struct
 crate::inside::ReadTerms.after field InnerPlace
 crate::inside::ReadTerms.unread field Vec < String >
+crate::lengths mod
+crate::lengths::RowLengths # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::lengths::RowLengths struct
+crate::lengths::RowLengths.most field u32
+crate::lengths::RowLengths.parts field u32
+crate::lengths::RowLengths.step field u32
+crate::lengths::RowLengths::every const fn every (most : u32) -> Self
+crate::lengths::RowLengths::rung fn rung (self , tokens : usize) -> usize
+crate::lengths::RowLengths::rungs fn rungs (self , fewest : usize) -> impl Iterator < Item = usize >
+crate::lengths::RowLengths::stepped const fn stepped (self) -> bool
 crate::page mod
 crate::page::DrawnPage # [derive (Clone , Debug , PartialEq , Eq)]
 crate::page::DrawnPage struct
@@ -224,6 +234,7 @@ crate::worker::CallAt.id field u64
 crate::worker::LoadAt # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::worker::LoadAt struct
 crate::worker::LoadAt.model field u32
+crate::worker::LoadAt.prepares field bool
 crate::worker::LoadAt.step field u32
 crate::worker::LoadAt.steps field u32
 crate::worker::MOST_LADDER const u64
@@ -231,7 +242,8 @@ crate::worker::MOST_PATH const usize
 crate::worker::MOST_SIGNED const u64
 crate::worker::ModelFacts # [derive (Clone , Debug , PartialEq , Eq)]
 crate::worker::ModelFacts struct
-crate::worker::ModelFacts.longest field u32
+crate::worker::ModelFacts.apart field bool
+crate::worker::ModelFacts.lengths field RowLengths
 crate::worker::ModelFacts.most_rows field u32
 crate::worker::ModelFacts.package field ContentHash
 crate::worker::ModelFacts.sizes field Vec < u64 >

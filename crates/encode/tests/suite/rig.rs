@@ -10,12 +10,13 @@ use sift_core::page::{DecoderTask, PageEnd};
 use sift_core::time::Clock;
 use sift_encode::models::{CropKind, LinkedModel, ModelAt, PageWork};
 use sift_encode::{
-    AgentPlace, AgentSite, Agents, AgentsMade, Decoder, JOIN_WAIT, ModelSeam, ModelTold, ModelUsed, Outliner, Reached,
-    Starting, Submitted, Wires, WorkerFault,
+    AgentPlace, AgentSite, Agents, AgentsMade, CallShape, Decoder, JOIN_WAIT, ModelSeam, ModelTold, ModelUsed,
+    Outliner, Reached, Starting, Submitted, Wires, WorkerFault,
 };
 use sift_proto::agent::{AgentSign, AgentTold, HostingStands, HostingTold, MachineState, ModelLoading};
 use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::calls::{AnswerWork, CropAsked, ModelAnswer, ModelCall, OutlinedRegion};
+use sift_proto::lengths::RowLengths;
 use sift_proto::page::{PIXEL_BYTES, Picture};
 use sift_proto::reading::PageText;
 use sift_proto::stream::{frame, receive};
@@ -26,6 +27,7 @@ use crate::pipes::{Feed, Mouth};
 
 pub(crate) type Tested = Result<(), Box<dyn std::error::Error>>;
 
+const LENGTHS: RowLengths = RowLengths::every(16);
 pub(crate) const HANG: Duration = Duration::from_secs(8);
 pub(crate) const TOKEN: &str = "s3cret";
 pub(crate) const ENGINE: &str = "engine.example";
@@ -317,10 +319,21 @@ pub(crate) fn told() -> ModelTold {
     ModelTold { package: ContentHash::of(b"a fictional model"), width: 3, longest: 16 }
 }
 
+pub(crate) const fn shaped(size: u64, rows: u32) -> CallShape {
+    CallShape { lengths: LENGTHS, ..CallShape::of(size, rows) }
+}
+
 pub(crate) fn facts(model: u32, size: u64, most_rows: u32, ahead: u32) -> AgentTold {
     let package = ContentHash::of(b"a fictional model");
-    let facts =
-        ModelFacts { package, width: 3, longest: 16, most_rows, sizes: vec![size], window: PictureWindow::default() };
+    let facts = ModelFacts {
+        package,
+        width: 3,
+        lengths: LENGTHS,
+        most_rows,
+        sizes: vec![size],
+        window: PictureWindow::default(),
+        apart: false,
+    };
     AgentTold::Facts { model, facts, size, ahead }
 }
 

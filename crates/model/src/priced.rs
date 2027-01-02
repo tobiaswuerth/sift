@@ -1,15 +1,21 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use sift_core::hash::ContentHash;
+use sift_core::num::{at, real};
 use sift_core::time::Deadline;
 use sift_proto::worker::{ModelForm, ModelKind};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
-use crate::engines::{ENGINE_PLAN, prepared_engines, recorded};
+use crate::engines::{ENGINE_PLAN, prepared_engines, prepared_place, recorded};
 use crate::formula::Purpose;
 use crate::libraries::ModelRoute;
+use crate::prepared_record::{LoadAsked, preparing_left};
+use crate::prepared_rows::PreparedRows;
+use crate::prepared_shapes::{row_shapes, shapes_hash};
 use crate::rung::{ENGINE_RECORD, Rung};
+use crate::supplied::{CPU_SPEED, RTX_SPEED, TENSORRT_SPEED};
 use crate::unfit::Unfit;
 
 pub const MOST_FORMS: usize = 16;
@@ -17,6 +23,8 @@ pub const PROCESSOR_GRAPHS: &str = "graphs.cpu";
 pub const CARD_GRAPHS: &str = "graphs.gpu";
 const NO_GRAPH: &str = "holds no graph on this machine, which keeps only what the engine reads of the model";
 const FIRST_READ_RATE: u64 = 256 << 20;
+const FIRST_PREPARING_RATE: u64 = 16 << 20;
+const LEAST_PREPARING: Duration = Duration::from_secs(1);
 const MILLISECONDS_A_SECOND: u64 = 1_000;
 const PROCESSOR_SEATS: u32 = 8;
 const PROCESSOR_ROWS: u32 = 8;
@@ -33,6 +41,7 @@ pub struct FormPriced {
     pub bytes: u64,
     pub each: f64,
     pub load: Duration,
+    pub preparing: Duration,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -44,6 +53,8 @@ pub struct ModelPriced {
 #[derive(Clone, Copy, Debug)]
 pub struct DevicePriced<'a> {
     pub card: Option<&'a str>,
+    pub number: u32,
+    pub libraries: Option<ContentHash>,
     pub driver: &'a str,
     pub routes: &'a [ModelRoute],
     pub threads: u32,
@@ -62,12 +73,12 @@ struct FirstGuess {
     load: Duration,
 }
 
-const fn guessed(kind: ModelKind) -> FirstGuess {
+fn guessed(kind: ModelKind) -> FirstGuess {
     match kind {
         ModelKind::Embedding | ModelKind::Ranking => FirstGuess {
-            engine: 1.0 / 377_695.0,
-            prepared: 1.0 / 284_454.0,
-            processor: 1.0 / 1_119.0,
+            engine: real(TENSORRT_SPEED).recip(),
+            prepared: real(RTX_SPEED).recip(),
+            processor: real(CPU_SPEED).recip(),
             load: Duration::from_secs(4),
         },
         ModelKind::Layout => {
@@ -136,9 +147,16 @@ struct Pricing<'a> {
     deadline: Deadline,
 }
 
-const fn load_guessed(kind: ModelKind, read: u64) -> Duration {
-    let reading = Duration::from_millis(read.saturating_mul(MILLISECONDS_A_SECOND).div_euclid(FIRST_READ_RATE));
-    guessed(kind).load.saturating_add(reading)
+const fn spent(bytes: u64, a_second: u64) -> Duration {
+    Duration::from_millis(bytes.saturating_mul(MILLISECONDS_A_SECOND).div_euclid(a_second))
+}
+
+fn load_guessed(kind: ModelKind, read: u64) -> Duration {
+    guessed(kind).load.saturating_add(spent(read, FIRST_READ_RATE))
+}
+
+const fn preparing_guessed(read: u64) -> Duration {
+    LEAST_PREPARING.saturating_add(spent(read, FIRST_PREPARING_RATE))
 }
 
 impl Pricing<'_> {
@@ -150,7 +168,14 @@ impl Pricing<'_> {
         let each = guessed(self.kind).engine;
         let folder = rung.to_string_lossy().into_owned();
         let form = ModelForm::Engine { folder };
-        Ok(FormPriced { form, size: size.rows.max(1), bytes, each, load: load_guessed(self.kind, read) })
+        Ok(FormPriced {
+            form,
+            size: size.rows.max(1),
+            bytes,
+            each,
+            load: load_guessed(self.kind, read),
+            preparing: Duration::ZERO,
+        })
     }
 
     fn engines(&self, package: &Path, card: &str) -> Result<Vec<FormPriced>, Unfit> {
@@ -164,16 +189,18 @@ impl Pricing<'_> {
 
 pub struct PricedFor<'a> {
     pub package: &'a Path,
+    pub name: ContentHash,
     pub kind: ModelKind,
     pub rows: u32,
     pub longest: u32,
 }
 
-fn prepared_size(model: &PricedFor<'_>, engines: &[FormPriced]) -> PreparedSize {
+fn prepared_size(model: &PricedFor<'_>, engines: &[FormPriced], read: u64) -> PreparedSize {
     let rowed = |purpose: Purpose| {
         let largest = engines.iter().map(|engine| engine.size).max();
         let rows = largest.map_or(model.rows, |most| most.saturating_add(1)).max(1);
-        PreparedSize { rows, bytes: Rung { rows, tokens: model.longest }.needs(purpose) }
+        let prepared = PreparedRows::of(purpose, Rung { rows: model.rows, tokens: model.longest });
+        PreparedSize { rows, bytes: prepared.needs(purpose, read) }
     };
     match model.kind {
         ModelKind::Embedding => rowed(Purpose::Embedding),
@@ -197,17 +224,31 @@ fn prepared_from(files: &dyn Files, model: &PricedFor<'_>) -> Result<u64, Failur
 
 struct CardPriced<'a> {
     card: &'a str,
+    number: u32,
+    libraries: Option<ContentHash>,
     driver: &'a str,
     engines: &'a [FormPriced],
+    deadline: Deadline,
 }
 
 fn prepared_form(files: &dyn Files, model: &PricedFor<'_>, on: &CardPriced<'_>) -> Result<Option<FormPriced>, Unfit> {
-    let PreparedSize { rows, bytes } = prepared_size(model, on.engines);
     let read = prepared_from(files, model).map_err(Unfit::Unreadable)?;
-    let folder = prepared_engines(model.package, on.card).to_string_lossy().into_owned();
-    let form = ModelForm::Prepared { folder, device: format!("{} with the driver {}", on.card, on.driver) };
+    let PreparedSize { rows, bytes } = prepared_size(model, on.engines, read);
+    let (engines, device) =
+        (prepared_engines(model.package, on.card), format!("{} with the driver {}", on.card, on.driver));
+    let place = prepared_place(&engines, at(on.number));
+    let most = Rung { rows: model.rows, tokens: model.longest };
+    let shapes = purpose(model.kind)
+        .map(|purpose| row_shapes(purpose, most))
+        .map(|asked| shapes_hash(&asked.parts, &asked.ahead));
+    let left = |libraries| {
+        let asked = LoadAsked { device: &device, libraries, package: model.name, shapes };
+        preparing_left(files, &place, &asked, on.deadline).map_err(Unfit::Unreadable)
+    };
+    let preparing = on.libraries.map(left).transpose()?.flatten().unwrap_or_else(|| preparing_guessed(read));
+    let form = ModelForm::Prepared { folder: place.to_string_lossy().into_owned(), device };
     let (each, load) = (guessed(model.kind).prepared, load_guessed(model.kind, read));
-    Ok((read > 0).then_some(FormPriced { form, size: rows, bytes, each, load }))
+    Ok((read > 0).then_some(FormPriced { form, size: rows, bytes, each, load, preparing }))
 }
 
 fn on_processor(files: &dyn Files, model: &PricedFor<'_>, threads: u32) -> Result<FormPriced, Unfit> {
@@ -218,7 +259,7 @@ fn on_processor(files: &dyn Files, model: &PricedFor<'_>, threads: u32) -> Resul
         return Err(Unfit::Part { file: PROCESSOR_GRAPHS.to_owned(), what: NO_GRAPH.to_owned() });
     }
     let (form, each) = (ModelForm::Graph { threads: threads.max(1) }, guessed(kind).processor);
-    Ok(FormPriced { form, size, bytes, each, load: load_guessed(kind, bytes) })
+    Ok(FormPriced { form, size, bytes, each, load: load_guessed(kind, bytes), preparing: Duration::ZERO })
 }
 
 fn offered(route: ModelRoute, device: DevicePriced<'_>, forms: Vec<FormPriced>) -> ModelPriced {
@@ -237,7 +278,8 @@ pub fn priced(
     };
     let engines = Pricing { files, kind: model.kind, deadline }.engines(model.package, card)?;
     let engines = offered(ModelRoute::TensorRt, device, engines);
-    let on = CardPriced { card, driver: device.driver, engines: &engines.forms };
+    let DevicePriced { number, libraries, driver, .. } = device;
+    let on = CardPriced { card, number, libraries, driver, engines: &engines.forms, deadline };
     let prepared = prepared_form(files, model, &on)?.into_iter().collect();
     let prepared = offered(ModelRoute::Rtx, device, prepared);
     let mut forms = engines.forms;

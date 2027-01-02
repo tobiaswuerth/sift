@@ -1,14 +1,14 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::libraries::{Libraries, ModelRoute, System, folder};
 use crate::linux_libraries::{LINUX_RUNTIME_WHEEL, RTX_ON_LINUX, TENSORRT_ON_LINUX};
 use crate::windows_libraries::{RTX_ON_WINDOWS, TENSORRT_ON_WINDOWS, WINDOWS_RUNTIME_WHEEL};
 
 pub const CPU_SPEED: u64 = 1_119;
-const TENSORRT_SPEED: u64 = 377_695;
-const RTX_SPEED: u64 = 284_454;
+pub const TENSORRT_SPEED: u64 = 454_000;
+pub const RTX_SPEED: u64 = 430_000;
 const TENSORRT_MEMORY: u64 = 15_400_000_000;
-const RTX_MEMORY: u64 = 2_100_000_000;
+const RTX_MEMORY: u64 = 3_340_000_000;
 const TENSORRT_GENERATIONS: &[&str] = &["sm75", "sm86", "sm89", "sm120"];
 const RTX_GENERATIONS: &[&str] = &["sm86", "sm89", "sm120", "sm121"];
 const TENSORRT_DRIVER: &str = "580";
@@ -72,6 +72,19 @@ pub fn supplied(route: ModelRoute) -> Option<&'static Libraries> {
 pub fn folders(route: ModelRoute) -> Vec<String> {
     let kinds = supplied(route).map_or_default(Libraries::kinds);
     kinds.iter().map(|needed| folder(route, needed)).collect()
+}
+
+const RUNTIME_LIBRARY: &str = if cfg!(windows) { "onnxruntime.dll" } else { "libonnxruntime.so.1.32.0" };
+
+#[must_use]
+pub fn runtime_library(
+    libraries: Option<&Path>,
+    runtime: Option<&Path>,
+    program: &Path,
+    lies: impl Fn(&Path) -> bool,
+) -> PathBuf {
+    let brought = libraries.map(|folder| folder.join(RUNTIME_LIBRARY)).filter(|library| lies(library));
+    brought.unwrap_or_else(|| providers_folder(None, runtime, program).join(RUNTIME_LIBRARY))
 }
 
 #[must_use]

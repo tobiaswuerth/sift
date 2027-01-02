@@ -14,7 +14,6 @@ const UNWHOLE_VECTORS: &str = "the model answered with vectors that are missing,
      the model folder, then sync again";
 const UNWHOLE_SCORES: &str =
     "the ranking model answered with scores that are missing or not numbers: check the model folder";
-const RANKED_SHAPE: CallShape = CallShape { size: u64::MAX, rows: usual(Purpose::Ranking) };
 
 pub struct Encoding {
     parts: Vec<Submitted>,
@@ -77,7 +76,9 @@ pub fn parted(rows: Vec<Vec<u32>>, shape: CallShape, longest: u32) -> Result<Vec
 pub fn encoding(encoder: &dyn Encoder, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Encoding, WorkerFault> {
     let told = encoder.told();
     let (asked, width) = (rows.len(), usize::try_from(told.width).unwrap_or(usize::MAX));
-    let parts = parted(rows, encoder.standing().shape, told.longest)?;
+    let standing = encoder.standing();
+    let shape = if urgency == Urgency::Search { standing.searched } else { standing.shape };
+    let parts = parted(rows, shape, told.longest)?;
     let parts = parts.into_iter().map(|part| encoder.submit(part, urgency)).collect::<Result<_, _>>()?;
     Ok(Encoding { parts, urgency, asked, width, asker: Asker::default() })
 }
@@ -99,6 +100,10 @@ pub fn vectors(
     Encoding { asker: asker.clone(), ..sent }.finish()
 }
 
+pub(crate) const fn ranked_rows(shape: CallShape) -> u32 {
+    if shape.lengths.stepped() { shape.rows } else { usual(Purpose::Ranking) }
+}
+
 pub fn scores(
     ranker: &dyn Ranker,
     pairs: Vec<Vec<u32>>,
@@ -108,7 +113,8 @@ pub fn scores(
     let mut numbered: Vec<(usize, Vec<u32>)> = pairs.into_iter().enumerate().collect();
     numbered.sort_by(|(_, one), (_, other)| one.len().cmp(&other.len()).then_with(|| one.cmp(other)));
     let (places, shortest_first): (Vec<usize>, Vec<Vec<u32>>) = numbered.into_iter().unzip();
-    let parts = parted(shortest_first, RANKED_SHAPE, ranker.told().longest)?;
+    let shape = CallShape::of(u64::MAX, ranked_rows(ranker.standing().searched));
+    let parts = parted(shortest_first, shape, ranker.told().longest)?;
     let sent = parts.into_iter().map(|part| ranker.rank(part, urgency)).collect::<Result<Vec<_>, _>>()?;
     let mut answers = Vec::with_capacity(places.len());
     for part in sent {

@@ -8,14 +8,15 @@ use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_infer::prepared::{PreparedOn, PreparedOpened, kept_or_anew};
 use sift_infer::prepared_parts::{layout_parts, prepared_layout};
-use sift_infer::session::Breakdown;
 use sift_infer::session::opening::{PreparedParts, ReaderRoute};
 use sift_infer::session::seating::SeatFault;
 use sift_infer::session::viewing::Viewing;
+use sift_infer::session::{Breakdown, Preparing};
 use sift_infer::work::held::LoadLanded;
 use sift_model::package::Device;
-use sift_model::prepared_record::PreparedFor;
+use sift_model::prepared_record::{LoadAsked, PreparedFor, preparing_left};
 use sift_model::unfit::Unfit;
+use sift_proto::lengths::RowLengths;
 use sift_proto::worker::{ModelFacts, PictureWindow, WorkerNews};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -85,11 +86,12 @@ impl Shelf {
     }
 
     fn opened(&self, ends: &[Ends]) -> Result<Vec<String>, String> {
-        let open = || {
+        let open = |preparing: Preparing| {
             self.clock.advance(PREPARING);
             let mut found = self.found.borrow_mut();
             let end = ends.get(found.len()).copied().unwrap_or(Ends::Roomless);
             let lies = self.files.length(&engine()).is_ok();
+            assert_eq!(preparing, if lies { Preparing::Kept } else { Preparing::Anew });
             found.push(if lies { Found::Kept } else { Found::Nothing });
             if !lies {
                 self.files
@@ -105,7 +107,13 @@ impl Shelf {
         let same = ContentHash::of(b"asked");
         let made_for = PreparedFor { device: self.device.to_owned(), libraries: same, package: same, shapes: same };
         let deadline = || Deadline::within(self.clock.as_ref(), Duration::from_secs(60));
-        let on = PreparedOn { files: &self.files, folder: Path::new(PLACE), made_for: &made_for, deadline: &deadline };
+        let on = PreparedOn {
+            files: &self.files,
+            folder: Path::new(PLACE),
+            made_for: &made_for,
+            clock: self.clock.as_ref(),
+            deadline: &deadline,
+        };
         let opened = kept_or_anew(&on, open).map_err(|fault| fault.to_string());
         opened.map(|PreparedOpened { opened: (), notes }| notes)
     }
@@ -124,6 +132,20 @@ fn what_was_prepared_is_recorded_and_opened_by_every_later_load() -> Tested {
         assert_eq!(shelf.opened(&[Ends::Well, Ends::Well, Ends::Well])?, Vec::<String>::new());
         assert_eq!(shelf.seen(), seen);
     }
+    Ok(())
+}
+
+#[test]
+fn how_long_preparing_took_is_recorded_for_the_price_of_the_next_time() -> Tested {
+    let shelf = Shelf::prepared()?;
+    shelf.opened(&[Ends::Well])?;
+    let deadline = Deadline::within(shelf.clock.as_ref(), Duration::from_secs(60));
+    let (same, files) = (ContentHash::of(b"asked"), &shelf.files);
+    let left = |device| {
+        let load = LoadAsked { device, libraries: same, package: same, shapes: Some(same) };
+        preparing_left(files, Path::new(PLACE), &load, deadline)
+    };
+    assert_eq!([left(DEVICE)?, left("another driver")?], [Some(Duration::ZERO), Some(PREPARING)]);
     Ok(())
 }
 
@@ -255,10 +277,11 @@ fn what_was_noted_of_a_load_is_told_before_the_model_is_told_as_loaded() {
     let facts = ModelFacts {
         package: ContentHash::of(b"package"),
         width: 0,
-        longest: 0,
+        lengths: RowLengths::every(0),
         most_rows: 1,
         sizes: vec![1],
         window: PictureWindow::default(),
+        apart: false,
     };
     let notes = vec!["one".to_owned(), "two".to_owned()];
     let news = LoadLanded { model: 7, facts: facts.clone(), micros: 5, notes }.news();
@@ -286,7 +309,7 @@ fn a_part_is_opened_from_what_was_prepared_of_it_and_else_from_the_packages_grap
 #[test]
 fn a_part_whose_shapes_are_not_told_is_not_opened_on_the_provider() -> Tested {
     let bench = bench()?;
-    let parts = PreparedParts { folder: bench.folder(), parts: BTreeMap::new() };
+    let parts = PreparedParts { folder: bench.folder(), parts: BTreeMap::new(), ahead: Vec::new() };
     let refused = Viewing::open(shared()?, &bench.half.sight, ReaderRoute::Prepared(&parts));
     let said = "the runtime failed: the provider was told no shapes for the part `sight`";
     assert_eq!(refused.err().map(|fault| fault.to_string()).as_deref(), Some(said));

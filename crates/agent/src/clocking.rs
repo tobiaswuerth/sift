@@ -10,21 +10,19 @@ use crate::known::shares_turns;
 use crate::machine::{AgentEffect, Machine, Stale};
 use crate::telling::facts_told;
 
-const SECOND: f64 = 1_000_000.0;
-
 pub(crate) struct Ran {
     pub(crate) at: Hosting,
     pub(crate) units: u64,
-    pub(crate) micros: u64,
+    pub(crate) took: Option<Duration>,
 }
 
 pub(crate) fn clock(machine: &mut Machine, now: Moment, ran: &Ran, out: &mut Vec<AgentEffect>) {
-    let Ran { at, units, micros } = *ran;
-    machine.planner.hear(now, Happening::Ran { hosting: at, units, took: Duration::from_micros(micros) });
+    let Ran { at, units, took } = *ran;
+    machine.planner.hear(now, Happening::Ran { hosting: at, units, took });
     let draining = machine.planner.draining().contains(&at);
     machine.mark(if draining { Stale::Now } else { Stale::Fresh });
-    let Some(hosted) = machine.hosted(at).filter(|_| units > 0) else { return };
-    let each = real(micros) / SECOND / real(units);
+    let Some((hosted, spent)) = machine.hosted(at).filter(|_| units > 0).zip(took) else { return };
+    let each = spent.as_secs_f64() / real(units);
     hosted.each = each;
     let Some(sizes) = hosted.sizes.as_mut() else { return };
     let before = sizes.asked();
@@ -56,5 +54,6 @@ pub(crate) fn end_turn(machine: &mut Machine, now: Moment, over: &TurnOver, out:
         hosted.turned = 0;
         hosted.spent = 0;
     }
-    clock(machine, now, &Ran { at, units: done, micros: if done > 0 { spent } else { 0 } }, out);
+    let took = Duration::from_micros(if done > 0 { spent } else { 0 });
+    clock(machine, now, &Ran { at, units: done, took: Some(took) }, out);
 }

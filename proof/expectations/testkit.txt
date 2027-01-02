@@ -143,7 +143,7 @@ ed57b05e4ed4217fac403d4ccbd3ed63 src/encoder.rs::Fake::owe
 c0ad909b8851670ad67b51c272e13c90 src/encoder.rs::Fake::submit
 d6126c803de3a565ede6a068546837b4 src/encoder.rs::Fake::tokens
 7bc7c25e93b1a74f15eccdbe8142aab1 src/encoder.rs::Fake::told
-71fcd7933cf93065716a5a5637e3d20f src/encoder.rs::Fake::with
+e512c1870d0249695db01c1c64811aa4 src/encoder.rs::Fake::with
 0bd2e64072ed42ee5cc8095d83840ab7 src/encoder.rs::Faking::answered
 0ee51dfbe4e9f7bd5f600659338823ed src/encoder.rs::Faking::broken
 afc007a7ea443fb850a296a10645e356 src/encoder.rs::Faking::encoded
@@ -412,7 +412,7 @@ bcafc2d247d3005a3526196c9048aecb src/listen.rs::struct Guard
 3cfaf9a8437e07041953311c438c85a1 src/looking.rs::FakePageModel::standing
 7bc7c25e93b1a74f15eccdbe8142aab1 src/looking.rs::FakePageModel::told
 dbea965eb9187570d69af7f38dc63475 src/looking.rs::FakePageModel::write
-175cce2a67b1cca545209f20de176b00 src/looking.rs::const ONE_AT_A_TIME
+a315bb083e5e76e4d3b1fbb5599ad3ec src/looking.rs::const ONE_AT_A_TIME
 252f4217fa3d575dd6558ce303fed231 src/looking.rs::const READING_LONGEST
 bf9c82786ec3ddbaae5bca9d0de6af70 src/looking.rs::decoder
 af1349b9f5f9a1a6a0404dea36dcc949 src/looking.rs::impl Decoder for FakePageModel
@@ -431,7 +431,7 @@ c18aaa29b92e842e7d71391899405693 src/machine.rs::FakeDevices::first
 2a0faeb0c6ade839d35e2a5bedbb03b7 src/machine.rs::FakeDevices::read
 4780241e8ab8cd5f47aa7d31f4340e0f src/machine.rs::FakeDevices::set
 c532eed6605356200841a862fd2c0536 src/machine.rs::FakePricer::default
-7e711ed9a761f89bee0cdb33eef0f3c9 src/machine.rs::FakePricer::priced
+eebef5c4388af43d6670f016827c502a src/machine.rs::FakePricer::priced
 397316b1f63da22b2050cdab7131c659 src/machine.rs::const FAKE_LOAD
 fcb8eef2697d9629cc5a9f3b737b1ca4 src/machine.rs::const FAKE_MEMORY
 3a4112045c87934f4efef34a32d34e38 src/machine.rs::const FAKE_MODEL_BYTES
@@ -593,7 +593,7 @@ c1120f82184e10377056101245891aa1 src/ranker.rs::FakeRanker::rank
 9d0f685cbe8da39f1dc81d332612aab4 src/ranker.rs::FakeRanker::seam
 3cfaf9a8437e07041953311c438c85a1 src/ranker.rs::FakeRanker::standing
 7bc7c25e93b1a74f15eccdbe8142aab1 src/ranker.rs::FakeRanker::told
-e5aac18cb3cb11ba915809c453b5090d src/ranker.rs::FakeRanker::with
+52550be015f785ac6f57165450b5dfc8 src/ranker.rs::FakeRanker::with
 1429a1fb6c6b38dd2c111160a5d13593 src/ranker.rs::Tasting::asked
 8fe2530fd90dec459c34a58c858c1c08 src/ranker.rs::Tasting::ranked
 c513aab9e220ba56672fd61719e732ff src/ranker.rs::Tasting::urged
@@ -769,7 +769,7 @@ f96d69eae2b1c62747847824966f27e1 src/scripted.rs::const SCRIPT_BYTES
 f1531bae78214401638b161a5d0b1dc9 src/scripted.rs::converse
 5def8b69541999b03bf238481b26a317 src/scripted.rs::enum CallReply
 0ab70694cff98e77ff8ba96279cd1965 src/scripted.rs::enum PendingWork
-d3269395a2be24aa4f072cf9a3f9d395 src/scripted.rs::facts
+b9c9edd60534a90a810da52733e27c73 src/scripted.rs::facts
 50b780e6215e10319fbb552cddb8f4bb src/scripted.rs::faulted
 af1349b9f5f9a1a6a0404dea36dcc949 src/scripted.rs::impl PlayedWorker < '_ >
 af1349b9f5f9a1a6a0404dea36dcc949 src/scripted.rs::impl WorkerScript
@@ -785,7 +785,7 @@ e298a594dba1b10736a4eb7236f2fced src/seam.rs::FakeSeam::gated
 347763a2e0fde6575664692f56f3b3a3 src/seam.rs::FakeSeam::record
 d4994a262a7cf85d0a78f6c8f5fc74ce src/seam.rs::FakeSeam::relieve
 6c517d54463303b8c5cd8038a1702507 src/seam.rs::FakeSeam::reshape
-518dbd36c1c05c9dd98295bb6847cc45 src/seam.rs::FakeSeam::standing
+5b6d43132c1f65716e94f263f7543893 src/seam.rs::FakeSeam::standing
 7d8ca090c92379c2851b536e67852357 src/seam.rs::FakeSeam::told
 af1349b9f5f9a1a6a0404dea36dcc949 src/seam.rs::impl FakeSeam
 390e023c5c876c4438d5ff16f789a01b src/seam.rs::struct FakeSeam
@@ -1242,7 +1242,7 @@ f788203d11d4982dba6179360197bcc1 tests/suite/encoder.rs::a_vector_is_a_unit_vect
 238fbd1a2f5b501764a9569fea81c240 tests/suite/encoder.rs::an_encoder_at_hand_is_lent_without_a_recall
 ded4ff18cb52219960fefd8af10b7909 tests/suite/encoder.rs::cosine
 0f75f9b8790d54db883945183908e838 tests/suite/encoder.rs::encoded
-63787a80a0bfe45a871fcbbbccf20671 tests/suite/encoder.rs::the_seam_of_a_fake_is_as_large_and_as_roomy_as_the_test_says_and_keeps_what_it_is_told
+e4f5deaf1c68512b5a51c599b78d9cae tests/suite/encoder.rs::the_seam_of_a_fake_is_as_large_and_as_roomy_as_the_test_says_and_keeps_what_it_is_told
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/encoder.rs::type Tested
 2c7ed0c17c317770fd79d455d264a077 tests/suite/encoder.rs::vector
 965cd68e0adedba98a9988cf8b6fc383 tests/suite/encoder.rs::words_are_ids_without_case_or_punctuation_and_an_alias_shares_the_id_of_its_word
@@ -1275,6 +1275,7 @@ a928854052428f0634fd95372fd1a1fe tests/suite/kit.rs::const WORDS
 a64cb9e0da8b6734e0ad42d35f8dde56 tests/suite/kit.rs::documents_synced_in_order_lie_in_the_order_of_their_paths_though_the_first_is_the_slowest_to_read
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/kit.rs::impl Source for FirstReadLast
 9919926bdd9080b9066411bc3c6531f6 tests/suite/kit.rs::struct FirstReadLast
+782a6e3ca9e1ff1bbabd04a9ccf76a85 tests/suite/ladders.rs::a_call_the_engine_cuts_full_has_as_many_rows_as_the_model_was_prepared_for_at_that_length
 e12bd993d1139783fc9b8956f6c98d17 tests/suite/machine.rs::a_fake_pricer_that_refuses_gives_its_reason_instead_of_a_price
 e0f29e7946d3c1e1506ec22e3467acc0 tests/suite/machine.rs::fake_devices_give_the_processor_first_and_their_cards_with_the_reading_after_it
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/machine.rs::type Tested
@@ -1287,6 +1288,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod fakes
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod golden
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod homes
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod kit
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod ladders
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod machine
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod papers
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod programs
@@ -1319,7 +1321,7 @@ b597dcbb07f2a79348052aa984495ca3 tests/suite/programs.rs::file
 79ec9eb9e4f78d0785c37907f3f39716 tests/suite/programs.rs::the_signs_of_a_worker_are_passed_over_until_it_says_more_or_ends
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/programs.rs::type Tested
 3b306e1c08ff87f368e84f0231ba9466 tests/suite/ranker.rs::a_fake_ranker_fails_the_way_it_was_told_to
-45358e40c00774aeba01f20d60a7ca91 tests/suite/ranker.rs::a_fake_ranker_names_the_model_it_ranks_with
+0b052c84b8c8fb280dc0ea55a796901e tests/suite/ranker.rs::a_fake_ranker_names_the_model_it_ranks_with
 918c712a733dc705ce7999dfcd6efa9f tests/suite/ranker.rs::a_passage_scores_by_the_words_it_shares_and_the_liked_word_lifts_it
 590c7c6935bd590fa5ae6544f2722da8 tests/suite/ranker.rs::scored
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/ranker.rs::type Tested

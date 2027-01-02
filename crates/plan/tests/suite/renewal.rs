@@ -10,7 +10,7 @@ use sift_plan::prices::{Price, Prices};
 const TOTAL: u64 = 10_000;
 const PLACE: DeviceId = DeviceId { machine: 0, place: DevicePlace::Card(0) };
 pub(crate) const HOSTING: Hosting = Hosting { model: ModelId(1), device: PLACE };
-const LOADED_IN: Duration = Duration::from_secs(5);
+pub(crate) const LOADED_IN: Duration = Duration::from_secs(5);
 
 pub(crate) fn listed(sizes: &[u32], each: f64, load: Duration) -> Supply {
     let price = |size: &u32| Price { size: *size, bytes: 100, each, built: true };
@@ -24,11 +24,21 @@ pub(crate) fn listed(sizes: &[u32], each: f64, load: Duration) -> Supply {
     Supply::Priced { hosting: HOSTING, prices }
 }
 
+pub(crate) fn unprepared(build: Duration) -> Supply {
+    let sizes = vec![Price { size: 1, bytes: 100, each: 1e-3, built: false }];
+    let prices = Prices { group: ModelGroup(0), searched: true, sizes, load: LOADED_IN, build };
+    Supply::Priced { hosting: HOSTING, prices }
+}
+
+pub(crate) fn place(planner: &mut Planner) {
+    planner.supply(Moment::at(0), Supply::Came { device: PLACE, total: TOTAL });
+    planner.supply(Moment::at(0), Supply::Read { device: PLACE, free: TOTAL });
+}
+
 pub(crate) fn priced() -> Planner {
     let mut planner = Planner::default();
     let now = Moment::at(0);
-    planner.supply(now, Supply::Came { device: PLACE, total: TOTAL });
-    planner.supply(now, Supply::Read { device: PLACE, free: TOTAL });
+    place(&mut planner);
     planner.supply(now, listed(&[1, 2], 1e-3, Duration::from_millis(1)));
     planner
 }
@@ -51,7 +61,7 @@ fn run_and_left() -> (Planner, u32) {
     let size = told_to_load(&mut planner, Moment::at(0));
     let now = Moment::at(0).after(LOADED_IN);
     planner.hear(now, Happening::Loaded { hosting: HOSTING });
-    planner.hear(now, Happening::Ran { hosting: HOSTING, units: 4, took: Duration::from_secs(2) });
+    planner.hear(now, Happening::Ran { hosting: HOSTING, units: 4, took: Some(Duration::from_secs(2)) });
     planner.hear(now, Happening::Unloaded { hosting: HOSTING });
     (planner, size)
 }

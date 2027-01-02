@@ -12,7 +12,7 @@ use sift_proto::worker::ModelFacts;
 use crate::fault::WorkerFault;
 use crate::role::{Bell, CallShape, Urgency, WorkOwed};
 
-pub const FIRST_SHAPE: CallShape = CallShape { size: 1, rows: 1 };
+pub const FIRST_SHAPE: CallShape = CallShape::of(1, 1);
 const FIRST_AHEAD: u32 = 1;
 pub(crate) const GONE: &str = "the connection to the agent ended";
 
@@ -273,7 +273,7 @@ impl LinkHeld {
 
     pub(crate) fn stand(&mut self, model: u32, facts: &ModelFacts, size: u64, ahead: u32) {
         let Some(heard) = self.models.get_mut(&model) else { return };
-        heard.shape = CallShape { size: size.max(1), rows: facts.most_rows.max(1) };
+        heard.shape = CallShape { size: size.max(1), rows: facts.most_rows.max(1), lengths: facts.lengths };
         heard.ahead = ahead.max(1);
         heard.stands = true;
         heard.unable = None;

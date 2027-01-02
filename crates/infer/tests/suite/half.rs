@@ -7,7 +7,7 @@ use sift_testkit::tiny::{TinyModel, write};
 use crate::Tested;
 use crate::reader::{Content, inner, messages, numbered, text, unsigned};
 use crate::rig::packed;
-use crate::weights::{self, read_half};
+use crate::weights::{self, f16_bytes, read_half};
 
 const QWEN: TinyModel = TinyModel::Qwen3;
 const FLOAT: u64 = 1;
@@ -29,14 +29,15 @@ pub(crate) struct Graph {
     pub(crate) nodes: Vec<Node>,
     by_output: BTreeMap<String, usize>,
     pub(crate) scalars: BTreeMap<String, f32>,
+    halves: BTreeMap<String, [u8; 2]>,
 }
 
-fn scalars(graph: &[u8]) -> Result<BTreeMap<String, f32>, Box<dyn std::error::Error>> {
+fn held_in<const BYTES: usize>(graph: &[u8]) -> Result<BTreeMap<String, [u8; BYTES]>, Box<dyn std::error::Error>> {
     let mut found = BTreeMap::new();
     for tensor in messages(graph, 5)? {
         let raw = messages(&tensor, 9)?;
-        let Some(Ok(four)) = raw.first().map(|bytes| <[u8; 4]>::try_from(bytes.as_slice())) else { continue };
-        found.insert(text(&tensor, 8)?, f32::from_le_bytes(four));
+        let Some(Ok(bytes)) = raw.first().map(|bytes| <[u8; BYTES]>::try_from(bytes.as_slice())) else { continue };
+        found.insert(text(&tensor, 8)?, bytes);
     }
     Ok(found)
 }
@@ -58,7 +59,8 @@ impl Graph {
             .enumerate()
             .flat_map(|(place, node)| node.outputs.iter().map(move |output| (output.clone(), place)))
             .collect();
-        Ok(Self { nodes, by_output, scalars: scalars(&graph)? })
+        let scalars = held_in(&graph)?.into_iter().map(|(name, four)| (name, f32::from_le_bytes(four))).collect();
+        Ok(Self { nodes, by_output, scalars, halves: held_in(&graph)? })
     }
 
     pub(crate) fn made(&self, output: &str) -> Result<&Node, Box<dyn std::error::Error>> {
@@ -127,9 +129,11 @@ fn check_norm(graph: &Graph, reduction: &Node, norms: &BTreeSet<String>, found: 
     assert_eq!(divided.operator, "Mul");
     let inputs: BTreeSet<&str> = divided.inputs.iter().map(String::as_str).collect();
     assert_eq!(inputs, BTreeSet::from([held.as_str(), original]));
-    let scaled = graph.used(Graph::output_of(divided)?)?;
-    assert_eq!(scaled.operator, "Mul");
-    let weight = scaled.inputs.iter().find(|input| norms.contains(*input)).ok_or("a norm without its weight")?;
+    let divided = Graph::output_of(divided)?;
+    let scaled =
+        graph.nodes.iter().filter(|node| node.operator == "Mul" && node.inputs.iter().any(|one| one == divided));
+    let weight = scaled.flat_map(|node| &node.inputs).find(|input| norms.contains(*input));
+    let weight = weight.ok_or("a norm without its weight")?;
     let of_stream = !weight.contains("q_norm") && !weight.contains("k_norm");
     let wanted = if of_stream { EPS / STREAM_SCALE } else { EPS };
     assert_eq!(eps.to_bits(), wanted.to_bits(), "{weight}");
@@ -233,6 +237,58 @@ fn assert_packed(kind: TinyModel) -> Tested {
 fn the_gpu_graph_keeps_norms_wide_scales_weights_and_uses_sixteen_bits() -> Tested {
     for kind in [TinyModel::Qwen3, TinyModel::Qwen3Mha, TinyModel::Qwen3Wide] {
         assert_packed(kind)?;
+    }
+    Ok(())
+}
+
+fn product<'a>(graph: &'a Graph, weight: &str) -> Result<&'a Node, Box<dyn std::error::Error>> {
+    let of_weight = |node: &&Node| {
+        let held = node.inputs.get(1).and_then(|input| graph.made(input).ok());
+        let held = held.filter(|turned| turned.operator == "Transpose").and_then(|turned| turned.inputs.first());
+        node.operator == "MatMul" && held.is_some_and(|name| name.ends_with(weight))
+    };
+    Ok(graph.nodes.iter().find(of_weight).ok_or_else(|| format!("no product with {weight}"))?)
+}
+
+fn fed(graph: &Graph, weight: &str) -> Result<String, Box<dyn std::error::Error>> {
+    Ok(first_input(product(graph, weight)?)?.to_owned())
+}
+
+fn scale(graph: &Graph, node: &Node) -> Option<[u8; 2]> {
+    graph.halves.get(node.inputs.get(1)?).copied()
+}
+
+#[test]
+fn each_product_of_a_layer_gets_an_input_of_its_own_on_a_gpu_and_shares_the_norm_on_the_processor() -> Tested {
+    let cache = packed(TinyModel::Qwen3)?;
+    let together =
+        [&["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"][..], &["mlp.gate_proj", "mlp.up_proj"]];
+    for (device, apart) in [(PackageDevice::Cpu, false), (PackageDevice::Gpu, true)] {
+        let graph = Graph::read(&cache.package.files(device).graph)?;
+        for layer in 0..2 {
+            for parts in together {
+                let name = |part: &&str| fed(&graph, &format!("layers.{layer}.{part}.weight"));
+                let inputs: BTreeSet<String> = parts.iter().map(name).collect::<Result<_, _>>()?;
+                assert_eq!(inputs.len(), if apart { parts.len() } else { 1 }, "{device:?} {parts:?}");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn what_a_product_is_fed_lessened_is_raised_again_by_as_much() -> Tested {
+    let cache = packed(TinyModel::Qwen3)?;
+    let graph = Graph::read(&cache.package.files(PackageDevice::Gpu).graph)?;
+    for (part, [less, more]) in
+        [("self_attn.q_proj", [0.5, 2.0]), ("self_attn.k_proj", [0.25, 4.0]), ("mlp.up_proj", [0.5, 2.0])]
+    {
+        let product = product(&graph, &format!("layers.1.{part}.weight"))?;
+        let fed = graph.made(first_input(product)?)?;
+        let lessened = graph.made(fed.inputs.get(1).ok_or("one factor alone")?)?;
+        let raised = graph.used(Graph::output_of(product)?)?;
+        let scales = [scale(&graph, lessened), scale(&graph, raised)];
+        assert_eq!(scales, [Some(f16_bytes(less)?), Some(f16_bytes(more)?)], "{part}");
     }
     Ok(())
 }

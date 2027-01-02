@@ -22,10 +22,14 @@ bb3b577cd79aaaa6dbca1ce6a3a1937a tests/suite/assorted.rs::taking_a_few_units_fro
 a42f2855dde0cdee7b1d59f14850b145 tests/suite/assorted.rs::u64::from
 3b75a4828da7c70ef34231873b4b5132 tests/suite/assorted.rs::what_is_taken_is_the_oldest_and_then_the_nearest_in_weight_and_of_those_the_older_first
 9016a5348d0f25677fb63b0a470b1371 tests/suite/beside.rs::a_job_that_panics_says_why_in_its_slot_and_the_others_answer
+0e9cd5f8d0f9e0d65331717e30475b29 tests/suite/beside.rs::const MET
+41cd4d31da129fb4b5fbebeccc1f131d tests/suite/beside.rs::one_hand_alone_does_all_the_work_and_no_work_is_no_fault
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/beside.rs::type Tested
 1f3d136c7c22e69d7224b86717327464 tests/suite/beside.rs::work_alongside_carries_the_name_it_is_given_and_nothing_is_refused
 2f42d67529e3e3b0188b30c8a09ca73b tests/suite/beside.rs::work_alongside_runs_on_other_threads_while_the_caller_goes_on
+7d438d369c5b309e4fef565533da40e4 tests/suite/beside.rs::work_that_breaks_off_on_any_hand_is_told_as_lost
 b16ea8f3bcc47147f3bc9e4d36a16cd6 tests/suite/beside.rs::work_that_gets_no_thread_is_lost_with_the_reason_and_the_caller_knows_it_before_it_goes_on
+4d0f91a1a0e8e5b781a2f13d3258bc23 tests/suite/beside.rs::work_that_is_shared_out_is_done_side_by_side_and_told_in_its_own_order
 fa19f6c6d1a71832ca6a3c40918710aa tests/suite/closing.rs::Out::of
 5024eae7d6930c3f26fc4483a721ac2a tests/suite/closing.rs::a_break_ends_the_wait_for_its_chain_though_a_step_is_still_out
 4380072b544b1adbcdf9523d29c8f8ef tests/suite/closing.rs::a_chain_made_on_a_closed_pool_is_broken_from_the_start_and_takes_no_unit
@@ -117,6 +121,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod patience
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pool
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod reckoning
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rousing
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod runs
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod spare
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod staffing
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod straying
@@ -224,6 +229,26 @@ be33e2c5aac8a8ebc9f05ba9ed32f633 tests/suite/rousing.rs::const HOUR
 a2d19a1f0dc2f6514877f818567d3e59 tests/suite/rousing.rs::idle
 86bd265071c704402349a4310eb4a8fe tests/suite/rousing.rs::no_rouse_is_lost_however_it_falls_against_the_wait_and_the_work
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/rousing.rs::type Tested
+c21a9abdf08b9b5d52ba00e7876cb7b0 tests/suite/runs.rs::a_later_run_is_measured_from_its_own_begin
+e985c3c4354c89b73fb9cc848d1c0dbb tests/suite/runs.rs::a_queue_that_was_cleared_begins_a_new_run_at_its_oldest_unit
+013b65ca3712f6bddbb44318411cc998 tests/suite/runs.rs::a_run_ends_before_its_span_is_over_once_no_full_call_of_its_length_waits
+8fbb3e5c88deb0acd04a46e9b1ee79eb tests/suite/runs.rs::a_run_is_over_once_its_whole_span_has_passed
+e9a49b28a24df3a561bc550856c4c046 tests/suite/runs.rs::a_unit_that_goes_alone_is_a_full_call_of_its_own
+45683a52e2e9f7cc854950c31d331a18 tests/suite/runs.rs::after
+352a1cea6f383bd5d06165b77036943f tests/suite/runs.rs::calls_keep_to_one_length_for_the_span_of_a_run_and_then_go_back_to_the_oldest_unit
+bfe52dc099a6fc44e555b761672880e1 tests/suite/runs.rs::const ALIKE
+e1389b05c88e90ba8d6f55f3add1efcf tests/suite/runs.rs::const CASES
+3eef21e15acf52f6915111ec97270533 tests/suite/runs.rs::const RUNG
+4885b9bf70cd3fd668ab6e3d6a239930 tests/suite/runs.rs::const SPAN
+d2838d134c0774fbce167bdebd81d32e tests/suite/runs.rs::const STEP
+6e8465412d22da4e3e49c7a0ea709792 tests/suite/runs.rs::const WORKED
+73e72c23a3bb1588b187e4a4ae6d5dbb tests/suite/runs.rs::full_at
+9d0ef8be48a79708d54105edb15d6a69 tests/suite/runs.rs::nothing_is_left_out_and_units_of_one_length_leave_oldest_first_and_no_unit_is_passed_by_longer_than_a_run
+aa600e9e29186cfb3fa01e8ab964323f tests/suite/runs.rs::numbers
+4a9daf657f981cb02c0a8dc5c9572e03 tests/suite/runs.rs::queued
+509a7e5ae013ed0ffe1985ee35f848f8 tests/suite/runs.rs::rung
+b35ec1db32737c3daa956b2d40c40c6d tests/suite/runs.rs::struct Piece
+2fcdd809c2d08b620bcb2a45221c8a01 tests/suite/runs.rs::where_no_full_call_of_the_oldest_units_length_waits_it_goes_with_the_nearest_as_outside_a_run
 8fe7c77bd812266a30b5fbb6ef970aac tests/suite/spare.rs::Breaking::drop
 fc47c575b062cbb1dcff29ac8d315cc0 tests/suite/spare.rs::Lingering::drop
 01b0627a29c177397e76f9d6822ace93 tests/suite/spare.rs::a_caller_whose_shared_work_is_dropped_returns_once_what_it_held_is_let_go

@@ -2368,6 +2368,59 @@ Order). With it, in four rounds, none of 427 searches took over 400 ms: the slow
 engines in the same sitting it was 1 of 354, at 478 ms. The sync beside the searches took 30 to 34 s through the
 provider and 49 to 58 s on engines. With nothing compiled, one round: none of 143, and the sync took 42 s.
 
-**Open.** A search for a model whose own worker compiles still waits: #809 compiles the shapes of the models that embed
-and rank when they load. The first reading on a GPU prepares each model, which takes minutes. Not tried: Linux, a second
-card, a real update of the driver.
+**Open.** A search for a page model whose own worker compiles still waits; for the models that embed and rank that ended
+with section 39. The first reading on a GPU prepares each model, which takes minutes. Not tried: Linux, a second card,
+a real update of the driver.
+
+## 39. The models that embed and rank on the RTX provider
+
+Measured on the reference machine on 2027-01-02 for #809, with release builds on a reference GPU of 24 GB, on a quiet
+machine, the routes in turn. The numbers are indications.
+
+**The question.** NVIDIA's RTX provider became the one route on a GPU (decided on 2027-01-02, #804). It stood at about
+half the engines' speed in a sync, 107 to 109 s against 57 s for 100,394 passages, and a search could wait seconds
+behind a call that compiled.
+
+**Where the time went and what was changed.**
+
+- A call of another length than the one before costs about 2.5 ms more on the processor's side. So calls are cut at a
+  ladder of lengths, and a sync sends them in runs of one length for 250 ms.
+- The size of a call had stayed at 1,024 tokens, since a call that compiled was counted in the comparison of sizes.
+- Every shape of a closed set is now compiled at the first load: 143 shapes for the model that embeds, 16 for the one
+  that ranks. The first load of both took 90.7 s and left 1.34 GB beside the packages; later loads take 6.9 s.
+- Searches have a session of their own (676 MiB), and ranking has two.
+- The packer writes a graph whose four products are fed apart.
+
+**Measured.**
+
+| | RTX provider | TensorRT engine |
+|---|---|---|
+| Sync of 100,394 passages, package as published | 59.8 s | 56.9 s (57.1 s before the change) |
+| The same, graph with its four products fed apart | 57.9 s | |
+| GPU memory above idle, the model that embeds | 1,822 MiB | 4,628 MiB |
+| GPU memory, both models | 3,180 MiB | 5,404 MiB |
+| A search beside a sync (169 searches): median, 95 %, slowest | 26.3, 32.8, 76.7 ms | |
+| Its model call: median, 95 %, slowest | 5.7, 8.0, 42.2 ms | |
+| A search while the model is prepared for the first time (357 searches; it answers by words): median, 95 %, slowest | 17.2, 30.6, 65.0 ms | |
+| Ranking of a question, 5 phrasings: the ranking step, two runs | 62.4, 59.1 ms | 56.8, 53.0 ms |
+| The whole search, 5 phrasings | 95.7, 95.8 ms | 91.5, 89.6 ms |
+| Ranking, 20 phrasings | 62.3, 60.7 ms | 56.5, 55.2 ms |
+| The whole search, 20 phrasings | 152.6, 142.4 ms | 140.4, 136.8 ms |
+
+The first sync with nothing compiled took 109.3 s.
+
+Runs of the build before the last mends showed the rest. Encoding 5 phrasings took 1.8 ms against 3.7 ms on the engine,
+and 20 phrasings 3.6 ms against 4.4 ms. Ranking a question with one phrasing is slower on the provider: 21.3 and 19.2 ms
+against 17.0 and 15.2 ms, the whole search 35.1 and 30.7 ms against 36.7 and 35.9 ms. Vectors have a mean cosine of
+.999990 to those in 32-bit floats.
+
+**Faults found before it landed, and mended.**
+
+- A search could come back unranked after the ranking model moved to a form of fewer rows.
+- A search could wait though it could run.
+- A price said that a model was prepared where the worker would prepare it anew.
+- A place was released before its sessions had written their kernels.
+- A search that was lost with its worker did not run alone when it was sent again.
+
+**Open.** Not tried: Linux, a second GPU, a small GPU, a real update of the driver, and a GPU with one model on the
+provider and one on an engine. The time that preparing a page model takes is guessed, not measured (#804).

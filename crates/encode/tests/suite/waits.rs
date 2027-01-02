@@ -4,9 +4,9 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use sift_core::held::locked;
+use sift_core::held::{Asker, locked};
 use sift_core::time::Clock;
-use sift_encode::{AgentPlace, AgentSite, Decoder, ModelSeam, Starting, WorkerFault, name_models};
+use sift_encode::{AgentPlace, AgentSite, Decoder, ModelSeam, Starting, Urgency, WorkerFault, name_models};
 use sift_proto::agent::{AgentTold, MachineState};
 use sift_proto::asks::EngineAsk;
 use sift_proto::worker::VERSION;
@@ -22,6 +22,7 @@ use crate::rig::{
 const UNSTARTED: &str = "no thread could be started to join the agent: out of threads";
 const BEING_JOINED: &str = "the agent is being joined: the next call finds it";
 const LEAVING: &str = "this agent is leaving";
+const SECOND_LOOK: usize = 3;
 
 pub(crate) struct Watched {
     pub(crate) clock: Arc<Hooked>,
@@ -70,6 +71,17 @@ fn a_call_asked_on_a_link_the_agent_has_just_refused_is_unreachable_with_its_rea
     let fault = decoder(&watched.kept.agents, 1).write(asked_crop(1)?).err();
     assert_eq!(fault, Some(WorkerFault::Unserved(LEAVING.to_owned())));
     assert_eq!(watched.desk.joins(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_search_goes_on_waiting_for_an_answer_that_is_not_there_when_it_looks() -> Tested {
+    let watched = watched(Door::default());
+    let mut agent = linked(&watched)?;
+    let pending = write(&decoder(&watched.kept.agents, 1), 1)?;
+    let id = agent.call()?.head.id;
+    watched.clock.arm(SECOND_LOOK, move || drop(agent.answer(id, written("amber"))));
+    assert_eq!(pending.timely(Urgency::Search, &Asker::default()), Ok(text("amber")));
     Ok(())
 }
 

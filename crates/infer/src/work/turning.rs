@@ -92,7 +92,7 @@ pub(crate) fn turn(shelf: &mut ModelShelf, model: u32) -> Option<Result<TurnMade
                 |read: Vec<_>| TurnMade { answers: read.into_iter().map(written).collect(), ..TurnMade::default() };
             return Some(desk.turn().map(answers));
         }
-        HeldModel::Rows(_) | HeldModel::Lines(_) => return None,
+        HeldModel::Rows(_) | HeldModel::Searched | HeldModel::Lines(_) => return None,
     };
     let mut lining = wanted.and_then(|lines| shelf.take(lines).map(|shelved| (lines, shelved)));
     let reader = lining

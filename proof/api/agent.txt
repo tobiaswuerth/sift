@@ -125,9 +125,12 @@ crate::news mod
 crate::opening mod
 crate::pricing impl Pricer for PackagePricer
 crate::pricing mod
+crate::pricing::CompilersAt struct
+crate::pricing::CompilersAt::new const fn new (library : PathBuf , providers : PathBuf) -> Self
 crate::pricing::PackagePricer # [derive (Clone)]
 crate::pricing::PackagePricer struct
 crate::pricing::PackagePricer.clock field Arc < dyn Clock >
+crate::pricing::PackagePricer.compilers field Arc < CompilersAt >
 crate::pricing::PackagePricer.files field Arc < dyn Files >
 crate::pricing::PackagePricer.routes field Vec < ModelRoute >
 crate::pricing::PackagePricer.threads field u32

@@ -114,7 +114,7 @@ fn a_copy_on_the_processor_with_a_call_in_hand_gets_no_further_call_and_leaves_w
     planner.hear(now, Happening::Loaded { hosting: FAST });
     assert_eq!(told(&mut planner), []);
     assert_eq!(planner.draining().iter().copied().collect::<Vec<_>>(), [SLOW]);
-    planner.hear(now, Happening::Ran { hosting: SLOW, units: 1, took: Duration::from_secs(1) });
+    planner.hear(now, Happening::Ran { hosting: SLOW, units: 1, took: Some(Duration::from_secs(1)) });
     assert_eq!(told(&mut planner), [(Directive::Unload { hosting: SLOW }, Reason::Spare)]);
 }
 

@@ -27,7 +27,7 @@ fn a_planner_remembers_the_demand_of_no_more_models_than_it_may_host() {
         let hosting = at(model);
         planner.hear(now, Happening::Waits { model: hosting.model, backlog: owed(1) });
         planner.hear(now, Happening::Sought { model: hosting.model, stay: Duration::from_secs(1) });
-        planner.hear(now, Happening::Ran { hosting, units: 1, took: Duration::from_secs(1) });
+        planner.hear(now, Happening::Ran { hosting, units: 1, took: Some(Duration::from_secs(1)) });
         planner.hear(now, Happening::Began { hosting });
     }
     let situation = planner.situation(now);

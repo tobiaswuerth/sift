@@ -6,7 +6,7 @@ use sift_proto::worker::{ModelForm, ModelKind};
 
 use crate::load_guesses::{longest_load, read_for};
 use crate::parts::Tested;
-use crate::priced::{PAGED, Shelf, begun, guesses, prepared_form};
+use crate::priced::{PAGED, Shelf, UNPREPARED, begun, guesses, prepared_form};
 
 struct PagePrepared {
     kind: ModelKind,
@@ -54,7 +54,7 @@ fn a_page_model_without_an_engine_for_the_card_is_prepared_there_in_one_size() -
         shelf.lay(graph, b"g")?;
         shelf.lay("engines/another-card-1.0/4x4096/engine.json", b"{\"rows\":4,\"tokens\":4096}")?;
         let [_, each, _] = guesses(kind);
-        let form = FormPriced { form: prepared_form(), size, bytes, each, load: begun(kind) };
+        let form = FormPriced { form: prepared_form(), size, bytes, each, load: begun(kind), preparing: UNPREPARED };
         assert_eq!(shelf.readied(kind)?.forms, [form], "{kind:?}");
         assert_eq!(shelf.carded(kind)?.forms, [], "{kind:?}");
     }

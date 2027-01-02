@@ -13,6 +13,7 @@ use sift_encode::{
 use sift_proto::agent::AgentTold;
 use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::calls::{AnswerWork, CallWork, ModelAnswer, ModelCall};
+use sift_proto::lengths::RowLengths;
 use sift_proto::stream::{receive, send};
 use sift_proto::worker::{ModelFacts, ModelKind, PictureWindow, VERSION};
 use sift_testkit::clock::Still;
@@ -60,10 +61,11 @@ fn greeting(kind: ModelKind, ahead: u32) -> [AgentTold; 2] {
     let facts = ModelFacts {
         package,
         width,
-        longest: 4096,
+        lengths: RowLengths::every(4096),
         most_rows: 1,
         sizes: vec![1 << 30],
         window: PictureWindow::default(),
+        apart: false,
     };
     let joined = AgentTold::Joined { version: VERSION, devices: Vec::new() };
     [joined, AgentTold::Facts { model: MODEL, facts, size: 1 << 30, ahead }]

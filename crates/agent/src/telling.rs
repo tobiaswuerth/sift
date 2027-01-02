@@ -10,7 +10,7 @@ use sift_proto::agent::{
     AgentHeld, AgentSign, AgentTold, DeviceFacts, HostingStands, HostingTold, MOST_HOSTINGS_TOLD, MachineState,
     ModelLoading,
 };
-use sift_proto::worker::{CallAt, LoadAt, MOST_SIGNED};
+use sift_proto::worker::{CallAt, MOST_SIGNED};
 
 use crate::able::{
     AND, Verdict, cards_hindered, coming, driver_told, judge, judge_waiting, processor_told, remarks, why,
@@ -18,6 +18,7 @@ use crate::able::{
 use crate::calls::{asked_for, unanswered};
 use crate::known::{CardsRead, WorkerKey, takes_turns};
 use crate::machine::{AgentEffect, HostedAt, Machine, Stands, WorkerSeat, first_in_turn};
+use crate::preparing::preparing;
 
 const QUEUED: &str = "it waits in the model worker until the load of another model there has ended";
 const FILES_COMING: &str = "its files are being fetched to the agent's machine";
@@ -99,8 +100,8 @@ fn loading(machine: &Machine, now: Moment, engine: u32) -> Vec<ModelLoading> {
             if standing(machine, *model).is_some() {
                 continue;
             }
-            let LoadAt { step, steps, .. } =
-                worker.steps.get(&model.0).copied().unwrap_or(LoadAt { model: model.0, step: 0, steps: 0 });
+            let told_step = worker.steps.get(&model.0);
+            let [step, steps] = told_step.map_or([0, 0], |load| [load.step, load.steps]);
             let at = Hosting { model: *model, device: key.device };
             let since = if queued(machine, *key, *model) { now } else { begun(machine, at).unwrap_or(since) };
             let usual = load_usual(&machine.planner, at).unwrap_or_default();
@@ -177,6 +178,7 @@ fn lodged(machine: &Machine, now: Moment) -> Vec<HostingTold> {
                 said.extend(fresh);
             }
             said.extend(queued(machine, *key, *model).then(|| QUEUED.to_owned()));
+            said.extend(preparing(machine, at));
             said.extend(hosted.unrecorded.as_ref().map(|reason| format!("{CHECK_UNRECORDED}: {reason}")));
             said.extend(hosted.noted.iter().cloned());
             said.extend(machine.registry.altered.why(known));

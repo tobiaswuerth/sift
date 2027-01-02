@@ -87,10 +87,10 @@ fn each_route_is_listed_once_for_each_system_with_the_memory_it_takes() {
         LIBRARIES.iter().map(|each| format!("{} {:?} {}", each.route.word(), each.system, each.memory)).collect();
     let wanted = [
         "tensorrt Windows 15400000000",
-        "rtx Windows 2100000000",
+        "rtx Windows 3340000000",
         "cpu Windows 0",
         "tensorrt Linux 15400000000",
-        "rtx Linux 2100000000",
+        "rtx Linux 3340000000",
         "cpu Linux 0",
     ];
     assert_eq!(routes, wanted);

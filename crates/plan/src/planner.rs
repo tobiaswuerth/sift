@@ -11,10 +11,10 @@ use crate::hung::{Failing, LoadNews, LoadTurn};
 use crate::leaving::{bears_shortage, doubted, leavers, short_beyond};
 use crate::ledger::{FormRoom, most_together};
 use crate::lodgings::{
-    Carry, FormWanted, Lodgings, QuartersAt, Supply, held_on, offer, pauses_over, room_on, strained_on,
+    Carry, FormWanted, Lodgings, QuartersAt, Supply, held_on, offer, pauses_over, room_on, strained_on, work,
 };
 use crate::measure::Measure;
-use crate::prices::{Lodged, Quarters, failing_of, put_off, rate, turn_of, unused, usual_of};
+use crate::prices::{Lodged, Quarters, build_of, failing_of, put_off, rate, turn_of, unused, usual_of};
 use crate::reckoning::Directive;
 use crate::shifts::replanned;
 use crate::situation::{Footing, Situation, Standings, kept_copies};
@@ -31,7 +31,7 @@ pub enum Happening {
     Unloaded { hosting: Hosting },
     Began { hosting: Hosting },
     Over { hosting: Hosting },
-    Ran { hosting: Hosting, units: u64, took: Duration },
+    Ran { hosting: Hosting, units: u64, took: Option<Duration> },
     Works { busy: bool },
 }
 
@@ -121,6 +121,17 @@ pub fn load_began(planner: &Planner, hosting: Hosting) -> Option<Moment> {
 }
 
 #[must_use]
+pub fn preparing_usual(planner: &Planner, hosting: Hosting) -> Option<Duration> {
+    quarters(planner, hosting).and_then(build_of)
+}
+
+#[must_use]
+pub fn prepares(planner: &Planner, hosting: Hosting) -> bool {
+    let preparing = |quarters: &Quarters| quarters.prepares && matches!(quarters.lodged(), Lodged::Loading { .. });
+    quarters(planner, hosting).is_some_and(preparing)
+}
+
+#[must_use]
 pub fn failing(planner: &Planner, hosting: Hosting) -> Option<Failing> {
     quarters(planner, hosting).and_then(failing_of)
 }
@@ -202,7 +213,7 @@ impl Planner {
                 self.sought.serve(hosting.model, (units > 0).then_some(now));
                 self.demand.end(hosting);
                 self.demand.record(hosting.model, units);
-                self.lodgings.clock(hosting, units, took)
+                work(&mut self.lodgings, hosting, units, took)
             }
         };
         learn(&mut self.error, off);

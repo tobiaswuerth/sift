@@ -83,7 +83,7 @@ impl Fake {
     #[must_use]
     pub fn with(key: &str, manner: Manner) -> Self {
         let told = ModelTold { package: Self::key(key), width: FAKE_WIDTH, longest: FAKE_LONGEST };
-        let shape = CallShape { size: WIDE_SHAPE, rows: manner.most_rows.unwrap_or(ENCODED_ROWS) };
+        let shape = CallShape::of(WIDE_SHAPE, manner.most_rows.unwrap_or(ENCODED_ROWS));
         let state = Faking {
             manner,
             released: Latch::default(),

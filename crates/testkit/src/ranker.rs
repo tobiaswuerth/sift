@@ -53,7 +53,7 @@ impl FakeRanker {
     #[must_use]
     pub fn with(key: &str, taste: Taste) -> Self {
         let told = ModelTold { package: ContentHash::of(key.as_bytes()), width: 0, longest: FAKE_LONGEST };
-        let shape = CallShape { size: RANKED_SIZE, rows: RANKED_ROWS };
+        let shape = CallShape::of(RANKED_SIZE, RANKED_ROWS);
         let liked = taste.liked.as_deref().map(|word| id(&BTreeMap::new(), word));
         let (asked, urged) = (Mutex::default(), Mutex::default());
         let tasting = Tasting { taste, liked, fault: None, asked, urged, ranked: AtomicU64::new(0) };

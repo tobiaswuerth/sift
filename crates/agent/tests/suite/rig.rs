@@ -15,6 +15,7 @@ use sift_plan::hosting::DevicePlace;
 use sift_proto::agent::{AgentSign, AgentTold};
 use sift_proto::asks::{EngineAsk, PackageAt, WorkWaits};
 use sift_proto::calls::{AnswerWork, CallHead, CallWork, CropAsked, ModelAnswer, ModelCall};
+use sift_proto::lengths::RowLengths;
 use sift_proto::page::Picture;
 use sift_proto::worker::{
     LoadAt, ModelFacts, ModelForm, ModelKind, ModelLoad, PictureWindow, WorkerNews, WorkerOrder, WorkerSign,
@@ -52,9 +53,20 @@ pub(crate) const fn size_of(kind: ModelKind) -> u32 {
     if takes_turns(kind) { SEATS } else { ROWS_SIZE }
 }
 
+pub(crate) const fn form_priced(form: ModelForm, size: u32) -> FormPriced {
+    FormPriced { form, size, bytes: MODEL_BYTES, each: 1e-6, load: LOAD, preparing: Duration::ZERO }
+}
+
 pub(crate) fn quoted(package: &PackageAt, device: &DeviceRead, bytes: u64, load: Duration) -> ModelPriced {
     let each = if device.place == CPU { 1e-3 } else { 1e-6 };
-    let form = FormPriced { form: form_on(device.place), size: size_of(package.kind), bytes, each, load };
+    let form = FormPriced {
+        form: form_on(device.place),
+        size: size_of(package.kind),
+        bytes,
+        each,
+        load,
+        preparing: Duration::ZERO,
+    };
     ModelPriced { forms: vec![form], withheld: None }
 }
 
@@ -99,7 +111,15 @@ pub(crate) fn facts(package: &PackageAt) -> ModelFacts {
 
 pub(crate) fn seating(package: &PackageAt, most_rows: u32) -> ModelFacts {
     let window = ahead(most_rows.saturating_mul(2));
-    ModelFacts { package: package.hash, width: 4, longest: 8, most_rows, sizes: vec![CALL_SIZE], window }
+    ModelFacts {
+        package: package.hash,
+        width: 4,
+        lengths: RowLengths::every(8),
+        most_rows,
+        sizes: vec![CALL_SIZE],
+        window,
+        apart: false,
+    }
 }
 
 pub(crate) fn loaded(model: u32, package: &PackageAt) -> WorkerNews {
@@ -111,7 +131,7 @@ pub(crate) fn loaded_seating(model: u32, package: &PackageAt, seats: u32) -> Wor
 }
 
 pub(crate) fn loading_sign(model: u32) -> WorkerNews {
-    let step = LoadAt { model, step: 1, steps: 3 };
+    let step = LoadAt { model, step: 1, steps: 3, prepares: false };
     WorkerNews::Sign(WorkerSign { loading: vec![step], running: Vec::new() })
 }
 

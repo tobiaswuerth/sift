@@ -68,6 +68,7 @@ pub struct Failing {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoadNews {
     Began,
+    Prepares,
     Failed,
 }
 

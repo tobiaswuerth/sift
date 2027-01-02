@@ -13,8 +13,8 @@ use sift_proto::calls::{CallWork, ModelAnswer};
 
 use crate::rig::{
     CARD, GIB, LOAD, Lane, MODEL_BYTES, Rig, SEATS, Tariff, answer, answered, call, called, card_and_processor, crops,
-    device, embedding_in, facts, facts_told, form_on, joined_with, load_order, loaded, loaded_seating, package,
-    pictures, quoted, rows, signed, start, tariff, tell, vectors, waits, worker,
+    device, embedding_in, facts, facts_told, form_on, form_priced, joined_with, load_order, loaded, loaded_seating,
+    package, pictures, quoted, rows, signed, start, tariff, tell, vectors, waits, worker,
 };
 
 #[test]
@@ -114,7 +114,7 @@ fn an_engine_that_waits_is_signed_the_step_of_a_load_and_how_long_it_has_run_bes
         tell(1, AgentTold::Sign(AgentSign { calls: Vec::new(), loading }))
     };
     assert_eq!(rig.tick(), [sign(0, 0, 4_000)]);
-    let step = LoadAt { model: 1, step: 2, steps: 5 };
+    let step = LoadAt { model: 1, step: 2, steps: 5, prepares: false };
     rig.news(at, WorkerNews::Sign(WorkerSign { loading: vec![step], running: Vec::new() }));
     rig.pass(Duration::from_secs(1));
     assert_eq!(rig.tick(), [sign(2, 5, 5_000)]);
@@ -132,7 +132,14 @@ fn a_call_in_hand_is_signed_to_its_engine_each_tick() {
 fn sized(bytes_of: [u64; 2]) -> Tariff {
     Tariff(Box::new(move |package, device| {
         let load = LOAD.saturating_mul(u32::from(package.kind.tag()) + 1);
-        let form = |size, bytes, each| FormPriced { form: form_on(device.place), size, bytes, each, load };
+        let form = |size, bytes, each| FormPriced {
+            form: form_on(device.place),
+            size,
+            bytes,
+            each,
+            load,
+            preparing: Duration::ZERO,
+        };
         let forms = vec![form(16, bytes_of[0], 2e-3), form(64, bytes_of[1], 1e-6)];
         Ok(ModelPriced { forms, withheld: None })
     }))
@@ -169,13 +176,58 @@ fn a_load_ladder_of_two_sizes_is_tried_beside_the_present_one_and_moves_up_when_
     assert_eq!(told, expected);
 }
 
+#[test]
+fn a_call_that_stood_aside_moves_no_size_and_the_pair_it_was_tried_in_waits_for_another() {
+    let at = worker(ModelKind::Embedding, CARD);
+    let ran = |calls: &[(usize, bool)]| -> Vec<Option<u64>> {
+        let mut rig = laddered();
+        let sizes = calls.iter().zip(1..).map(|((units, aside), turn)| {
+            rig.ask(1, call(turn, 7, Lane::Bulk, CallWork::Encode { rows: vec![vec![1; *units]] }));
+            let compiling = [WorkerNews::Aside { model: 1 }, WorkerNews::Back];
+            compiling.into_iter().filter(|_| *aside).for_each(|news| drop(rig.news(at, news)));
+            let answer = ModelAnswer { id: turn, micros: 80, work: vectors() };
+            sizes_told(&rig.news(at, WorkerNews::Answer(answer))).first().copied()
+        });
+        sizes.collect()
+    };
+    let units = [8, 8, 16, 8, 16, 8, 8, 16, 16, 8, 16, 8];
+    let calls: Vec<(usize, bool)> =
+        units.into_iter().zip(0..).map(|(units, turn)| (units, [2, 5, 7].contains(&turn))).collect();
+    let (stood, steady): (Vec<_>, Vec<_>) = calls.iter().zip(ran(&calls)).partition(|((_, aside), _)| *aside);
+    assert!(stood.iter().all(|(_, told)| told.is_none()), "{stood:?}");
+    let without: Vec<(usize, bool)> = calls.iter().filter(|(_, aside)| !aside).copied().collect();
+    let told: Vec<Option<u64>> = steady.iter().map(|(_, told)| *told).collect();
+    assert!(told.contains(&Some(16)) && told.contains(&Some(8)), "{told:?}");
+    assert_eq!(told, ran(&without));
+}
+
+#[test]
+fn a_call_that_waited_behind_one_that_stood_aside_is_timed_as_any_other() {
+    let at = worker(ModelKind::Embedding, CARD);
+    let mut rig = in_sizes(&ModelFacts { apart: true, ..facts(&package(1, ModelKind::Embedding)) });
+    let one = |turn| call(turn, 7, Lane::Bulk, CallWork::Encode { rows: vec![vec![1; 8]] });
+    (1..=4).for_each(|turn| drop(rig.ask(1, one(turn))));
+    for news in [WorkerNews::Aside { model: 1 }, WorkerNews::Back] {
+        rig.news(at, news);
+    }
+    let told = (1..=3).map(|id| {
+        let timed = ModelAnswer { id, micros: 80, work: vectors() };
+        sizes_told(&rig.news(at, WorkerNews::Answer(timed)))
+    });
+    assert_eq!(told.collect::<Vec<_>>(), [vec![], vec![], vec![16]]);
+}
+
 fn laddered() -> Rig {
+    in_sizes(&facts(&package(1, ModelKind::Embedding)))
+}
+
+fn in_sizes(told: &ModelFacts) -> Rig {
     let embedding = package(1, ModelKind::Embedding);
     let at = worker(ModelKind::Embedding, CARD);
     let mut rig = joined_with(card_and_processor(), tariff());
     rig.uses(1, 7, &embedding);
     rig.sought(1, &[7]);
-    let facts = ModelFacts { sizes: vec![8, 16], ..facts(&embedding) };
+    let facts = ModelFacts { sizes: vec![8, 16], ..told.clone() };
     let loaded = rig.news(at, WorkerNews::Loaded { model: 1, facts, micros: 5 });
     assert_eq!(sizes_told(&loaded), [8]);
     rig
@@ -199,8 +251,7 @@ fn facts_after(rig: &mut Rig, at: WorkerKey, units: usize, turn: u64) -> Option<
 
 fn slow_seats(seats: u32) -> Tariff {
     Tariff(Box::new(move |_package, device| {
-        let form = FormPriced { form: form_on(device.place), size: seats, bytes: MODEL_BYTES, each: 1e-6, load: LOAD };
-        Ok(ModelPriced { forms: vec![form], withheld: None })
+        Ok(ModelPriced { forms: vec![form_priced(form_on(device.place), seats)], withheld: None })
     }))
 }
 

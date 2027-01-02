@@ -88,19 +88,19 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/cli/src/setup/directions.rs Supplies",
         kind: "needed",
-        hash: "109b9332ecc5bbb659f797552346962b",
+        hash: "feb009c12b159c922bbdf8a4d9b45d36",
         reason: "the libraries of one route that this machine lacks: at most those of its row in the table LIBRARIES, which is part of the program",
     },
     Allowed {
         place: "crates/cli/src/setup/directions.rs Routes",
         kind: "offered",
-        hash: "4639788a5ca5d52a2f514a8da172b491",
+        hash: "a4e19a1013df7316971361c477aed955",
         reason: "one for each route of the table LIBRARIES, which is part of the program",
     },
     Allowed {
         place: "crates/cli/src/setup/directions.rs Routes",
         kind: "unoffered",
-        hash: "47fcd372fa16979e04242d41dbca8140",
+        hash: "2c3a990e2a86a13d0b86bd6d1476c246",
         reason: "one for each route of the table LIBRARIES, which is part of the program",
     },
     Allowed {

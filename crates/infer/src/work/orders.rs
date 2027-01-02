@@ -2,21 +2,19 @@ use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::sync::mpsc::SyncSender;
-use std::time::Duration;
 use std::{fmt, io};
 
 use sift_core::page::DecoderTask;
-use sift_core::time::Clock;
 use sift_proto::calls::{AnswerWork, CallHead, CallWork, CropAsked, ModelAnswer, ModelCall};
 use sift_proto::worker::{ModelLoad, VERSION, WorkerNews, WorkerOrder};
 
-use crate::loaded::Loaded;
+use crate::loaded::RowsWork;
 use crate::session::shapes_met::AsideTold;
+use crate::work::answering::{CallDesk, CallOver, micros};
 use crate::work::aside::TurnAside;
 use crate::work::held::{HeldModel, LoadLanded, MOST_MODELS_HELD, ModelOpened, ModelShelf, WorkFault};
-use crate::work::news_out::NewsOut;
 use crate::work::pictures::{MODEL_NOT_HELD, PictureDone, PictureFault, PictureHands, PictureJob, PictureRefused};
-use crate::work::signs::WorkSigns;
+use crate::work::search_lane::{LaneBroke, ModelLeaves, SearchLane};
 use crate::work::turning::{TurnAnswer, TurnMade, crop, page, take, turn};
 use crate::work::window::MOST_PICTURES_HELD;
 
@@ -47,33 +45,27 @@ impl LoadsAhead {
 }
 
 pub(crate) struct WorkerTools {
-    pub(crate) out: Arc<NewsOut>,
-    pub(crate) clock: Arc<dyn Clock>,
-    pub(crate) signs: Arc<WorkSigns>,
+    pub(crate) desk: CallDesk,
     pub(crate) loads: SyncSender<ModelLoad>,
+    pub(crate) searches: SearchLane,
     pub(crate) pictures: PictureHands,
 }
 
 pub(crate) struct WorkerLoop {
-    out: Arc<NewsOut>,
-    clock: Arc<dyn Clock>,
-    signs: Arc<WorkSigns>,
+    desk: CallDesk,
     loads: SyncSender<ModelLoad>,
+    searches: SearchLane,
     pictures: PictureHands,
     aside: Arc<TurnAside>,
     shelf: ModelShelf,
     opening: BTreeMap<u32, LoadsAhead>,
 }
 
-pub(crate) fn micros(span: Duration) -> u64 {
-    u64::try_from(span.as_micros()).unwrap_or(u64::MAX)
-}
-
-fn rowed(shelf: &mut ModelShelf, model: u32) -> Result<&mut Loaded, WorkFault> {
+fn rows_answered(shelf: &mut ModelShelf, model: u32, work: &RowsWork) -> Result<AnswerWork, WorkFault> {
     let Some(HeldModel::Rows(loaded)) = shelf.model(model) else {
         return Err(WorkFault::Odd(MODEL_NOT_HELD.to_owned()));
     };
-    Ok(loaded)
+    Ok(loaded.answer(work)?)
 }
 
 fn put_out(worker: &mut WorkerLoop, model: u32, why: &dyn fmt::Display) -> io::Result<()> {
@@ -89,13 +81,13 @@ fn held_for(worker: &mut WorkerLoop, model: u32) -> usize {
 
 impl WorkerLoop {
     pub(crate) fn new(tools: WorkerTools) -> Self {
-        let WorkerTools { out, clock, signs, loads, pictures } = tools;
-        let aside = Arc::new(TurnAside::new(Arc::clone(&out), Arc::clone(&clock)));
-        Self { out, clock, signs, loads, pictures, aside, shelf: ModelShelf::default(), opening: BTreeMap::new() }
+        let WorkerTools { desk, loads, searches, pictures } = tools;
+        let aside = Arc::new(TurnAside::new(Arc::clone(&desk.out), Arc::clone(&desk.clock)));
+        Self { desk, loads, searches, pictures, aside, shelf: ModelShelf::default(), opening: BTreeMap::new() }
     }
 
     fn tell(&self, news: &WorkerNews) -> io::Result<()> {
-        self.out.tell(news)
+        self.desk.out.tell(news)
     }
 
     fn refuse(&self, call: u64, reason: &dyn fmt::Display) -> io::Result<()> {
@@ -113,10 +105,15 @@ impl WorkerLoop {
         let failed = |reason: String| WorkerNews::Failed { call: 0, model, reason };
         let news = match opened {
             Err(fault) => vec![failed(fault.to_string())],
-            Ok(ModelOpened { shelved, facts, notes }) => {
+            Ok(ModelOpened { shelved, searches, facts, notes }) => {
                 self.aside.attend(&load.form, &told);
                 let landed = LoadLanded { model, facts, micros, notes };
-                if self.shelf.put(model, shelved) { landed.news() } else { vec![failed(LOADS_FULL.to_owned())] }
+                if self.shelf.put(model, shelved) {
+                    searches.map_or(Ok(()), |searches| self.searches.hold(model, searches))?;
+                    landed.news()
+                } else {
+                    vec![failed(LOADS_FULL.to_owned())]
+                }
             }
         };
         news.iter().try_for_each(|one| self.tell(one))
@@ -135,9 +132,14 @@ impl WorkerLoop {
 
     fn unload(&mut self, model: u32) -> io::Result<()> {
         self.opening.entry(model).and_modify(|loads| loads.void = loads.ahead);
-        let mut left = self.shelf.take(model).map_or_else(Vec::new, |shelved| shelved.held.calls());
+        let shelved = self.shelf.take(model);
+        let mut left = shelved.as_ref().map_or_else(Vec::new, |shelved| shelved.held.calls());
         left.extend(self.pictures.leave(model));
         left.into_iter().try_for_each(|call| self.refuse(call, &PUT_OUT))?;
+        drop(shelved);
+        if self.searches.leave(ModelLeaves { model, told: true })? {
+            return Ok(());
+        }
         self.tell(&WorkerNews::Unloaded { model })
     }
 
@@ -158,36 +160,25 @@ impl WorkerLoop {
         head: CallHead,
         work: impl FnOnce(&mut ModelShelf) -> Result<AnswerWork, WorkFault>,
     ) -> io::Result<()> {
-        let CallHead { id, model, .. } = head;
-        self.signs.advance(id, 0);
-        self.aside.begin(model);
-        let began = self.clock.now();
-        let answered = work(&mut self.shelf);
-        let took = micros(self.clock.now().since(began).saturating_sub(self.aside.end()?));
-        self.signs.end(id);
-        match answered {
-            Ok(done) => self.tell(&WorkerNews::Answer(ModelAnswer { id, micros: took, work: done })),
-            Err(WorkFault::Odd(reason)) => self.refuse(id, &reason),
-            Err(WorkFault::Broke(mistaken)) if mistaken.harmless() => self.refuse(id, &mistaken.to_string()),
-            Err(fault) => {
-                self.shelf.take(model);
-                self.tell(&WorkerNews::Failed { call: id, model, reason: fault.to_string() })
-            }
+        self.aside.begin(head.model);
+        match self.desk.answer(head, || self.aside.end(), || work(&mut self.shelf))? {
+            CallOver::Told => Ok(()),
+            CallOver::Broke(reason) => end_model(self, LaneBroke { head, reason }),
         }
     }
 
     fn turn(&mut self, model: u32) -> io::Result<()> {
-        let began = self.clock.now();
+        let began = self.desk.clock.now();
         let held = self.shelf.model(model).map_or_else(Vec::new, |held| held.calls());
         for call in &held {
-            self.signs.advance(*call, 0);
+            self.desk.signs.advance(*call, 0);
         }
         self.aside.begin(model);
         let turned = turn(&mut self.shelf, model);
         for call in held {
-            self.signs.end(call);
+            self.desk.signs.end(call);
         }
-        let took = micros(self.clock.now().since(began).saturating_sub(self.aside.end()?));
+        let took = micros(self.desk.clock.now().since(began).saturating_sub(self.aside.end()?));
         match turned {
             Some(Ok(made)) => end_turn(self, model, took, made),
             Some(Err(fault)) => put_out(self, model, &fault),
@@ -213,6 +204,13 @@ impl WorkerLoop {
     }
 }
 
+pub(crate) fn end_model(worker: &mut WorkerLoop, broke: LaneBroke) -> io::Result<()> {
+    let LaneBroke { head: CallHead { id, model, .. }, reason } = broke;
+    worker.shelf.take(model);
+    worker.searches.leave(ModelLeaves { model, told: false })?;
+    worker.tell(&WorkerNews::Failed { call: id, model, reason })
+}
+
 pub(crate) fn hear_picture(worker: &mut WorkerLoop, done: PictureDone) -> io::Result<()> {
     let PictureDone { call, made } = done;
     let Some(model) = worker.pictures.land(call)? else { return Ok(()) };
@@ -226,12 +224,11 @@ pub(crate) fn hear_picture(worker: &mut WorkerLoop, done: PictureDone) -> io::Re
 fn run(worker: &mut WorkerLoop, call: ModelCall) -> io::Result<()> {
     let ModelCall { head, work } = call;
     match work {
-        CallWork::Encode { rows } => worker.answer(head, |shelf| {
-            let loaded = rowed(shelf, head.model)?;
-            Ok(AnswerWork::Vectors { width: loaded.width(), values: loaded.embed(&rows)? })
-        }),
+        CallWork::Encode { rows } => {
+            worker.answer(head, |shelf| rows_answered(shelf, head.model, &RowsWork::Encode(rows)))
+        }
         CallWork::Rank { pairs } => {
-            worker.answer(head, |shelf| Ok(AnswerWork::Scores { values: rowed(shelf, head.model)?.score(&pairs)? }))
+            worker.answer(head, |shelf| rows_answered(shelf, head.model, &RowsWork::Rank(pairs)))
         }
         CallWork::Outline { pages, lines } => worker.admit(head, |shelf| page(shelf, head, pages, lines)),
         CallWork::Read { crops } => worker.admit(head, |shelf| crop(shelf, head, crops)),

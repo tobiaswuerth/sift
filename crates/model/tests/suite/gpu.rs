@@ -48,10 +48,10 @@ fn a_line_that_names_no_gpu_is_none() {
 
 #[test]
 fn a_route_fits_a_gpu_from_its_least_driver_and_its_least_memory_on_and_says_what_is_amiss_below() {
-    let [ample, least] = [24_564, 2_003].map(|memory| gpu("Harbour", "590.48.01", memory, "sm89"));
+    let [ample, least] = [24_564, 3_186].map(|memory| gpu("Harbour", "590.48.01", memory, "sm89"));
     assert_eq!((why(ModelRoute::Rtx, &ample), why(ModelRoute::Rtx, &least)), (vec![None, None], vec![None, None]));
-    let small = why(ModelRoute::Rtx, &Gpu { memory: 2_099_999_999, ..least });
-    let cramped = "the GPU has 2.0 GB of memory, and it needs 2.1 GB".to_owned();
+    let small = why(ModelRoute::Rtx, &Gpu { memory: 3_339_999_999, ..least });
+    let cramped = "the GPU has 3.3 GB of memory, and it needs 3.4 GB".to_owned();
     assert_eq!(small, [Some(cramped.clone()), Some(cramped)]);
     let old = why(ModelRoute::Rtx, &Gpu { driver: "580.88".to_owned(), ..ample.clone() });
     assert_eq!(old, [None, Some("the GPU's driver is 580.88, and it needs 590.48.01 or a newer one".to_owned())]);

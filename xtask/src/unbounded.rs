@@ -88,13 +88,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/assorted.rs Assorted",
         kind: "turns",
-        hash: "650c4234b0a3257c7577e2e033e24eb2",
+        hash: "936ade0a332bfaf655d4760b12a4c39f",
         reason: "one entry for each unit that waits on the leased stage of a chain, by which the oldest is found: bounded as the units beside it are, and taken out with its unit: call life",
     },
     Allowed {
         place: "crates/sched/src/assorted.rs Assorted",
         kind: "held",
-        hash: "305a7f500a0c4d8011f712dae9fec739",
+        hash: "6a381ffd65178adce537da3baf663e40",
         reason: "the units that wait on the leased stage of a chain, bounded by the work fed from the source or snapshot and drained before the chain ends: call life",
     },
     Allowed {
@@ -106,13 +106,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/stage.rs Queue",
         kind: "Pool.0",
-        hash: "54ed1e3d97b45d1aaefc63578f1ceb47",
+        hash: "2dc06096678484be4c4a346831f2b657",
         reason: "units queued on one stage of a chain, bounded by the work fed from the source or snapshot and drained before the chain ends: call life",
     },
     Allowed {
         place: "crates/sched/src/stage.rs Stages",
         kind: "each",
-        hash: "32514036c08fde4503943e56182e8641",
+        hash: "afe6b5bdc0a79506b462f6ce91655747",
         reason: "one stage per spec of its chain, fixed when the chain is built: at most the nine of WORD_STAGES and MEANING_STAGES",
     },
     Allowed {

@@ -5,6 +5,7 @@ use sift_proto::agent::{
 };
 use sift_proto::asks::{EngineAsk, PackageAt, WorkWaits};
 use sift_proto::calls::{AnswerWork, CallHead, CallWork, CropAsked, ModelAnswer, ModelCall, OutlinedRegion};
+use sift_proto::lengths::RowLengths;
 use sift_proto::page::Picture;
 use sift_proto::reading::PageText;
 use sift_proto::worker::{
@@ -169,15 +170,25 @@ pub(crate) fn order(seeded: &mut Seeded, kind: u64) -> WorkerOrder {
     }
 }
 
+fn lengths(seeded: &mut Seeded) -> RowLengths {
+    RowLengths { most: small(seeded), step: 1 << (small(seeded) % 32), parts: 1 << (small(seeded) % 32) }
+}
+
 fn facts(seeded: &mut Seeded) -> ModelFacts {
     ModelFacts {
         package: hashed(seeded),
         width: small(seeded),
-        longest: small(seeded),
+        lengths: lengths(seeded),
         most_rows: small(seeded),
         sizes: (0..few(seeded)).map(|_| seeded.draw()).collect(),
         window: PictureWindow { calls: small(seeded), bytes: seeded.draw() },
+        apart: seeded.below(2) == 0,
     }
+}
+
+fn load_at(seeded: &mut Seeded) -> LoadAt {
+    let (model, step, steps) = (small(seeded), small(seeded), small(seeded));
+    LoadAt { model, step, steps, prepares: seeded.below(2) == 0 }
 }
 
 fn calls_at(seeded: &mut Seeded) -> Vec<CallAt> {
@@ -185,8 +196,7 @@ fn calls_at(seeded: &mut Seeded) -> Vec<CallAt> {
 }
 
 fn sign(seeded: &mut Seeded) -> WorkerSign {
-    let loading =
-        (0..few(seeded)).map(|_| LoadAt { model: small(seeded), step: small(seeded), steps: small(seeded) }).collect();
+    let loading = (0..few(seeded)).map(|_| load_at(seeded)).collect();
     WorkerSign { loading, running: calls_at(seeded) }
 }
 

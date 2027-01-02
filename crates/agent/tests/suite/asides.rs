@@ -73,6 +73,16 @@ fn a_turn_that_comes_back_to_a_device_in_use_ends_beside_it_and_lets_go_of_nothi
 }
 
 #[test]
+fn a_turn_that_comes_back_to_a_device_in_use_leaves_it_to_the_others_until_it_is_over() {
+    let mut rig = reading_in_turn();
+    rig.news(reader(), ASIDE);
+    rig.ask(1, call(200, 8, Lane::Bulk, rows()));
+    rig.ask(1, call(201, 8, Lane::Bulk, rows()));
+    assert_eq!(rig.news(reader(), BACK), []);
+    assert_eq!(rig.news(embedder(), answer(2)), [answered(1, 200), called(embedder(), 3, 2, Lane::Bulk, rows())]);
+}
+
+#[test]
 fn a_call_that_stands_aside_holds_back_its_own_worker_alone() {
     let mut rig = reading_in_turn();
     rig.news(reader(), TURNED);
@@ -108,6 +118,16 @@ fn an_agent_whose_one_turn_stands_aside_is_at_work_until_the_turn_is_over() {
     assert!(at_work(&rig.machine));
     rig.news(reader(), WorkerNews::Turned { model: 1, micros: 100, waits: false });
     assert!(!at_work(&rig.machine));
+}
+
+#[test]
+fn a_worker_without_a_call_is_not_ended_as_silent_while_another_works_on_its_device() {
+    let mut rig = reading_in_turn();
+    for _ in 0..15 {
+        rig.pass(Duration::from_secs(1));
+        rig.news(reader(), WorkerNews::Sign(WorkerSign::default()));
+        assert!(!rig.tick().contains(&end(embedder())));
+    }
 }
 
 #[test]

@@ -30,7 +30,7 @@ impl ModelSeam for Outlining {
     }
 
     fn standing(&self) -> ModelStanding {
-        ModelStanding { shape: CallShape { size: 1, rows: 1 }, roomy: true }
+        ModelStanding { shape: CallShape::of(1, 1), searched: CallShape::of(1, 1), roomy: true }
     }
 }
 
@@ -47,7 +47,7 @@ impl ModelSeam for Deciding {
     }
 
     fn standing(&self) -> ModelStanding {
-        ModelStanding { shape: CallShape { size: 1, rows: 1 }, roomy: true }
+        ModelStanding { shape: CallShape::of(1, 1), searched: CallShape::of(1, 1), roomy: true }
     }
 }
 

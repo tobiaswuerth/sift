@@ -14,9 +14,9 @@ af6a6eae9aaff61a26738f7b6925fb30 golden/help-read.txt
 2fe5ab70ae8aceb7c48cf79d2863f301 golden/help-stop.txt
 20765e30a85d753738f0e91e1512de82 golden/help-sync.txt
 f77a224cf7294678f92057cdd407809b golden/help-token.txt
-981fe8d044299e888394b8efccc4b1e1 golden/setup-gpu-lines.txt
+3935159cf51ba77ce75ee0f231bfde1f golden/setup-gpu-lines.txt
 982f7c0c99cdd7cd3db82efaf1e9d711 golden/setup-gpu-questions.txt
-c4b242b6de2b9408a5f4d8a5a3f1d8a1 golden/setup-lines.txt
+390ff8d3a76ccd817b9c8665326c49c7 golden/setup-lines.txt
 64f38dcbec1a29e47dfe81ee961c92ce golden/setup-questions.txt
 723cfc65894023fe978c794b25b1ed8e tests/suite/agent.rs::Running::drop
 62545744c06be54f9cc9e15df3e1f10d tests/suite/agent.rs::a_status_names_an_agent_that_cannot_be_reached_and_why
@@ -775,7 +775,7 @@ ff96f4a833ac5e68efc8389becb426ca tests/suite/unattended.rs::the_end_of_a_setup_n
 95c3f93b03ffdd000b243471da18afa3 tests/suite/watching.rs::Blot::write
 8c0b7587d879d8d5bdf3df754489ecda tests/suite/watching.rs::Eye::flush
 c340caecc67f4512ff60ce5d8f91ed65 tests/suite/watching.rs::Eye::write
-e4d090b51dc38875789004c7ba478c46 tests/suite/watching.rs::a_person_sees_how_long_the_gpu_takes_to_prepare_the_models_and_when_that_is_longer_than_usual
+1dc68679625bf9a63d5c44568c154c1b tests/suite/watching.rs::a_person_sees_how_long_the_gpu_takes_to_prepare_the_models_and_when_that_is_longer_than_usual
 4c53011aaad0fd4b7f0bc5870d78209e tests/suite/watching.rs::a_step_that_was_done_says_how_many_milliseconds_it_took_and_one_that_was_not_says_nothing
 a136277b7595147dce607dce1537ca4e tests/suite/watching.rs::a_terminal_with_colours_shows_the_header_and_the_titles_in_them
 ec5eb2d1903aac0d9cb18446c6af5508 tests/suite/watching.rs::a_wait_that_cannot_be_shown_ends_the_setup_with_the_reason
@@ -790,7 +790,7 @@ d06f2bed21073ef42e5231a91c17ca04 tests/suite/watching.rs::paced
 38025b5fdc2b8f8c8742805e89d5a6cc tests/suite/watching.rs::struct Blot
 fe6f1e9b26431199df75e47ba532c221 tests/suite/watching.rs::struct Eye
 b14507fcbbfa8d79a708d7c9928ca7a5 tests/suite/watching.rs::struct Watcher
-e7dc9b0cbbe79cb4b6a89e6ae5f8d1e0 tests/suite/watching.rs::the_ranking_model_has_a_usual_time_of_its_own
+892bdbd1d546324ebea37ef8e57dc100 tests/suite/watching.rs::the_ranking_model_has_a_usual_time_of_its_own
 211f25e711c16e425450b5c78c09d78a tests/suite/watching.rs::watched
 7f4c43570173de7f4a5e47eefc7a7150 tests/suite/wheels.rs::const ENGINE
 95f40235fdf0161fd9941c56a75768d4 tests/suite/wheels.rs::const ENGINE_AT

@@ -44,10 +44,11 @@ fn facts(sizes: usize) -> ModelFacts {
     ModelFacts {
         package: ContentHash::of(b"model"),
         width: 1,
-        longest: 1,
+        lengths: sift_proto::lengths::RowLengths::every(1),
         most_rows: 1,
         sizes: vec![1; sizes],
         window: PictureWindow::default(),
+        apart: false,
     }
 }
 
@@ -133,7 +134,7 @@ fn a_loaded_model_admits_at_most_16_call_sizes() {
 fn a_sign_names_at_most_64_loads_and_64_calls() {
     let worker = |loading: usize, running: usize| {
         WorkerNews::Sign(WorkerSign {
-            loading: vec![LoadAt { model: 1, step: 1, steps: 2 }; loading],
+            loading: vec![LoadAt { model: 1, step: 1, steps: 2, prepares: false }; loading],
             running: vec![CallAt { id: 1, done: 1 }; running],
         })
     };

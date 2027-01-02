@@ -4,6 +4,7 @@ mod encoder;
 mod fakes;
 mod golden;
 mod kit;
+mod ladders;
 mod machine;
 mod homes;
 mod programs;

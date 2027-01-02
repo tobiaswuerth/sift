@@ -70,7 +70,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "let Ok else",
-        hash: "4b596f82620018114dace1cf50484ad3",
+        hash: "119269a904205da5194ea2de02e8d8b2",
         reason: "a caller whose greeting fails, as one that does not finish the TLS greeting within ENGINE_GREETING, is let go and the door goes on: its own side of the greeting fails and says why to its person",
     },
     Allowed {
@@ -166,31 +166,49 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/models.rs ModelAt::standing",
         kind: "ok",
-        hash: "2b69f69f3f780fa73ee958ffa9d36b05",
+        hash: "be9a44132690ff39b70c3b5ba1525ede",
         reason: "a link that did not join offers nothing: where none can ever take the model the call is let through and ask() returns the fault, and where one may yet come the caller holds its work back",
     },
     Allowed {
         place: "crates/infer/src/work/serving.rs hear",
         kind: "send",
-        hash: "6c8961e1068f7493e985acc7ab639d6f",
+        hash: "a2775754ad18de66b768502b6485fe02",
         reason: "the thread of the orders waits while ORDERS_AHEAD messages lie untaken: the wait ends when one is taken, or when the other end is dropped as serve() returns",
     },
     Allowed {
         place: "crates/infer/src/work/serving.rs load_on",
         kind: "while let Ok",
-        hash: "ae06d62c41f580ff5a3f89fef6b87564",
+        hash: "7fc10e027388b7b77699424620dfc0c3",
         reason: "the only error of that receive is that the WorkerLoop is gone, which is the end of the loads",
+    },
+    Allowed {
+        place: "crates/infer/src/work/search_lane.rs serve_searches",
+        kind: "while let Ok",
+        hash: "30d579bfc8c62e339a0f3269050802d0",
+        reason: "the only error of that receive is that close() took the other end of the lane, which is the end of the searches",
+    },
+    Allowed {
+        place: "crates/infer/src/work/search_lane.rs serve_searches",
+        kind: "recv",
+        hash: "7b60ee61d816163935bb6f7b37e057fa",
+        reason: "the thread of the searches waits for the next order as long as the worker serves: close() takes the other end when serve() ends",
+    },
+    Allowed {
+        place: "crates/infer/src/work/serving.rs SearchesServed::begun",
+        kind: "send",
+        hash: "82c909fd89f3fffbf0406d8e8a87d3a5",
+        reason: "the thread of the searches waits while ORDERS_AHEAD messages lie untaken: the wait ends when one is taken, or when serve() drops the other end",
     },
     Allowed {
         place: "crates/infer/src/work/serving.rs load_on",
         kind: "recv",
-        hash: "26a9dd00c697583e18f9b13dabd55caf",
+        hash: "78a78c5db7e5d7f101e116a0a5f5f680",
         reason: "the thread of the loads waits for the next one as long as the worker serves: serve() drops the WorkerLoop, which holds the other end",
     },
     Allowed {
         place: "crates/infer/src/work/serving.rs load_on",
         kind: "send",
-        hash: "26a9dd00c697583e18f9b13dabd55caf",
+        hash: "78a78c5db7e5d7f101e116a0a5f5f680",
         reason: "the thread of the loads waits while ORDERS_AHEAD messages lie untaken: the wait ends when one is taken, or when serve() returns",
     },
     Allowed {
@@ -250,7 +268,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/work/serving.rs serve",
         kind: "recv",
-        hash: "e432b9307a8038dd822ab364b5418d94",
+        hash: "4bc3f5f489b6fde04f211f5a6f9dba45",
         reason: "the worker waits for what comes next for as long as the agent is there: hear() sends Closed when the input ends and Broken where it cannot be read, and obey() breaks off at Bye",
     },
     Allowed {
@@ -280,13 +298,13 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/work/serving.rs serve",
         kind: "drop",
-        hash: "d341b0e18ff34779e7e2fddde463bdb5",
+        hash: "71236aeb8a6024b5135760a57fa67b24",
         reason: "the send of a picture that was made fails only where the loop of serve() has ended, and then nobody is left to take the picture",
     },
     Allowed {
         place: "crates/infer/src/work/serving.rs serve",
         kind: "send",
-        hash: "d341b0e18ff34779e7e2fddde463bdb5",
+        hash: "71236aeb8a6024b5135760a57fa67b24",
         reason: "a thread that made a picture waits with it while ORDERS_AHEAD messages lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
     },
 ];
