@@ -80,6 +80,13 @@ fn an_unclosed_quote_makes_the_front_matter_unreadable() {
 }
 
 #[test]
+fn an_alias_to_an_anchor_of_an_earlier_document_makes_the_front_matter_unreadable() {
+    let text = "---\na: &x 1\n--- # c\nb: *x\n---\n";
+    assert_eq!(front(text), Vec::new(), "{text:?}");
+    assert!(matches!(read(text), Err(Unreadable::Syntax(_))), "{text:?}");
+}
+
+#[test]
 fn a_stray_dash_or_plain_words_after_a_mapping_make_the_front_matter_unreadable() {
     for text in ["---\ntitle: x\n- stray\n---\n", "---\ntitle: x\njust words\n---\n"] {
         assert_eq!(front(text), Vec::new(), "{text:?}");
