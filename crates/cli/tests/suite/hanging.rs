@@ -23,7 +23,9 @@ use sift_testkit::scripted::WorkerScript;
 use sift_testkit::worker::{Serving as AgentElsewhere, has_ended};
 
 use crate::meaning::modelled;
-use crate::rig::{Sandbox, Tested, at, command, end_agent, json, led, quiet, sandbox, set_package, sift, text, waited};
+use crate::rig::{
+    Sandbox, Tested, at, command, end_agent, json, led, let_leave, quiet, sandbox, set_package, sift, text, waited,
+};
 
 pub(crate) const TOKEN: &str = "tok";
 
@@ -46,8 +48,15 @@ impl Drop for DoorFile {
 
 pub(crate) struct Serving {
     engine: Killed,
+    home: PathBuf,
     _door: DoorFile,
     _held: Lock,
+}
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        let_leave(&mut self.engine.0, &self.home);
+    }
 }
 
 pub(crate) fn door_of(agent: &AgentElsewhere) -> String {
@@ -74,7 +83,8 @@ impl Serving {
         serving.env("SIFT4_AGENT", &folder);
         let engine = Killed(serving.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?);
         waited(|| opened.is_file());
-        Ok(Self { engine, _door: DoorFile(folder.join("agent.door")), _held: held })
+        let written = DoorFile(folder.join("agent.door"));
+        Ok(Self { engine, home: kit.home.clone(), _door: written, _held: held })
     }
 }
 
@@ -101,18 +111,17 @@ fn reading(kit: &Sandbox, agent: &AgentElsewhere) -> Result<Serving, Box<dyn std
     Ok(serving)
 }
 
-pub(crate) fn assert_stopped_with(kit: &Sandbox, serving: Serving, note: impl Fn(&str) -> String) -> Tested {
-    let Serving { mut engine, .. } = serving;
+pub(crate) fn assert_stopped_with(kit: &Sandbox, mut serving: Serving, note: impl Fn(&str) -> String) -> Tested {
     let stopping = sift(&kit.home, &["stop"])?;
     assert_eq!(json(&stopping)?, json!({ "stopping": true, "note": note("sift") }));
     assert_eq!(stopping.status.code(), Some(0));
     let mut told = String::new();
-    engine.0.stdout.take().ok_or("the output")?.read_to_string(&mut told)?;
+    serving.engine.0.stdout.take().ok_or("the output")?.read_to_string(&mut told)?;
     assert_eq!(
         serde_json::from_str::<Value>(&told)?,
         json!({ "stopped": text(&kit.home), "note": note(&led(&kit.home)) })
     );
-    assert_eq!(engine.0.wait()?.code(), Some(0));
+    assert_eq!(serving.engine.0.wait()?.code(), Some(0));
     Ok(())
 }
 

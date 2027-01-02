@@ -48,6 +48,12 @@ struct WorkTerms {
     clock: Arc<dyn Clock>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Departure {
+    Left,
+    Stopped,
+}
+
 pub struct Process {
     session: Mutex<Conversation>,
     child: Mutex<Option<Child>>,
@@ -78,7 +84,18 @@ impl Process {
         let pipes = child.stdin.take().zip(child.stdout.take());
         let Some((to, from)) = pipes else { return Err(ConvertFault::Ended(CONVERT_SILENT.to_owned())) };
         let allotment = Allotment { memory: cap.unwrap_or(u64::MAX), patience };
-        Self::open(Box::new(to), Box::new(from), Some(child), WorkTerms { allotment, clock }, spawn)
+        opened(Box::new(to), Box::new(from), Some(child), WorkTerms { allotment, clock }, spawn)
+    }
+
+    pub fn close(&self) -> Option<Departure> {
+        let mut child = locked(&self.child).take()?;
+        leave(self);
+        if locked(&self.session).broken.is_none() {
+            await_exit(&mut child);
+        }
+        stop(&mut child);
+        let left = child.try_wait().is_ok_and(|ended| ended.is_some_and(|status| status.success()));
+        Some(if left { Departure::Left } else { Departure::Stopped })
     }
 
     pub fn paired(
@@ -98,28 +115,28 @@ impl Process {
         spawn: Spawn<'_>,
     ) -> Result<Self, ConvertFault> {
         let allotment = Allotment { memory: u64::MAX, patience };
-        Self::open(to, from, None, WorkTerms { allotment, clock }, spawn)
+        opened(to, from, None, WorkTerms { allotment, clock }, spawn)
     }
+}
 
-    fn open(
-        to: Box<dyn Write + Send>,
-        from: Box<dyn Read + Send>,
-        child: Option<Child>,
-        terms: WorkTerms,
-        spawn: Spawn<'_>,
-    ) -> Result<Self, ConvertFault> {
-        let (sender, answers) = sync_channel(ANSWER_QUEUE);
-        let runs = move || read_answers(from, &sender);
-        let mut child = child;
-        if let Err(error) = spawn("sift-convert-answers".to_owned(), Box::new(runs)) {
-            if let Some(mut process) = child.take() {
-                stop(&mut process);
-            }
-            return Err(unstarted(&error));
+fn opened(
+    to: Box<dyn Write + Send>,
+    from: Box<dyn Read + Send>,
+    child: Option<Child>,
+    terms: WorkTerms,
+    spawn: Spawn<'_>,
+) -> Result<Process, ConvertFault> {
+    let (sender, answers) = sync_channel(ANSWER_QUEUE);
+    let runs = move || read_answers(from, &sender);
+    let mut child = child;
+    if let Err(error) = spawn("sift-convert-answers".to_owned(), Box::new(runs)) {
+        if let Some(mut process) = child.take() {
+            stop(&mut process);
         }
-        let session = Conversation { to, answers, broken: None };
-        Ok(Self { session: Mutex::new(session), child: Mutex::new(child), terms, calls: AtomicU64::new(1) })
+        return Err(unstarted(&error));
     }
+    let session = Conversation { to, answers, broken: None };
+    Ok(Process { session: Mutex::new(session), child: Mutex::new(child), terms, calls: AtomicU64::new(1) })
 }
 
 fn asked(process: &Process, name: &str, sent: &Sent, unfolding: &mut Unfolding) -> Result<TurnEnd, ConvertFault> {
@@ -316,10 +333,7 @@ fn settled(session: &mut Conversation, id: u64, reply: Intake) -> Result<Vec<Rea
 
 impl Drop for Process {
     fn drop(&mut self) {
-        let child = locked(&self.child).take();
-        let Some(mut child) = child else { return };
-        leave(self);
-        stop(&mut child);
+        self.close();
     }
 }
 
@@ -348,6 +362,10 @@ fn read_answers(mut from: Box<dyn Read + Send>, sender: &SyncSender<Intake>) {
 
 fn stop(child: &mut Child) {
     child.kill().unwrap_or_default();
+    await_exit(child);
+}
+
+fn await_exit(child: &mut Child) {
     for _ in 0..STOP_TRIES {
         if child.try_wait().is_ok_and(|done| done.is_some()) {
             return;

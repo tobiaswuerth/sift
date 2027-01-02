@@ -2,7 +2,7 @@ use std::io::{self, Read, Write};
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_convert::{ANSWER_QUEUE, Allotment, ConvertFault, Converter, ConverterKind, Process};
+use sift_convert::{ANSWER_QUEUE, Allotment, ConvertFault, Converter, ConverterKind, Departure, Process};
 use sift_core::text::Kind;
 use sift_core::wire::Writer;
 use sift_proto::block::{MOST_BLOCKS, Piece};
@@ -274,6 +274,24 @@ fn the_real_program_converts_a_log_file_through_the_standard_streams() -> Tested
         }])
     );
     drop(worker);
+    Ok(())
+}
+
+#[test]
+fn a_worker_that_is_closed_is_told_to_leave_and_ends_by_itself_with_success() -> Tested {
+    let program = std::path::Path::new(env!("CARGO_BIN_EXE_sift-convert"));
+    let worker = Process::start(program, PATIENCE, Some(64 << 20), clock()).map_err(|fault| fault.to_string())?;
+    assert_eq!(worker.close(), Some(Departure::Left));
+    Ok(())
+}
+
+#[test]
+fn a_worker_that_is_late_is_stopped_at_once_and_given_no_time_to_leave() -> Tested {
+    let program = std::path::Path::new(env!("CARGO_BIN_EXE_sift-convert"));
+    let worker = Process::start(program, Duration::ZERO, Some(64 << 20), clock()).map_err(|fault| fault.to_string())?;
+    let fault = read_whole(&worker, "late.log", b"alpha\n".to_vec()).err();
+    assert_eq!(fault, Some(ConvertFault::Late(Duration::ZERO)));
+    assert_eq!(worker.close(), Some(Departure::Stopped));
     Ok(())
 }
 

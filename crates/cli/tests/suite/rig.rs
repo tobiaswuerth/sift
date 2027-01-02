@@ -1,8 +1,8 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Child, Command, Output};
 
 use serde_json::Value;
 use sift_testkit::clock::until;
@@ -66,6 +66,13 @@ pub(crate) fn quiet(home: &Path) -> Result<(), std::io::Error> {
     sift(home, &["stop"])?;
     waited(|| !home.join("door.json").exists() && released(home));
     Ok(())
+}
+
+pub(crate) fn let_leave(engine: &mut Child, home: &Path) {
+    if !home.join("door.json").exists() {
+        let engine = RefCell::new(engine);
+        waited(|| engine.borrow_mut().try_wait().is_ok_and(|ended| ended.is_some()));
+    }
 }
 
 fn packaged() -> Option<String> {
