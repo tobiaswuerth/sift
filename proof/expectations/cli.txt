@@ -147,8 +147,9 @@ cad986bdbb45d6a917175e678df884a2 tests/suite/fields.rs::search_with_where_return
 43157224a3652580f8cb105a376b047d tests/suite/graphics.rs::the_first_program_that_lists_a_gpu_is_believed_and_else_the_first_that_is_there_is_named_with_what_it_said
 d341cf9623a88e206d0817e81acc598e tests/suite/hanging.rs::DoorFile::drop
 ed72aaf4ab63c905507ef2e6cbaf7dce tests/suite/hanging.rs::Killed::drop
-cbde18503f2dcb868e7d4a612d5e3048 tests/suite/hanging.rs::Serving::at
+ac1f88d019fc42e5e2948106d736a19c tests/suite/hanging.rs::Serving::at
 dbb61d675a9955a08150e1e6cd8a0c0b tests/suite/hanging.rs::Serving::begin
+2029564baf0b82eccf541bfc5cef6102 tests/suite/hanging.rs::Serving::drop
 1dd0e0200fa0c73462f208573475a025 tests/suite/hanging.rs::a_stop_that_cuts_off_a_page_says_so_and_ends_serve_with_success_and_names_the_sync_that_goes_on
 7d10e5ec0f9f489e286628c69dfe60b7 tests/suite/hanging.rs::a_stop_that_cuts_off_a_sync_says_so_and_ends_serve_with_success_and_names_the_sync_that_finishes_it
 bb41a0cb5a8c4e851f8ffc040e1cd288 tests/suite/hanging.rs::a_sync_whose_command_is_interrupted_goes_on_in_the_engine_and_a_status_shows_it_until_it_is_done
@@ -156,20 +157,21 @@ c8909be036494eed069b5de2a086f1a3 tests/suite/hanging.rs::add_a_scan
 c754c16b5e2d579481e5ad789f06224f tests/suite/hanging.rs::agent_at
 1448496458b7a79d0cbd93122186ffd5 tests/suite/hanging.rs::an_agent_that_ends_without_a_word_is_told_only_as_ended
 73ba76c69af46f0fc9882ff26e37d253 tests/suite/hanging.rs::an_agent_that_is_ended_with_a_call_in_hand_says_which_model_it_held_where_and_that_the_call_was_cut_off
-a05ff00ecc87d9ecaa01f8ff335101cf tests/suite/hanging.rs::assert_stopped_with
+f3b88f94d8a5d8afd973decaacb21e6b tests/suite/hanging.rs::assert_stopped_with
 31c3f1bdd8c210837b57b9b8d056c997 tests/suite/hanging.rs::calling
 5286031eb89124fbef5ade6193186e41 tests/suite/hanging.rs::const TOKEN
 74a57088c186ea86802c6864d75e169b tests/suite/hanging.rs::door_of
 100a8e3f3fc16f8f9021a93cd7128b48 tests/suite/hanging.rs::files
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/hanging.rs::impl Drop for DoorFile
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/hanging.rs::impl Drop for Killed
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/hanging.rs::impl Drop for Serving
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/hanging.rs::impl Serving
 24afb231a0b1b28389b896bbeafc8d5b tests/suite/hanging.rs::interrupted_sync
 afbded33d51c51db3c928c7d9666ffa1 tests/suite/hanging.rs::paused
 1b5ffe52999dcf0c93ed945c4eefbe0f tests/suite/hanging.rs::reading
 d0bfd646d03747a04e4dc9638ec7fb6a tests/suite/hanging.rs::struct DoorFile
 990716e4cacab575caf20a3fca9e3900 tests/suite/hanging.rs::struct Killed
-b7529599fd8daf1554750e03549472c0 tests/suite/hanging.rs::struct Serving
+8793ce6ab6b1a0c31fd74ab318dd853f tests/suite/hanging.rs::struct Serving
 f2f26b203ffa03fa98d53647f32e23a1 tests/suite/hanging.rs::syncing
 5f7c4ebf51957dbd9ccff61ab9d3e1a8 tests/suite/help.rs::a_command_that_does_not_exist_is_refused_with_the_exit_code_two
 5670a8c81851c8a4b96503ede8d51c6c tests/suite/help.rs::const COMMANDS
@@ -457,12 +459,12 @@ d7fc9e618e1451aef74e45d5693ef9f5 tests/suite/refusing.rs::refusing_at
 8babbad80a4c7bcc154af482984bff66 tests/suite/renewed.rs::const CUT_AFTER
 04a427ba7223409d2416d28c3c1cd6e2 tests/suite/renewed.rs::const WHOLE_FIRST
 68cd9253c46b3e0ba9c01ac23822921a tests/suite/renewed.rs::cut_off_once
-ed72aaf4ab63c905507ef2e6cbaf7dce tests/suite/resting.rs::Serving::drop
+0147014630c39417fb7f6b950e896abb tests/suite/resting.rs::Serving::drop
 cdcde22b6c76fc552d922dd6d596903e tests/suite/resting.rs::an_engine_that_serves_lets_go_of_a_model_that_no_search_asked_for_once_its_work_is_done
 9aa141ae8b4e5c92c9282f23d8a264b8 tests/suite/resting.rs::const IDLE
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/resting.rs::impl Drop for Serving
-ff0fcc785aa5c139d2c676a2eeb40125 tests/suite/resting.rs::serving
-1cf5f458e6e534b12671970a4c319dda tests/suite/resting.rs::struct Serving
+d9b5654f0efcad2b44407350b5f122a6 tests/suite/resting.rs::serving
+e653d9354dd68f1e9a9d18d361bd3f93 tests/suite/resting.rs::struct Serving
 958197d89d9f033bfe36f54f8cb79ebe tests/suite/rig.rs::Sandbox::drop
 35ce788d15b8c55ffdb2b6e48f17b0e6 tests/suite/rig.rs::agent_of
 0dc4e0d95b0ae516a320d3f7b21923ae tests/suite/rig.rs::at
@@ -480,6 +482,7 @@ bc63b5332d61238f378da43860922e6f tests/suite/rig.rs::hinted
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/rig.rs::impl Drop for Sandbox
 109894f00e003f443bbbeb3c864761b7 tests/suite/rig.rs::json
 82a0a2e2d19725ae862c947b71eb29e8 tests/suite/rig.rs::led
+4f47bfe8f54d045b641cdf833667ddcf tests/suite/rig.rs::let_leave
 4f1699c855846e7b94bb156c38a870fe tests/suite/rig.rs::packaged
 e49cb4c0b803a912394ce20b7185316e tests/suite/rig.rs::pdf_library
 5e68bd3bcd33a97852e48efcd1da080f tests/suite/rig.rs::quiet

@@ -3,7 +3,7 @@
 **Not ready for a release.** The engine works and meets its speed bars; scans, installing it on other machines,
 and the proof and review pass are open.
 
-The branch v4 on 2027-01-02: 25 issues open, 272 closed; 108,990 lines in twenty crates, 8,359 tests. Decisions:
+The branch v4 on 2027-01-02: 25 issues open, 272 closed; 109,008 lines in twenty crates, 8,361 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ done · 🟡 partly · ❌ open

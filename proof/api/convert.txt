@@ -10,7 +10,7 @@ crate use crate :: tour :: Tour
 crate use crate :: unfolding :: { MOST_LEFT_OUT , Unfolding , finish }
 crate use crate :: versions :: DRAWING_VERSION
 crate use crate :: weaving :: { FigureRead , FileRead , PageRead , woven }
-crate use crate :: worker :: { ANSWER_QUEUE , Process , TURN_PATIENCES }
+crate use crate :: worker :: { ANSWER_QUEUE , Departure , Process , TURN_PATIENCES }
 crate use crate :: { kind :: kind , serve :: DrawAsked , serve :: Readers , serve :: serve , serve :: serve_by , serve :: serve_with }
 crate::chooser impl Converter for Chooser
 crate::chooser::Chooser struct
@@ -111,7 +111,10 @@ crate::worker impl Converter for Process
 crate::worker impl Drop for Process
 crate::worker impl PageDrawer for Process
 crate::worker::ANSWER_QUEUE const usize
+crate::worker::Departure # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::worker::Departure enum {Left, Stopped}
 crate::worker::Process struct
+crate::worker::Process::close fn close (& self) -> Option < Departure >
 crate::worker::Process::paired fn paired (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , patience : Duration , clock : Arc < dyn Clock > ,) -> Result < Self , ConvertFault >
 crate::worker::Process::paired_with fn paired_with (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , patience : Duration , clock : Arc < dyn Clock > , spawn : Spawn < '_ > ,) -> Result < Self , ConvertFault >
 crate::worker::Process::start fn start (program : & Path , patience : Duration , cap : Option < u64 > , clock : Arc < dyn Clock > ,) -> Result < Self , ConvertFault >

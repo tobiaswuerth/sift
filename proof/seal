@@ -18,7 +18,7 @@ b03f521fc93e8ab1dd348d1cea094a0b rust-toolchain.toml
 ef5d632195674b96f2ec883a10cec6d4 supply-chain/imports.lock
 6150de1489faa3531d454612c3731e61 xtask/Cargo.toml
 3e4d6bb23aeb380c1b9ced50418628f0 xtask/src/advisories.rs
-a8a9cd6b27352adb37923cc5ef85cee8 xtask/src/allowed.rs
+911293f19426704d61aba5a49427d050 xtask/src/allowed.rs
 7d680d7c5f0e5dbaf020feba39f6e19d xtask/src/allowed_models.rs
 df215d2fbb1d51b5a1f2bd1ebcd3ed08 xtask/src/api.rs
 ffd0c419151abeb245615aabcc8170cb xtask/src/approved.rs

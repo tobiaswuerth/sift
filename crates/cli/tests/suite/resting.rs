@@ -1,19 +1,20 @@
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 
 use serde_json::json;
 use sift_testkit::clock::until;
 
 use crate::meaning::modelled;
-use crate::rig::{Tested, at, command, json as json_of, quiet, set_package, sift};
+use crate::rig::{Tested, at, command, json as json_of, let_leave, quiet, set_package, sift};
 
 const IDLE: &str = "2";
 
-struct Serving(Child);
+struct Serving(Child, PathBuf);
 
 impl Drop for Serving {
     fn drop(&mut self) {
+        let_leave(&mut self.0, &self.1);
         self.0.kill().ok();
         self.0.wait().ok();
     }
@@ -23,7 +24,7 @@ fn serving(home: &Path) -> Result<Serving, std::io::Error> {
     let mut engine = command(Some(home), &["serve", "--idle", IDLE]);
     let engine = engine.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
     until(|| home.join("door.json").is_file());
-    Ok(Serving(engine))
+    Ok(Serving(engine, home.to_owned()))
 }
 
 #[test]

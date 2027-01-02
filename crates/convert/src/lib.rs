@@ -65,5 +65,5 @@ pub use crate::tour::Tour;
 pub use crate::unfolding::{MOST_LEFT_OUT, Unfolding, finish};
 pub use crate::versions::DRAWING_VERSION;
 pub use crate::weaving::{FigureRead, FileRead, PageRead, woven};
-pub use crate::worker::{ANSWER_QUEUE, Process, TURN_PATIENCES};
+pub use crate::worker::{ANSWER_QUEUE, Departure, Process, TURN_PATIENCES};
 pub use crate::{kind::kind, serve::DrawAsked, serve::Readers, serve::serve, serve::serve_by, serve::serve_with};

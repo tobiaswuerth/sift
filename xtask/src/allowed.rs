@@ -155,18 +155,18 @@ pub const ALLOWED: &[Allowed] = &[
         place: "crates/convert/src/worker.rs leave",
         kind: "drop",
         hash: "a2d8af3a254e1503ab647928a8cf79be",
-        reason: "a goodbye to a worker that is stopped right after: one that does not hear it is ended all the same",
+        reason: "a goodbye to a worker that is given the time to leave and then stopped: one that does not hear it is ended all the same",
     },
     Allowed {
         place: "crates/convert/src/worker.rs read_answers",
         kind: "send",
-        hash: "83da726e1c13834d68169739050b55e6",
+        hash: "851a11e5a7f589bb4519bd24b85f14aa",
         reason: "the thread of the worker's answers waits while ANSWER_QUEUE of them lie untaken: the wait ends when one is taken, or when the other end is dropped with the worker",
     },
     Allowed {
         place: "crates/convert/src/worker.rs stop",
         kind: "unwrap_or_default",
-        hash: "06bd575b6e785d15aa4fdd7231b3a294",
+        hash: "bc145ecebc5a6842a62454f33d6199e4",
         reason: "a process that cannot be killed has ended already, and the tries after it ask whether it did",
     },
     Allowed {
